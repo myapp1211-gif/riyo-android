@@ -95,6 +95,15 @@ data class TextSignals(
         private val RIDE_ASSIGNED = Regex("""\b((driver|captain) (has been |is )?(assigned|allotted|allocated|confirmed)|assigned (a|your) (driver|captain)|(driver|captain) (is )?on (the|their|his|her) way)\b""", opts)
         private val RIDE_BOOKED = Regex("""\b(is booked|booking (is )?confirmed|(ride|trip) (is )?(booked|confirmed|requested)|finding (you a|your|a) (driver|ride|captain)|looking for (a |your )?(driver|captain))\b""", opts)
 
+        // ---- Hinglish (Roman-script Hindi as it appears in Indian chats and SMS). A small, explainable
+        // lexicon for the words that change attention: when, how urgent, what changed, what to do.
+        // "Bhai kal client meeting 3 baje hai" → tomorrow + 3 o'clock + meeting + client.
+        // Not "abhi" or "aj": both are common names, and a name in the title must not read as urgency.
+        private val HI_TIME = Regex("""\b(aaj|kal|parso|aaj raat|shaam tak|subah tak|\d{1,2}(:\d{2})? ?baje)\b""", opts)
+        private val HI_URGENT = Regex("""\b(jaldi|jldi|turant|fauran|zaroori|zaruri|jaruri)\b""", opts)
+        private val HI_SCHEDULE = Regex("""\b((shift|postpone|prepone|cancel|reschedule) (ho )?(gaya|gayi|gya|gyi|hua|hui|kar diya|kar di)|time badal (gaya|gayi|gya|gyi)|badal (gaya|gayi|gya|gyi))\b""", opts)
+        private val HI_ACTION = Regex("""\b(bhej do|bhejo|bhej dena|call karo|call kar(na|o)?|review kar( lo|na)?|check kar( lo|na)?|dekh lo|reply karo)\b""", opts)
+
         /** "Good morning team 🙏" → true. Anything with a question, request or event in it → false. */
         private fun isSmallTalk(body: String): Boolean {
             if (body.isBlank()) return false
@@ -123,14 +132,14 @@ data class TextSignals(
                 isDebit = DEBIT.containsMatchIn(all),
                 isCredit = CREDIT.containsMatchIn(all),
                 isBillOrDue = DUE.containsMatchIn(all),
-                deadlineSoon = DEADLINE.containsMatchIn(all),
-                urgent = URGENT.containsMatchIn(all),
+                deadlineSoon = DEADLINE.containsMatchIn(all) || HI_TIME.containsMatchIn(all),
+                urgent = URGENT.containsMatchIn(all) || HI_URGENT.containsMatchIn(all),
                 securityAlert = SECURITY.containsMatchIn(all),
                 isOtp = OTP.containsMatchIn(all),
                 isPromotional = PROMO.containsMatchIn(all),
-                scheduleChange = SCHEDULE.containsMatchIn(all),
+                scheduleChange = SCHEDULE.containsMatchIn(all) || HI_SCHEDULE.containsMatchIn(all),
                 deliveryUpdate = DELIVERY.containsMatchIn(all),
-                workAction = WORK_ACTION.containsMatchIn(all),
+                workAction = WORK_ACTION.containsMatchIn(all) || HI_ACTION.containsMatchIn(all),
                 socialLowValue = SOCIAL_LOW.containsMatchIn(all),
                 bankMentioned = BANK.containsMatchIn(all),
                 workContext = WORK_CONTEXT.containsMatchIn(all),

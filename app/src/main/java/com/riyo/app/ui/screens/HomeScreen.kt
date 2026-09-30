@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionFilter
+import com.riyo.app.domain.engine.EventThread
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.Explainer
 import com.riyo.app.domain.engine.SpaceState
@@ -179,10 +180,11 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
                 val show = AttentionFilter.valueOf(filter)
-                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope)
+                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope, threadOf = plan::threadOf)
                 bucket(
                     AttentionBucket.TODAY, plan[AttentionBucket.TODAY].filter(show::matches), state.now, nav, vm, snackbar, scope,
                     note = if (plan.movedToToday > 0 && show == AttentionFilter.ALL) "${plan.movedToToday} moved here from Now to keep Now short" else null,
+                    threadOf = plan::threadOf,
                 )
                 val later = plan[AttentionBucket.LATER].filter(show::matches)
                 if (later.isNotEmpty()) {
@@ -196,7 +198,7 @@ fun HomeScreen(nav: Nav) {
                         }
                     }
                     if (laterOpen) {
-                        items(later, key = { "a${it.id}" }) { n -> AttentionCard(n, state.now, nav, vm, snackbar, scope) }
+                        items(later, key = { "a${it.id}" }) { n -> AttentionCard(n, state.now, nav, vm, snackbar, scope, plan.threadOf(n)) }
                     }
                 }
             }
@@ -257,6 +259,7 @@ private fun LazyListScope.bucket(
     snackbar: SnackbarHostState,
     scope: CoroutineScope,
     note: String? = null,
+    threadOf: (RiyoNotification) -> EventThread? = { null },
 ) {
     if (list.isEmpty()) return
     item(key = "h-${b.name}") {
@@ -272,7 +275,7 @@ private fun LazyListScope.bucket(
             }
         }
     }
-    items(list, key = { "a${it.id}" }) { n -> AttentionCard(n, now, nav, vm, snackbar, scope) }
+    items(list, key = { "a${it.id}" }) { n -> AttentionCard(n, now, nav, vm, snackbar, scope, threadOf(n)) }
 }
 
 /**
@@ -287,6 +290,8 @@ private fun AttentionCard(
     vm: HomeViewModel,
     snackbar: SnackbarHostState,
     scope: CoroutineScope,
+    /** The real-world event this is the latest update of ("Package delivery · Out for delivery · 3 updates"). */
+    thread: EventThread? = null,
 ) {
     val safety = AttentionPlanner.isSafetyCritical(n)
     RiyoCard(onClick = { nav.notification(n.id) }, contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 6.dp)) {
@@ -310,6 +315,12 @@ private fun AttentionCard(
                 detail?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                // One event, several notifications: say so once instead of listing them all.
+                thread?.let {
+                    Text("${it.summary.substringBeforeLast(" · ")} · ${it.updates - 1} earlier update${if (it.updates == 2) "" else "s"}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // Why it is here, in two short phrases (full explanation on the detail screen).
                 Text(Explainer.explain(n, now).oneLine, style = MaterialTheme.typography.labelMedium,

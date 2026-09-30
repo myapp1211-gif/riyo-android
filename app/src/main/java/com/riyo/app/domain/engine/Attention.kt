@@ -79,8 +79,13 @@ object AttentionPlanner {
         // Context layer (after priority, before planning): SURFACE / DEFER → LATER / QUIET → held
         // back / BRING_FORWARD → TODAY. Normal mode decides SURFACE for everything, exactly as before.
         val held = mutableListOf<RiyoNotification>()
+        // Event layer: several notifications about one real-world event (a ride, a parcel, a trip)
+        // are one attention object. The newest update speaks for it; older ones stay in History.
+        val threads = EventThreads.link(items)
+        var superseded = 0
         val grouped = items.asSequence()
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
+            .filter { n -> !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
             .mapNotNull { n ->
                 val treatment = ModePolicy.decide(n, mode, now).treatment
                 when {
@@ -103,7 +108,16 @@ object AttentionPlanner {
         val today = moved + grouped[AttentionBucket.TODAY].orEmpty().sortedWith(defaultOrder)
         if (today.isNotEmpty()) buckets[AttentionBucket.TODAY] = today
         grouped[AttentionBucket.LATER]?.let { buckets[AttentionBucket.LATER] = it.sortedWith(defaultOrder) }
-        return AttentionPlan(buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode)
+        return AttentionPlan(buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode, threads = threads, superseded = superseded)
+    }
+
+    /**
+     * Ids in Attention right now, ignoring modes: open, needing attention, and not an older update
+     * of an event that has moved on. For counts outside the plan (Space cards, Digest).
+     */
+    fun openIds(items: List<RiyoNotification>, now: Long): Set<Long> {
+        val threads = EventThreads.link(items)
+        return items.filter { isOpen(it, now) && !EventThreads.isSuperseded(it, threads) }.map { it.id }.toSet()
     }
 
     /** At most this many items in NOW, unless more of them are safety-critical. */
@@ -146,8 +160,15 @@ data class AttentionPlan(
     /** Would need attention, but the current mode keeps them quiet for now (still stored, still in History). */
     val heldBack: List<RiyoNotification> = emptyList(),
     val mode: AttentionMode = AttentionMode.NORMAL,
+    /** Event threads by member notification id (for "3 related updates"). */
+    val threads: Map<Long, EventThread> = emptyMap(),
+    /** Older updates that left Attention because their event moved on (still in History). */
+    val superseded: Int = 0,
 ) {
     val all: List<RiyoNotification> get() = buckets.values.flatten()
+
+    /** The event this item is the latest update of, when it has more than one update. */
+    fun threadOf(n: RiyoNotification): EventThread? = threads[n.id]?.takeIf { it.updates > 1 }
     operator fun get(b: AttentionBucket): List<RiyoNotification> = buckets[b].orEmpty()
 }
 
@@ -306,12 +327,15 @@ object Dashboard {
         // An item in a Space that is no longer active (a moment before re-filing) shows under Riyo's own choice.
         val bySpace = items.groupBy { if (catalog.isActive(it.spaceId)) it.spaceId else it.category.name }
         val defaults = Category.DEFAULT_SPACES + if (bySpace[Category.OTHER.name].isNullOrEmpty()) emptyList() else listOf(Category.OTHER)
-        return defaults.map { summary(bySpace[it.name].orEmpty(), now, zone, space = it) } +
-            catalog.enabledCustom.map { summary(bySpace[it.id].orEmpty(), now, zone, custom = it) }
+        val openIds = AttentionPlanner.openIds(items, now)      // one per real-world event
+        return defaults.map { summary(bySpace[it.name].orEmpty(), now, zone, openIds, space = it) } +
+            catalog.enabledCustom.map { summary(bySpace[it.id].orEmpty(), now, zone, openIds, custom = it) }
     }
 
-    private fun summary(list: List<RiyoNotification>, now: Long, zone: ZoneId, space: Category? = null, custom: CustomSpace? = null): SpaceSummary {
-        val open = list.count { AttentionPlanner.isOpen(it, now) }
+    private fun summary(
+        list: List<RiyoNotification>, now: Long, zone: ZoneId, openIds: Set<Long>, space: Category? = null, custom: CustomSpace? = null,
+    ): SpaceSummary {
+        val open = list.count { it.id in openIds }
         return SpaceSummary(
             space = space,
             total = list.size,

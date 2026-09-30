@@ -165,6 +165,8 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
     ): Digest {
         // Handled items stay in the digest: it describes what happened, not what is still open.
         val inWindow = items.filter { it.postedAt >= windowStart }
+        // Open = in Attention now, one per real-world event (older updates of a ride or parcel "happened").
+        val openIds = AttentionPlanner.openIds(items, now)
         val important = inWindow.filter { it.needsAttention }
         val useful = inWindow.filter { !it.needsAttention && it.level == PriorityLevel.NORMAL && it.event?.type != EventType.OTP }
         val filtered = inWindow.filter { !it.needsAttention && it.level.isFiltered }
@@ -192,8 +194,8 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
             usefulLines = lines(useful, 5),
             byCategory = inWindow.groupingBy { it.category }.eachCount().toList().sortedByDescending { it.second },
             headline = headline,
-            sections = sections(inWindow, now, zone, catalog),
-            stillOpen = inWindow.count { AttentionPlanner.isOpen(it, now) },
+            sections = sections(inWindow, now, zone, catalog, openIds),
+            stillOpen = inWindow.count { it.id in openIds },
             keptQuiet = filtered.size,
             modeQuiet = modeQuiet(inWindow, catalog),
         )
@@ -213,9 +215,9 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
      * a one-time code, or anything Riyo rated useful or important) and it is NOT still open in
      * Attention: open items are counted once in [Digest.stillOpen] and live on Home.
      */
-    private fun sections(inWindow: List<RiyoNotification>, now: Long, zone: ZoneId, catalog: SpaceCatalog): List<DigestSection> {
+    private fun sections(inWindow: List<RiyoNotification>, now: Long, zone: ZoneId, catalog: SpaceCatalog, openIds: Set<Long>): List<DigestSection> {
         val happened = inWindow.filter { n ->
-            !AttentionPlanner.isOpen(n, now) &&
+            n.id !in openIds &&
                 n.event?.type != EventType.OTP &&
                 !(n.level.isFiltered && !n.isPinned) &&
                 (n.event != null || n.level == PriorityLevel.NORMAL || n.needsAttention)

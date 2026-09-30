@@ -26,6 +26,8 @@ import com.riyo.app.domain.engine.AppAttention
 import com.riyo.app.domain.engine.AppRuleState
 import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.engine.PrioritySuggestion
+import com.riyo.app.domain.engine.EventThread
+import com.riyo.app.domain.engine.EventThreads
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.CustomSpace
 import com.riyo.app.domain.model.ModeContext
@@ -406,6 +408,11 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
         val active = if (action == RuleAction.MUTE) rules.value.conversationMuted else rules.value.conversationPrioritized
         c.repository.setAttentionFor(RuleScope.CONVERSATION, n.packageName, n.appName, conv.name, if (active) null else action)
     }
+
+    /** The real-world event this notification belongs to, when it has more than one update. */
+    val thread: StateFlow<EventThread?> = combine(notification, c.repository.observeAll()) { n, all ->
+        n?.let { EventThreads.link(all)[it.id] }?.takeIf { it.updates > 1 }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
 
     /** The "treat as important?" question for this item's person or conversation, if Riyo has one. */
     val prioritySuggestion: StateFlow<PrioritySuggestion?> = combine(notification, c.repository.observePrioritySuggestions()) { n, list ->

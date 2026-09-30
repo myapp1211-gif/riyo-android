@@ -1,6 +1,7 @@
 package com.riyo.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,7 @@ fun NotificationDetailScreen(nav: Nav) {
     val spaceRule by vm.spaceRule.collectAsStateWithLifecycle()
     val suggestion by vm.spaceSuggestion.collectAsStateWithLifecycle()
     val prioritySuggestion by vm.prioritySuggestion.collectAsStateWithLifecycle()
+    val thread by vm.thread.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = rememberSnackbar()
@@ -216,6 +218,35 @@ fun NotificationDetailScreen(nav: Nav) {
                 }
             }
         } }
+
+        // One real-world event, several notifications: its updates in order (stages and times only).
+        thread?.let { t ->
+            item { Column {
+                SectionLabel("${t.kind.label} · ${t.stage.label}", Modifier.padding(start = 4.dp))
+                RiyoCard {
+                    t.items.zip(t.stages).forEach { (item, stage) ->
+                        val current = item.id == note.id
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = !current) { nav.notification(item.id) }.padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(
+                                if (item.id == t.latest.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+                            Spacer(Modifier.width(12.dp))
+                            Text(stage.label, style = if (current) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f))
+                            Text(formatTime(item.postedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(
+                        if (note.id == t.latest.id) "Attention shows only the latest update. Earlier ones stay in History."
+                        else "A newer update replaced this one in Attention. It stays in History.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            } }
+        }
 
         // What you can do with it: resolve it, or teach Riyo about this person / conversation.
         item { Column {

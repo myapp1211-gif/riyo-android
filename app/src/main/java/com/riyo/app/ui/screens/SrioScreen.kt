@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,12 +117,20 @@ fun SrioScreen(nav: Nav) {
     val s by vm.state.collectAsStateWithLifecycle()
     val tab by vm.tab.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<Insight?>(null) }
+    var propose by remember { mutableStateOf<Proposal?>(null) }
+    var goalFor by remember { mutableStateOf<Proposal?>(null) }
+    var picking by remember { mutableStateOf<String?>(null) }     // "experiment" or "goal"
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = LocalContext.current
+    val label: (String) -> String = { appLabel(context, it) }
     // Usage access is granted in system Settings: check again every time the user comes back.
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose { } }
 
     RiyoScaffold(
         title = "Srio",
         onBack = null,
+        snackbar = snackbar,
         header = if (s.loaded && s.ready) {
             {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -145,9 +154,10 @@ fun SrioScreen(nav: Nav) {
         }
         when (tab) {
             SrioTab.TODAY -> today(s, vm, nav) { open = it }
-            SrioTab.PATTERNS -> patterns(s, vm) { open = it }
-            SrioTab.PROFILE -> profile(s)
-            SrioTab.HISTORY -> history(s)
+            SrioTab.PATTERNS -> patterns(s, vm, onTry = { vm.tab.value = SrioTab.EXPERIMENTS }) { open = it }
+            SrioTab.EXPERIMENTS -> experiments(s, vm, label, onPropose = { propose = it },
+                onNewExperiment = { picking = "experiment" }, onNewGoal = { picking = "goal" })
+            SrioTab.PROGRESS -> { trends(s); profile(s); history(s) }
         }
         item {
             Column(Modifier.padding(horizontal = 4.dp, vertical = 12.dp)) {
@@ -158,6 +168,12 @@ fun SrioScreen(nav: Nav) {
         }
     }
     open?.let { InsightSheet(it) { open = null } }
+    propose?.let { p -> ApprovalDialog(p, s, vm, label) { msg -> propose = null; msg?.let { scope.launch { snackbar.showSnackbar(it) } } } }
+    goalFor?.let { p -> GoalDialog(p, vm, label) { goalFor = null } }
+    picking?.let { what ->
+        TemplatePicker(if (what == "goal") "New goal" else "New experiment", s,
+            onPick = { p -> picking = null; if (what == "goal") goalFor = p else propose = p }, onDismiss = { picking = null })
+    }
 }
 
 @Composable
@@ -266,6 +282,7 @@ private fun LazyListScope.today(s: SrioState, vm: SrioViewModel, nav: Nav, onIns
         return
     }
     item(key = "overview-${d.day}") { Overview(d, s.rollup, s.settings.notificationAnalysis) }
+    if (d.isToday) s.active.forEach { v -> item(key = "active-${v.experiment.id}") { ActiveLine(v) } }
     item(key = "rhythm-${d.day}") { Rhythm(d, s.lanes) }
     s.headline?.let { h -> item(key = "headline") { Observation(h) { onInsight(h) } } }
 
@@ -612,8 +629,16 @@ private fun RiyoItself(r: AppLine) {
 
 // ====================================================================== PATTERNS
 
-private fun LazyListScope.patterns(s: SrioState, vm: SrioViewModel, onInsight: (Insight) -> Unit) {
+private fun LazyListScope.patterns(s: SrioState, vm: SrioViewModel, onTry: () -> Unit, onInsight: (Insight) -> Unit) {
     item { Question("What pattern is emerging?") }
+    if (s.suggestions.isNotEmpty()) {
+        item {
+            RiyoCard(onClick = onTry) {
+                Text("Would you like to try something?", style = MaterialTheme.typography.titleSmall)
+                Muted("${s.suggestions.size} experiment${if (s.suggestions.size == 1) "" else "s"} based on these patterns. Nothing starts unless you choose it.", Modifier)
+            }
+        }
+    }
     s.patternsForming?.let { (have, need) ->
         item {
             RiyoCard {

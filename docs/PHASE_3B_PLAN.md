@@ -23,8 +23,8 @@ DEVICE_SHUTDOWN / STARTUP. Package names and times only.
 `notifications.postedAt`, package, conversation identity (for `ThreadResolver`), event type and
 level. Kept for the notification retention window (default 7 days, maximum 30).
 
-Riyo does **not** record when a notification was tapped or removed. `onNotificationRemoved(reason)`
-isn't stored, so "tapped" can't be measured; only timing can be.
+**Correction (Phase 3C audit):** Riyo *does* record taps. `onNotificationRemoved(REASON_CLICK)` sets
+`shadeReaction = OPENED` with its time. 3B used timing only; 3C adds exact taps to rollups.
 
 ## 4. Thread and conversation data
 

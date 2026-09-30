@@ -27,6 +27,8 @@ class AppContainer(context: Context) {
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
     /** App names and declared categories (for Srio). */
     val apps: com.riyo.app.data.repository.AppInfoSource = com.riyo.app.data.repository.AndroidAppInfo(context)
+    /** Phase 3C: goals and experiments the user chose (nothing here changes the phone by itself). */
+    val change = com.riyo.app.data.repository.ChangeRepository(database, settings)
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
@@ -48,11 +50,13 @@ class RiyoApplication : Application() {
             container.repository.backfillEvents()
             // Behaviour: catch up on usage Android recorded since last time (does nothing if it's off).
             runCatching { container.behaviour.collect() }
+            // Experiments: finish those whose days are over, and know which approved ones hold notifications.
+            runCatching { container.change.refresh() }
         }
     }
 }
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.11.0"
+    const val VERSION = "0.12.0"
 }

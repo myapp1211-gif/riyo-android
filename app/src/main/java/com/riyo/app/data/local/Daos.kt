@@ -354,3 +354,43 @@ interface UsageDao {
     @Query("DELETE FROM usage_days")
     suspend fun deleteAllDays()
 }
+
+/** Phase 3C: goals and experiments. */
+@Dao
+interface ChangeDao {
+    @Insert
+    suspend fun insertGoal(g: BehaviourGoalEntity): Long
+
+    @Update
+    suspend fun updateGoal(g: BehaviourGoalEntity)
+
+    @Query("SELECT * FROM behaviour_goals ORDER BY createdAt DESC")
+    fun observeGoals(): Flow<List<BehaviourGoalEntity>>
+
+    @Query("SELECT * FROM behaviour_goals")
+    suspend fun goals(): List<BehaviourGoalEntity>
+
+    @Insert
+    suspend fun insertExperiment(e: BehaviourExperimentEntity): Long
+
+    @Update
+    suspend fun updateExperiment(e: BehaviourExperimentEntity)
+
+    @Query("SELECT * FROM behaviour_experiments WHERE id = :id")
+    suspend fun experiment(id: Long): BehaviourExperimentEntity?
+
+    @Query("SELECT * FROM behaviour_experiments ORDER BY createdAt DESC")
+    fun observeExperiments(): Flow<List<BehaviourExperimentEntity>>
+
+    @Query("SELECT * FROM behaviour_experiments")
+    suspend fun experiments(): List<BehaviourExperimentEntity>
+
+    @Query("UPDATE behaviour_experiments SET heldCount = heldCount + 1 WHERE id = :id")
+    suspend fun countHeld(id: Long)
+
+    @Query("DELETE FROM behaviour_goals")
+    suspend fun deleteAllGoals()
+
+    @Query("DELETE FROM behaviour_experiments")
+    suspend fun deleteAllExperiments()
+}

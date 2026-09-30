@@ -29,6 +29,7 @@ fun DiagnosticsScreen(nav: Nav) {
     val vm: DiagnosticsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val r by vm.report.collectAsStateWithLifecycle()
     val b by vm.behaviour.collectAsStateWithLifecycle()
+    val ch by vm.change.collectAsStateWithLifecycle()
 
     RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
         val report = r ?: return@RiyoScaffold
@@ -110,6 +111,25 @@ fun DiagnosticsScreen(nav: Nav) {
                         "Longest single-app stretch (min)" to (r.longestMs / 60_000).toInt(),
                     ) } ?: emptyList()).toTypedArray(),
                 )
+            }
+        }
+        if (ch.first.isNotEmpty() || ch.second.isNotEmpty()) {
+            item { SectionLabel("Experiments & goals", Modifier.padding(start = 4.dp)) }
+            item {
+                RiyoCard {
+                    ch.first.forEach { e ->
+                        val r = e.result
+                        Text("${e.type.name} · ${e.status.name} · ${e.intervention.name} · ${e.durationDays} days from ${e.startDay}", style = MaterialTheme.typography.titleSmall)
+                        Text("${e.metric.kind.name}${e.metric.window?.let { " $it" } ?: ""} · baseline ${e.baseline?.median?.let { "%.1f".format(it) } ?: "–"} (${e.baseline?.days ?: 0} d)" +
+                            " · target ${e.target?.let { "%.1f".format(it) } ?: "–"} · result ${r?.value?.let { "%.1f".format(it) } ?: "–"} (${r?.days ?: 0} d)" +
+                            " · ${r?.confidence?.name ?: "–"} · held ${e.heldCount} · feedback ${e.feedback?.name ?: "–"}",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    ch.second.forEach { g ->
+                        Text("Goal ${g.metric.kind.name}${g.metric.window?.let { " $it" } ?: ""} · ${g.status.name} · baseline ${g.baseline?.median?.let { "%.1f".format(it) } ?: "–"} · target ${"%.1f".format(g.target)}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
         candidates("False-positive candidates", report.falsePositives, nav)

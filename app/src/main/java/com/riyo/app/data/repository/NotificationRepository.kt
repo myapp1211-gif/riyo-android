@@ -270,6 +270,9 @@ class NotificationRepository(
 
     // ---------------------------------------------------------------- user actions
 
+    /** One stored notification (for the listener's Phase 3C hold check). */
+    suspend fun get(id: Long): RiyoNotification? = dao.getById(id)?.toDomain()
+
     suspend fun markOpened(id: Long) {
         val e = dao.getById(id) ?: return
         if (e.isRead) return

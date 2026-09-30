@@ -67,6 +67,19 @@ data class BehaviourSettings(
     val appCategories: Map<String, String> = emptyMap(),
     /** Pattern prompts you answered "Not now" to (pattern key → hidden until). */
     val patternsHidden: Map<String, Long> = emptyMap(),
+    /** Phase 3C: Riyo may suggest experiments (only from patterns with evidence). */
+    val allowSuggestions: Boolean = true,
+    /** Phase 3C: Riyo may hold low-priority notifications for experiments you approved. Off by default. */
+    val allowHold: Boolean = false,
+    /** Phase 3C: how long a new experiment runs, unless you choose otherwise. */
+    val experimentDays: Int = 7,
+    /** Phase 3C: your preferred quiet and focus periods (start hour to end hour), used as defaults. */
+    val quietWindow: Pair<Int, Int>? = null,
+    val focusWindow: Pair<Int, Int>? = null,
+    /** Phase 3C: show an active experiment on Home (off by default: Riyo shouldn't pull you back in). */
+    val homeInsights: Boolean = false,
+    /** Phase 3C: what Riyo learned from your explicit answers to suggestions. */
+    val memory: com.riyo.app.domain.behaviour.SuggestionMemory = com.riyo.app.domain.behaviour.SuggestionMemory(),
 )
 
 /** What Behaviour measurement needs from settings (lets tests run without DataStore). */
@@ -109,6 +122,13 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val patternsHidden = stringSetPreferencesKey("behaviour_patterns_hidden")
         val modeHistory = stringSetPreferencesKey("mode_history")
         val modeHistorySince = longPreferencesKey("mode_history_since")
+        val allowSuggestions = booleanPreferencesKey("behaviour_allow_suggestions")
+        val allowHold = booleanPreferencesKey("behaviour_allow_hold")
+        val experimentDays = intPreferencesKey("behaviour_experiment_days")
+        val quietWindow = stringPreferencesKey("behaviour_quiet_window")
+        val focusWindow = stringPreferencesKey("behaviour_focus_window")
+        val homeInsights = booleanPreferencesKey("behaviour_home_insights")
+        val suggestionMemory = stringSetPreferencesKey("behaviour_suggestion_memory")
     }
 
     private companion object {
@@ -140,6 +160,13 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 measurementVersion = p[Keys.usageVersion] ?: 0,
                 appCategories = pairs(p[Keys.appCategories]),
                 patternsHidden = pairs(p[Keys.patternsHidden]).mapNotNull { (k, v) -> v.toLongOrNull()?.let { k to it } }.toMap(),
+                allowSuggestions = p[Keys.allowSuggestions] ?: true,
+                allowHold = p[Keys.allowHold] ?: false,
+                experimentDays = p[Keys.experimentDays] ?: 7,
+                quietWindow = window(p[Keys.quietWindow]),
+                focusWindow = window(p[Keys.focusWindow]),
+                homeInsights = p[Keys.homeInsights] ?: false,
+                memory = memory(p[Keys.suggestionMemory]),
             ),
         )
     }
@@ -194,6 +221,41 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setBehaviourPerApp(v: Boolean) = store.edit { it[Keys.behaviourPerApp] = v }
     suspend fun setBehaviourHistory(v: Boolean) = store.edit { it[Keys.behaviourHistory] = v }
     suspend fun setBehaviourNotifications(v: Boolean) = store.edit { it[Keys.behaviourNotifications] = v }
+
+    // ------------------------------------------------------------ Phase 3C preferences
+
+    suspend fun setAllowSuggestions(v: Boolean) = store.edit { it[Keys.allowSuggestions] = v }
+    suspend fun setAllowHold(v: Boolean) = store.edit { it[Keys.allowHold] = v }
+    suspend fun setExperimentDays(v: Int) = store.edit { it[Keys.experimentDays] = v.coerceIn(3, 28) }
+    suspend fun setQuietWindow(w: Pair<Int, Int>?) = store.edit { if (w == null) it.remove(Keys.quietWindow) else it[Keys.quietWindow] = "${w.first}-${w.second}" }
+    suspend fun setFocusWindow(w: Pair<Int, Int>?) = store.edit { if (w == null) it.remove(Keys.focusWindow) else it[Keys.focusWindow] = "${w.first}-${w.second}" }
+    suspend fun setHomeInsights(v: Boolean) = store.edit { it[Keys.homeInsights] = v }
+
+    /** Changes what Riyo learned from your answers (and only from your answers). */
+    suspend fun updateMemory(change: (com.riyo.app.domain.behaviour.SuggestionMemory) -> com.riyo.app.domain.behaviour.SuggestionMemory) =
+        store.edit { it[Keys.suggestionMemory] = encodeMemory(change(memory(it[Keys.suggestionMemory]))) }
+
+    suspend fun resetMemory() = store.edit { it.remove(Keys.suggestionMemory) }
+
+    private fun window(s: String?): Pair<Int, Int>? = s?.split('-')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+
+    private fun memory(stored: Set<String>?): com.riyo.app.domain.behaviour.SuggestionMemory {
+        fun counts(tag: String) = stored.orEmpty().mapNotNull { e ->
+            val p = e.split('|')
+            val t = com.riyo.app.domain.behaviour.ExperimentType.entries.firstOrNull { it.name == p.getOrNull(1) }
+            if (p.size == 3 && p[0] == tag && t != null) t to (p[2].toIntOrNull() ?: 0) else null
+        }.toMap()
+        val hidden = stored.orEmpty().mapNotNull { e ->
+            val p = e.split('|')
+            if (p.size == 3 && p[0] == "H") p[1] to (p[2].toLongOrNull() ?: 0L) else null
+        }.toMap()
+        return com.riyo.app.domain.behaviour.SuggestionMemory(counts("A"), counts("D"), counts("U"), counts("N"), hidden)
+    }
+
+    private fun encodeMemory(m: com.riyo.app.domain.behaviour.SuggestionMemory): Set<String> =
+        m.accepted.map { "A|${it.key.name}|${it.value}" }.toSet() + m.declined.map { "D|${it.key.name}|${it.value}" } +
+            m.useful.map { "U|${it.key.name}|${it.value}" } + m.notUseful.map { "N|${it.key.name}|${it.value}" } +
+            m.hidden.filterValues { it > System.currentTimeMillis() }.map { "H|${it.key}|${it.value}" }
 
     /** Set (or with null, clear) what an app is for. */
     suspend fun setAppCategory(pkg: String, category: String?) = store.edit { p ->

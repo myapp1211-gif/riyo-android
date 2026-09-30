@@ -7,6 +7,8 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.behaviour.HoldPolicy
+import com.riyo.app.domain.behaviour.HoldProtection
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RawNotification
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +105,29 @@ class RiyoNotificationListener : NotificationListenerService() {
             clearedByRiyo.add(sbn.key)
             runCatching { cancelNotification(sbn.key) }
         }
+        else runCatching { holdIfApproved(sbn, result.id, result.level) }
+    }
+
+    /**
+     * Phase 3C: during an experiment the user approved (and only with "Riyo may hold notifications"
+     * on), a new notification Riyo rated Low or Noise is snoozed until the window ends; Android shows
+     * it again then. Protected items (calls, alarms, codes, money, security, pinned) are never held.
+     * Android has already played its sound by now: this keeps the shade calm, it doesn't silence.
+     */
+    private suspend fun holdIfApproved(sbn: StatusBarNotification, id: Long, level: PriorityLevel) {
+        val change = container.change
+        if (change.holding.isEmpty()) return
+        val n = container.repository.get(id) ?: return
+        val allowed = container.settings.current().behaviour.allowHold
+        val protected = HoldProtection.isProtected(n, sbn.notification?.category)
+        val now = System.currentTimeMillis()
+        val ms = HoldPolicy.holdFor(level, protected, allowed, change.holding, now, java.time.ZoneId.systemDefault()) ?: return
+        val experiment = change.holding.firstOrNull { e ->
+            val t = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault())
+            e.holdsAt(t.toLocalDate(), t.hour)
+        } ?: return
+        snoozeNotification(sbn.key, ms)
+        change.countHeld(experiment.id)
     }
 
     private fun shouldCapture(sbn: StatusBarNotification): Boolean {

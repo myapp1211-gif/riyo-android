@@ -15,6 +15,7 @@ import com.riyo.app.domain.engine.ListenerHealth
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,6 +114,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(nav: Nav) {
     val vm: HomeViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val experiment by vm.activeExperiment.collectAsStateWithLifecycle()
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val granted = rememberNotificationAccess()
@@ -175,6 +177,13 @@ fun HomeScreen(nav: Nav) {
                 }
             }
 
+            experiment?.let { e ->
+                item {
+                    Text("Experiment: ${e.title} · day ${e.dayNumber(java.time.LocalDate.now())} of ${e.durationDays}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp).clickable { nav.to(Routes.SRIO) })
+                }
+            }
             if (snap != null) {
                 // What matters, in one line.
                 item { SectionLabel("Your attention", Modifier.padding(start = 2.dp, top = 4.dp)) }

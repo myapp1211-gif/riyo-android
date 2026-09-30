@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
-        UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class],
-    version = 9,
+        UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
+        BehaviourGoalEntity::class, BehaviourExperimentEntity::class],
+    version = 10,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun reminders(): ReminderDao
     abstract fun ruleLog(): RuleLogDao
     abstract fun usage(): UsageDao
+    abstract fun change(): ChangeDao
 
     companion object {
         /**
@@ -212,7 +214,31 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        /**
+         * v9 (0.11) → v10 (Phase 3C): goals and experiments tables, and exact notification taps in the
+         * daily rollups. Additive: nothing existing is touched.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE behaviour_days ADD COLUMN tapped INTEGER")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS behaviour_goals (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL,
+                       metric TEXT NOT NULL, baseline REAL, baselineLow REAL, baselineHigh REAL, baselineDays INTEGER NOT NULL,
+                       target REAL NOT NULL, startDay TEXT NOT NULL, endDay TEXT, status TEXT NOT NULL, createdAt INTEGER NOT NULL,
+                       updatedAt INTEGER NOT NULL)"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS behaviour_experiments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, goalId INTEGER,
+                       type TEXT NOT NULL, title TEXT NOT NULL, hypothesis TEXT NOT NULL, intervention TEXT NOT NULL, metric TEXT NOT NULL,
+                       target REAL, durationDays INTEGER NOT NULL, startDay TEXT NOT NULL, status TEXT NOT NULL, baseline REAL,
+                       baselineLow REAL, baselineHigh REAL, baselineDays INTEGER NOT NULL, baselineScreenMin REAL, approvedAt INTEGER,
+                       resultValue REAL, resultDays INTEGER, resultScreenMin REAL, resultConfidence TEXT, feedback TEXT, ease TEXT,
+                       keep INTEGER, timeUse TEXT, heldCount INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"""
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
 
         const val NAME = "riyo.db"
 

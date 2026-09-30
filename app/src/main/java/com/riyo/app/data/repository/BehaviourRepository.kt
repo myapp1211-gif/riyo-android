@@ -73,8 +73,9 @@ class BehaviourRepository(
          * 2: a screen of an app stopping late no longer ends the app's session (real-device fix).
          * 3: screen-on periods are stored too (quick checks, returns, switching).
          * 4: daily behaviour rollups (Phase 3B), built for every day whose sessions are still kept.
+         * 5: rollups also count notifications opened from the shade (exact taps, Phase 3C).
          */
-        const val MEASUREMENT_VERSION = 4
+        const val MEASUREMENT_VERSION = 5
         const val KIND_APP = "APP"
         const val KIND_UNLOCK = "UNLOCK"
         const val KIND_SCREEN = "SCREEN"
@@ -134,7 +135,7 @@ class BehaviourRepository(
             // upgrade to rollups, every day whose sessions are still kept.
             val today = DailyAggregator.dayOf(now, zone)
             var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
-            if (before in 2 until 4) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
+            if (before in 2 until MEASUREMENT_VERSION) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
             while (!day.isAfter(today)) {
                 saveDay(day, zone, firstMeasured, now, build.open, settings, modes)
                 day = day.plusDays(1)
@@ -186,7 +187,7 @@ class BehaviourRepository(
         val marks = if (s.notificationAnalysis) {
             db.notifications().getSince(from).filter { it.postedAt < to }.map { e ->
                 val n = e.toDomain()
-                NotificationMark(n.packageName, ThreadResolver.threadId(n), n.postedAt)
+                NotificationMark(n.packageName, ThreadResolver.threadId(n), n.postedAt, opened = e.shadeReaction == com.riyo.app.domain.model.ShadeReaction.OPENED.ordinal)
             }
         } else null
         val r = Rollups.compute(
@@ -264,7 +265,7 @@ internal fun DayRollup.toEntity(now: Long) = BehaviourDayEntity(
     bursts = bursts, burstNotifications = burstNotifications, linked = linked, respondedBursts = respondedBursts,
     lateNightMs = lateNightMs, focusMs = focusMs, focusChecks = focusChecks, focusSwitches = focusSwitches, focusLinked = focusLinked,
     hourScreenMin = hourScreenMin.enc(), hourUnlocks = hourUnlocks.enc(), hourChecks = hourChecks.enc(), hourShort = hourShort.enc(),
-    hourSwitches = hourSwitches.enc(), hourLinked = hourLinked?.enc(), hourBursts = hourBursts?.enc(), updatedAt = now,
+    hourSwitches = hourSwitches.enc(), hourLinked = hourLinked?.enc(), hourBursts = hourBursts?.enc(), updatedAt = now, tapped = tapped,
 )
 
 internal fun BehaviourDayEntity.toRollup() = DayRollup(
@@ -275,5 +276,5 @@ internal fun BehaviourDayEntity.toRollup() = DayRollup(
     bursts = bursts, burstNotifications = burstNotifications, linked = linked, respondedBursts = respondedBursts,
     lateNightMs = lateNightMs, focusMs = focusMs, focusChecks = focusChecks, focusSwitches = focusSwitches, focusLinked = focusLinked,
     hourScreenMin = hourScreenMin.dec(), hourUnlocks = hourUnlocks.dec(), hourChecks = hourChecks.dec(), hourShort = hourShort.dec(),
-    hourSwitches = hourSwitches.dec(), hourLinked = hourLinked?.dec(), hourBursts = hourBursts?.dec(),
+    hourSwitches = hourSwitches.dec(), hourLinked = hourLinked?.dec(), hourBursts = hourBursts?.dec(), tapped = tapped,
 )

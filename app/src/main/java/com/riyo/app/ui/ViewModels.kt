@@ -139,6 +139,12 @@ data class HomeState(
  * ✓ handled and "Not important" on every item, then Spaces.
  */
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
+    /** Phase 3C: an active experiment, only if you chose to see it on Home (off by default). */
+    val activeExperiment: StateFlow<com.riyo.app.domain.behaviour.Experiment?> =
+        combine(c.settings.settings, c.change.observeExperiments()) { s, e ->
+            if (!s.behaviour.homeInsights) null else e.firstOrNull { it.status == com.riyo.app.domain.behaviour.ExperimentStatus.ACTIVE }
+        }.stateIn(viewModelScope, WhileSubscribed, null)
+
     private val extras = combine(c.repository.observeReminders(), c.repository.observeRules(), c.repository.observeLearningRows()) { r, rules, rows ->
         Triple(r, rules, rows.count { it.key.isNotEmpty() && !it.key.startsWith("conv:") })
     }
@@ -263,6 +269,10 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 // ============================================================== Diagnostics (developer)
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
+    /** Phase 3C: goals and experiments as numbers only. */
+    val change: StateFlow<Pair<List<com.riyo.app.domain.behaviour.Experiment>, List<com.riyo.app.domain.behaviour.Goal>>> =
+        combine(c.change.observeExperiments(), c.change.observeGoals()) { e, g -> e to g }.stateIn(viewModelScope, WhileSubscribed, emptyList<com.riyo.app.domain.behaviour.Experiment>() to emptyList())
+
     /** Phase 3B: the latest measured day, as counts (null when Behaviour is off or nothing is measured yet). */
     val behaviour: StateFlow<Pair<com.riyo.app.domain.behaviour.DayUsage, com.riyo.app.domain.behaviour.DayRollup?>?> =
         combine(c.behaviour.observeDays(1), c.behaviour.observeRollups(1)) { d, r -> d.firstOrNull()?.let { it to r.firstOrNull()?.takeIf { x -> x.day == it.day } } }

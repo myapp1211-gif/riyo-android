@@ -100,7 +100,7 @@ class Phase3BRepositoryTest {
         use("wa", 9, 0, 9, 30)
         prefs.s = prefs.s.copy(measurementVersion = 3)
         repo.collect()
-        assertEquals(4, prefs.s.measurementVersion)
+        assertEquals(BehaviourRepository.MEASUREMENT_VERSION, prefs.s.measurementVersion)
         assertNotNull(repo.rollups().singleOrNull { it.day == today })
     }
 

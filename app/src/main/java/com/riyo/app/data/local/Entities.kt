@@ -294,4 +294,61 @@ data class BehaviourDayEntity(
     val hourLinked: String?,
     val hourBursts: String?,
     val updatedAt: Long,
+    /** Phase 3C: notifications opened from the shade that day (exact); null = not measured. */
+    val tapped: Int? = null,
+)
+
+/** Phase 3C: a goal the user set. A measurable metric (encoded `MetricSpec`) and a target; numbers only. */
+@Entity(tableName = "behaviour_goals")
+data class BehaviourGoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val metric: String,
+    val baseline: Double?,
+    val baselineLow: Double?,
+    val baselineHigh: Double?,
+    val baselineDays: Int,
+    val target: Double,
+    val startDay: String,
+    val endDay: String?,
+    val status: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/**
+ * Phase 3C: an experiment the user approved (or a proposal awaiting approval). Stores the plan, the
+ * baseline, and, once over, the frozen result and the user's own feedback. Numbers, windows and at
+ * most a package name: never notification content.
+ */
+@Entity(tableName = "behaviour_experiments")
+data class BehaviourExperimentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long?,
+    val type: String,
+    val title: String,
+    val hypothesis: String,
+    val intervention: String,
+    val metric: String,
+    val target: Double?,
+    val durationDays: Int,
+    val startDay: String,
+    val status: String,
+    val baseline: Double?,
+    val baselineLow: Double?,
+    val baselineHigh: Double?,
+    val baselineDays: Int,
+    val baselineScreenMin: Double?,
+    val approvedAt: Long?,
+    val resultValue: Double?,
+    val resultDays: Int?,
+    val resultScreenMin: Double?,
+    val resultConfidence: String?,
+    val feedback: String?,
+    val ease: String?,
+    val keep: Boolean?,
+    val timeUse: String?,
+    val heldCount: Int,
+    val createdAt: Long,
+    val updatedAt: Long,
 )

@@ -37,7 +37,7 @@ data class BehaviourThresholds(
 )
 
 /** A notification as Behaviour sees it: which app, which thread, when. Never its content. */
-data class NotificationMark(val packageName: String, val threadId: String, val postedAt: Long)
+data class NotificationMark(val packageName: String, val threadId: String, val postedAt: Long, val opened: Boolean = false)
 
 /** A period in one attention mode (from mode history). */
 data class ModePeriod(val mode: String, val start: Long, val end: Long)
@@ -79,6 +79,8 @@ data class DayRollup(
     val hourSwitches: List<Int>,
     val hourLinked: List<Int>?,
     val hourBursts: List<Int>?,
+    /** Notifications opened by tapping them in the shade (exact, as Android reports it); null = analysis off. */
+    val tapped: Int? = null,
 ) {
     val responseRate: Double? get() = if (bursts != null && bursts > 0 && respondedBursts != null) respondedBursts.toDouble() / bursts else null
     val screenMin: Int get() = hourScreenMin.sum()
@@ -209,6 +211,7 @@ object Rollups {
             hourSwitches = hourSwitches,
             hourLinked = linkedSessions?.let { l -> perHour(l.map { it.start }) },
             hourBursts = bursts?.let { b -> perHour(b.map { it.start }) },
+            tapped = marks?.count { it.opened },
         )
     }
 }

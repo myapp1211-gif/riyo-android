@@ -2,10 +2,13 @@ package com.riyo.app.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ fun BehaviourSettingsScreen(nav: Nav) {
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmHold by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { vm.refreshAccess(); onPauseOrDispose { } }
 
     RiyoScaffold(title = "Behaviour & privacy", onBack = nav::back, snackbar = snackbar) {
@@ -69,6 +73,50 @@ fun BehaviourSettingsScreen(nav: Nav) {
                     s.notificationAnalysis, vm::setNotifications)
             }
         }
+        item { SectionLabel("Experiments", Modifier.padding(start = 4.dp, top = 8.dp)) }
+        item {
+            RiyoCard {
+                ToggleRow("Suggest experiments",
+                    "Only when a pattern has evidence behind it. You decide every time; nothing starts without your yes.",
+                    s.allowSuggestions, vm::setSuggestions)
+                Spacer(Modifier.height(14.dp))
+                ToggleRow("Riyo may hold notifications for approved experiments",
+                    "Only during an experiment you approve, only notifications Riyo rated Low, returned when the window ends. " +
+                        "Calls, alarms, codes, money and security always come through. Android has already played the sound; this doesn't silence your phone.",
+                    s.allowHold) { v -> if (v) confirmHold = true else vm.setAllowHold(false) }
+                Spacer(Modifier.height(14.dp))
+                ToggleRow("Show an active experiment on Home",
+                    "One quiet line. Off by default: Riyo shouldn't pull you back into the app.",
+                    s.homeInsights, vm::setHome)
+                Spacer(Modifier.height(14.dp))
+                Text("Experiment length", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(3, 7, 14).forEach { d -> FilterChip(s.experimentDays == d, { vm.setDays(d) }, { Text("$d days") }) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Preferred quiet period", style = MaterialTheme.typography.titleSmall)
+                WindowChips(s.quietWindow, listOf(21 to 22, 22 to 23, 20 to 22), vm::setQuiet)
+                Spacer(Modifier.height(10.dp))
+                Text("Preferred focus period", style = MaterialTheme.typography.titleSmall)
+                WindowChips(s.focusWindow, listOf(9 to 11, 10 to 12, 14 to 16), vm::setFocus)
+            }
+        }
+        item {
+            RiyoCard {
+                Text("What Riyo learned about suggestions", style = MaterialTheme.typography.titleSmall)
+                val m = s.memory
+                val lines = com.riyo.app.domain.behaviour.ExperimentType.entries.mapNotNull { t ->
+                    val parts = listOfNotNull(
+                        m.accepted[t]?.let { "tried $it" }, m.declined[t]?.let { "not now $it" },
+                        m.useful[t]?.let { "useful $it" }, m.notUseful[t]?.let { "not useful $it" },
+                    )
+                    if (parts.isEmpty()) null else "${t.label}: ${parts.joinToString(", ")}" + if (!m.allows(t)) " (not suggested again)" else ""
+                }
+                Text(if (lines.isEmpty()) "Nothing yet. Riyo learns only from your answers, never from how often you open it."
+                else lines.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (lines.isNotEmpty()) TextButton(onClick = vm::resetMemory) { Text("Reset") }
+            }
+        }
         item { SectionLabel("Android permission", Modifier.padding(start = 4.dp, top = 8.dp)) }
         item {
             NavRow(
@@ -92,11 +140,25 @@ fun BehaviourSettingsScreen(nav: Nav) {
         }
     }
 
+    if (confirmHold) {
+        AlertDialog(
+            onDismissRequest = { confirmHold = false },
+            title = { Text("Allow Riyo to hold notifications?") },
+            text = {
+                Text("Only for experiments you approve, only during their time window, and only notifications Riyo rated Low. " +
+                    "They come back when the window ends. Calls, alarms, codes, money, security and pinned items are never held. " +
+                    "Riyo doesn't change Do Not Disturb or any system setting. You can turn this off at any time.")
+            },
+            confirmButton = { TextButton(onClick = { confirmHold = false; vm.setAllowHold(true) }) { Text("Allow") } },
+            dismissButton = { TextButton(onClick = { confirmHold = false }) { Text("Cancel") } },
+        )
+    }
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear Behaviour history?") },
-            text = { Text("All measured screen time, sessions and daily totals are deleted from this phone. Notifications and rules are kept.") },
+            text = { Text("All measured screen time, sessions, daily totals, goals and experiments are deleted from this phone. Notifications and rules are kept.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
@@ -105,5 +167,16 @@ fun BehaviourSettingsScreen(nav: Nav) {
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun WindowChips(current: Pair<Int, Int>?, options: List<Pair<Int, Int>>, onPick: (Pair<Int, Int>?) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(current == null, { onPick(null) }, { Text("None") })
+        options.forEach { w ->
+            FilterChip(current == w, { onPick(w) }, { Text(com.riyo.app.domain.behaviour.SrioText.window(w.first, w.second)) })
+        }
     }
 }

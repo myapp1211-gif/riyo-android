@@ -50,7 +50,18 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class SrioTab(val label: String) { TODAY("Today"), PATTERNS("Patterns"), PROFILE("Profile"), HISTORY("History") }
+enum class SrioTab(val label: String) { TODAY("Today"), PATTERNS("Patterns"), EXPERIMENTS("Experiments"), PROGRESS("Progress") }
+
+/** An experiment with where it stands (live while active, frozen once over). */
+data class ExperimentView(
+    val experiment: com.riyo.app.domain.behaviour.Experiment,
+    val result: com.riyo.app.domain.behaviour.ExperimentResult?,
+    val dayNumber: Int,
+    val daysLeft: Int,
+)
+
+/** A goal with its current value (mean of recent complete days since it started). */
+data class GoalView(val goal: com.riyo.app.domain.behaviour.Goal, val current: Double?, val days: Int, val met: Boolean, val progress: Float)
 
 /** One past day in History: its totals, and its rollup when there is one. */
 data class HistoryDay(val day: LocalDate, val screenMs: Long, val sessions: Int, val complete: Boolean, val rollup: DayRollup?)
@@ -79,8 +90,20 @@ data class SrioState(
     val types: List<TypeSummary> = emptyList(),
     /** The previous days, newest first (up to 30). */
     val history: List<HistoryDay> = emptyList(),
+    /** Phase 3C. */
+    val suggestions: List<com.riyo.app.domain.behaviour.Suggestion> = emptyList(),
+    val experiments: List<ExperimentView> = emptyList(),
+    val goals: List<GoalView> = emptyList(),
+    val trends: List<com.riyo.app.domain.behaviour.Trend> = emptyList(),
+    val trendDaysNeeded: Int = 0,
+    /** Apps used recently (for "one app" experiments and goals), most used first. */
+    val recentApps: List<Pair<String, String>> = emptyList(),
     val now: Long = System.currentTimeMillis(),
 ) {
+    val active: List<ExperimentView> get() = experiments.filter { it.experiment.status == com.riyo.app.domain.behaviour.ExperimentStatus.ACTIVE }
+    val finished: List<ExperimentView> get() = experiments.filter {
+        it.experiment.status == com.riyo.app.domain.behaviour.ExperimentStatus.COMPLETED || it.experiment.status == com.riyo.app.domain.behaviour.ExperimentStatus.STOPPED
+    }
     val ready: Boolean get() = settings.enabled && access
 }
 
@@ -102,12 +125,20 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     private data class Input(
         val s: BehaviourSettings, val days: List<DayUsage>, val rollups: List<DayRollup>,
         val sel: LocalDate?, val access: Boolean, val now: Long, val evidence: Map<String, AppEvidence>,
+        val experiments: List<com.riyo.app.domain.behaviour.Experiment>, val goals: List<com.riyo.app.domain.behaviour.Goal>,
+    )
+
+    private data class Stored(
+        val s: BehaviourSettings, val days: List<DayUsage>, val rollups: List<DayRollup>,
+        val experiments: List<com.riyo.app.domain.behaviour.Experiment>, val goals: List<com.riyo.app.domain.behaviour.Goal>,
     )
 
     val state: StateFlow<SrioState> = combine(
-        combine(c.settings.settings, c.behaviour.observeDays(60), c.behaviour.observeRollups(60)) { p, d, r -> Triple(p.behaviour, d, r) },
+        combine(c.settings.settings, c.behaviour.observeDays(60), c.behaviour.observeRollups(60), c.change.observeExperiments(), c.change.observeGoals()) {
+            p, d, r, e, g -> Stored(p.behaviour, d, r, e, g)
+        },
         selected, access, ticker, evidence,
-    ) { (s, days, rollups), sel, hasAccess, now, ev -> Input(s, days, rollups, sel, hasAccess, now, ev) }
+    ) { st, sel, hasAccess, now, ev -> Input(st.s, st.days, st.rollups, sel, hasAccess, now, ev, st.experiments, st.goals) }
         .mapLatest { build(it) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SrioState())
@@ -194,8 +225,61 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
             profile = BehaviourProfile.build(profileDays, shares),
             types = DayTypes.summarize(i.rollups, complete),
             history = i.days.filter { it.day < today }.take(30).map { HistoryDay(it.day, it.screenTimeMs, it.sessions, it.complete, rollupOf[it.day]) },
+        ).withChange(i, patterns, today, appDays)
+    }
+
+    /** Phase 3C: suggestions (from evidence), experiments, goals and trends. Measured from stored daily data only. */
+    private suspend fun SrioState.withChange(
+        i: Input, patterns: List<BehaviourPattern>, today: LocalDate, appDays: Map<LocalDate, List<com.riyo.app.domain.behaviour.AppUsage>>,
+    ): SrioState {
+        val data = c.change.days()
+        val views = i.experiments.filter { it.status != com.riyo.app.domain.behaviour.ExperimentStatus.EXPIRED }.map { e ->
+            ExperimentView(e, c.change.resultOf(e, data), e.dayNumber(today), e.daysLeft(today))
+        }
+        val goals = i.goals.filter { it.status == com.riyo.app.domain.behaviour.GoalStatus.ACTIVE || it.status == com.riyo.app.domain.behaviour.GoalStatus.COMPLETED }
+            .map { g ->
+                val cur = com.riyo.app.domain.behaviour.Goals.current(g, data)
+                GoalView(g, cur?.first, cur?.second ?: 0, cur?.let { com.riyo.app.domain.behaviour.Goals.met(g, it.first) } == true,
+                    cur?.let { com.riyo.app.domain.behaviour.Goals.progress(g, it.first) } ?: 0f)
+            }
+        val suggestions = if (!i.s.allowSuggestions) emptyList()
+        else com.riyo.app.domain.behaviour.Suggestions.from(patterns, i.s.memory, i.experiments, i.now, c.apps::label)
+        val recentApps = appDays.filterKeys { it >= today.minusDays(7) }.values.flatten().filter { it.packageName != c.apps.ownPackage }
+            .groupBy { it.packageName }.mapValues { (_, l) -> l.sumOf { it.sessions } }.entries.sortedByDescending { it.value }.take(8)
+            .map { it.key to c.apps.label(it.key) }
+        return copy(
+            suggestions = suggestions, experiments = views, goals = goals,
+            trends = com.riyo.app.domain.behaviour.Trends.of(data, today),
+            trendDaysNeeded = com.riyo.app.domain.behaviour.Trends.needed(data, today),
+            recentApps = recentApps,
         )
     }
+
+    // ------------------------------------------------------------ Phase 3C actions (every start needs approved = true)
+
+    /** The user approved this experiment in the confirmation dialog. */
+    fun start(
+        type: com.riyo.app.domain.behaviour.ExperimentType, title: String, hypothesis: String, metric: com.riyo.app.domain.behaviour.MetricSpec,
+        intervention: com.riyo.app.domain.behaviour.Intervention, days: Int, target: Double?, approved: Boolean, onDone: (String) -> Unit,
+    ) = viewModelScope.launch {
+        val (_, problem) = c.change.start(type, title, hypothesis, metric, intervention, days, target, approved)
+        onDone(problem?.message ?: "Experiment started. Riyo will measure it; nothing else changes${
+            if (intervention == com.riyo.app.domain.behaviour.Intervention.HOLD_LOW_PRIORITY) " except holding low-priority notifications in its window" else ""}.")
+    }
+
+    fun notNow(s: com.riyo.app.domain.behaviour.Suggestion) = viewModelScope.launch { c.change.decline(s) }
+    fun stop(id: Long) = viewModelScope.launch { c.change.stop(id) }
+    fun feedback(id: Long, f: com.riyo.app.domain.behaviour.Feedback) = viewModelScope.launch { c.change.feedback(id, f) }
+    fun reflect(id: Long, ease: com.riyo.app.domain.behaviour.Ease?, keep: Boolean?, timeUse: List<com.riyo.app.domain.behaviour.TimeUse>?) =
+        viewModelScope.launch { c.change.reflect(id, ease, keep, timeUse) }
+    fun createGoal(title: String, metric: com.riyo.app.domain.behaviour.MetricSpec, target: Double, days: Int?) = viewModelScope.launch {
+        c.change.createGoal(title, metric, target, days?.let { LocalDate.now().plusDays(it - 1L) })
+    }
+    fun setGoalStatus(id: Long, s: com.riyo.app.domain.behaviour.GoalStatus) = viewModelScope.launch { c.change.setGoalStatus(id, s) }
+
+    /** A baseline preview for the create sheet (what "your usual" is before starting). */
+    suspend fun baselineFor(metric: com.riyo.app.domain.behaviour.MetricSpec): com.riyo.app.domain.behaviour.MetricBaseline? =
+        com.riyo.app.domain.behaviour.ExperimentMath.baseline(metric, c.change.days(), LocalDate.now())
 
     /** Your usual by this time of day, from rollups' hourly minutes (no raw sessions re-read). */
     private fun usualByNow(days: List<DayUsage>, rollups: Map<LocalDate, DayRollup>, today: LocalDate, now: Long, zone: ZoneId, todayMs: Long): TodayVsUsual? {
@@ -228,6 +312,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     fun refresh() = viewModelScope.launch {
         access.value = c.behaviour.hasAccess()
         if (access.value) c.behaviour.collectIfDue(minIntervalMs = 60_000L)   // incremental; at most once a minute
+        c.change.refresh()                                                      // finish experiments whose days are over
     }
 
     /** The last step of setup: the user chose to turn Behaviour measurement on. */
@@ -255,7 +340,16 @@ class BehaviourSettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setPerApp(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourPerApp(v); c.behaviour.collect() }
     fun setHistory(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourHistory(v); c.behaviour.collect() }
     fun setNotifications(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourNotifications(v); c.behaviour.rebuildRollups() }
-    fun clearHistory(onDone: () -> Unit) = viewModelScope.launch { c.behaviour.clearHistory(); onDone() }
+    fun clearHistory(onDone: () -> Unit) = viewModelScope.launch { c.behaviour.clearHistory(); c.change.clearAll(); onDone() }
+
+    // Phase 3C
+    fun setSuggestions(v: Boolean) = viewModelScope.launch { c.settings.setAllowSuggestions(v) }
+    fun setAllowHold(v: Boolean) = viewModelScope.launch { c.settings.setAllowHold(v); c.change.refreshHolding() }
+    fun setHome(v: Boolean) = viewModelScope.launch { c.settings.setHomeInsights(v) }
+    fun setDays(v: Int) = viewModelScope.launch { c.settings.setExperimentDays(v) }
+    fun setQuiet(w: Pair<Int, Int>?) = viewModelScope.launch { c.settings.setQuietWindow(w) }
+    fun setFocus(w: Pair<Int, Int>?) = viewModelScope.launch { c.settings.setFocusWindow(w) }
+    fun resetMemory() = viewModelScope.launch { c.settings.resetMemory() }
 }
 
 /**

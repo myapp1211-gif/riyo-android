@@ -8,3 +8,11 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Real device data must never be committed (notification content, OTPs, bank alerts)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+device-data/
+validation-reports/

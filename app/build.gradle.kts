@@ -31,10 +31,35 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     buildFeatures { compose = true }
+
+    // Room migration tests run on the JVM (Robolectric) and read the exported schemas as assets.
+    // The schema JSON is table/column definitions only, no user data.
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Privacy guard: Riyo must never be able to reach the network. Libraries can add permissions
+// through manifest merging, so check the *merged* manifest and fail the build if INTERNET appears.
+androidComponents {
+    onVariants { variant ->
+        val manifest = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        val guard = tasks.register("verifyNoInternet${variant.name.replaceFirstChar { it.uppercase() }}") {
+            inputs.file(manifest)
+            doLast {
+                // Match real <uses-permission> elements only; comments mentioning INTERNET are fine.
+                val xml = manifest.get().asFile.readText().replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+                if (Regex("""<uses-permission[^>]*android\.permission\.INTERNET""").containsMatchIn(xml)) {
+                    throw GradleException("The merged manifest for '${variant.name}' requests android.permission.INTERNET. Riyo must stay offline.")
+                }
+            }
+        }
+        tasks.matching { it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+            .configureEach { dependsOn(guard) }
+    }
 }
 
 dependencies {
@@ -63,4 +88,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Test-only: JVM Room migration tests. Not packaged into the app.
+    testImplementation("androidx.room:room-testing:$room")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
 }

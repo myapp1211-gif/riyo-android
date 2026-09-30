@@ -122,7 +122,8 @@ class SpacesViewModel(c: AppContainer) : ViewModel() {
     )
 
     val state: StateFlow<State> = combine(c.repository.observeAll(), minuteTicker) { all, now ->
-        val live = all
+        // Same window as Home: what is happening in each Space now (History has everything older).
+        val live = all.filter { now - it.postedAt <= DAY }
         State(
             spaces = Dashboard.summarizeSpaces(live, now),
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },

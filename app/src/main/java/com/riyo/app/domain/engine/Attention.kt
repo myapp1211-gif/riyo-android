@@ -104,6 +104,15 @@ data class AttentionPlan(
     operator fun get(b: AttentionBucket): List<RiyoNotification> = buckets[b].orEmpty()
 }
 
+/** How a Space feels right now; says more than an unread count. */
+enum class SpaceState(val label: String) {
+    NEEDS_ATTENTION("Needs attention"),
+    ACTIVE("Active"),
+    HANDLED("All handled"),
+    NOTHING_IMPORTANT("Nothing important"),
+    QUIET("Quiet"),
+}
+
 data class SpaceSummary(
     val space: Space,
     val total: Int,
@@ -111,7 +120,19 @@ data class SpaceSummary(
     val unread: Int,
     /** Most recent item, for "SBI · 10:42" style recent activity. */
     val latest: RiyoNotification?,
-)
+    val state: SpaceState = SpaceState.QUIET,
+    /** Up to three things that happened, in words: "₹12,500 debited", "Card payment due tomorrow". */
+    val highlights: List<String> = emptyList(),
+    /** Number of recent items Riyo understood as events (debits, deliveries, meeting changes…). */
+    val recentEvents: Int = 0,
+) {
+    /** Fallback when there is nothing to name: "1 needs attention · 3 recent events". */
+    val summaryLine: String
+        get() = listOfNotNull(
+            if (needsAttention > 0) "$needsAttention need${if (needsAttention == 1) "s" else ""} attention" else null,
+            if (recentEvents > 0) "$recentEvents recent event${if (recentEvents == 1) "" else "s"}" else null,
+        ).joinToString(" · ").ifEmpty { state.label }
+}
 
 data class DashboardSnapshot(
     val receivedToday: Int,
@@ -175,25 +196,62 @@ object Dashboard {
             openAttention = plan.all,
             nowItems = plan[AttentionBucket.NOW],
             plan = plan,
-            spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now),
+            spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now, zone),
         )
     }
 
     /** All default Spaces (even empty ones, so the layout is stable), plus OTHER if it has content. */
-    fun summarizeSpaces(items: List<RiyoNotification>, now: Long): List<SpaceSummary> {
+    fun summarizeSpaces(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<SpaceSummary> {
         val bySpace = items.groupBy { it.space }
         val spaces = Category.DEFAULT_SPACES + if (bySpace[Category.OTHER].isNullOrEmpty()) emptyList() else listOf(Category.OTHER)
         return spaces.map { space ->
             val list = bySpace[space].orEmpty()
+            val open = list.count { AttentionPlanner.isOpen(it, now) }
             SpaceSummary(
                 space = space,
                 total = list.size,
-                needsAttention = list.count { AttentionPlanner.isOpen(it, now) },
+                needsAttention = open,
                 unread = list.count { !it.isRead },
                 latest = list.maxByOrNull { it.postedAt },
+                state = spaceState(list, open),
+                highlights = highlights(list, now, zone),
+                recentEvents = list.count { isNameable(it) },
             )
         }
     }
+
+    /**
+     * Needs attention (something open) → Active (something useful or an event happened) →
+     * All handled (important things came and were dealt with) → Nothing important (only
+     * low-value items) → Quiet (nothing at all).
+     */
+    fun spaceState(list: List<RiyoNotification>, open: Int): SpaceState {
+        val important = list.filter { it.needsAttention }
+        return when {
+            open > 0 -> SpaceState.NEEDS_ATTENTION
+            important.isNotEmpty() && important.all { it.state == AttentionState.HANDLED || it.state == AttentionState.DISMISSED } ->
+                SpaceState.HANDLED
+            list.any { !it.level.isFiltered || it.event != null && it.event.type != com.riyo.app.domain.model.EventType.OTP } -> SpaceState.ACTIVE
+            list.isNotEmpty() -> SpaceState.NOTHING_IMPORTANT
+            else -> SpaceState.QUIET
+        }
+    }
+
+    /** Open attention items first, then by importance, then newest; one line per distinct thing. */
+    /** An event worth naming in a summary: not a one-time code, not something Riyo filtered as noise. */
+    private fun isNameable(n: RiyoNotification): Boolean =
+        n.event != null && n.event.type != com.riyo.app.domain.model.EventType.OTP && !(n.level == PriorityLevel.NOISE && !n.isPinned)
+
+    fun highlights(list: List<RiyoNotification>, now: Long, zone: ZoneId, max: Int = 3): List<String> =
+        list.filter { isNameable(it) }
+            .sortedWith(
+                compareBy<RiyoNotification> { if (AttentionPlanner.isOpen(it, now)) 0 else 1 }
+                    .thenBy { it.level.ordinal }
+                    .thenByDescending { it.postedAt }
+            )
+            .mapNotNull { EventPhrase.of(it, now, zone) }
+            .distinct()
+            .take(max)
 
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 }

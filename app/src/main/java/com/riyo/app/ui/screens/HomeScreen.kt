@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.Explainer
+import com.riyo.app.domain.engine.SpaceState
 import com.riyo.app.domain.engine.SpaceSummary
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.service.NotificationAccess
@@ -324,37 +325,38 @@ private fun AccessCard(onTurnOn: () -> Unit, onDemo: () -> Unit, onWhy: () -> Un
     }
 }
 
-/** A Space at a glance: count, what needs attention, unread, and the latest activity. */
+/**
+ * A Space at a glance: what happened there, in words ("₹12,500 debited", "Card payment due
+ * tomorrow"), and how it feels right now (Needs attention, Active, All handled…). No raw counts.
+ */
 @Composable
 fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
+    val needs = s.state == SpaceState.NEEDS_ATTENTION
     RiyoCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(s.space, 36.dp)
             Spacer(Modifier.weight(1f))
-            if (s.needsAttention > 0) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
-            }
+            if (needs) Box(Modifier.size(8.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
         }
         Spacer(Modifier.height(12.dp))
         Text(s.space.label, style = MaterialTheme.typography.titleSmall)
         Text(
-            "${s.total} notification${if (s.total == 1) "" else "s"}" + if (s.unread > 0) " · ${s.unread} unread" else "",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            s.state.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (needs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(6.dp))
-        Text(
-            when (s.needsAttention) {
-                0 -> "Nothing needs you"
-                1 -> "1 needs attention"
-                else -> "${s.needsAttention} need attention"
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = if (s.needsAttention > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (s.highlights.isNotEmpty()) {
+            s.highlights.forEach { h ->
+                Text(h, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else if (s.state != SpaceState.QUIET) {
+            Text(s.summaryLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         s.latest?.let { l ->
             Spacer(Modifier.height(8.dp))
             Text(
-                "${l.appName} · ${formatTime(l.postedAt)}",
+                "Latest: ${l.appName} · ${formatTime(l.postedAt)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

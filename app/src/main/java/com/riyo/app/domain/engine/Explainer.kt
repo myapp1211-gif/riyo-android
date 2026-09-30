@@ -4,10 +4,7 @@ import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.Reason
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.SuggestedAction
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 
 /**
  * "Why this is here", in the user's language.
@@ -90,7 +87,7 @@ object Explainer {
         when {
             due != null && due < now -> add("Deadline has passed")
             due != null && due - now <= 6 * HOUR -> add("Due within hours")
-            due != null && ChronoUnit.DAYS.between(day(now, zone), day(due, zone)) <= 1 -> add("Deadline approaching")
+            due != null && RelativeDay.daysBetween(now, due, zone) <= 1 -> add("Deadline approaching")
             e?.type == EventType.TRAVEL_CHANGE && due != null -> add("Affects ${dayPhrase(due, now, zone)}")
             Reason.OVERDUE in codes -> add("Deadline has passed")
             Reason.DUE_SOON in codes || Reason.TIME_SENSITIVE in codes -> add("Time-sensitive")
@@ -134,16 +131,6 @@ object Explainer {
     }
 
     private const val HOUR = 3_600_000L
-    private val DATE = DateTimeFormatter.ofPattern("d MMM")
 
-    private fun day(ts: Long, zone: ZoneId) = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
-
-    /** "today", "tomorrow", "on 3 Oct". */
-    private fun dayPhrase(ts: Long, now: Long, zone: ZoneId): String =
-        when (ChronoUnit.DAYS.between(day(now, zone), day(ts, zone))) {
-            0L -> "today"
-            1L -> "tomorrow"
-            -1L -> "yesterday"
-            else -> "on " + Instant.ofEpochMilli(ts).atZone(zone).format(DATE)
-        }
+    private fun dayPhrase(ts: Long, now: Long, zone: ZoneId): String = RelativeDay.phrase(ts, now, zone)
 }

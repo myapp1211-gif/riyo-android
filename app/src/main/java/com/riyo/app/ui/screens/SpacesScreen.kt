@@ -82,7 +82,7 @@ fun SpacesScreen(nav: Nav) {
     RiyoScaffold(title = "Spaces", onBack = null) {
         item {
             Text(
-                "Your notifications, organized by area of life. Tap a Space to see just that part of your day.",
+                "What happened in each area of your life in the last 24 hours. Tap a Space to see everything in it.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )

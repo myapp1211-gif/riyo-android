@@ -29,6 +29,12 @@ class ClassifierAndDigestTest {
         assertEquals(Category.TRAVEL_DELIVERY, cls("in.swiggy.android", "x", "y"))
     }
 
+    @Test fun marketAppsAreMoneyEvenWithProductivityHint() {
+        // Seen on a real device: Investing.com declares the productivity category and was filed under Work.
+        assertEquals(Category.FINANCE, cls("com.fusionmedia.investing", "Nifty 50", "Nifty 50 is up 1.2% at 25,310", hint = 7))
+        assertEquals(Category.FINANCE, cls("com.divum.MoneyControl", "Markets", "Sensex closes 400 pts higher", hint = 7))
+    }
+
     @Test fun gmailDependsOnContext() {
         assertEquals(Category.WORK, cls("com.google.android.gm", "Client", "Re: proposal for the project"))
         assertEquals(Category.SHOPPING, cls("com.google.android.gm", "Store", "50% off sale this weekend"))

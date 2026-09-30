@@ -150,6 +150,8 @@ class RuleBasedClassifier : NotificationClassifier {
                 "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile", "com.google.android.apps.nbu.paisa.user",
                 "net.one97.paytm", "com.phonepe.app", "in.org.npci.upiapp", "com.dreamplug.androidapp",
                 "com.zerodha.kite3", "com.nextbillion.groww", "com.bankofbaroda.mconnect", "com.idfcfirstbank.optimus",
+                // Markets and investing: these declare a generic manifest category and were landing in Work.
+                "com.fusionmedia.investing", "com.divum.MoneyControl", "com.tradingview.tradingviewapp",
             ).forEach { put(it, Category.FINANCE) }
             listOf(
                 "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.thoughtcrime.securesms",
@@ -158,7 +160,7 @@ class RuleBasedClassifier : NotificationClassifier {
             listOf(
                 "com.Slack", "com.slack", "com.microsoft.teams", "us.zoom.videomeetings", "com.google.android.apps.meetings",
                 "com.atlassian.android.jira.core", "notion.id", "com.asana.app", "com.google.android.apps.docs",
-                "com.microsoft.office.officehubrow", "com.github.android", "com.linear",
+                "com.microsoft.office.officehubrow", "com.github.android", "com.linear", "naukriApp.appModules.login",
             ).forEach { put(it, Category.WORK) }
             listOf(
                 "com.instagram.android", "com.facebook.katana", "com.twitter.android", "com.snapchat.android",
@@ -185,7 +187,7 @@ class RuleBasedClassifier : NotificationClassifier {
             ).forEach { put(it, Category.CALENDAR) }
             listOf(
                 "com.google.android.apps.magazines", "com.nis.app", "flipboard.app", "bbc.mobile.news.ww",
-                "com.toi.reader.activities", "com.ht.news",
+                "com.toi.reader.activities", "com.ht.news", "com.et.reader.activities",
             ).forEach { put(it, Category.NEWS) }
             listOf("android", "com.android.systemui", "com.google.android.gms", "com.android.vending")
                 .forEach { put(it, Category.OTHER) }

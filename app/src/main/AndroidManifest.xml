@@ -11,6 +11,10 @@
         A future cloud-AI feature would have to add this permission explicitly (and opt-in UI).
     -->
 
+    <!-- Optional, off by default: only to tell whether a sender is a saved contact (Settings →
+         "Recognise saved contacts"). Requested at runtime when the user turns it on; never read otherwise. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Package visibility (Android 11+): lets Riyo read app names/icons and launch apps
          that post notifications. Scoped to launchable apps instead of QUERY_ALL_PACKAGES. -->
     <queries>
@@ -52,6 +56,17 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- Quick Settings tile: tap to cycle the attention mode (Normal → Work → Focus → Sleep → Weekend). -->
+        <service
+            android:name=".service.ModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_mode"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
     </application>

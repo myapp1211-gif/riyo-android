@@ -171,9 +171,18 @@ abstract class RiyoDatabase : RoomDatabase() {
 
         val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
-        fun create(context: Context): RiyoDatabase =
-            Room.databaseBuilder(context, RiyoDatabase::class.java, "riyo.db")
+        const val NAME = "riyo.db"
+
+        /** @param passphrase non-null = the database is encrypted with SQLCipher (see [DatabaseStorage]). */
+        fun create(context: Context, passphrase: ByteArray? = null): RiyoDatabase =
+            Room.databaseBuilder(context, RiyoDatabase::class.java, NAME)
                 .addMigrations(*ALL_MIGRATIONS)
+                .apply {
+                    if (passphrase != null) {
+                        System.loadLibrary("sqlcipher")
+                        openHelperFactory(net.zetetic.database.sqlcipher.SupportOpenHelperFactory(passphrase))
+                    }
+                }
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a
                 // normal user can't do, falls back to recreating the database.
                 .fallbackToDestructiveMigrationOnDowngrade()

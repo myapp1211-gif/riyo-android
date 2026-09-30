@@ -1,5 +1,12 @@
 package com.riyo.app.ui.screens
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.style.TextOverflow
+import com.riyo.app.ui.components.AppIcon
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
+import com.riyo.app.domain.engine.SpaceThread
+import com.riyo.app.domain.engine.SpaceStats
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +100,7 @@ fun SpacesScreen(nav: Nav) {
     RiyoScaffold(title = "Spaces", onBack = null) {
         item {
             Text(
-                "What happened in each area of your life in the last 24 hours. Tap a Space to see everything in it.",
+                "What's happening across your life in the last 24 hours, as counts, never message text. Tap a Space to see its conversations and events.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
@@ -160,6 +167,9 @@ fun SpaceDetailScreen(nav: Nav) {
     val custom by vm.customSpace.collectAsStateWithLifecycle()
     val position by vm.customPosition.collectAsStateWithLifecycle()
     val editProblem by vm.editProblem.collectAsStateWithLifecycle()
+    val overview by vm.overview.collectAsStateWithLifecycle()
+    /** Threads the user opened (their notifications are shown only then). */
+    val expanded = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     var manageOpen by remember { mutableStateOf(false) }
@@ -269,6 +279,34 @@ fun SpaceDetailScreen(nav: Nav) {
             }
         },
     ) {
+        // Browsing a Space: counts and threads, no message text until you open a thread.
+        // Searching or filtering shows the matching notifications themselves (you asked for them).
+        val ov = overview
+        if (vm.isSpace && query.isBlank() && filter == ListFilter.ALL && ov != null) {
+            item {
+                RiyoCard {
+                    Text("Overview", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    Text(SpaceStats.attentionLine(ov.open, ov.total), style = MaterialTheme.typography.titleMedium)
+                    (listOf(SpaceStats.notificationsLine(ov.total)) + ov.stats.map { it.text }).forEach {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (ov.total == 0) {
+                item { EmptyState("Nothing here", "Quiet is good.") }
+                return@RiyoScaffold
+            }
+            if (ov.attention.isNotEmpty()) {
+                item { SectionLabel("Attention", Modifier.padding(start = 4.dp, top = 8.dp)) }
+                ov.attention.forEach { t -> spaceThread(t, expanded, nav, vm, snackbar, scope) }
+            }
+            if (ov.activity.isNotEmpty()) {
+                item { SectionLabel("Activity", Modifier.padding(start = 4.dp, top = 8.dp)) }
+                ov.activity.forEach { t -> spaceThread(t, expanded, nav, vm, snackbar, scope) }
+            }
+            return@RiyoScaffold
+        }
         val list = items ?: return@RiyoScaffold
         if (list.isEmpty()) {
             item { EmptyState("Nothing here", if (query.isBlank()) "Quiet is good." else "No matches for “$query”.") }
@@ -343,6 +381,52 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
                 leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
                 onClick = { vm.delete(n.id); done("Deleted from Riyo") },
             )
+        }
+    }
+}
+
+/**
+ * One thread in a Space: who or what (a conversation, an event, an app), how many, how important and
+ * when. Tap to open it and see its notifications; closed, it shows no message text.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.spaceThread(
+    t: SpaceThread,
+    expanded: MutableList<String>,
+    nav: Nav,
+    vm: SpaceDetailViewModel,
+    snackbar: SnackbarHostState,
+    scope: CoroutineScope,
+) {
+    item(key = "t-${t.key}") {
+        val open = t.key in expanded
+        RiyoCard(
+            onClick = { if (open) expanded.remove(t.key) else expanded.add(t.key) },
+            contentPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(vertical = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(t.packageName, t.appName, 32.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(t.description, if (t.title != t.appName) t.appName else null).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        (if (t.open > 0) "${t.open} need${if (t.open == 1) "s" else ""} attention · " else "") + "${t.level.label} · ${latestTime(t.latestAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (t.open > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "Close thread" else "Open thread")
+            }
+        }
+    }
+    if (t.key in expanded) {
+        items(t.items, key = { "ti-${t.key}-${it.id}" }) { n ->
+            NotificationRow(n, onClick = { nav.notification(n.id) }, trailing = { RowMenu(n, vm, snackbar, scope) })
         }
     }
 }

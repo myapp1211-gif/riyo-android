@@ -2,7 +2,9 @@ package com.riyo.app
 
 import android.app.Application
 import android.content.Context
+import com.riyo.app.data.local.DatabaseStorage
 import com.riyo.app.data.local.RiyoDatabase
+import com.riyo.app.data.repository.AndroidContactLookup
 import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.data.repository.NotificationRepository
 import kotlinx.coroutines.CoroutineScope
@@ -12,9 +14,13 @@ import kotlinx.coroutines.launch
 
 /** Manual dependency container. Small enough that Hilt would add more than it saves. */
 class AppContainer(context: Context) {
-    val database: RiyoDatabase = RiyoDatabase.create(context)
+    /** Optional at-rest encryption: converted (if you switched it) before the database opens. */
+    val storage = DatabaseStorage(context)
+    val database: RiyoDatabase = RiyoDatabase.create(context, storage.prepare())
     val settings = SettingsRepository(context)
-    val repository = NotificationRepository(database, settings)
+    /** Optional contacts check; follows the "Recognise saved contacts" setting. */
+    val contacts = AndroidContactLookup(context)
+    val repository = NotificationRepository(database, settings, contacts = contacts)
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
@@ -26,6 +32,7 @@ class RiyoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts } }
         // Data minimization: enforce the retention window every time the app process starts.
         container.appScope.launch {
             container.repository.pruneOld(container.settings.current().retentionDays)
@@ -37,5 +44,5 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.4.1"
+    const val VERSION = "0.8.0"
 }

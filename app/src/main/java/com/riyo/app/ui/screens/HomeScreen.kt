@@ -1,5 +1,14 @@
 package com.riyo.app.ui.screens
 
+import android.service.notification.NotificationListenerService
+import android.content.ComponentName
+import com.riyo.app.service.ActiveNotificationCache
+import com.riyo.app.service.RiyoNotificationListener
+import com.riyo.app.domain.model.ReminderKind
+import com.riyo.app.domain.model.Reminder
+import com.riyo.app.domain.engine.Reminders
+import com.riyo.app.domain.engine.ListenerHealth
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -139,6 +148,17 @@ fun HomeScreen(nav: Nav) {
             }
 
             if (!granted) item { AccessCard(onTurnOn = { NotificationAccess.openSettings(context) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
+            if (granted) {
+                val health = ListenerHealth.check(true, RiyoNotificationListener.connected, state.lastCapturedAt, state.now)
+                if (health != ListenerHealth.OK) item(key = "health") {
+                    HealthCard(health) {
+                        runCatching { NotificationListenerService.requestRebind(ComponentName(context, RiyoNotificationListener::class.java)) }
+                    }
+                }
+            }
+            if (state.showProfilePrompt) item(key = "profile-prompt") {
+                ProfilePromptCard(onOpen = { vm.dismissProfilePrompt(); nav.to(Routes.PROFILE) }, onDismiss = vm::dismissProfilePrompt)
+            }
             if (!state.processingEnabled) {
                 item {
                     RiyoCard(onClick = { nav.to(Routes.PRIVACY) }) {
@@ -180,11 +200,15 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
                 val show = AttentionFilter.valueOf(filter)
-                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope, threadOf = plan::threadOf)
+                if (plan.snoozed > 0) item(key = "snoozed") {
+                    Text("${plan.snoozed} snoozed until later", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
+                }
+                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope, threadOf = plan::threadOf, reminderOf = state.reminders::get)
                 bucket(
                     AttentionBucket.TODAY, plan[AttentionBucket.TODAY].filter(show::matches), state.now, nav, vm, snackbar, scope,
                     note = if (plan.movedToToday > 0 && show == AttentionFilter.ALL) "${plan.movedToToday} moved here from Now to keep Now short" else null,
-                    threadOf = plan::threadOf,
+                    threadOf = plan::threadOf, reminderOf = state.reminders::get,
                 )
                 val later = plan[AttentionBucket.LATER].filter(show::matches)
                 if (later.isNotEmpty()) {
@@ -198,7 +222,7 @@ fun HomeScreen(nav: Nav) {
                         }
                     }
                     if (laterOpen) {
-                        items(later, key = { "a${it.id}" }) { n -> AttentionCard(n, state.now, nav, vm, snackbar, scope, plan.threadOf(n)) }
+                        items(later, key = { "a${it.id}" }) { n -> AttentionCard(n, state.now, nav, vm, snackbar, scope, plan.threadOf(n), state.reminders[n.id]) }
                     }
                 }
             }
@@ -260,6 +284,7 @@ private fun LazyListScope.bucket(
     scope: CoroutineScope,
     note: String? = null,
     threadOf: (RiyoNotification) -> EventThread? = { null },
+    reminderOf: (Long) -> Reminder? = { null },
 ) {
     if (list.isEmpty()) return
     item(key = "h-${b.name}") {
@@ -275,7 +300,7 @@ private fun LazyListScope.bucket(
             }
         }
     }
-    items(list, key = { "a${it.id}" }) { n -> AttentionCard(n, now, nav, vm, snackbar, scope, threadOf(n)) }
+    items(list, key = { "a${it.id}" }) { n -> AttentionCard(n, now, nav, vm, snackbar, scope, threadOf(n), reminderOf(n.id)) }
 }
 
 /**
@@ -292,6 +317,7 @@ private fun AttentionCard(
     scope: CoroutineScope,
     /** The real-world event this is the latest update of ("Package delivery · Out for delivery · 3 updates"). */
     thread: EventThread? = null,
+    reminder: Reminder? = null,
 ) {
     val safety = AttentionPlanner.isSafetyCritical(n)
     RiyoCard(onClick = { nav.notification(n.id) }, contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 6.dp)) {
@@ -322,8 +348,19 @@ private fun AttentionCard(
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // Your reminder on it, if any.
+                reminder?.let { r ->
+                    Text(
+                        when {
+                            r.isDue(now) -> "⏰ You asked to be reminded"
+                            r.kind == ReminderKind.SNOOZE -> "Snoozed until ${formatTime(r.remindAt)}"
+                            else -> "⏰ Reminder at ${formatTime(r.remindAt)}"
+                        },
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 // Why it is here, in two short phrases (full explanation on the detail screen).
-                Text(Explainer.explain(n, now).oneLine, style = MaterialTheme.typography.labelMedium,
+                Text(Explainer.explain(n, now, thread = thread).oneLine, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val from = n.sender?.takeIf { conv?.isGroup == true }?.let { " · $it" } ?: ""
@@ -331,7 +368,9 @@ private fun AttentionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            CardMenu(n, now, vm, nav, snackbar, scope, reminder)
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = {
                 vm.notImportant(n.id)
                 scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${n.sender ?: n.appName} lower over time") }
@@ -369,43 +408,57 @@ private fun AccessCard(onTurnOn: () -> Unit, onDemo: () -> Unit, onWhy: () -> Un
 }
 
 /**
- * A Space at a glance: what happened there, in words ("₹12,500 debited", "Card payment due
- * tomorrow"), and how it feels right now (Needs attention, Active, All handled…). No raw counts.
+ * A Space at a glance: ACTIVITY, not content. Name, then how many things need attention, then a few
+ * counts that fit the Space ("8 notifications · 3 transactions"), then when something last happened.
+ * Never message text, names, numbers or amounts: tap the Space to see what's inside.
  */
 @Composable
 fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
-    val needs = s.state == SpaceState.NEEDS_ATTENTION
+    val needs = s.needsAttention > 0
     RiyoCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (s.custom != null) CustomSpaceBadge(s.custom, 36.dp) else CategoryBadge(s.space!!, 36.dp)
-            Spacer(Modifier.weight(1f))
-            if (needs) Box(Modifier.size(8.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
-        }
+        if (s.custom != null) CustomSpaceBadge(s.custom, 36.dp) else CategoryBadge(s.space!!, 36.dp)
         Spacer(Modifier.height(12.dp))
         Text(s.label, style = MaterialTheme.typography.titleSmall)
-        Text(
-            s.stateLine,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (needs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        if (s.highlights.isNotEmpty()) {
-            s.highlights.forEach { h ->
-                Text(h, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            if (needs) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
+                Spacer(Modifier.width(6.dp))
             }
-        } else if (s.state != SpaceState.QUIET && s.summaryLine != s.state.label && s.summaryLine != s.stateLine) {
-            Text(s.summaryLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                s.attentionLine,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (needs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        s.latest?.let { l ->
+        Spacer(Modifier.height(8.dp))
+        if (s.total > 0) {
+            (listOf(s.notificationsLine) + s.stats.map { it.text }).forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            Text("0 new items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        s.latestAt?.let { t ->
             Spacer(Modifier.height(8.dp))
             Text(
-                "Latest: ${l.appName} · ${formatTime(l.postedAt)}",
+                "Latest activity · ${latestTime(t)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** "4:32 PM" today, otherwise "Yesterday" / a date: when, never what. */
+fun latestTime(ts: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val day = java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now(zone)
+    return when (day) {
+        today -> formatTime(ts)
+        today.minusDays(1) -> "Yesterday"
+        else -> day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
     }
 }
 
@@ -436,6 +489,96 @@ private fun ModeChip(current: com.riyo.app.domain.model.AttentionMode, onPick: (
                     onClick = { open = false; onPick(m) },
                 )
             }
+        }
+    }
+}
+
+/**
+ * Per-item controls, only the ones that fit the item: keep in Attention, remind me, snooze,
+ * prioritize the person or conversation, open the source app, details (Move to Space lives there).
+ * Riyo never replies, pays or approves anything from here.
+ */
+@Composable
+private fun CardMenu(
+    n: RiyoNotification,
+    now: Long,
+    vm: HomeViewModel,
+    nav: Nav,
+    snackbar: SnackbarHostState,
+    scope: CoroutineScope,
+    reminder: Reminder?,
+) {
+    var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    fun say(msg: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, "More actions") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(if (n.isPinned) "Stop keeping in Attention" else "Keep in Attention") },
+                onClick = { open = false; vm.setPinned(n.id, !n.isPinned) },
+            )
+            Reminders.quickTimes(now).forEach { (label, at) ->
+                DropdownMenuItem(text = { Text("Remind me: ${label.lowercase()}") }, onClick = {
+                    open = false
+                    vm.remind(n.id, at, ReminderKind.REMIND) { ok ->
+                        say(if (ok) "Riyo will bring this to the top of Now at ${formatTime(at)}" else "That time has passed")
+                    }
+                })
+            }
+            val tomorrow = Reminders.quickTimes(now).last().second
+            DropdownMenuItem(text = { Text("Snooze until tomorrow morning") }, onClick = {
+                open = false
+                vm.remind(n.id, tomorrow, ReminderKind.SNOOZE) { ok -> if (ok) say("Snoozed. It comes back tomorrow at ${formatTime(tomorrow)}") }
+            })
+            if (reminder != null) {
+                DropdownMenuItem(text = { Text("Cancel reminder") }, onClick = { open = false; vm.cancelReminder(n.id) })
+            }
+            val group = n.conversation?.takeIf { it.isGroup }
+            if (group != null) {
+                val on = vm.isPrioritized(n, conversation = true)
+                DropdownMenuItem(text = { Text(if (on) "Stop prioritizing ${group.name}" else "Prioritize ${group.name}") },
+                    onClick = { open = false; vm.togglePriority(n, conversation = true) })
+            }
+            if (n.sender != null && n.event?.type?.isFinancial != true) {
+                val on = vm.isPrioritized(n, conversation = false)
+                DropdownMenuItem(text = { Text(if (on) "Stop prioritizing ${n.sender}" else "Prioritize ${n.sender}") },
+                    onClick = { open = false; vm.togglePriority(n, conversation = false) })
+            }
+            if (!n.isDemo) {
+                DropdownMenuItem(text = { Text("Open ${n.appName}") }, onClick = {
+                    open = false
+                    if (ActiveNotificationCache.open(context, n.key, n.packageName) == ActiveNotificationCache.OpenResult.UNAVAILABLE) {
+                        say("${n.appName} can't be opened from here.")
+                    }
+                })
+            }
+            DropdownMenuItem(text = { Text("Details & move to Space") }, onClick = { open = false; nav.notification(n.id) })
+        }
+    }
+}
+
+/** Shown only when Riyo may be missing notifications, with the one fix that helps. */
+@Composable
+private fun HealthCard(health: ListenerHealth, onReconnect: () -> Unit) {
+    RiyoCard {
+        Text(health.title, style = MaterialTheme.typography.titleMedium)
+        Text(health.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onReconnect, contentPadding = PaddingValues(0.dp)) { Text("Reconnect") }
+    }
+}
+
+/** A one-time nudge: personalisation starts with a few people and apps you choose. */
+@Composable
+private fun ProfilePromptCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
+    RiyoCard(onClick = onOpen) {
+        Text("Tell Riyo who matters", style = MaterialTheme.typography.titleMedium)
+        Text("Pick the people and apps that should always reach you. Riyo still reads each message.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row {
+            TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text("Choose") }
+            Spacer(Modifier.width(12.dp))
+            TextButton(onClick = onDismiss, contentPadding = PaddingValues(0.dp)) { Text("Not now") }
         }
     }
 }

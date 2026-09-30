@@ -1,5 +1,8 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.domain.engine.Reminders
+import com.riyo.app.domain.model.ReminderKind
+import com.riyo.app.domain.model.AttentionLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,12 +73,6 @@ import com.riyo.app.ui.components.formatTime
 import com.riyo.app.ui.theme.color
 import kotlinx.coroutines.launch
 
-/** A developer reason line without its points: "+28 Money left your account" → "Money left your account". */
-private fun plainReason(r: String): String? {
-    if (Regex("""^\d+ base for """).containsMatchIn(r)) return null
-    return r.replace(Regex("""^[+-]\d+\s+"""), "")
-}
-
 @Composable
 private fun EventField(label: String, value: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
@@ -94,6 +91,8 @@ fun NotificationDetailScreen(nav: Nav) {
     val suggestion by vm.spaceSuggestion.collectAsStateWithLifecycle()
     val prioritySuggestion by vm.prioritySuggestion.collectAsStateWithLifecycle()
     val thread by vm.thread.collectAsStateWithLifecycle()
+    val trace by vm.trace.collectAsStateWithLifecycle()
+    val reminder by vm.reminder.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = rememberSnackbar()
@@ -170,7 +169,7 @@ fun NotificationDetailScreen(nav: Nav) {
 
         // Why Riyo surfaced this (or kept it quiet): plain reasons from the reason codes, never a score.
         item { Column {
-            val why = Explainer.explain(note, System.currentTimeMillis())
+            val why = Explainer.explain(note, System.currentTimeMillis(), thread = thread)
             SectionLabel(why.heading, Modifier.padding(start = 4.dp))
             RiyoCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -210,14 +209,69 @@ fun NotificationDetailScreen(nav: Nav) {
                     Text(if (showDetails) "Hide details" else "Details")
                 }
                 if (showDetails) {
-                    // The considerations behind the level, in words (no points, no score).
-                    note.reasons.mapNotNull(::plainReason).forEach { r ->
-                        Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 2.dp))
+                    // Developer view: the decision chain, layer by layer, and which rule won (no scores).
+                    trace?.let { t ->
+                        Text("How Riyo decided", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                        t.steps.forEach { s ->
+                            Row(Modifier.padding(vertical = 2.dp)) {
+                                Text(s.layer.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(96.dp))
+                                Text(s.text, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (t.candidates.size > 1) {
+                            Text("Rules that matched", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                            t.candidates.forEach { rc ->
+                                Text("${if (rc.won) "✓" else "–"} ${rc.rule.label}: ${rc.note}", style = MaterialTheme.typography.bodySmall,
+                                    color = if (rc.won) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    // Accuracy check: where should this have gone? (Diagnostics compares Riyo with your labels.)
+                    Text("Where should this have gone?", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AttentionLabel.entries.forEach { l ->
+                            FilterChip(selected = note.expectedLabel == l, onClick = { vm.label(l) }, label = { Text(l.label) })
+                        }
                     }
                 }
             }
         } }
+
+        // Remind me / snooze: inside Riyo the item comes back to the top of Now at that time.
+        if (AttentionLifecycle.effectiveState(note, System.currentTimeMillis()) == AttentionState.OPEN) {
+            item { Column {
+                SectionLabel("Remind me", Modifier.padding(start = 4.dp))
+                val r = reminder
+                if (r != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            (if (r.kind == ReminderKind.SNOOZE) "Snoozed until " else "Reminder at ") + "${formatTime(r.remindAt)} · ${formatRelative(r.remindAt)}",
+                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                        )
+                        TextButton(onClick = vm::cancelReminder) { Text("Cancel") }
+                    }
+                }
+                val now = System.currentTimeMillis()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val suggested = Reminders.suggestTime(note, now)
+                    val choices = listOfNotNull(suggested?.let { "Before it's due (${formatTime(it)})" to it }) + Reminders.quickTimes(now)
+                    choices.forEach { (label, at) ->
+                        AssistChip(onClick = {
+                            vm.remind(at, ReminderKind.REMIND) { ok ->
+                                scope.launch { snackbar.showSnackbar(if (ok) "Riyo will bring this to the top of Now at ${formatTime(at)}" else "That time has passed") }
+                            }
+                        }, label = { Text(label) })
+                    }
+                    AssistChip(onClick = {
+                        val at = Reminders.quickTimes(now).last().second
+                        vm.remind(at, ReminderKind.SNOOZE) { ok -> if (ok) scope.launch { snackbar.showSnackbar("Snoozed until tomorrow at ${formatTime(at)}") } }
+                    }, label = { Text("Snooze until tomorrow") })
+                }
+                Text("Riyo shows it in Now at that time. Phone alerts from Riyo come later.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+            } }
+        }
 
         // One real-world event, several notifications: its updates in order (stages and times only).
         thread?.let { t ->

@@ -12,6 +12,7 @@ import com.riyo.app.AppContainer
 import com.riyo.app.RiyoApplication
 import com.riyo.app.data.prefs.RiyoSettings
 import com.riyo.app.data.repository.LearnedPreference
+import com.riyo.app.data.repository.RuleChange
 import com.riyo.app.data.repository.NotificationRepository.Companion.DAY
 import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionPlanner
@@ -26,6 +27,16 @@ import com.riyo.app.domain.engine.AppAttention
 import com.riyo.app.domain.engine.AppRuleState
 import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.engine.PrioritySuggestion
+import com.riyo.app.domain.engine.AttentionProfile
+import com.riyo.app.domain.engine.SpaceStat
+import com.riyo.app.domain.engine.SpaceStats
+import com.riyo.app.domain.engine.SpaceThread
+import com.riyo.app.domain.engine.SpaceThreads
+import com.riyo.app.domain.engine.DecisionTrace
+import com.riyo.app.domain.engine.DecisionTracer
+import com.riyo.app.domain.model.AttentionLabel
+import com.riyo.app.domain.model.Reminder
+import com.riyo.app.domain.model.ReminderKind
 import com.riyo.app.domain.engine.EventThread
 import com.riyo.app.domain.engine.EventThreads
 import com.riyo.app.domain.model.AttentionMode
@@ -77,6 +88,7 @@ object RiyoViewModels {
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
+        initializer { ProfileViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { DigestViewModel(container()) }
@@ -113,6 +125,13 @@ data class HomeState(
     val processingEnabled: Boolean = true,
     val now: Long = System.currentTimeMillis(),
     val mode: AttentionMode = AttentionMode.NORMAL,
+    /** Active reminders and snoozes by notification id. */
+    val reminders: Map<Long, Reminder> = emptyMap(),
+    val rules: List<Rule> = emptyList(),
+    /** Newest stored (non-sample) notification, for the "is Riyo still receiving?" check. */
+    val lastCapturedAt: Long? = null,
+    /** Show "Tell Riyo who matters" (nothing personalised yet, a few people seen, not dismissed). */
+    val showProfilePrompt: Boolean = false,
 )
 
 /**
@@ -120,20 +139,50 @@ data class HomeState(
  * ✓ handled and "Not important" on every item, then Spaces.
  */
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
-    val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, catalogOf(c), minuteTicker) { all, prefs, catalog, now ->
+    private val extras = combine(c.repository.observeReminders(), c.repository.observeRules(), c.repository.observeLearningRows()) { r, rules, rows ->
+        Triple(r, rules, rows.count { it.key.isNotEmpty() && !it.key.startsWith("conv:") })
+    }
+
+    val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, catalogOf(c), minuteTicker, extras) { all, prefs, catalog, now, (reminders, rules, people) ->
         val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) }
         HomeState(
             loaded = true,
             greeting = greeting(),
             userName = prefs.userName,
-            snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode),
+            snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders),
             awayCount = away.size,
             awayImportant = away.count { it.needsAttention },
             processingEnabled = prefs.processingEnabled,
             now = now,
             mode = prefs.mode.mode,
+            reminders = reminders,
+            rules = rules,
+            lastCapturedAt = all.filter { !it.isDemo }.maxOfOrNull { it.postedAt },
+            showProfilePrompt = !prefs.profilePromptDone && people >= 3 && AttentionProfile.of(rules, 0).isEmpty,
         )
     }.stateIn(viewModelScope, WhileSubscribed, HomeState())
+
+    /** "Remind me" / "Snooze" from a card. Reports whether it was set (false = time passed or resolved). */
+    fun remind(id: Long, at: Long, kind: ReminderKind, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+        onDone(c.repository.setReminder(id, at, kind))
+    }
+
+    fun cancelReminder(id: Long) = viewModelScope.launch { c.repository.cancelReminder(id) }
+    fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
+    fun dismissProfilePrompt() = viewModelScope.launch { c.settings.setProfilePromptDone() }
+
+    /** Prioritize (or stop prioritizing) this item's person, or its group conversation. */
+    fun togglePriority(n: RiyoNotification, conversation: Boolean) = viewModelScope.launch {
+        val scope = if (conversation) RuleScope.CONVERSATION else RuleScope.SENDER
+        val who = (if (conversation) n.conversation?.takeIf { it.isGroup }?.name else n.sender) ?: return@launch
+        c.repository.setAttentionFor(scope, n.packageName, n.appName, who, if (isPrioritized(n, conversation)) null else RuleAction.PRIORITIZE)
+    }
+
+    fun isPrioritized(n: RiyoNotification, conversation: Boolean): Boolean {
+        val scope = if (conversation) RuleScope.CONVERSATION else RuleScope.SENDER
+        val who = (if (conversation) n.conversation?.takeIf { it.isGroup }?.name else n.sender) ?: return false
+        return state.value.rules.any { it.scope == scope && it.action == RuleAction.PRIORITIZE && it.packageName == n.packageName && it.sender.equals(who, true) }
+    }
 
     /** Switch attention mode (manual only). Changes treatment, never data. */
     fun setMode(mode: AttentionMode, onChanged: (AttentionMode) -> Unit) = viewModelScope.launch {
@@ -240,7 +289,60 @@ class ModesViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
+// ============================================================== Your attention profile
+
+data class PersonChoice(val packageName: String, val appName: String, val name: String, val prioritized: Boolean)
+data class AppChoice(val packageName: String, val appName: String, val attention: AppAttention, val spaceId: String?, val collect: Boolean)
+
+/** What you have told Riyo, and a quick way to say who and which apps matter. Nothing here is volume statistics. */
+class ProfileViewModel(private val c: AppContainer) : ViewModel() {
+    data class State(
+        val profile: AttentionProfile = AttentionProfile.of(emptyList(), 0),
+        val people: List<PersonChoice> = emptyList(),
+        val apps: List<AppChoice> = emptyList(),
+    )
+
+    val state: StateFlow<State> = combine(
+        c.repository.observeRules(), c.repository.observeLearningRows(), c.repository.observePrioritySuggestions(), c.repository.observeAll(),
+    ) { rules, rows, suggestions, all ->
+        val prioritizedPeople = rules.filter { it.scope == RuleScope.SENDER && it.action == RuleAction.PRIORITIZE }
+            .map { it.packageName to it.sender?.lowercase() }.toSet()
+        // People Riyo has seen (from learning rows, which hold names and counts only), most frequent first.
+        val people = rows.filter { it.key.isNotEmpty() && !it.key.startsWith("conv:") }
+            .sortedByDescending { it.snapshot.posted }
+            .take(15)
+            .map { PersonChoice(it.packageName, it.appName, it.key, (it.packageName to it.key.lowercase()) in prioritizedPeople) }
+        val apps = all.filter { !it.isDemo }.groupBy { it.packageName }.entries
+            .sortedByDescending { it.value.size }
+            .take(12)
+            .map { (pkg, list) ->
+                val s = AppRules.stateFor(pkg, rules)
+                AppChoice(pkg, list.first().appName, s.attention, s.spaceId, s.collect)
+            }
+        State(AttentionProfile.of(rules, suggestions.size), people, apps)
+    }.stateIn(viewModelScope, WhileSubscribed, State())
+
+    fun togglePerson(p: PersonChoice) = viewModelScope.launch {
+        c.repository.setAttentionFor(RuleScope.SENDER, p.packageName, p.appName, p.name, if (p.prioritized) null else RuleAction.PRIORITIZE)
+    }
+
+    /** Priority ↔ Normal for an app, keeping its Space and collection choice as they are. */
+    fun toggleApp(a: AppChoice) = viewModelScope.launch {
+        val next = if (a.attention == AppAttention.PRIORITY) AppAttention.NORMAL else AppAttention.PRIORITY
+        c.repository.applyAppRule(a.packageName, a.appName, a.spaceId, next, a.collect)
+    }
+}
+
 // ============================================================== Space detail
+
+/** A Space's overview: counts and threads (see [SpaceThreads]). */
+data class SpaceOverview(
+    val total: Int,
+    val open: Int,
+    val stats: List<SpaceStat>,
+    val attention: List<SpaceThread>,
+    val activity: List<SpaceThread>,
+)
 
 enum class ListFilter(val label: String) { ALL("All"), IMPORTANT("Important"), UNREAD("Unread"), FILTERED("Filtered"), HANDLED("Handled") }
 
@@ -299,6 +401,25 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
 
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(ListFilter.ALL)
+
+    /**
+     * The Space as activity: counts, then THREADS (a conversation, an event, or an app's notifications)
+     * split into those needing attention and the rest. Messages appear only when a thread is opened.
+     */
+    val overview: StateFlow<SpaceOverview?> = c.repository.observeAll().map { all ->
+        val now = System.currentTimeMillis()
+        val scoped = all.filter { inScope(it) }
+        val openIds = AttentionPlanner.openIds(all, now)
+        val threads = EventThreads.link(all)
+        val groups = SpaceThreads.group(scoped, openIds, threads)
+        SpaceOverview(
+            total = scoped.size,
+            open = scoped.count { it.id in openIds },
+            stats = SpaceStats.of(category, scoped, threads, max = 3),
+            attention = groups.filter { it.open > 0 },
+            activity = groups.filter { it.open == 0 },
+        )
+    }.stateIn(viewModelScope, WhileSubscribed, null)
 
     val items: StateFlow<List<RiyoNotification>?> =
         combine(c.repository.observeAll(), query, filter) { all, q, f ->
@@ -414,6 +535,22 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
         n?.let { EventThreads.link(all)[it.id] }?.takeIf { it.updates > 1 }
     }.stateIn(viewModelScope, WhileSubscribed, null)
 
+    /** "Why was / wasn't this shown?": the decision chain and which rule won (developer Details). */
+    val trace: StateFlow<DecisionTrace?> = combine(notification, c.repository.observeAll(), c.repository.observeRules(), c.settings.settings) { n, all, rules, prefs ->
+        n?.let { DecisionTracer.trace(it, if (all.any { a -> a.id == it.id }) all else all + it, rules, System.currentTimeMillis(), mode = prefs.mode) }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** Your reminder or snooze on this item, if any. */
+    val reminder: StateFlow<Reminder?> = c.repository.observeReminders().map { it[id] }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun remind(at: Long, kind: ReminderKind, onDone: (Boolean) -> Unit) = viewModelScope.launch { onDone(c.repository.setReminder(id, at, kind)) }
+    fun cancelReminder() = viewModelScope.launch { c.repository.cancelReminder(id) }
+
+    /** Your label for the accuracy check; tapping the current one clears it. */
+    fun label(l: AttentionLabel) = viewModelScope.launch {
+        c.repository.setExpectedLabel(id, if (notification.value?.expectedLabel == l) null else l)
+    }
+
     /** The "treat as important?" question for this item's person or conversation, if Riyo has one. */
     val prioritySuggestion: StateFlow<PrioritySuggestion?> = combine(notification, c.repository.observePrioritySuggestions()) { n, list ->
         if (n == null) null
@@ -523,6 +660,8 @@ class DigestViewModel(private val c: AppContainer) : ViewModel() {
 // ============================================================== Learning & rules
 
 class LearningViewModel(private val c: AppContainer) : ViewModel() {
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+
     val learned: StateFlow<List<LearnedPreference>> = c.repository.observeLearned()
         .map { list -> list.filter { it.adjustment != 0 || it.snapshot.useful + it.snapshot.notUseful > 0 }.sortedByDescending { kotlin.math.abs(it.adjustment) } }
         .stateIn(viewModelScope, WhileSubscribed, emptyList())
@@ -554,6 +693,10 @@ class LearningViewModel(private val c: AppContainer) : ViewModel() {
 
     fun accept(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpaceId) }
     fun decline(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpaceId) }
+
+    /** Recent changes to your rules, newest first, each with Undo. */
+    val ruleChanges: StateFlow<List<RuleChange>> = c.repository.observeRuleChanges().stateIn(viewModelScope, WhileSubscribed, emptyList())
+    fun undo(change: RuleChange) = viewModelScope.launch { c.repository.undoRuleChange(change.id) }
 
     fun removeRule(id: Long) = viewModelScope.launch { c.repository.removeRule(id) }
     fun resetLearning() = viewModelScope.launch { c.repository.resetLearning() }
@@ -632,6 +775,27 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun resetEverything() = viewModelScope.launch { c.repository.resetEverything() }
     fun loadDemo() = c.appScope.launch { c.repository.loadDemoData() }
     fun clearDemo() = viewModelScope.launch { c.repository.clearDemoData() }
+
+    /** Your setup (rules, custom Spaces, mode adjustments) as JSON for a file you choose. No notification content. */
+    suspend fun exportSetup(): String = c.repository.exportSetup(c.settings.modeSettingsRaw()).toJson()
+
+    /** Adds what a setup file has and this phone doesn't. Returns rules added, or null if it isn't a Riyo setup file. */
+    suspend fun importSetup(json: String): Int? {
+        val backup = com.riyo.app.data.repository.SetupBackup.fromJson(json) ?: return null
+        c.settings.importModeSettings(backup.modeSettings)
+        return c.repository.importSetup(backup)
+    }
+
+    /** Optional contacts signal. Turning it on or off re-ranks what is stored. */
+    /** Database encryption state (see DatabaseStorage). A change applies when Riyo restarts. */
+    val storageEncrypted: Boolean get() = c.storage.isEncrypted
+    val storageConversionFailed: Boolean get() = c.storage.lastConversionFailed
+    fun requestEncryption(on: Boolean) { c.storage.encryptionRequested = on }
+
+    fun setUseContacts(v: Boolean) = viewModelScope.launch {
+        c.settings.setUseContacts(v)
+        c.repository.rescoreAll()
+    }
 }
 
 // ============================================================== Insights

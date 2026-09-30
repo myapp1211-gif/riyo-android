@@ -217,7 +217,14 @@ data class SpaceSummary(
     val recentEvents: Int = 0,
     /** Set for a user-created Space. */
     val custom: CustomSpace? = null,
+    /** Activity numbers that fit this Space ("3 transactions", "4 conversations"); counts only, never content. */
+    val stats: List<SpaceStat> = emptyList(),
 ) {
+    /** Spaces show activity, not content: "1 needs attention" / "Nothing needs attention" / "Quiet". */
+    val attentionLine: String get() = SpaceStats.attentionLine(needsAttention, total)
+    val notificationsLine: String get() = SpaceStats.notificationsLine(total)
+    /** When something last happened here: a time, never what it was. */
+    val latestAt: Long? get() = latest?.postedAt
     /** The card's status line: "2 things need attention", or the state ("Active", "Quiet"…). */
     val stateLine: String
         get() = when {
@@ -350,12 +357,14 @@ object Dashboard {
         val bySpace = items.groupBy { if (catalog.isActive(it.spaceId)) it.spaceId else it.category.name }
         val defaults = Category.DEFAULT_SPACES + if (bySpace[Category.OTHER.name].isNullOrEmpty()) emptyList() else listOf(Category.OTHER)
         val openIds = AttentionPlanner.openIds(items, now)      // one per real-world event
-        return defaults.map { summary(bySpace[it.name].orEmpty(), now, zone, openIds, space = it) } +
-            catalog.enabledCustom.map { summary(bySpace[it.id].orEmpty(), now, zone, openIds, custom = it) }
+        val threads = EventThreads.link(items)
+        return defaults.map { summary(bySpace[it.name].orEmpty(), now, zone, openIds, threads, space = it) } +
+            catalog.enabledCustom.map { summary(bySpace[it.id].orEmpty(), now, zone, openIds, threads, custom = it) }
     }
 
     private fun summary(
-        list: List<RiyoNotification>, now: Long, zone: ZoneId, openIds: Set<Long>, space: Category? = null, custom: CustomSpace? = null,
+        list: List<RiyoNotification>, now: Long, zone: ZoneId, openIds: Set<Long>, threads: Map<Long, EventThread>,
+        space: Category? = null, custom: CustomSpace? = null,
     ): SpaceSummary {
         val open = list.count { it.id in openIds }
         return SpaceSummary(
@@ -368,6 +377,7 @@ object Dashboard {
             highlights = highlights(list, now, zone),
             recentEvents = list.count { isNameable(it) },
             custom = custom,
+            stats = SpaceStats.of(space, list, threads),
         )
     }
 

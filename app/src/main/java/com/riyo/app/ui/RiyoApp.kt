@@ -41,6 +41,7 @@ import com.riyo.app.ui.screens.AccessScreen
 import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.DigestScreen
 import com.riyo.app.ui.screens.ModesScreen
+import com.riyo.app.ui.screens.ProfileScreen
 import com.riyo.app.ui.screens.DiagnosticsScreen
 import com.riyo.app.ui.screens.HistoryScreen
 import com.riyo.app.ui.screens.HomeScreen
@@ -69,6 +70,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val INSIGHTS = "insights"
     const val MODES = "modes"
+    const val PROFILE = "profile"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -179,6 +181,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SETTINGS) { SettingsScreen(nav, settingsVm) }
             composable(Routes.INSIGHTS) { InsightsScreen(nav) }
             composable(Routes.MODES) { ModesScreen(nav) }
+            composable(Routes.PROFILE) { ProfileScreen(nav) }
         }
     }
 }

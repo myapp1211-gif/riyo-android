@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.LearningExplainer
+import com.riyo.app.domain.engine.RuleText
+import com.riyo.app.ui.components.formatRelative
 import com.riyo.app.ui.LearningViewModel
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
@@ -48,6 +50,8 @@ fun LearningScreen(nav: Nav) {
     val patterns by vm.movePatterns.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val prioritySuggestions by vm.prioritySuggestions.collectAsStateWithLifecycle()
+    val ruleChanges by vm.ruleChanges.collectAsStateWithLifecycle()
+    val catalog by vm.catalog.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
     RiyoScaffold(title = "Learning & preferences", onBack = nav::back) {
@@ -83,6 +87,22 @@ fun LearningScreen(nav: Nav) {
                         TextButton(onClick = { vm.decline(s) }) { Text("Not now") }
                         TextButton(onClick = { vm.accept(s) }) { Text("Always do this") }
                     }
+                }
+            }
+        }
+
+        // ---- Recent changes to your rules, with Undo (the last few; older ones stay in the log).
+        val recent = ruleChanges.take(8)
+        if (recent.isNotEmpty()) {
+            item { SectionLabel("Recent changes", Modifier.padding(start = 4.dp)) }
+            items(recent, key = { "c${it.id}" }) { ch ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text((if (ch.added) "Added: " else "Removed: ") + RuleText.describe(ch.rule, catalog).text, style = MaterialTheme.typography.bodyMedium)
+                        Text(formatRelative(ch.at) + if (ch.undone) " · undone" else "", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (!ch.undone) TextButton(onClick = { vm.undo(ch) }) { Text("Undo") }
                 }
             }
         }

@@ -93,7 +93,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             RiyoCard {
                 Text(
                     "For each notification: the app, title, text, time, and Riyo's reading of it (Space, priority, event such as amount or due date). " +
-                        "Plus what you taught it: rules, 👍/👎, and counts of what you opened or swiped away. Nothing else: no contacts, no location, no identifiers.",
+                        "Plus what you taught it: rules, reminders, 👍/👎, and counts of what you opened or swiped away. Nothing else: no location, no identifiers, " +
+                        "and your contacts are never copied (an optional setting only checks whether a sender is a saved contact).",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -130,6 +131,20 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 }
             }
         }
+        // Optional at-rest encryption. Applied by restarting Riyo (the database is converted before it opens).
+        item {
+            RiyoCard {
+                val encrypted = vm.storageEncrypted
+                ToggleRow(
+                    title = "Encrypt stored data",
+                    body = (if (encrypted) "On: Riyo's database is encrypted with a key kept in this phone's secure hardware (Android Keystore)."
+                    else "Off: Riyo's database is protected by Android's app sandbox. Turn on to also encrypt it with a key only this phone holds.") +
+                        if (vm.storageConversionFailed) " The last change couldn't be applied, so nothing was changed." else "",
+                    checked = encrypted,
+                    onChange = { confirm = if (it) "encrypt" else "decrypt" },
+                )
+            }
+        }
         item { NavRow("Per-app controls", "Exclude apps entirely, or prioritize and mute them") { nav.to(Routes.APPS) } }
         item {
             NavRow(
@@ -153,7 +168,30 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         }
     }
 
-    confirm?.let { which ->
+    if (confirm == "encrypt" || confirm == "decrypt") {
+        val on = confirm == "encrypt"
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(if (on) "Encrypt stored data?" else "Turn off encryption?") },
+            text = {
+                Text(
+                    (if (on) "Riyo will restart and encrypt its database. Nothing is deleted, and nothing leaves the phone. " +
+                        "While this is on, developer tools that copy Riyo's database over USB can't read it."
+                    else "Riyo will restart and store its database unencrypted again (still private to Riyo). Nothing is deleted.")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    vm.requestEncryption(on)
+                    restartRiyo(context)
+                }) { Text("Restart Riyo") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+
+    confirm?.takeIf { it == "history" || it == "everything" }?.let { which ->
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(if (which == "history") "Delete all history?" else "Erase everything?") },
@@ -197,4 +235,12 @@ fun NavRow(title: String, body: String, onClick: () -> Unit) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Restart Riyo so a storage change (encryption on/off) is applied before the database opens. */
+private fun restartRiyo(context: android.content.Context) {
+    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    context.startActivity(launch)
+    Runtime.getRuntime().exit(0)
 }

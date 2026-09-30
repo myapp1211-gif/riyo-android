@@ -89,6 +89,17 @@ object Reminders {
         return suggestion.takeIf { it >= now + MIN_AHEAD_MS }
     }
 
+    /** The quick choices on a card: "In 1 hour", "This evening" (6 PM, or in 3 hours if that's past), "Tomorrow morning" (9 AM). */
+    fun quickTimes(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, Long>> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val evening = today.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        return listOf(
+            "In 1 hour" to now + LEAD_MS,
+            "This evening" to if (evening > now + 30 * 60_000L) evening else now + 3 * LEAD_MS,
+            "Tomorrow morning" to today.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+    }
+
     /** A valid request, or null when the time is in the past or the item is already resolved. */
     fun request(n: RiyoNotification, at: Long, now: Long, threads: Map<Long, EventThread> = emptyMap()): ReminderRequest? {
         if (at < now + MIN_AHEAD_MS) return null

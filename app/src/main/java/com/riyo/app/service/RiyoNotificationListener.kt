@@ -42,6 +42,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        connected = true
         Log.i(TAG, "Listener connected")
         scope.launch {
             val prefs = container.settings.current()
@@ -54,6 +55,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        connected = false
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
     }
@@ -155,6 +157,9 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "RiyoListener"
+        /** Whether Android has this listener connected right now (null = not reported yet in this process). */
+        @Volatile var connected: Boolean? = null
+            private set
         private val IGNORED_CATEGORIES = setOf(
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,

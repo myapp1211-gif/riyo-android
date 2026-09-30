@@ -49,6 +49,16 @@ fun DiagnosticsScreen(nav: Nav) {
         item {
             Metrics(*com.riyo.app.domain.model.PriorityLevel.entries.map { it.label to (report.byLevel[it] ?: 0) }.toTypedArray())
         }
+        item { SectionLabel("Noise by kind", Modifier.padding(start = 4.dp)) }
+        item { Metrics(*com.riyo.app.domain.engine.NoiseKind.entries.map { it.label to (report.noiseByKind[it] ?: 0) }.toTypedArray()) }
+        item { SectionLabel("Accuracy vs your labels", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics(
+                "Labelled by you" to report.labelled,
+                "Riyo agreed" to report.labelAgreed,
+                *report.labelMisses.entries.sortedByDescending { it.value }.map { "Should be ${it.key.substringBefore(" →")}, Riyo said ${it.key.substringAfter("→ ")}" to it.value }.toTypedArray(),
+            )
+        }
         item { SectionLabel("People & conversations", Modifier.padding(start = 4.dp)) }
         item {
             Metrics(

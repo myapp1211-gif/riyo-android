@@ -10,7 +10,17 @@ import com.riyo.app.domain.model.ShadeReaction
 import java.time.ZoneId
 
 /** Per-day counters from the database (numbers only). */
-data class DailyStats(val day: String, val captured: Int, val ignoredByPolicy: Int, val filteredAtSource: Int, val grouped: Int)
+data class DailyStats(
+    val day: String,
+    val captured: Int,
+    val ignoredByPolicy: Int,
+    val filteredAtSource: Int,
+    val grouped: Int,
+    val modeChanges: Int = 0,
+    val quietedByMode: Int = 0,
+    val surfacedDespiteMode: Int = 0,
+    val overridesAfterMode: Int = 0,
+)
 
 /** A row worth a human look during validation. Carries no message text on purpose. */
 data class Candidate(
@@ -48,6 +58,14 @@ data class ValidationReport(
     val falseNegatives: List<Candidate>,
     /** Money / security / travel / calendar items ranked below Important: review by hand. */
     val reviewBelowImportant: List<Candidate>,
+    // Attention modes (numbers only)
+    val currentMode: com.riyo.app.domain.model.AttentionMode = com.riyo.app.domain.model.AttentionMode.NORMAL,
+    val modeChanges: Int = 0,
+    val quietedByMode: Int = 0,
+    val surfacedDespiteMode: Int = 0,
+    val overridesAfterMode: Int = 0,
+    /** Held back by the current mode right now (would otherwise need attention). */
+    val heldNow: Int = 0,
 )
 
 /**
@@ -67,9 +85,15 @@ object ValidationMetrics {
         EventType.AUTOPAY, EventType.PAYMENT_FAILED, EventType.SUSPICIOUS, EventType.TRAVEL_CHANGE, EventType.MEETING_CHANGE,
     )
 
-    fun compute(items: List<RiyoNotification>, stats: List<DailyStats>, now: Long, zone: ZoneId = ZoneId.systemDefault()): ValidationReport {
+    fun compute(
+        items: List<RiyoNotification>,
+        stats: List<DailyStats>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        mode: com.riyo.app.domain.model.ModeContext = com.riyo.app.domain.model.ModeContext.NORMAL,
+    ): ValidationReport {
         val real = items.filter { !it.isDemo }
-        val plan = AttentionPlanner.planWithGuard(real, now, zone)
+        val plan = AttentionPlanner.planWithGuard(real, now, zone, mode)
         val states = real.groupingBy { AttentionLifecycle.effectiveState(it, now) }.eachCount()
         val events = real.mapNotNull { it.event?.type }
 
@@ -117,6 +141,12 @@ object ValidationMetrics {
             falsePositives = fp,
             falseNegatives = fn,
             reviewBelowImportant = review,
+            currentMode = mode.mode,
+            modeChanges = stats.sumOf { it.modeChanges },
+            quietedByMode = stats.sumOf { it.quietedByMode },
+            surfacedDespiteMode = stats.sumOf { it.surfacedDespiteMode },
+            overridesAfterMode = stats.sumOf { it.overridesAfterMode },
+            heldNow = plan.heldBack.size,
         )
     }
 }

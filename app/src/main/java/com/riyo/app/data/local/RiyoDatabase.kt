@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
         SpaceEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -120,7 +120,23 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /**
+         * v4 (0.4) → v5 (Phase 2C): attention modes. Additive: which mode an item arrived under and
+         * whether that mode held it back, plus numeric mode counters. Existing rows are NORMAL / not
+         * held, which is true: modes did not exist before.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN modeAtArrival TEXT NOT NULL DEFAULT 'NORMAL'")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN heldByMode INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE daily_stats ADD COLUMN modeChanges INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE daily_stats ADD COLUMN quietedByMode INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE daily_stats ADD COLUMN surfacedDespiteMode INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE daily_stats ADD COLUMN overridesAfterMode INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun create(context: Context): RiyoDatabase =
             Room.databaseBuilder(context, RiyoDatabase::class.java, "riyo.db")

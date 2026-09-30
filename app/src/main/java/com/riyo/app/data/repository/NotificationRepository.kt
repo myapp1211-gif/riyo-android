@@ -20,6 +20,10 @@ import com.riyo.app.domain.model.SpaceNames
 import com.riyo.app.data.local.StatsDao
 import com.riyo.app.domain.engine.DailyStats
 import com.riyo.app.domain.engine.AppAttention
+import com.riyo.app.domain.engine.ModePolicy
+import com.riyo.app.domain.engine.ModeTreatment
+import com.riyo.app.domain.engine.ModeWhy
+import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.engine.Correction
 import com.riyo.app.domain.engine.DemoData
@@ -168,11 +172,40 @@ class NotificationRepository(
                 contentHash = hash,
                 recentFromSameApp = recent,
                 isDemo = raw.isDemo,
+                modeAtArrival = prefs.mode.mode.name,
             ).withEvent(processed.event)
         )
+        // Quiet collection: in a non-Normal mode, remember whether the mode held this back when it
+        // arrived. The item is stored either way; only its attention treatment differs.
+        if (prefs.mode.mode != AttentionMode.NORMAL) {
+            dao.getById(id)?.let { stored ->
+                val decision = ModePolicy.decide(stored.toDomain(), prefs.mode, System.currentTimeMillis())
+                val held = decision.treatment == ModeTreatment.QUIET || decision.treatment == ModeTreatment.DEFER
+                if (held) dao.update(stored.copy(heldByMode = true))
+                when {
+                    held -> count(raw) { incQuietedByMode(it) }
+                    decision.why in PROTECTED_WHY && stored.toDomain().needsAttention -> count(raw) { incSurfacedDespiteMode(it) }
+                }
+            }
+        }
         if (!raw.isDemo) bumpBehavior(raw.packageName, raw.sender, raw.appName) { copy(posted = posted + 1) }
         count(raw) { incCaptured(it) }
         return IngestResult(id, processed.priority.level)
+    }
+
+    /** A mode switch happened (counted for diagnostics only; nothing else changes). */
+    suspend fun countModeChange() {
+        val day = dayKey(System.currentTimeMillis())
+        statsDao.ensure(day)
+        statsDao.incModeChanges(day)
+    }
+
+    /** The user pinned or 👍'd something a mode had held back: a sign the mode was too quiet. */
+    private suspend fun countOverrideIfHeld(e: NotificationEntity) {
+        if (!e.heldByMode || e.isDemo) return
+        val day = dayKey(System.currentTimeMillis())
+        statsDao.ensure(day)
+        statsDao.incOverridesAfterMode(day)
     }
 
     /** The listener skipped a notification before it reached Riyo (ongoing, summary, media…). */
@@ -192,7 +225,10 @@ class NotificationRepository(
 
     fun observeStats(sinceDays: Int = 30): Flow<List<DailyStats>> =
         statsDao.observeSince(dayKey(System.currentTimeMillis() - sinceDays * DAY)).map { list ->
-            list.map { DailyStats(it.day, it.captured, it.ignoredByPolicy, it.filteredAtSource, it.grouped) }
+            list.map {
+                DailyStats(it.day, it.captured, it.ignoredByPolicy, it.filteredAtSource, it.grouped,
+                    it.modeChanges, it.quietedByMode, it.surfacedDespiteMode, it.overridesAfterMode)
+            }
         }
 
     private fun dayKey(ts: Long): String = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate().toString()
@@ -226,6 +262,7 @@ class NotificationRepository(
         val old = e.feedback
         if (old == value) return
         dao.setFeedback(id, value)
+        if (value == 1) countOverrideIfHeld(e)
         val dUseful = (if (value == 1) 1 else 0) - (if (old == 1) 1 else 0)
         val dNot = (if (value == -1) 1 else 0) - (if (old == -1) 1 else 0)
         bumpBehavior(e.packageName, e.sender, e.appName) {
@@ -241,7 +278,10 @@ class NotificationRepository(
     /** "Keep in Attention". Pinning something already handled or dismissed brings it back. */
     suspend fun setPinned(id: Long, pinned: Boolean) {
         dao.setPinned(id, pinned)
-        if (pinned) dao.getById(id)?.let { applyAction(it, AttentionAction.REOPEN) }
+        if (pinned) dao.getById(id)?.let {
+            applyAction(it, AttentionAction.REOPEN)
+            countOverrideIfHeld(it)
+        }
     }
 
     /** "Mark not important": un-pin, dismiss, and teach Riyo (counts as 👎 for this app/sender). */
@@ -607,6 +647,8 @@ class NotificationRepository(
         const val HOUR = 60 * 60 * 1000L
         const val DAY = 24 * HOUR
         const val STATS_DAYS = 90L
+        /** Surfaced in a non-Normal mode because of safety, your pin, time-sensitivity or your rule. */
+        private val PROTECTED_WHY = setOf(ModeWhy.SAFETY, ModeWhy.YOUR_PIN, ModeWhy.TIME_SENSITIVE, ModeWhy.YOUR_RULE)
     }
 }
 
@@ -662,6 +704,8 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     systemCategory = Category.fromName(systemCategory.ifEmpty { scoringCategory().name }),
     categorySource = CategorySource.fromName(categorySource),
     customSpaceId = category.takeIf { SpaceIds.isCustom(it) },
+    modeAtArrival = AttentionMode.fromName(modeAtArrival),
+    heldByMode = heldByMode,
 )
 
 /** Default Spaces are stored by name; custom Spaces by "custom:<uuid>" in the same TEXT columns. */

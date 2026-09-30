@@ -167,6 +167,18 @@ interface StatsDao {
     @Query("UPDATE daily_stats SET grouped = grouped + 1 WHERE day = :day")
     suspend fun incGrouped(day: String)
 
+    @Query("UPDATE daily_stats SET modeChanges = modeChanges + 1 WHERE day = :day")
+    suspend fun incModeChanges(day: String)
+
+    @Query("UPDATE daily_stats SET quietedByMode = quietedByMode + 1 WHERE day = :day")
+    suspend fun incQuietedByMode(day: String)
+
+    @Query("UPDATE daily_stats SET surfacedDespiteMode = surfacedDespiteMode + 1 WHERE day = :day")
+    suspend fun incSurfacedDespiteMode(day: String)
+
+    @Query("UPDATE daily_stats SET overridesAfterMode = overridesAfterMode + 1 WHERE day = :day")
+    suspend fun incOverridesAfterMode(day: String)
+
     @Query("SELECT * FROM daily_stats WHERE day >= :since ORDER BY day")
     fun observeSince(since: String): Flow<List<DailyStatsEntity>>
 

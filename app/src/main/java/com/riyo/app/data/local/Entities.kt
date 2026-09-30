@@ -75,6 +75,11 @@ data class NotificationEntity(
     // ---- v4: the user's per-item Space choice, kept apart from the derived effective Space so a
     // disabled custom Space can be re-enabled without losing where the user put things. ----
     val overrideSpace: String? = null,
+
+    // ---- v5: attention mode when it arrived, and whether that mode held it back (quiet or later).
+    // Used for "While you were in Focus" and "waiting quietly"; the stored priority is unaffected. ----
+    @ColumnInfo(defaultValue = "NORMAL") val modeAtArrival: String = "NORMAL",
+    @ColumnInfo(defaultValue = "0") val heldByMode: Boolean = false,
 )
 
 /** v4: a Space the user created. Default Spaces are not stored here; they stay the Category enum. */
@@ -123,6 +128,14 @@ data class DailyStatsEntity(
     @ColumnInfo(defaultValue = "0") val filteredAtSource: Int = 0,
     /** Re-posts of an already stored notification (same key, same content), grouped into one item. */
     @ColumnInfo(defaultValue = "0") val grouped: Int = 0,
+    // ---- v5: attention modes (numbers only) ----
+    @ColumnInfo(defaultValue = "0") val modeChanges: Int = 0,
+    /** Arrived while a mode kept it quiet or for later. */
+    @ColumnInfo(defaultValue = "0") val quietedByMode: Int = 0,
+    /** Arrived in a non-Normal mode but surfaced anyway (safety, time-sensitive, your pin or rule). */
+    @ColumnInfo(defaultValue = "0") val surfacedDespiteMode: Int = 0,
+    /** You pinned or marked useful something a mode had held back. */
+    @ColumnInfo(defaultValue = "0") val overridesAfterMode: Int = 0,
 )
 
 /**

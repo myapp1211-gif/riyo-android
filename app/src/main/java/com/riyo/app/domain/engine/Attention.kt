@@ -2,7 +2,9 @@ package com.riyo.app.domain.engine
 
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.ModeContext
 import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.PriorityLevel
@@ -66,8 +68,28 @@ object AttentionPlanner {
      * 2. Other items fill NOW, most urgent first, until NOW holds [NOW_LIMIT] items in total.
      * 3. The rest move to the top of TODAY. Nothing is hidden; [AttentionPlan.movedToToday] says how many.
      */
-    fun planWithGuard(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): AttentionPlan {
-        val grouped = items.filter { isOpen(it, now) }.groupBy { bucket(it, now, zone) }
+    fun planWithGuard(
+        items: List<RiyoNotification>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        mode: ModeContext = ModeContext.NORMAL,
+    ): AttentionPlan {
+        // Context layer (after priority, before planning): SURFACE / DEFER → LATER / QUIET → held
+        // back / BRING_FORWARD → TODAY. Normal mode decides SURFACE for everything, exactly as before.
+        val held = mutableListOf<RiyoNotification>()
+        val grouped = items.asSequence()
+            .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
+            .mapNotNull { n ->
+                val treatment = ModePolicy.decide(n, mode, now).treatment
+                when {
+                    treatment == ModeTreatment.BRING_FORWARD -> n to AttentionBucket.TODAY
+                    !n.needsAttention -> null
+                    treatment == ModeTreatment.QUIET -> { held += n; null }
+                    treatment == ModeTreatment.DEFER -> n to AttentionBucket.LATER
+                    else -> n to bucket(n, now, zone)
+                }
+            }
+            .groupBy({ it.second }, { it.first })
         val (safety, others) = grouped[AttentionBucket.NOW].orEmpty().partition { isSafetyCritical(it) }
             .let { (s, o) -> s.sortedWith(defaultOrder) to o.sortedWith(defaultOrder) }
         val room = (NOW_LIMIT - safety.size).coerceAtLeast(0)
@@ -79,7 +101,7 @@ object AttentionPlanner {
         val today = moved + grouped[AttentionBucket.TODAY].orEmpty().sortedWith(defaultOrder)
         if (today.isNotEmpty()) buckets[AttentionBucket.TODAY] = today
         grouped[AttentionBucket.LATER]?.let { buckets[AttentionBucket.LATER] = it.sortedWith(defaultOrder) }
-        return AttentionPlan(buckets, movedToToday = moved.size)
+        return AttentionPlan(buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode)
     }
 
     /** At most this many items in NOW, unless more of them are safety-critical. */
@@ -101,6 +123,9 @@ object AttentionPlanner {
 data class AttentionPlan(
     val buckets: Map<AttentionBucket, List<RiyoNotification>>,
     val movedToToday: Int,
+    /** Would need attention, but the current mode keeps them quiet for now (still stored, still in History). */
+    val heldBack: List<RiyoNotification> = emptyList(),
+    val mode: AttentionMode = AttentionMode.NORMAL,
 ) {
     val all: List<RiyoNotification> get() = buckets.values.flatten()
     operator fun get(b: AttentionBucket): List<RiyoNotification> = buckets[b].orEmpty()
@@ -161,6 +186,8 @@ data class DashboardSnapshot(
     val nowItems: List<RiyoNotification>,
     val spaces: List<SpaceSummary>,
     val plan: AttentionPlan = AttentionPlan(emptyMap(), 0),
+    /** Captured but kept quiet by the current mode and still open (0 in Normal). */
+    val waitingQuietly: Int = 0,
 ) {
     val headline: String
         get() = when (openAttention.size) {
@@ -170,7 +197,7 @@ data class DashboardSnapshot(
         }
 
     /** Home's first line: what to do, not how much arrived. */
-    val focus: Focus get() = Focus.of(plan)
+    val focus: Focus get() = Focus.of(plan, waitingQuietly)
 }
 
 /** "2 things need you now" + "1 more for today". Worded around action, never around volume. */
@@ -178,10 +205,25 @@ data class Focus(val title: String, val detail: String?) {
     companion object {
         private fun things(n: Int) = if (n == 1) "1 thing" else "$n things"
 
-        fun of(plan: AttentionPlan): Focus {
+        /**
+         * @param waitingQuietly items the current mode is keeping quiet. In a non-Normal mode the
+         * user should be able to trust that Riyo is quiet on purpose, so the count is said once.
+         */
+        fun of(plan: AttentionPlan, waitingQuietly: Int = 0): Focus {
             val now = plan[AttentionBucket.NOW].size
             val today = plan[AttentionBucket.TODAY].size
             val later = plan[AttentionBucket.LATER].size
+            if (plan.mode != AttentionMode.NORMAL && now == 0) {
+                val waiting = when (waitingQuietly) {
+                    0 -> null
+                    1 -> "1 notification is waiting quietly."
+                    else -> "$waitingQuietly notifications are waiting quietly."
+                }
+                return when {
+                    today > 0 -> Focus("Nothing urgent. ${things(today)} for today.", waiting)
+                    else -> Focus("You're clear.", listOfNotNull("Nothing important needs your attention right now.", waiting).joinToString(" "))
+                }
+            }
             return when {
                 now > 0 -> Focus(
                     "${things(now)} ${if (now == 1) "needs" else "need"} you now.",
@@ -204,12 +246,19 @@ object Dashboard {
         now: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         catalog: SpaceCatalog = SpaceCatalog.EMPTY,
+        mode: ModeContext = ModeContext.NORMAL,
     ): DashboardSnapshot {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         // Handled items still happened today: counts describe what arrived, not what is open.
         val todays = items.filter { it.postedAt >= start }
-        val plan = AttentionPlanner.planWithGuard(items, now, zone)
+        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode)
+        // Waiting quietly = held back right now (would need attention), plus anything the mode held
+        // when it arrived since this mode started, as long as it is still open.
+        val waiting = if (mode.mode == AttentionMode.NORMAL) 0 else (plan.heldBack.map { it.id } + items.filter {
+            it.heldByMode && it.modeAtArrival == mode.mode && it.postedAt >= mode.since &&
+                AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN
+        }.map { it.id }).toSet().size
         return DashboardSnapshot(
             receivedToday = todays.size,
             importantToday = todays.count { it.needsAttention },
@@ -219,6 +268,7 @@ object Dashboard {
             nowItems = plan[AttentionBucket.NOW],
             plan = plan,
             spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now, zone, catalog),
+            waitingQuietly = waiting,
         )
     }
 

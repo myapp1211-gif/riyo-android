@@ -159,6 +159,10 @@ data class RiyoNotification(
      * understanding used for scoring (the system classification), and this says where it lives.
      */
     val customSpaceId: String? = null,
+    /** The attention mode in effect when it arrived. */
+    val modeAtArrival: AttentionMode = AttentionMode.NORMAL,
+    /** That mode kept it quiet or for later when it arrived (it is still stored and in History). */
+    val heldByMode: Boolean = false,
 ) {
     val space: Space get() = category
 

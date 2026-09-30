@@ -25,6 +25,8 @@ class AppContainer(context: Context) {
     val repository = NotificationRepository(database, settings, contacts = contacts)
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
+    /** App names and declared categories (for Srio). */
+    val apps: com.riyo.app.data.repository.AppInfoSource = com.riyo.app.data.repository.AndroidAppInfo(context)
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
@@ -50,5 +52,5 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.9.0"
+    const val VERSION = "0.10.0"
 }

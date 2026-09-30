@@ -113,11 +113,67 @@ object SrioText {
         }
     }
 
+    /** A whole past day against your usual whole day of its type. */
+    fun dayComparison(c: TodayVsUsual): String {
+        val threshold = maxOf(5 * 60_000L, c.usualByNowMs / 10)
+        return when {
+            kotlin.math.abs(c.diffMs) < threshold -> "About the same as your usual ${c.type.label}"
+            c.diffMs > 0 -> "${duration(c.diffMs)} above your usual ${c.type.label}"
+            else -> "${duration(-c.diffMs)} below your usual ${c.type.label}"
+        }
+    }
+
     fun forming(f: BaselineStatus.Forming): String =
         "Your picture is still forming: ${f.have} of ${f.need} complete ${f.type.plural} so far. Riyo compares you only with you, once it has enough."
 
     fun sessions(n: Int): String = if (n == 1) "1 app session" else "$n app sessions"
 
-    const val NOT_MEASURED_YET = "Phone checks, focus time and reclaimed time: not measured yet."
+    const val NOT_ENOUGH = "Not enough data yet."
+
+    /** "9 PM", "12 AM". */
+    fun hour(h: Int): String {
+        val x = ((h % 24) + 24) % 24
+        val twelve = if (x % 12 == 0) 12 else x % 12
+        return "$twelve ${if (x < 12) "AM" else "PM"}"
+    }
+
+    /** "8–10 PM", "11 PM–1 AM". */
+    fun window(startHour: Int, endHour: Int): String {
+        val a = hour(startHour); val b = hour(endHour)
+        return if (a.takeLast(2) == b.takeLast(2)) "${a.dropLast(3)}–$b" else "$a–$b"
+    }
+
+    fun partOf(hour: Int): DayPart = DayPart.entries.first { hour in it.hours }
+
+    fun checks(c: Checks): String =
+        "${c.unlocks} unlock${if (c.unlocks == 1) "" else "s"} · ${c.quick} under a minute · ${c.returnedSoon} within 5 min of the last"
+
+    /** "Most of it in the evening". Only when one part clearly leads (over 40 % of the day). */
+    fun busiestPart(parts: List<PartUsage>): String? {
+        val total = parts.sumOf { it.screenMs }
+        val top = parts.maxByOrNull { it.screenMs } ?: return null
+        return if (total > 0 && top.screenMs * 10 > total * 4) "Most of it in the ${top.part.label.lowercase()}" else null
+    }
+
+    fun available(ms: Long, type: DayType): String = "${duration(ms)} available compared with your usual ${type.label}"
+
+    fun afterNotifications(n: Int): String =
+        if (n == 1) "1 app open came within 2 minutes of that app's notification"
+        else "$n app opens came within 2 minutes of that app's notification"
+
+    fun patternTitle(p: CheckingPattern): String = "${partOf(p.startHour).label} checking, ${window(p.startHour, p.endHour)}"
+
+    fun patternEvidence(p: CheckingPattern): String =
+        "Seen on ${p.daysSeen} of your last ${p.daysConsidered} ${p.type.plural}. Typically ${p.typicalUnlocks} unlocks " +
+            "and ${p.typicalShortSessions} app sessions under a minute in this window."
+
+    fun patternsForming(r: PatternResult.NotEnoughData): String =
+        "Not enough data yet: ${r.have} of ${r.need} complete ${r.type.plural} measured in detail. Patterns need at least ${r.need}."
+
+    const val PATTERN_OFFER = "Want to try Focus during this time? Focus keeps low-value items out of Riyo's Attention. " +
+        "It doesn't silence your phone, and Riyo won't switch it for you."
+
+    fun riyoNote(sessions: Int): String? =
+        if (sessions >= 10) "Important things come to Home by themselves. Riyo works best when it's opened less." else null
     const val UNAVAILABLE = "Usage data unavailable. Turn on Usage access to see how you use your phone."
 }

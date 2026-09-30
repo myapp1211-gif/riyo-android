@@ -65,7 +65,7 @@ fun BehaviourSettingsScreen(nav: Nav) {
                     s.keepHistory, vm::setHistory)
                 Spacer(Modifier.height(14.dp))
                 ToggleRow("Notification behaviour analysis",
-                    "Coming later: how notifications relate to app use. Nothing is analysed yet, whatever this is set to.",
+                    "Srio may relate app opens to that app's notifications, by timing only (opened within 2 minutes). Counts only, on this phone.",
                     s.notificationAnalysis, vm::setNotifications)
             }
         }

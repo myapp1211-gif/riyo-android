@@ -9,6 +9,7 @@ import com.riyo.app.domain.behaviour.AppUsage
 import com.riyo.app.domain.behaviour.DailyAggregator
 import com.riyo.app.domain.behaviour.DayUsage
 import com.riyo.app.domain.behaviour.RawUsageEvent
+import com.riyo.app.domain.behaviour.ScreenPeriod
 import com.riyo.app.domain.behaviour.SessionBuilder
 import com.riyo.app.domain.behaviour.UsageSession
 import kotlinx.coroutines.flow.Flow
@@ -60,10 +61,12 @@ class BehaviourRepository(
         /**
          * Bump when the measurement rules change: stored sessions and days are rebuilt.
          * 2: a screen of an app stopping late no longer ends the app's session (real-device fix).
+         * 3: screen-on periods are stored too (quick checks, returns, switching).
          */
-        const val MEASUREMENT_VERSION = 2
+        const val MEASUREMENT_VERSION = 3
         const val KIND_APP = "APP"
         const val KIND_UNLOCK = "UNLOCK"
+        const val KIND_SCREEN = "SCREEN"
     }
 
     fun hasAccess(): Boolean = runCatching { source.hasAccess() }.getOrDefault(false)
@@ -78,9 +81,17 @@ class BehaviourRepository(
         if (!hasAccess()) return CollectResult.NO_ACCESS
         // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
         // Android keeps them), so a corrected rule never leaves wrong numbers behind.
-        if (settings.measurementVersion < MEASUREMENT_VERSION) {
+        if (settings.measurementVersion < 2) {
             dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays()
             prefs.resetProgress()
+        } else if (settings.measurementVersion < 3 && settings.cursor != null) {
+            // v3 only adds screen-on periods: read them back as far as Android keeps its records, up to
+            // where measurement had got; app sessions and stored days are left exactly as they were.
+            val until = settings.cursor
+            val back = SessionBuilder.build(source.events(clock() - BACKFILL_MS, until), windowEnd = until, excluded = source.excludedPackages())
+            dao.insertSessions(back.screens.filter { it.end <= until }.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) })
+        }
+        if (settings.measurementVersion < MEASUREMENT_VERSION) {
             prefs.saveMeasurementVersion(MEASUREMENT_VERSION)
             settings = prefs.behaviour()
         }
@@ -97,10 +108,12 @@ class BehaviourRepository(
         dao.deleteSessionsFrom(from)
         dao.insertSessions(
             build.closed.map { UsageSessionEntity(packageName = it.packageName, start = it.start, end = it.end, kind = KIND_APP) } +
-                build.unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) }
+                build.unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) } +
+                build.screens.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }
         )
         // Next time, start at the earliest app still open, so its whole session is read again once it ends.
-        val cursor = build.open.minOfOrNull { it.start } ?: now
+        // Likewise for a screen that is still on.
+        val cursor = listOfNotNull(build.open.minOfOrNull { it.start }, build.screenOnSince).minOrNull() ?: now
         prefs.saveProgress(cursor, firstMeasured, now)
 
         if (firstMeasured != null) {
@@ -161,4 +174,14 @@ class BehaviourRepository(
         dao.sessionsBetween(from, to).filter { it.kind == KIND_APP }.map { UsageSession(it.packageName, it.start, it.end) }
 
     suspend fun storedSessionCount(): Int = dao.sessionCount()
+
+    /** Unlocks and screen-on periods in [from, to) (phone checks). */
+    suspend fun checks(from: Long, to: Long): Pair<List<Long>, List<ScreenPeriod>> {
+        val rows = dao.sessionsBetween(from, to)
+        return rows.filter { it.kind == KIND_UNLOCK && it.start in from until to }.map { it.start } to
+            rows.filter { it.kind == KIND_SCREEN }.map { ScreenPeriod(it.start, it.end) }
+    }
+
+    /** From when sessions are kept (older days have only their daily totals). */
+    fun sessionsKeptFrom(today: LocalDate): LocalDate = today.minusDays(SESSIONS_KEPT_DAYS - 1)
 }

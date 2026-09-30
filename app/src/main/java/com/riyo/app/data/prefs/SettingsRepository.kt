@@ -51,7 +51,7 @@ data class BehaviourSettings(
     val perAppDetail: Boolean = true,
     /** Keep Behaviour history; off = only the last 2 days are kept. */
     val keepHistory: Boolean = true,
-    /** Phase 3B control (notification → usage). Stored, not used yet. */
+    /** Srio may relate app opens to that app's notifications (timing only; off by default). */
     val notificationAnalysis: Boolean = false,
     /** Read Android usage events from here next time (null = never collected). */
     val cursor: Long? = null,
@@ -61,6 +61,10 @@ data class BehaviourSettings(
     val lastCollectedAt: Long? = null,
     /** Which version of the measurement rules built the stored data (older = rebuilt from Android's records). */
     val measurementVersion: Int = 0,
+    /** What you said an app is for (package → category name). Beats anything Riyo infers. */
+    val appCategories: Map<String, String> = emptyMap(),
+    /** Pattern prompts you answered "Not now" to (pattern key → hidden until). */
+    val patternsHidden: Map<String, Long> = emptyMap(),
 )
 
 /** What Behaviour measurement needs from settings (lets tests run without DataStore). */
@@ -97,6 +101,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val usageFirst = longPreferencesKey("usage_first_measured")
         val usageLast = longPreferencesKey("usage_last_collected")
         val usageVersion = intPreferencesKey("usage_measurement_version")
+        val appCategories = stringSetPreferencesKey("behaviour_app_categories")
+        val patternsHidden = stringSetPreferencesKey("behaviour_patterns_hidden")
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
@@ -122,6 +128,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 firstMeasuredAt = p[Keys.usageFirst],
                 lastCollectedAt = p[Keys.usageLast],
                 measurementVersion = p[Keys.usageVersion] ?: 0,
+                appCategories = pairs(p[Keys.appCategories]),
+                patternsHidden = pairs(p[Keys.patternsHidden]).mapNotNull { (k, v) -> v.toLongOrNull()?.let { k to it } }.toMap(),
             ),
         )
     }
@@ -151,6 +159,23 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setBehaviourPerApp(v: Boolean) = store.edit { it[Keys.behaviourPerApp] = v }
     suspend fun setBehaviourHistory(v: Boolean) = store.edit { it[Keys.behaviourHistory] = v }
     suspend fun setBehaviourNotifications(v: Boolean) = store.edit { it[Keys.behaviourNotifications] = v }
+
+    /** Set (or with null, clear) what an app is for. */
+    suspend fun setAppCategory(pkg: String, category: String?) = store.edit { p ->
+        val m = pairs(p[Keys.appCategories]).toMutableMap()
+        if (category == null) m.remove(pkg) else m[pkg] = category
+        p[Keys.appCategories] = m.map { "${it.key}=${it.value}" }.toSet()
+    }
+
+    /** "Not now" on a pattern prompt: hidden until [until]. */
+    suspend fun hidePattern(key: String, until: Long) = store.edit { p ->
+        val m = pairs(p[Keys.patternsHidden]).toMutableMap()
+        m[key] = until.toString()
+        p[Keys.patternsHidden] = m.map { "${it.key}=${it.value}" }.toSet()
+    }
+
+    private fun pairs(stored: Set<String>?): Map<String, String> =
+        stored.orEmpty().mapNotNull { s -> s.lastIndexOf('=').takeIf { it > 0 }?.let { s.substring(0, it) to s.substring(it + 1) } }.toMap()
 
     override suspend fun behaviour(): BehaviourSettings = current().behaviour
 

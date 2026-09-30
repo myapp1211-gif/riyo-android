@@ -75,7 +75,7 @@ class BaselineTest {
             SrioText.comparison(TodayVsUsual(0, 5 * hour, 5, DayType.WEEKEND)),
             SrioText.comparison(TodayVsUsual(hour, hour, 5, DayType.WEEKDAY)),
             SrioText.forming(BaselineStatus.Forming(DayType.WEEKEND, 1, 3)),
-            SrioText.NOT_MEASURED_YET, SrioText.UNAVAILABLE, SrioText.sessions(40),
+            SrioText.NOT_ENOUGH, SrioText.PATTERN_OFFER, SrioText.riyoNote(12)!!, SrioText.UNAVAILABLE, SrioText.sessions(40),
         )
         lines.forEach { line -> SrioText.JUDGING.forEach { w -> assertFalse("\"$line\" contains \"$w\"", line.lowercase().contains(w)) } }
     }

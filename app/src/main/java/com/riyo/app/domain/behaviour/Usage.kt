@@ -27,8 +27,12 @@ data class BuildResult(
     val closed: List<UsageSession>,
     /** Sessions still in the foreground at the window end, counted up to it (provisional). */
     val open: List<UsageSession>,
-    /** Unlock timestamps (stored for Phase 3B "phone checks"; not shown in 3A). */
+    /** Unlock timestamps (keyguard dismissed). */
     val unlocks: List<Long>,
+    /** Screen-on periods that ended inside the window (screen interactive → non-interactive). */
+    val screens: List<ScreenPeriod> = emptyList(),
+    /** When the screen came on, if it is still on at the window end (read again next time). */
+    val screenOnSince: Long? = null,
     /** The earliest event Android returned (measurement can't be claimed before it). */
     val firstEventAt: Long?,
 )
@@ -47,6 +51,9 @@ object SessionBuilder {
         val resumed = mutableMapOf<String, MutableSet<String>>() // package → activities currently resumed
         val raw = mutableListOf<UsageSession>()
         val unlocks = mutableListOf<Long>()
+        val screens = mutableListOf<ScreenPeriod>()
+        var screenOn: Long? = null
+        fun screenOff(at: Long) { screenOn?.let { if (at > it) screens += ScreenPeriod(it, at) }; screenOn = null }
         var lastTs: Long? = null
 
         fun close(pkg: String, at: Long) {
@@ -69,11 +76,11 @@ object SessionBuilder {
                     val set = resumed[e.packageName]
                     if (set != null && set.remove(e.className.orEmpty()) && set.isEmpty()) close(e.packageName, e.ts)
                 }
-                UsageKind.SCREEN_OFF, UsageKind.SHUTDOWN -> closeAll(e.ts)
+                UsageKind.SCREEN_OFF, UsageKind.SHUTDOWN -> { closeAll(e.ts); screenOff(e.ts) }
                 // A restart without a shutdown event: nothing was in use while the phone was off.
-                UsageKind.STARTUP -> closeAll(lastTs ?: e.ts)
+                UsageKind.STARTUP -> { closeAll(lastTs ?: e.ts); screenOff(lastTs ?: e.ts) }
                 UsageKind.UNLOCK -> unlocks += e.ts
-                UsageKind.SCREEN_ON -> Unit
+                UsageKind.SCREEN_ON -> if (screenOn == null) screenOn = e.ts
             }
             lastTs = e.ts
         }
@@ -83,6 +90,8 @@ object SessionBuilder {
             closed = merged.filter { !it.open && it.durationMs >= MIN_SESSION_MS },
             open = merged.filter { it.open },
             unlocks = unlocks,
+            screens = screens,
+            screenOnSince = screenOn,
             firstEventAt = events.minOfOrNull { it.ts },
         )
     }
@@ -98,6 +107,11 @@ object SessionBuilder {
                 acc
             }
         }.sortedBy { it.start }
+}
+
+/** The screen on (interactive), start → end. A "check" of the phone is one of these. */
+data class ScreenPeriod(val start: Long, val end: Long) {
+    val durationMs: Long get() = end - start
 }
 
 /** Per app, per day. */

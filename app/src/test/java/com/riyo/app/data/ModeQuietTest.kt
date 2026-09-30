@@ -1,6 +1,5 @@
 package com.riyo.app.data
 
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.model.AttentionMode
@@ -48,7 +47,7 @@ class ModeQuietTest {
         assertEquals(AttentionMode.NORMAL, n.modeAtArrival)
     }
 
-    @Test fun heldItemsAreInHistoryAndTheDigest() = runBlocking {
+    @Test fun heldItemsAreInHistory() = runBlocking {
         f.mode = focus
         f.ingest(youtube, "YouTube", "New video", "A channel you follow posted")
         f.ingest(youtube, "YouTube", "Live now", "A creator is live")
@@ -56,16 +55,6 @@ class ModeQuietTest {
         val now = System.currentTimeMillis()
         assertEquals(2, History.select(all, HistoryFilter.ALL, "", now).size)
         assertEquals(2, History.select(all, HistoryFilter.KEPT_QUIET, "", now).size)
-        val q = DigestGenerator().build(all, 0L, now, catalog = SpaceCatalog.EMPTY).modeQuiet
-        assertNotNull(q); q!!
-        assertEquals("While you were in Focus", q.title)
-        assertEquals(2, q.total)
-        assertFalse(q.breakdown.contains("channel"))                     // counts only, never message text
-    }
-
-    @Test fun digestHasNoModeCardWhenNothingWasHeld() = runBlocking {
-        f.ingest(youtube, "YouTube", "New video", "A channel you follow posted")
-        assertNull(DigestGenerator().build(f.all(), 0L, System.currentTimeMillis()).modeQuiet)
     }
 
     @Test fun countersTrackQuietProtectedAndOverrides() = runBlocking {

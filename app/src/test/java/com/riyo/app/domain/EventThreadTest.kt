@@ -8,7 +8,6 @@ import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.Dashboard
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.EventKind
 import com.riyo.app.domain.engine.EventStage
 import com.riyo.app.domain.engine.EventThreads
@@ -148,10 +147,9 @@ class EventThreadTest {
 
     // ---------------------------------------------------------------- Counts elsewhere agree
 
-    @Test fun spacesAndDigestCountTheEventOnce() {
+    @Test fun spacesCountTheEventOnce() {
         val all = listOf(booked, assigned, arriving)
         val travel = Dashboard.summarizeSpaces(all, now, zone).single { it.space == Category.TRAVEL_DELIVERY }
         assertEquals(1, travel.needsAttention)
-        assertEquals(1, DigestGenerator().build(all, 0L, now, zone).stillOpen)
     }
 }

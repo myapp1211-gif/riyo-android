@@ -3,14 +3,12 @@ package com.riyo.app.domain
 import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.Dashboard
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.IngestPolicy
 import com.riyo.app.domain.engine.NotificationProcessor
 import com.riyo.app.domain.engine.RetentionPolicy
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
 import com.riyo.app.domain.engine.RuleBasedPriorityEngine
 import com.riyo.app.domain.engine.ScoringContext
-import com.riyo.app.domain.engine.TemplateSummarizer
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.BehaviorSnapshot
 import com.riyo.app.domain.model.Category
@@ -28,7 +26,7 @@ import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** Spaces, Attention (NOW/TODAY/LATER), dashboard, digest, learning and privacy policies. */
+/** Spaces, Attention (NOW/TODAY/LATER), dashboard, learning and privacy policies. */
 class SpacesAttentionPrivacyTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private val now = ZonedDateTime.of(2026, 9, 30, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
@@ -120,16 +118,6 @@ class SpacesAttentionPrivacyTest {
         assertTrue(!AttentionPlanner.isOpen(bill.copy(state = AttentionState.HANDLED), now))
         // A day-old important item without a deadline drops out after 48 h.
         assertTrue(!AttentionPlanner.isOpen(bill.copy(event = null, postedAt = now - 50 * hour), now))
-    }
-
-    @Test fun digestSpeaksInEvents() {
-        val summarizer = TemplateSummarizer(now = { now }, zone = zone)
-        val d = DigestGenerator(summarizer).build(day(), windowStart = now - 24 * hour)
-        val all = (d.headlines + d.usefulLines).joinToString("\n") { it.sentence }
-        assertTrue(all, all.contains("HDFC credit card payment of ₹12,480 is due tomorrow"))
-        assertTrue(all, all.contains("₹45,000 was debited"))
-        assertEquals(d.total, 14)
-        assertTrue(d.filtered >= 3)
     }
 
     @Test fun repeatedInstagramDismissalsLowerIt_repeatedOpensRaiseASender() {

@@ -6,7 +6,7 @@ import java.time.ZoneId
 
 /**
  * A few words saying what happened: "₹12,500 debited", "Card payment due tomorrow",
- * "₹1,299 refund", "Amazon: delivered". Used by Space summaries and the Digest.
+ * "₹1,299 refund", "Amazon: delivered". Used by Space summaries.
  * Returns null for things that aren't worth a line (one-time codes, plain notifications).
  */
 object EventPhrase {

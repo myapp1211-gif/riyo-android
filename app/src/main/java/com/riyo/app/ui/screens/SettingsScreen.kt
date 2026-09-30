@@ -114,7 +114,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Riyo never sends notifications of its own. Open it when you choose to; the digest will be waiting.",
+                    "Riyo never sends notifications of its own. Open it when you choose to; what matters will be waiting on Home.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

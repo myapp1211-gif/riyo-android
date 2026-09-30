@@ -15,7 +15,7 @@ enum class ModeTreatment {
     SURFACE,
     /** Still in Attention, but it waits: LATER, never NOW. */
     DEFER,
-    /** Captured and kept (History, Space, Digest), but not surfaced as attention now. */
+    /** Captured and kept (History, Space), but not surfaced as attention now. */
     QUIET,
     /** Work mode: a "useful" work request or meeting change comes forward into TODAY (never straight to NOW). */
     BRING_FORWARD,

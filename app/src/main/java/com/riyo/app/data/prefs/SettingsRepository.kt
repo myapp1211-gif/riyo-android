@@ -28,7 +28,6 @@ data class RiyoSettings(
     val retentionDays: Int = 7,
     /** Opt-in: remove NOISE notifications from the shade after they arrive. */
     val autoClearNoise: Boolean = false,
-    val lastDigestSeenAt: Long = 0L,
     /**
      * Placeholder for the Phase 2 consent gate. Always false in this build: there is no
      * cloud AI code path and no INTERNET permission.
@@ -55,7 +54,6 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val processingEnabled = booleanPreferencesKey("processing_enabled")
         val retentionDays = intPreferencesKey("retention_days")
         val autoClearNoise = booleanPreferencesKey("auto_clear_noise")
-        val lastDigestSeenAt = longPreferencesKey("last_digest_seen_at")
         val mode = stringPreferencesKey("attention_mode")
         val modeSince = longPreferencesKey("attention_mode_since")
         val modeSettings = stringSetPreferencesKey("attention_mode_spaces")
@@ -70,7 +68,6 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             processingEnabled = p[Keys.processingEnabled] ?: true,
             retentionDays = p[Keys.retentionDays] ?: 7,
             autoClearNoise = p[Keys.autoClearNoise] ?: false,
-            lastDigestSeenAt = p[Keys.lastDigestSeenAt] ?: 0L,
             mode = ModeContext(
                 mode = AttentionMode.fromName(p[Keys.mode]),
                 since = p[Keys.modeSince] ?: 0L,
@@ -88,7 +85,6 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setProcessingEnabled(enabled: Boolean) = store.edit { it[Keys.processingEnabled] = enabled }
     suspend fun setRetentionDays(days: Int) = store.edit { it[Keys.retentionDays] = days.coerceIn(1, 30) }
     suspend fun setAutoClearNoise(enabled: Boolean) = store.edit { it[Keys.autoClearNoise] = enabled }
-    suspend fun setLastDigestSeenAt(ts: Long) = store.edit { it[Keys.lastDigestSeenAt] = ts }
 
     /** Switch mode. Returns true if it actually changed. Nothing else is touched. */
     suspend fun setMode(mode: AttentionMode, at: Long = System.currentTimeMillis()): Boolean {

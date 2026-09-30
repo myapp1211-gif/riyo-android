@@ -5,7 +5,6 @@ import com.riyo.app.domain.Fixtures.now
 import com.riyo.app.domain.Fixtures.zone
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.AttentionPlanner
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.NotificationProcessor
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
 import com.riyo.app.domain.engine.ScoringContext
@@ -71,9 +70,9 @@ class OtpLifecycleTest {
 
     @Test fun expiredOtpStaysInHistory() {
         val n = sms("VM-HDFCBK", bankOtp, minutesAgo = 90)
-        val digest = DigestGenerator().build(listOf(n), windowStart = 0)
-        assertEquals(1, digest.total)                                       // still counted as something that happened
-        assertTrue(digest.headlines.isEmpty() && digest.usefulLines.isEmpty())   // but never a headline
+        val now = System.currentTimeMillis()
+        assertEquals(listOf(n), com.riyo.app.domain.engine.History.select(listOf(n), com.riyo.app.domain.engine.HistoryFilter.ALL, "", now))   // still kept
+        assertFalse(com.riyo.app.domain.engine.AttentionPlanner.isOpen(n, now))                                                      // but never in Attention
     }
 
     @Test fun pinnedOrPrioritizedOtpStillExpires() {

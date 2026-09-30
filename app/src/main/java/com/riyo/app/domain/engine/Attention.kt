@@ -23,7 +23,7 @@ enum class AttentionBucket(val label: String, val hint: String) {
 
 /**
  * Decides what is still "open" for the user and *when* it matters.
- * Pure and clock-injected so it can be tested and reused by Home, Attention and Digest.
+ * Pure and clock-injected so it can be tested and reused by Home, Spaces and diagnostics.
  */
 object AttentionPlanner {
     private const val HOUR = 60 * 60 * 1000L
@@ -130,7 +130,7 @@ object AttentionPlanner {
 
     /**
      * Ids in Attention right now, ignoring modes: open, needing attention, and not an older update
-     * of an event that has moved on. For counts outside the plan (Space cards, Digest).
+     * of an event that has moved on. For counts outside the plan (Space cards).
      */
     fun openIds(items: List<RiyoNotification>, now: Long): Set<Long> {
         val threads = EventThreads.link(items)

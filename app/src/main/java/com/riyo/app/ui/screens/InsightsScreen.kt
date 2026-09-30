@@ -106,7 +106,7 @@ fun InsightsScreen(nav: Nav) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Lower is better. When Riyo is working, you react less and check the digest instead. " +
+                    "Lower is better. When Riyo is working, you react less and check Home when you choose to. " +
                         "This counts only notifications Riyo stored; it isn't a full screen-time measure.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -18,8 +18,6 @@ import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.Dashboard
 import com.riyo.app.domain.engine.DashboardSnapshot
-import com.riyo.app.domain.engine.Digest
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceLearning
@@ -91,7 +89,6 @@ object RiyoViewModels {
         initializer { ProfileViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
-        initializer { DigestViewModel(container()) }
         initializer { LearningViewModel(container()) }
         initializer { AppRulesViewModel(container()) }
         initializer { SettingsViewModel(container()) }
@@ -120,8 +117,6 @@ data class HomeState(
     val greeting: String = "",
     val userName: String = "",
     val snapshot: DashboardSnapshot? = null,
-    val awayCount: Int = 0,
-    val awayImportant: Int = 0,
     val processingEnabled: Boolean = true,
     val now: Long = System.currentTimeMillis(),
     val mode: AttentionMode = AttentionMode.NORMAL,
@@ -144,14 +139,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, catalogOf(c), minuteTicker, extras) { all, prefs, catalog, now, (reminders, rules, people) ->
-        val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) }
         HomeState(
             loaded = true,
             greeting = greeting(),
             userName = prefs.userName,
             snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders),
-            awayCount = away.size,
-            awayImportant = away.count { it.needsAttention },
             processingEnabled = prefs.processingEnabled,
             now = now,
             mode = prefs.mode.mode,
@@ -637,26 +629,6 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     }
 }
 
-// ============================================================== Digest
-
-enum class DigestWindow(val label: String) { SINCE_LAST_VISIT("Since last visit"), TODAY("Today") }
-
-class DigestViewModel(private val c: AppContainer) : ViewModel() {
-    val window = MutableStateFlow(DigestWindow.SINCE_LAST_VISIT)
-    private val generator = DigestGenerator()
-
-    val digest: StateFlow<Digest?> = combine(c.repository.observeAll(), c.settings.settings, window, catalogOf(c)) { all, prefs, w, catalog ->
-        val start = when (w) {
-            DigestWindow.TODAY -> startOfToday()
-            // "Away" never reaches back more than a day, so the digest stays short.
-            DigestWindow.SINCE_LAST_VISIT -> maxOf(prefs.lastDigestSeenAt, System.currentTimeMillis() - DAY)
-        }
-        generator.build(all, start, now = System.currentTimeMillis(), catalog = catalog)
-    }.stateIn(viewModelScope, WhileSubscribed, null)
-
-    fun markCaughtUp() = viewModelScope.launch { c.settings.setLastDigestSeenAt(System.currentTimeMillis()) }
-}
-
 // ============================================================== Learning & rules
 
 class LearningViewModel(private val c: AppContainer) : ViewModel() {
@@ -758,7 +730,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun completeOnboarding(name: String) = viewModelScope.launch {
         if (name.isNotBlank()) c.settings.setUserName(name)
-        c.settings.setLastDigestSeenAt(System.currentTimeMillis())
         c.settings.setOnboardingDone(true)
     }
 

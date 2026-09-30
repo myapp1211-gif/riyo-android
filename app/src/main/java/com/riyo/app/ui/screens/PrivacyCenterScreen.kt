@@ -76,7 +76,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             RiyoCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrivacyPoint(Icons.Outlined.PhoneAndroid, "On-device only",
-                        "Categorizing, ranking, learning and digests all run locally. There is no Riyo server and no account.")
+                        "Categorizing, ranking, learning and summaries all run locally. There is no Riyo server and no account.")
                     PrivacyPoint(Icons.Outlined.WifiOff, "Physically offline",
                         "This app does not request the Internet permission, so Android blocks every network connection it could make.")
                     PrivacyPoint(Icons.Outlined.Block, "Not backed up",

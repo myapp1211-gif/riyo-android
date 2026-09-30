@@ -227,22 +227,6 @@ fun HomeScreen(nav: Nav) {
                 }
             }
 
-            // While you were away: one line, the Digest has the rest.
-            item {
-                AnimatedVisibility(visible = state.awayCount > 0) {
-                    RiyoCard(onClick = { nav.tab(Routes.DIGEST) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("While you were away", style = MaterialTheme.typography.titleMedium)
-                                Text("See what happened, Space by Space", style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-
             // Spaces with activity in the last 24 h (the Spaces tab shows all nine).
             val active = snap?.spaces?.filter { it.total > 0 }.orEmpty()
             if (active.isNotEmpty()) {

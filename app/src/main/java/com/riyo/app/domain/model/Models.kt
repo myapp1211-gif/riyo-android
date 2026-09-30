@@ -51,7 +51,7 @@ enum class ShadeReaction { NONE, OPENED, DISMISSED }
  *
  * - [OPEN]: unresolved. It is *in Attention* only while Riyo also rates it as needing attention
  *   (see `AttentionPlanner.isOpen`); a low-value OPEN item simply lives in History.
- * - [HANDLED]: the user dealt with it (✓). Leaves Attention, stays in History and Digest.
+ * - [HANDLED]: the user dealt with it (✓). Leaves Attention, stays in History.
  * - [DISMISSED]: the user said it doesn't deserve attention ("Not important" / 👎). Teaches Riyo.
  * - [EXPIRED]: its useful time window passed (e.g. a one-time code, a long-gone deadline).
  *   **Computed from time, never stored**, so it can't contradict a user decision and needs no

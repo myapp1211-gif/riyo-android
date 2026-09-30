@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Summarize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -39,7 +38,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.riyo.app.ui.screens.AccessScreen
 import com.riyo.app.ui.screens.AppRulesScreen
-import com.riyo.app.ui.screens.DigestScreen
 import com.riyo.app.ui.screens.ModesScreen
 import com.riyo.app.ui.screens.ProfileScreen
 import com.riyo.app.ui.screens.DiagnosticsScreen
@@ -63,7 +61,6 @@ object Routes {
     const val DIAGNOSTICS = "diagnostics"
     const val SPACE = "space/{key}"
     const val NOTIFICATION = "notification/{id}"
-    const val DIGEST = "digest"
     const val LEARNING = "learning"
     const val APPS = "apps"
     const val PRIVACY = "privacy"
@@ -81,7 +78,6 @@ private data class TopLevel(val route: String, val label: String, val icon: Imag
 private val topLevel = listOf(
     TopLevel(Routes.HOME, "Home", Icons.Outlined.Home),
     TopLevel(Routes.SPACES, "Spaces", Icons.Outlined.GridView),
-    TopLevel(Routes.DIGEST, "Digest", Icons.Outlined.Summarize),
     TopLevel(Routes.SETTINGS, "Settings", Icons.Outlined.Settings),
 )
 
@@ -174,7 +170,6 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.NOTIFICATION, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 NotificationDetailScreen(nav)
             }
-            composable(Routes.DIGEST) { DigestScreen(nav) }
             composable(Routes.LEARNING) { LearningScreen(nav) }
             composable(Routes.APPS) { AppRulesScreen(nav) }
             composable(Routes.PRIVACY) { PrivacyCenterScreen(nav, settingsVm) }

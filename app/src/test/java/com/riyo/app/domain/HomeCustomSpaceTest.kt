@@ -6,7 +6,6 @@ import com.riyo.app.domain.Fixtures.note
 import com.riyo.app.domain.Fixtures.now
 import com.riyo.app.domain.Fixtures.zone
 import com.riyo.app.domain.engine.Dashboard
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.RuleGroup
 import com.riyo.app.domain.engine.RuleText
 import com.riyo.app.domain.engine.SpaceState
@@ -25,7 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Custom Spaces on Home and in the Digest use the same meaningful summaries as default Spaces. */
+/** Custom Spaces on Home use the same meaningful summaries as default Spaces. */
 class HomeCustomSpaceTest {
     private val finance = CustomSpace("custom:finance", "Investments", icon = "trending", sortOrder = 0, createdAt = 1)
     private val family = CustomSpace("custom:family", "Family", icon = "family", sortOrder = 1, createdAt = 2)
@@ -63,13 +62,6 @@ class HomeCustomSpaceTest {
         val s = Dashboard.build(emptyList(), now, zone, catalog).spaces.first { it.id == family.id }
         assertEquals(SpaceState.QUIET, s.state)
         assertTrue(s.highlights.isEmpty())
-    }
-
-    @Test fun digestHasSectionsForCustomSpaces() {
-        val handledDebit = debit.copy(state = AttentionState.HANDLED)
-        val d = DigestGenerator().build(listOf(handledDebit, shopping), now - DAY, now, zone, catalog)
-        assertEquals(listOf("Shopping", "Investments"), d.sections.map { it.label })
-        assertEquals("₹45,000 debited", d.sections.last().lines.single().sentence)
     }
 
     @Test fun rulesReadAsPlainSentences() {

@@ -10,7 +10,6 @@ import com.riyo.app.domain.engine.AttentionAction.HANDLE
 import com.riyo.app.domain.engine.AttentionAction.REOPEN
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.AttentionPlanner
-import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.model.AttentionState.DISMISSED
 import com.riyo.app.domain.model.AttentionState.EXPIRED
 import com.riyo.app.domain.model.AttentionState.HANDLED
@@ -110,9 +109,4 @@ class AttentionLifecycleTest {
     }
 
     // ---------------------------------------------------------------- history is preserved
-
-    @Test fun handledItemsStillCountInTheDigest() {
-        val digest = DigestGenerator().build(listOf(note(state = HANDLED), note(state = DISMISSED), note()), windowStart = 0)
-        assertEquals(3, digest.total)
-    }
 }

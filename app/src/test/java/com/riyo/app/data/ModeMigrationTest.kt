@@ -26,12 +26,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ModeMigrationTest {
     private val dbName = "mode-migration.db"
-    private val deals = "custom:0000-deals"
 
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), RiyoDatabase::class.java)
 
-    private fun seedV4(db: SupportSQLiteDatabase) {
+    companion object {
+    const val deals = "custom:0000-deals"
+
+    /** A v4 (0.4) database shaped like a real install: custom Space, rules, learning, states. Synthetic. */
+    fun seedV4(db: SupportSQLiteDatabase) {
         fun n(id: Int, pkg: String, category: String, system: String, source: String, state: String = "OPEN",
               override: String? = null, pinned: Int = 0) {
             db.execSQL(
@@ -57,6 +60,7 @@ class ModeMigrationTest {
         db.execSQL("INSERT INTO behavior (packageName, sender, appName, posted, opened, dismissed, useful, notUseful, updatedAt, handled) VALUES ('com.instagram.android', '', 'Instagram', 40, 2, 20, 0, 3, 7, 1)")
         db.execSQL("INSERT INTO corrections (packageName, sender, toSpace, appName, count, declined, updatedAt) VALUES ('naukriApp.appModules.login', '', '$deals', 'Naukri', 2, 0, 9)")
         db.execSQL("INSERT INTO daily_stats (day, captured, ignoredByPolicy, filteredAtSource, grouped) VALUES ('2026-09-30', 5, 1, 3, 1)")
+    }
     }
 
     @Test fun v4ToV5KeepsEveryRowAndDefaultsToNormal() {

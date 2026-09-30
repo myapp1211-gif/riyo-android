@@ -7,7 +7,7 @@ Riyo **0.3.0** (versionCode 3), 2026-09-30. Baseline: `docs/PHASE_2_BASELINE.md`
 | | |
 |---|---|
 | **Build** | **PASS**: `./gradlew :app:assembleDebug :app:testDebugUnitTest`, no compiler warnings, no-INTERNET guard passed |
-| **Tests** | **135 passed, 0 failed, 1 skipped.** The skipped test is the opt-in real-device migration check; it **passed** each time it was run with `-PriyoRealDb=…` (see §4). |
+| **Tests** | **135 run: 134 passed, 0 failed, 1 skipped.** The skipped test is the opt-in real-device migration check; it **passed** each time it was run with `-PriyoRealDb=…` (see §4). |
 | **APK** | `app/build/outputs/apk/debug/app-debug.apk` (full path `C:\Users\user\Desktop\Riyo\Riyo\app\build\outputs\apk\debug\app-debug.apk`), about 17 MB |
 | **Database** | Room **version 3** (was 2) |
 | **Migration** | **PASS**: JVM schema test, app-level read test, a copy of the real phone DB (82 → 82 rows), and an in-place upgrade of the installed v0.2 app on the phone |
@@ -112,7 +112,7 @@ Upgrades never use destructive migration; only a manual downgrade can recreate t
 
 ## 5. Test results
 
-**135 passed, 0 failed, 1 skipped (opt-in).** That's 89 new tests on top of the 46 original ones, all still green. Two original tests were adapted to the new model (`isArchived` → `state`) with the same assertions.
+**135 run: 134 passed, 0 failed, 1 skipped (opt-in).** That's 89 new tests on top of the 46 original ones, all still green. Two original tests were adapted to the new model (`isArchived` → `state`) with the same assertions.
 
 | Suite | Tests | Covers |
 |---|---|---|

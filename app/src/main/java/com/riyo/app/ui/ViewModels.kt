@@ -22,6 +22,8 @@ import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceLearning
+import com.riyo.app.domain.engine.ValidationMetrics
+import com.riyo.app.domain.engine.ValidationReport
 import com.riyo.app.domain.engine.SpaceSuggestion
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -54,6 +56,7 @@ object RiyoViewModels {
         initializer { HomeViewModel(container()) }
         initializer { SpacesViewModel(container()) }
         initializer { HistoryViewModel(container()) }
+        initializer { DiagnosticsViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { DigestViewModel(container()) }
@@ -151,6 +154,14 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<State> = combine(c.repository.observeAll(), c.settings.settings, query, filter, minuteTicker) { all, prefs, q, f, now ->
         State(History.select(all, f, q, now), prefs.retentionDays, now)
     }.stateIn(viewModelScope, WhileSubscribed, State())
+}
+
+// ============================================================== Diagnostics (developer)
+
+class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
+    val report: StateFlow<ValidationReport?> = combine(c.repository.observeAll(), c.repository.observeStats(), minuteTicker) { all, stats, now ->
+        ValidationMetrics.compute(all, stats, now)
+    }.stateIn(viewModelScope, WhileSubscribed, null)
 }
 
 // ============================================================== Space detail

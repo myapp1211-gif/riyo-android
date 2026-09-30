@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "e6ffaa4f9e37f12c36eb744401558f44",
+    "identityHash": "27fade11c77c7c365da31e7f2f29064c",
     "entities": [
       {
         "tableName": "notifications",
@@ -512,12 +512,60 @@
         },
         "indices": [],
         "foreignKeys": []
+      },
+      {
+        "tableName": "daily_stats",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`day` TEXT NOT NULL, `captured` INTEGER NOT NULL DEFAULT 0, `ignoredByPolicy` INTEGER NOT NULL DEFAULT 0, `filteredAtSource` INTEGER NOT NULL DEFAULT 0, `grouped` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`day`))",
+        "fields": [
+          {
+            "fieldPath": "day",
+            "columnName": "day",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "captured",
+            "columnName": "captured",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "ignoredByPolicy",
+            "columnName": "ignoredByPolicy",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "filteredAtSource",
+            "columnName": "filteredAtSource",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "grouped",
+            "columnName": "grouped",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "day"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
       }
     ],
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e6ffaa4f9e37f12c36eb744401558f44')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '27fade11c77c7c365da31e7f2f29064c')"
     ]
   }
 }

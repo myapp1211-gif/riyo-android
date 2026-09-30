@@ -1,0 +1,122 @@
+package com.riyo.app.domain.engine
+
+import com.riyo.app.domain.model.AttentionState
+import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.CategorySource
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.ShadeReaction
+import java.time.ZoneId
+
+/** Per-day counters from the database (numbers only). */
+data class DailyStats(val day: String, val captured: Int, val ignoredByPolicy: Int, val filteredAtSource: Int, val grouped: Int)
+
+/** A row worth a human look during validation. Carries no message text on purpose. */
+data class Candidate(
+    val id: Long,
+    val appName: String,
+    val space: Category,
+    val level: PriorityLevel,
+    val eventType: EventType?,
+    val why: String,
+)
+
+data class ValidationReport(
+    // Pipeline
+    val stored: Int,
+    val ignoredByPolicy: Int,
+    val filteredAtSource: Int,
+    val grouped: Int,
+    val bySpace: Map<Category, Int>,
+    val eventsDetected: Int,
+    val eventsByType: Map<EventType, Int>,
+    // Attention
+    val now: Int,
+    val today: Int,
+    val later: Int,
+    val movedToToday: Int,
+    // Lifecycle and feedback
+    val handled: Int,
+    val dismissed: Int,
+    val expired: Int,
+    val thumbsUp: Int,
+    val thumbsDown: Int,
+    val corrections: Int,
+    // Quality
+    val falsePositives: List<Candidate>,
+    val falseNegatives: List<Candidate>,
+    /** Money / security / travel / calendar items ranked below Important: review by hand. */
+    val reviewBelowImportant: List<Candidate>,
+)
+
+/**
+ * Real-device validation, computed on the phone from what Riyo already stores. Measures what
+ * Riyo *did*, not how often the phone was checked (Android does not give Riyo that).
+ *
+ * False-positive candidates: Riyo said "important", the user disagreed (Not important / 👎),
+ * or swiped it away in the shade without opening it.
+ * False-negative candidates: Riyo kept it below Important, but the user 👍'd it, kept it in
+ * Attention, or opened it from the shade within [QUICK_OPEN] of it arriving.
+ */
+object ValidationMetrics {
+    const val QUICK_OPEN = 5 * 60_000L
+    private val REVIEW_SPACES = setOf(Category.FINANCE, Category.TRAVEL_DELIVERY, Category.CALENDAR)
+    private val REVIEW_EVENTS = setOf(
+        EventType.DEBIT, EventType.UPI_REQUEST, EventType.CARD_DUE, EventType.BILL_DUE, EventType.EMI_DUE,
+        EventType.AUTOPAY, EventType.PAYMENT_FAILED, EventType.SUSPICIOUS, EventType.TRAVEL_CHANGE, EventType.MEETING_CHANGE,
+    )
+
+    fun compute(items: List<RiyoNotification>, stats: List<DailyStats>, now: Long, zone: ZoneId = ZoneId.systemDefault()): ValidationReport {
+        val real = items.filter { !it.isDemo }
+        val plan = AttentionPlanner.planWithGuard(real, now, zone)
+        val states = real.groupingBy { AttentionLifecycle.effectiveState(it, now) }.eachCount()
+        val events = real.mapNotNull { it.event?.type }
+
+        fun candidate(n: RiyoNotification, why: String) = Candidate(n.id, n.appName, n.space, n.level, n.event?.type, why)
+
+        val fp = real.filter { it.level.needsAttention }.mapNotNull { n ->
+            when {
+                n.state == AttentionState.DISMISSED || n.feedback == -1 -> candidate(n, "You marked it not important")
+                n.reaction == ShadeReaction.DISMISSED -> candidate(n, "Swiped away in the shade without opening")
+                else -> null
+            }
+        }
+        val fn = real.filter { !it.level.needsAttention }.mapNotNull { n ->
+            val quickOpen = n.reaction == ShadeReaction.OPENED && n.reactedAt != null && n.reactedAt - n.postedAt <= QUICK_OPEN
+            when {
+                n.feedback == 1 -> candidate(n, "You marked it useful")
+                n.isPinned -> candidate(n, "You kept it in Attention")
+                quickOpen -> candidate(n, "Opened within 5 minutes of arriving")
+                else -> null
+            }
+        }
+        val review = real.filter {
+            !it.level.needsAttention && !it.isPinned &&
+                (it.event?.type in REVIEW_EVENTS || (it.space in REVIEW_SPACES && it.level != PriorityLevel.NOISE))
+        }.map { candidate(it, "Ranked ${it.level.label}; check it wasn't important") }
+
+        return ValidationReport(
+            stored = real.size,
+            ignoredByPolicy = stats.sumOf { it.ignoredByPolicy },
+            filteredAtSource = stats.sumOf { it.filteredAtSource },
+            grouped = stats.sumOf { it.grouped },
+            bySpace = real.groupingBy { it.space }.eachCount(),
+            eventsDetected = events.size,
+            eventsByType = events.groupingBy { it }.eachCount(),
+            now = plan[AttentionBucket.NOW].size,
+            today = plan[AttentionBucket.TODAY].size,
+            later = plan[AttentionBucket.LATER].size,
+            movedToToday = plan.movedToToday,
+            handled = states[AttentionState.HANDLED] ?: 0,
+            dismissed = states[AttentionState.DISMISSED] ?: 0,
+            expired = states[AttentionState.EXPIRED] ?: 0,
+            thumbsUp = real.count { it.feedback == 1 },
+            thumbsDown = real.count { it.feedback == -1 },
+            corrections = real.count { it.categorySource == CategorySource.OVERRIDE },
+            falsePositives = fp,
+            falseNegatives = fn,
+            reviewBelowImportant = review,
+        )
+    }
+}

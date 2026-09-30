@@ -38,6 +38,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
     LaunchedEffect(s.userName) { if (name.isBlank()) name = s.userName }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     RiyoScaffold(title = "Settings", onBack = null, snackbar = snackbar) {
         item {
@@ -58,6 +60,10 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         item { NavRow("Learning & preferences", "What Riyo has learned from you, and your rules") { nav.to(Routes.LEARNING) } }
         item { NavRow("Insights", "How much noise Riyo kept away") { nav.to(Routes.INSIGHTS) } }
         item { NavRow("Notification access", "Why Riyo needs it and how to manage it") { nav.to(Routes.ACCESS) } }
+        // Developer-only: debug builds show validation metrics; release builds never include this row.
+        if (isDebuggable) {
+            item { NavRow("Diagnostics (developer)", "Validation counts, false-positive and false-negative candidates") { nav.to(Routes.DIAGNOSTICS) } }
+        }
 
         item { SectionLabel("Behavior", Modifier.padding(start = 4.dp)) }
         item {

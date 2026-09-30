@@ -90,6 +90,24 @@ data class RuleEntity(
 )
 
 /**
+ * v3: per-day counters for real-device validation. Numbers only: no package names, titles or
+ * text, so it can be kept longer than notifications (90 days) without keeping any content.
+ */
+@Entity(tableName = "daily_stats")
+data class DailyStatsEntity(
+    /** yyyy-MM-dd, local time. */
+    @PrimaryKey val day: String,
+    /** Stored by Riyo. */
+    @ColumnInfo(defaultValue = "0") val captured: Int = 0,
+    /** Not stored because of a privacy choice ("Don't collect" for that app). */
+    @ColumnInfo(defaultValue = "0") val ignoredByPolicy: Int = 0,
+    /** Not stored because the listener skips it (ongoing, group summary, media/progress/system, empty). */
+    @ColumnInfo(defaultValue = "0") val filteredAtSource: Int = 0,
+    /** Re-posts of an already stored notification (same key, same content), grouped into one item. */
+    @ColumnInfo(defaultValue = "0") val grouped: Int = 0,
+)
+
+/**
  * v3: how often the user moved an app's (or sender's) notifications to a Space by hand.
  * After a few consistent moves Riyo *asks* whether to make it a rule; it never does so silently.
  */

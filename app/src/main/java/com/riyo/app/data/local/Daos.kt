@@ -119,6 +119,33 @@ interface RuleDao {
 }
 
 @Dao
+interface StatsDao {
+    @Query("INSERT OR IGNORE INTO daily_stats (day) VALUES (:day)")
+    suspend fun ensure(day: String)
+
+    @Query("UPDATE daily_stats SET captured = captured + 1 WHERE day = :day")
+    suspend fun incCaptured(day: String)
+
+    @Query("UPDATE daily_stats SET ignoredByPolicy = ignoredByPolicy + 1 WHERE day = :day")
+    suspend fun incIgnoredByPolicy(day: String)
+
+    @Query("UPDATE daily_stats SET filteredAtSource = filteredAtSource + 1 WHERE day = :day")
+    suspend fun incFilteredAtSource(day: String)
+
+    @Query("UPDATE daily_stats SET grouped = grouped + 1 WHERE day = :day")
+    suspend fun incGrouped(day: String)
+
+    @Query("SELECT * FROM daily_stats WHERE day >= :since ORDER BY day")
+    fun observeSince(since: String): Flow<List<DailyStatsEntity>>
+
+    @Query("DELETE FROM daily_stats WHERE day < :before")
+    suspend fun deleteBefore(before: String)
+
+    @Query("DELETE FROM daily_stats")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface CorrectionDao {
     @Query("SELECT * FROM corrections WHERE packageName = :pkg AND sender = :sender AND toSpace = :to")
     suspend fun get(pkg: String, sender: String, to: String): CorrectionEntity?

@@ -67,6 +67,12 @@ class MigrationTest {
             assertEquals(0, db.int("SELECT COUNT(*) FROM corrections"))
             assertEquals(0, db.int("SELECT SUM(handled) FROM behavior"))
             assertEquals(2, db.int("SELECT COUNT(*) FROM rules WHERE origin = 'USER'"))
+            // Validation counters: numbers only, no text columns.
+            assertEquals(0, db.int("SELECT COUNT(*) FROM daily_stats"))
+            val statsColumns = db.query("PRAGMA table_info(daily_stats)").use { c ->
+                buildList { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name")) to c.getString(c.getColumnIndexOrThrow("type"))) }
+            }
+            assertEquals(listOf("day"), statsColumns.filter { it.second == "TEXT" }.map { it.first })
         }
     }
 

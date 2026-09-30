@@ -9,6 +9,8 @@ import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.domain.engine.AttentionAction
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.data.local.CorrectionEntity
+import com.riyo.app.data.local.StatsDao
+import com.riyo.app.domain.engine.DailyStats
 import com.riyo.app.domain.engine.Correction
 import com.riyo.app.domain.engine.DemoData
 import com.riyo.app.domain.model.RuleOrigin
@@ -64,6 +66,7 @@ class NotificationRepository(
     private val ruleDao = db.rules()
     private val behaviorDao = db.behavior()
     private val correctionDao = db.corrections()
+    private val statsDao = db.stats()
     private val ingestLock = Mutex()
 
     // ---------------------------------------------------------------- reads
@@ -106,11 +109,21 @@ class NotificationRepository(
         val prefs = settings.current()
         val rules = ruleDao.getAll().map { it.toDomain() }
         // Privacy gate first: nothing is written unless the policy says STORE.
-        if (IngestPolicy.decide(raw.packageName, prefs.processingEnabled, rules) != IngestPolicy.Decision.STORE) return null
+        when (IngestPolicy.decide(raw.packageName, prefs.processingEnabled, rules)) {
+            IngestPolicy.Decision.STORE -> Unit
+            // A bare count, no package name: lets validation see how much privacy choices hold back.
+            IngestPolicy.Decision.SKIP_EXCLUDED_APP -> { count(raw) { incIgnoredByPolicy(it) }; return null }
+            else -> return null                                     // paused: store nothing, count nothing
+        }
 
         // Apps re-post the same notification (updates, re-alerts). Same key + same content = same item.
         val hash = (raw.title + "\u0000" + raw.text).hashCode()
-        dao.latestByKey(raw.key)?.let { if (it.contentHash == hash) return IngestResult(it.id, PriorityLevel.fromName(it.priorityLevel)) }
+        dao.latestByKey(raw.key)?.let {
+            if (it.contentHash == hash) {
+                count(raw) { d -> incGrouped(d) }
+                return IngestResult(it.id, PriorityLevel.fromName(it.priorityLevel))
+            }
+        }
 
         val recent = dao.countByPackageSince(raw.packageName, raw.postedAt - HOUR)
         val context = contextFor(raw, rules, recent)
@@ -143,8 +156,31 @@ class NotificationRepository(
             ).withEvent(processed.event)
         )
         if (!raw.isDemo) bumpBehavior(raw.packageName, raw.sender, raw.appName) { copy(posted = posted + 1) }
+        count(raw) { incCaptured(it) }
         return IngestResult(id, processed.priority.level)
     }
+
+    /** The listener skipped a notification before it reached Riyo (ongoing, summary, media…). */
+    suspend fun countFilteredAtSource(postedAt: Long) {
+        if (!settings.current().processingEnabled) return
+        val day = dayKey(postedAt)
+        statsDao.ensure(day)
+        statsDao.incFilteredAtSource(day)
+    }
+
+    private suspend fun count(raw: RawNotification, inc: suspend StatsDao.(String) -> Unit) {
+        if (raw.isDemo) return
+        val day = dayKey(raw.postedAt)
+        statsDao.ensure(day)
+        statsDao.inc(day)
+    }
+
+    fun observeStats(sinceDays: Int = 30): Flow<List<DailyStats>> =
+        statsDao.observeSince(dayKey(System.currentTimeMillis() - sinceDays * DAY)).map { list ->
+            list.map { DailyStats(it.day, it.captured, it.ignoredByPolicy, it.filteredAtSource, it.grouped) }
+        }
+
+    private fun dayKey(ts: Long): String = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
     /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
     suspend fun recordShadeSignal(key: String, wasOpened: Boolean) {
@@ -324,8 +360,11 @@ class NotificationRepository(
 
     // ---------------------------------------------------------------- privacy & housekeeping
 
-    suspend fun pruneOld(retentionDays: Int): Int =
-        dao.deleteOlderThan(RetentionPolicy.cutoff(System.currentTimeMillis(), retentionDays))
+    suspend fun pruneOld(retentionDays: Int): Int {
+        // Counters hold no content; keep 90 days of them for validation trends.
+        statsDao.deleteBefore(dayKey(System.currentTimeMillis() - STATS_DAYS * DAY))
+        return dao.deleteOlderThan(RetentionPolicy.cutoff(System.currentTimeMillis(), retentionDays))
+    }
 
     /**
      * After an upgrade from v0.1 (or an extractor improvement), re-read events for stored
@@ -354,6 +393,7 @@ class NotificationRepository(
             ruleDao.deleteAll()
             behaviorDao.deleteAll()
             correctionDao.deleteAll()
+            statsDao.deleteAll()
         }
     }
 
@@ -431,6 +471,7 @@ class NotificationRepository(
     companion object {
         const val HOUR = 60 * 60 * 1000L
         const val DAY = 24 * HOUR
+        const val STATS_DAYS = 90L
     }
 }
 

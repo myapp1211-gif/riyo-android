@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * encrypted at rest by Android's file-based encryption; excluded from backups in the manifest).
  */
 @Database(
-    entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class],
+    entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class],
     version = 3,
     exportSchema = true,
 )
@@ -21,6 +21,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun rules(): RuleDao
     abstract fun behavior(): BehaviorDao
     abstract fun corrections(): CorrectionDao
+    abstract fun stats(): StatsDao
 
     companion object {
         /**
@@ -86,6 +87,13 @@ abstract class RiyoDatabase : RoomDatabase() {
                          packageName TEXT NOT NULL, sender TEXT NOT NULL, toSpace TEXT NOT NULL, appName TEXT NOT NULL,
                          count INTEGER NOT NULL, declined INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
                          PRIMARY KEY(packageName, sender, toSpace))"""
+                )
+
+                // Validation counters (numbers only).
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS daily_stats (
+                         day TEXT NOT NULL, captured INTEGER NOT NULL DEFAULT 0, ignoredByPolicy INTEGER NOT NULL DEFAULT 0,
+                         filteredAtSource INTEGER NOT NULL DEFAULT 0, grouped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day))"""
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_attentionState ON notifications(attentionState)")
             }

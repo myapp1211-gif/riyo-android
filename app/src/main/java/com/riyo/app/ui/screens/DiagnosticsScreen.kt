@@ -1,0 +1,90 @@
+package com.riyo.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.riyo.app.domain.engine.Candidate
+import com.riyo.app.ui.DiagnosticsViewModel
+import com.riyo.app.ui.Nav
+import com.riyo.app.ui.RiyoViewModels
+import com.riyo.app.ui.components.RiyoCard
+import com.riyo.app.ui.components.SectionLabel
+
+/**
+ * Developer-only validation view (debug builds). Everything is computed on the phone; nothing
+ * leaves it. Candidate rows show app, Space, level and event type, never message text.
+ */
+@Composable
+fun DiagnosticsScreen(nav: Nav) {
+    val vm: DiagnosticsViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val r by vm.report.collectAsStateWithLifecycle()
+
+    RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
+        val report = r ?: return@RiyoScaffold
+        item { SectionLabel("Pipeline", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics(
+                "Stored" to report.stored,
+                "Ignored by policy (Don't collect)" to report.ignoredByPolicy,
+                "Skipped by the listener (ongoing, summaries…)" to report.filteredAtSource,
+                "Grouped re-posts" to report.grouped,
+                "Events detected" to report.eventsDetected,
+            )
+        }
+        item { SectionLabel("Attention now", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics("Now" to report.now, "Today" to report.today, "Later" to report.later, "Moved from Now to Today" to report.movedToToday)
+        }
+        item { SectionLabel("Lifecycle & feedback", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics(
+                "Handled" to report.handled, "Not important" to report.dismissed, "Expired" to report.expired,
+                "👍" to report.thumbsUp, "👎" to report.thumbsDown, "Moved to another Space" to report.corrections,
+            )
+        }
+        item { SectionLabel("By Space", Modifier.padding(start = 4.dp)) }
+        item { Metrics(*report.bySpace.entries.sortedByDescending { it.value }.map { it.key.label to it.value }.toTypedArray()) }
+        if (report.eventsByType.isNotEmpty()) {
+            item { SectionLabel("Events by type", Modifier.padding(start = 4.dp)) }
+            item { Metrics(*report.eventsByType.entries.sortedByDescending { it.value }.map { it.key.label to it.value }.toTypedArray()) }
+        }
+        candidates("False-positive candidates", report.falsePositives, nav)
+        candidates("False-negative candidates", report.falseNegatives, nav)
+        candidates("Review: money, travel, calendar below Important", report.reviewBelowImportant, nav)
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.candidates(title: String, list: List<Candidate>, nav: Nav) {
+    item { SectionLabel("$title · ${list.size}", Modifier.padding(start = 4.dp)) }
+    list.take(50).forEach { c ->
+        item(key = "$title-${c.id}") {
+            Column(Modifier.fillMaxWidth().clickable { nav.notification(c.id) }.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                Text("${c.appName} · ${c.space.label} · ${c.level.label}" + (c.eventType?.let { " · ${it.label}" } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium)
+                Text(c.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Metrics(vararg rows: Pair<String, Int>) {
+    RiyoCard {
+        rows.forEach { (label, value) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text("$value", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}

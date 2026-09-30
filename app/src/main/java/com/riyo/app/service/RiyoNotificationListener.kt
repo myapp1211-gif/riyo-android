@@ -60,7 +60,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
-        scope.launch { handle(notification) }
+        scope.launch { handle(notification, live = true) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
@@ -80,9 +80,13 @@ class RiyoNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private suspend fun handle(sbn: StatusBarNotification) {
-        if (!shouldCapture(sbn)) return
-        val raw = toRaw(sbn) ?: return
+    /** [live] = a new post (counted for validation); false = the reconnect backfill (not re-counted). */
+    private suspend fun handle(sbn: StatusBarNotification, live: Boolean = false) {
+        val raw = if (shouldCapture(sbn)) toRaw(sbn) else null
+        if (raw == null) {
+            if (live && sbn.packageName != packageName) runCatching { container.repository.countFilteredAtSource(sbn.postTime) }
+            return
+        }
 
         sbn.notification.contentIntent?.let { ActiveNotificationCache.put(sbn.key, it) }
 

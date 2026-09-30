@@ -24,7 +24,8 @@ object History {
             HistoryFilter.HANDLED -> state == AttentionState.HANDLED
             HistoryFilter.NOT_IMPORTANT -> state == AttentionState.DISMISSED
             HistoryFilter.EXPIRED -> state == AttentionState.EXPIRED
-            HistoryFilter.KEPT_QUIET -> n.level.isFiltered && !n.isPinned
+            // Low value, or held back by a mode when it arrived (captured and kept, just not surfaced).
+            HistoryFilter.KEPT_QUIET -> (n.level.isFiltered || n.heldByMode) && !n.isPinned
         }
     }
 

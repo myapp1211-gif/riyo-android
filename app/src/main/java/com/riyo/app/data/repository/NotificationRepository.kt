@@ -96,16 +96,20 @@ class NotificationRepository(
 
     // ---------------------------------------------------------------- capture pipeline
 
-    suspend fun ingest(raw: RawNotification): IngestResult? {
+    /**
+     * @param live true for a newly posted notification; false for the listener's reconnect backfill
+     *   of what is already in the shade (not counted as a re-post in validation stats).
+     */
+    suspend fun ingest(raw: RawNotification, live: Boolean = true): IngestResult? {
         ingestLock.lock()
         try {
-            return ingestLocked(raw)
+            return ingestLocked(raw, live)
         } finally {
             ingestLock.unlock()
         }
     }
 
-    private suspend fun ingestLocked(raw: RawNotification): IngestResult? {
+    private suspend fun ingestLocked(raw: RawNotification, live: Boolean): IngestResult? {
         val prefs = settings.current()
         val rules = ruleDao.getAll().map { it.toDomain() }
         // Privacy gate first: nothing is written unless the policy says STORE.
@@ -120,7 +124,7 @@ class NotificationRepository(
         val hash = (raw.title + "\u0000" + raw.text).hashCode()
         dao.latestByKey(raw.key)?.let {
             if (it.contentHash == hash) {
-                count(raw) { d -> incGrouped(d) }
+                if (live) count(raw) { d -> incGrouped(d) }
                 return IngestResult(it.id, PriorityLevel.fromName(it.priorityLevel))
             }
         }

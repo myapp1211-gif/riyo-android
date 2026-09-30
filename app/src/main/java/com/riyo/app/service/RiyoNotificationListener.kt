@@ -90,7 +90,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
         sbn.notification.contentIntent?.let { ActiveNotificationCache.put(sbn.key, it) }
 
-        val result = runCatching { container.repository.ingest(raw) }
+        val result = runCatching { container.repository.ingest(raw, live) }
             .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }
             .getOrNull() ?: return
 

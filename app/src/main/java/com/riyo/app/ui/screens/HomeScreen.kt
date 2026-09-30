@@ -344,7 +344,7 @@ fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(s.label, style = MaterialTheme.typography.titleSmall)
         Text(
-            s.state.label,
+            s.stateLine,
             style = MaterialTheme.typography.labelMedium,
             color = if (needs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -353,7 +353,7 @@ fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
             s.highlights.forEach { h ->
                 Text(h, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        } else if (s.state != SpaceState.QUIET && s.summaryLine != s.state.label) {
+        } else if (s.state != SpaceState.QUIET && s.summaryLine != s.state.label && s.summaryLine != s.stateLine) {
             Text(s.summaryLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         s.latest?.let { l ->

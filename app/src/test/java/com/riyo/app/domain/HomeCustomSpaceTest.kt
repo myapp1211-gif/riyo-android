@@ -48,6 +48,7 @@ class HomeCustomSpaceTest {
     @Test fun customSpaceSummaryIsMeaningfulNotACount() {
         val s = Dashboard.build(listOf(debit, cardDue, shopping), now, zone, catalog).spaces.first { it.id == finance.id }
         assertEquals(SpaceState.NEEDS_ATTENTION, s.state)
+        assertEquals("2 things need attention", s.stateLine)
         assertEquals(setOf("₹45,000 debited", "Card payment due tomorrow"), s.highlights.toSet())
         (s.highlights + s.summaryLine + s.state.label).forEach { assertFalse(it, it.contains("notification")) }
     }

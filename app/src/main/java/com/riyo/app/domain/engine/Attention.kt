@@ -131,6 +131,14 @@ data class SpaceSummary(
     /** Set for a user-created Space. */
     val custom: CustomSpace? = null,
 ) {
+    /** The card's status line: "2 things need attention", or the state ("Active", "Quiet"…). */
+    val stateLine: String
+        get() = when {
+            state != SpaceState.NEEDS_ATTENTION -> state.label
+            needsAttention == 1 -> "1 thing needs attention"
+            else -> "$needsAttention things need attention"
+        }
+
     /** Space id for navigation and keys: the default Space name or the custom id. */
     val id: String get() = custom?.id ?: space!!.name
     val label: String get() = custom?.name ?: space!!.label

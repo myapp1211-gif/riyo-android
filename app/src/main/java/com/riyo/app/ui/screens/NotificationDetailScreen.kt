@@ -250,7 +250,7 @@ fun NotificationDetailScreen(nav: Nav) {
                         TextButton(onClick = {
                             vm.acceptSuggestion(s)
                             scope.launch { snackbar.showSnackbar("${s.appName} will go to ${s.spaceLabel} from now on") }
-                        }) { Text("Always") }
+                        }) { Text("Always do this") }
                     }
                 }
             }

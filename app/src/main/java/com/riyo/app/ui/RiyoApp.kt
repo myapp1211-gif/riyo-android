@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Summarize
-import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -40,7 +39,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.riyo.app.ui.screens.AccessScreen
 import com.riyo.app.ui.screens.AppRulesScreen
-import com.riyo.app.ui.screens.AttentionScreen
 import com.riyo.app.ui.screens.DigestScreen
 import com.riyo.app.ui.screens.HomeScreen
 import com.riyo.app.ui.screens.InsightsScreen
@@ -56,7 +54,6 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val ACCESS = "access"
     const val HOME = "home"
-    const val ATTENTION = "attention"
     const val SPACES = "spaces"
     const val SPACE = "space/{key}"
     const val NOTIFICATION = "notification/{id}"
@@ -75,7 +72,6 @@ private data class TopLevel(val route: String, val label: String, val icon: Imag
 
 private val topLevel = listOf(
     TopLevel(Routes.HOME, "Home", Icons.Outlined.Home),
-    TopLevel(Routes.ATTENTION, "Attention", Icons.Outlined.TrackChanges),
     TopLevel(Routes.SPACES, "Spaces", Icons.Outlined.GridView),
     TopLevel(Routes.DIGEST, "Digest", Icons.Outlined.Summarize),
     TopLevel(Routes.SETTINGS, "Settings", Icons.Outlined.Settings),
@@ -161,7 +157,6 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             }
             composable(Routes.ACCESS) { AccessScreen(onBack = nav::back) }
             composable(Routes.HOME) { HomeScreen(nav) }
-            composable(Routes.ATTENTION) { AttentionScreen(nav) }
             composable(Routes.SPACES) { SpacesScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)

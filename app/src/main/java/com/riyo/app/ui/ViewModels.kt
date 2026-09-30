@@ -46,7 +46,6 @@ private val WhileSubscribed = SharingStarted.WhileSubscribed(5_000)
 object RiyoViewModels {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer { HomeViewModel(container()) }
-        initializer { AttentionViewModel(container()) }
         initializer { SpacesViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
@@ -79,9 +78,14 @@ data class HomeState(
     val awayCount: Int = 0,
     val awayImportant: Int = 0,
     val processingEnabled: Boolean = true,
+    val now: Long = System.currentTimeMillis(),
 )
 
-class HomeViewModel(c: AppContainer) : ViewModel() {
+/**
+ * Home is the attention dashboard (it absorbed the v0.2 Attention tab): NOW / TODAY / LATER with
+ * ✓ handled and "Not important" on every item, then Spaces.
+ */
+class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, minuteTicker) { all, prefs, now ->
         val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) }
         HomeState(
@@ -92,8 +96,13 @@ class HomeViewModel(c: AppContainer) : ViewModel() {
             awayCount = away.size,
             awayImportant = away.count { it.needsAttention },
             processingEnabled = prefs.processingEnabled,
+            now = now,
         )
     }.stateIn(viewModelScope, WhileSubscribed, HomeState())
+
+    fun done(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }
+    fun undo(id: Long) = viewModelScope.launch { c.repository.reopen(id) }
+    fun notImportant(id: Long) = viewModelScope.launch { c.repository.markNotImportant(id) }
 
     private fun greeting(): String = when (LocalTime.now().hour) {
         in 5..11 -> "Good morning"
@@ -101,19 +110,6 @@ class HomeViewModel(c: AppContainer) : ViewModel() {
         in 17..21 -> "Good evening"
         else -> "Hello"
     }
-}
-
-// ============================================================== Attention
-
-class AttentionViewModel(private val c: AppContainer) : ViewModel() {
-    val plan: StateFlow<Map<AttentionBucket, List<RiyoNotification>>?> =
-        combine(c.repository.observeAll(), minuteTicker) { all, now -> AttentionPlanner.plan(all, now) }
-            .stateIn(viewModelScope, WhileSubscribed, null)
-
-    fun done(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }
-    fun undo(id: Long) = viewModelScope.launch { c.repository.reopen(id) }
-    /** "Not important": teach Riyo and take it off the Attention list (state DISMISSED). */
-    fun notImportant(id: Long) = viewModelScope.launch { c.repository.markNotImportant(id) }
 }
 
 // ============================================================== Spaces

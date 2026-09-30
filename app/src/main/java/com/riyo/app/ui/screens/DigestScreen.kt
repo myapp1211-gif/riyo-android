@@ -74,7 +74,7 @@ fun DigestScreen(nav: Nav) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(16.dp))
                 Text("Riyo found:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                CountLine(PriorityLevel.CRITICAL, d.important, "important") { nav.tab(com.riyo.app.ui.Routes.ATTENTION) }
+                CountLine(PriorityLevel.CRITICAL, d.important, "important") { nav.tab(com.riyo.app.ui.Routes.HOME) }
                 CountLine(PriorityLevel.IMPORTANT, d.useful, "useful") { nav.space(VirtualCategory.ALL) }
                 CountLine(PriorityLevel.NOISE, d.filtered, "low priority") { nav.space(VirtualCategory.FILTERED) }
             }

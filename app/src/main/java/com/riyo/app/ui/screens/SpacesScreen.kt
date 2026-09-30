@@ -95,7 +95,7 @@ fun SpacesScreen(nav: Nav) {
         }
         item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp)) }
         item {
-            ShortcutRow(ImportantIcon, colors.critical, "Needs attention", "${state.attentionCount} open") { nav.tab(Routes.ATTENTION) }
+            ShortcutRow(ImportantIcon, colors.critical, "Needs attention", "${state.attentionCount} open") { nav.tab(Routes.HOME) }
         }
         item {
             ShortcutRow(FilteredIcon, colors.low, "Low priority & filtered", "${state.filteredCount} held back") {

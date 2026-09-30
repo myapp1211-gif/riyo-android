@@ -130,6 +130,34 @@ data class DashboardSnapshot(
             1 -> "1 thing needs your attention."
             else -> "${openAttention.size} things need your attention."
         }
+
+    /** Home's first line: what to do, not how much arrived. */
+    val focus: Focus get() = Focus.of(plan)
+}
+
+/** "2 things need you now" + "1 more for today". Worded around action, never around volume. */
+data class Focus(val title: String, val detail: String?) {
+    companion object {
+        private fun things(n: Int) = if (n == 1) "1 thing" else "$n things"
+
+        fun of(plan: AttentionPlan): Focus {
+            val now = plan[AttentionBucket.NOW].size
+            val today = plan[AttentionBucket.TODAY].size
+            val later = plan[AttentionBucket.LATER].size
+            return when {
+                now > 0 -> Focus(
+                    "${things(now)} ${if (now == 1) "needs" else "need"} you now.",
+                    listOfNotNull(
+                        if (today > 0) "${things(today)} for today" else null,
+                        if (later > 0) "$later later" else null,
+                    ).joinToString(" · ").ifEmpty { null },
+                )
+                today > 0 -> Focus("Nothing urgent. ${things(today)} for today.", if (later > 0) "$later coming up later" else null)
+                later > 0 -> Focus("Nothing needs you today.", "${things(later)} coming up later")
+                else -> Focus("You're clear.", "If something important arrives, it will be here. No need to keep checking.")
+            }
+        }
+    }
 }
 
 object Dashboard {

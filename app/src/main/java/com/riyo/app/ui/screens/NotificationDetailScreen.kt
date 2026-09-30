@@ -313,12 +313,10 @@ fun NotificationDetailScreen(nav: Nav) {
 
     val moving = n
     if (showMove && moving != null) {
-        MoveToSpaceDialog(moving, catalog, onDismiss = { showMove = false }) { target, always ->
-            vm.moveToSpace(target, always)
+        MoveToSpaceDialog(moving, catalog, onDismiss = { showMove = false }) { target, reach ->
+            vm.moveToSpace(target, reach)
             scope.launch {
-                snackbar.showSnackbar(
-                    if (always) "${moving.appName} will go to ${catalog.label(target)} from now on" else "Moved to ${catalog.label(target)}"
-                )
+                snackbar.showSnackbar(moveMessage(moving, catalog.label(target), reach))
             }
         }
     }

@@ -293,9 +293,9 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
         scope.launch { snackbar.showSnackbar(message) }
     }
     if (moving) {
-        MoveToSpaceDialog(n, catalog, onDismiss = { moving = false }) { target, always ->
-            vm.moveToSpace(n.id, target, always)
-            done(if (always) "${n.appName} will go to ${catalog.label(target)} from now on" else "Moved to ${catalog.label(target)}")
+        MoveToSpaceDialog(n, catalog, onDismiss = { moving = false }) { target, reach ->
+            vm.moveToSpace(n.id, target, reach)
+            done(moveMessage(n, catalog.label(target), reach))
         }
     }
     Box {

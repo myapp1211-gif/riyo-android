@@ -74,6 +74,32 @@ class MoveToCustomSpaceTest {
         assertEquals(Category.PERSONAL.name, f.get(dev).spaceId)
     }
 
+    @Test fun alwaysForThisSenderCreatesASenderRuleOnly() = runBlocking {
+        val shopping = Category.SHOPPING
+        val sms = "com.google.android.apps.messaging"
+        val promo = f.ingest(sms, "Messages", "VM-SCMCS", "Your order is confirmed", sender = "VM-SCMCS")
+        f.repo.moveToSpace(promo, shopping.name, always = true, forSender = true)
+        val rule = f.rules().single()
+        assertEquals("SENDER", rule.scope)
+        assertEquals("VM-SCMCS", rule.sender)
+        assertEquals(shopping.name, rule.targetSpace)
+        val next = f.ingest(sms, "Messages", "VM-SCMCS", "Your order has shipped", sender = "VM-SCMCS")
+        val friend = f.ingest(sms, "Messages", "Ravi", "see you soon", sender = "Ravi")
+        assertEquals(shopping.name, f.get(next).spaceId)
+        assertEquals(CategorySource.RULE, f.get(next).categorySource)
+        assertEquals(Category.PERSONAL.name, f.get(friend).spaceId)   // other senders of the same app untouched
+    }
+
+    @Test fun justThisDoesNotCreateARule() = runBlocking {
+        val deals = f.repo.createSpace("Deals").second!!
+        val id = f.ingest(amazon, "Amazon", "Sale", "Up to 70% off")
+        f.repo.moveToSpace(id, deals.id, always = false)
+        assertEquals(deals.id, f.get(id).spaceId)
+        assertTrue(f.rules().isEmpty())
+        val next = f.ingest(amazon, "Amazon", "Sale 2", "Up to 60% off")
+        assertEquals(Category.SHOPPING.name, f.get(next).spaceId)
+    }
+
     @Test fun moveBackToADefaultSpaceWorks() = runBlocking {
         val deals = f.repo.createSpace("Deals").second!!
         val id = f.ingest(amazon, "Amazon", "Sale", "Up to 70% off")

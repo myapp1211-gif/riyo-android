@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -49,19 +48,54 @@ fun spaceSourceLine(n: RiyoNotification, rule: Rule? = null, catalog: SpaceCatal
     }
 }
 
+/** How far a move reaches: "just this" or "always" (for the app, or for this sender). */
+enum class MoveScope { THIS_ONLY, APP, SENDER }
+
+/** Confirmation after a move, in the user's words. */
+fun moveMessage(n: RiyoNotification, spaceLabel: String, scope: MoveScope): String = when (scope) {
+    MoveScope.THIS_ONLY -> "Moved to $spaceLabel"
+    MoveScope.APP -> "${n.appName} will go to $spaceLabel from now on"
+    MoveScope.SENDER -> "${n.sender ?: n.appName} will go to $spaceLabel from now on"
+}
+
 /**
- * Move to Space: pick a default or custom Space; optionally "always" for this app. It is a personal
- * correction on top of Riyo's classification, never a change to how Riyo classifies.
+ * Move to Space, in two light steps: pick a Space (default or your own), then say how far it goes:
+ * this notification only, future notifications from this app, or from this sender. A correction
+ * can become a personal rule right here, without going to Settings. Riyo's classification is
+ * never changed.
  */
 @Composable
 fun MoveToSpaceDialog(
     n: RiyoNotification,
     catalog: SpaceCatalog,
     onDismiss: () -> Unit,
-    onMove: (spaceId: String, always: Boolean) -> Unit,
+    onMove: (spaceId: String, scope: MoveScope) -> Unit,
 ) {
     var target by remember { mutableStateOf(n.spaceId) }
-    var always by remember { mutableStateOf(false) }
+    var choosingScope by remember { mutableStateOf(false) }
+    var scope by remember { mutableStateOf(MoveScope.THIS_ONLY) }
+
+    if (choosingScope) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Move to ${catalog.label(target)}") },
+            text = {
+                Column {
+                    ScopeOption("This notification only", null, scope == MoveScope.THIS_ONLY) { scope = MoveScope.THIS_ONLY }
+                    ScopeOption("Future notifications from ${n.appName}", "Riyo remembers this as your rule for the app",
+                        scope == MoveScope.APP) { scope = MoveScope.APP }
+                    n.sender?.takeIf { it.isNotBlank() }?.let { sender ->
+                        ScopeOption("Future notifications from $sender", "Only this sender in ${n.appName}",
+                            scope == MoveScope.SENDER) { scope = MoveScope.SENDER }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { onMove(target, scope); onDismiss() }) { Text("Move") } },
+            dismissButton = { TextButton(onClick = { choosingScope = false }) { Text("Back") } },
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Move to Space") },
@@ -79,23 +113,28 @@ fun MoveToSpaceDialog(
                         SpaceOption(space.id, space.name, target, { target = it }) { CustomSpaceBadge(space, 24.dp) }
                     }
                 } else {
-                    Text("Create your own Spaces in Settings → Spaces.", style = MaterialTheme.typography.bodySmall,
+                    Text("Create your own Spaces with “+ Create Space” on the Spaces tab.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                }
-                Row(
-                    Modifier.fillMaxWidth().clickable { always = !always }.padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = always, onCheckedChange = { always = it })
-                    Text("Always put ${n.appName} here", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onMove(target, always); onDismiss() }, enabled = target != n.spaceId || always) { Text("Move") }
-        },
+        confirmButton = { TextButton(onClick = { choosingScope = true }) { Text("Next") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun ScopeOption(label: String, hint: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
 }
 
 @Composable

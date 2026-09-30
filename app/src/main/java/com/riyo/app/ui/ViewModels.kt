@@ -23,6 +23,7 @@ import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceLearning
 import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.ui.screens.MoveScope
 import com.riyo.app.domain.model.SpaceNameCheck
 import com.riyo.app.domain.model.SpaceNames
 import com.riyo.app.domain.engine.RuleLine
@@ -297,7 +298,9 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         if (handled) c.repository.markHandled(id) else c.repository.reopen(id)
     }
     fun delete(id: Long) = viewModelScope.launch { c.repository.delete(id) }
-    fun moveToSpace(id: Long, targetId: String, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, targetId, always) }
+    fun moveToSpace(id: Long, targetId: String, scope: MoveScope) = viewModelScope.launch {
+        c.repository.moveToSpace(id, targetId, always = scope != MoveScope.THIS_ONLY, forSender = scope == MoveScope.SENDER)
+    }
 
     val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
@@ -363,7 +366,9 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     fun delete() = viewModelScope.launch { c.repository.delete(id) }
 
     /** Move to Space (default or custom): this item only, or "always" for its app. The classifier never changes. */
-    fun moveToSpace(targetId: String, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, targetId, always) }
+    fun moveToSpace(targetId: String, scope: MoveScope) = viewModelScope.launch {
+        c.repository.moveToSpace(id, targetId, always = scope != MoveScope.THIS_ONLY, forSender = scope == MoveScope.SENDER)
+    }
 
     val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 

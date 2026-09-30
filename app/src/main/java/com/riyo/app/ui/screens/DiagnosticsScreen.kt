@@ -45,6 +45,16 @@ fun DiagnosticsScreen(nav: Nav) {
         item {
             Metrics("Now" to report.now, "Today" to report.today, "Later" to report.later, "Moved from Now to Today" to report.movedToToday)
         }
+        item { SectionLabel("Attention mode · ${report.currentMode.label}", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics(
+                "Mode changes" to report.modeChanges,
+                "Kept quiet by a mode" to report.quietedByMode,
+                "Surfaced despite the mode (protected)" to report.surfacedDespiteMode,
+                "Overrides after a mode held it back" to report.overridesAfterMode,
+                "Held back right now" to report.heldNow,
+            )
+        }
         item { SectionLabel("Lifecycle & feedback", Modifier.padding(start = 4.dp)) }
         item {
             Metrics(

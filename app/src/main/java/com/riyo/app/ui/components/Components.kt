@@ -341,6 +341,8 @@ fun stateLabel(item: RiyoNotification, now: Long): String? {
     return when (state) {
         AttentionState.HANDLED -> "✓ Handled"
         AttentionState.DISMISSED -> "Marked not important"
+        // Captured and kept while a mode held it back; never a separate lifecycle state.
+        AttentionState.OPEN -> if (item.heldByMode) "Held back in ${item.modeAtArrival.label}" else null
         else -> null
     }
 }

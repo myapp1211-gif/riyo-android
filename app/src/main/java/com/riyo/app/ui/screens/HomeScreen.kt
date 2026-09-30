@@ -31,7 +31,10 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +128,9 @@ fun HomeScreen(nav: Nav) {
                     }
                     val name = state.userName.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
                     Text("${state.greeting}$name", style = MaterialTheme.typography.headlineMedium)
+                    ModeChip(state.mode) { m ->
+                        vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
+                    }
                 }
             }
 
@@ -365,6 +374,37 @@ fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * The current attention mode, and the only place to switch it. A mode changes how Riyo treats
+ * attention inside Riyo; it does not silence the phone or change Do Not Disturb.
+ */
+@Composable
+private fun ModeChip(current: com.riyo.app.domain.model.AttentionMode, onPick: (com.riyo.app.domain.model.AttentionMode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 6.dp)) {
+        AssistChip(
+            onClick = { open = true },
+            label = { Text(current.label) },
+            trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp)) },
+            modifier = Modifier.semantics { contentDescription = "Attention mode: ${current.label}. Change mode" },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            com.riyo.app.domain.model.AttentionMode.entries.forEach { m ->
+                DropdownMenuItem(
+                    text = {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(m.label, style = MaterialTheme.typography.titleSmall)
+                            Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    trailingIcon = if (m == current) ({ Icon(Icons.Outlined.Check, "Current mode") }) else null,
+                    onClick = { open = false; onPick(m) },
+                )
+            }
         }
     }
 }

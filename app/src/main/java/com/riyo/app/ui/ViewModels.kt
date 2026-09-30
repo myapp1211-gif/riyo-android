@@ -25,7 +25,10 @@ import com.riyo.app.domain.engine.SpaceLearning
 import com.riyo.app.domain.engine.AppAttention
 import com.riyo.app.domain.engine.AppRuleState
 import com.riyo.app.domain.engine.AppRules
+import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.ModeContext
+import com.riyo.app.domain.model.SpaceTreatment
 import com.riyo.app.ui.screens.MoveScope
 import com.riyo.app.domain.model.SpaceNameCheck
 import com.riyo.app.domain.model.SpaceNames
@@ -69,6 +72,7 @@ object RiyoViewModels {
         initializer { SpacesViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
+        initializer { ModesViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { DigestViewModel(container()) }
@@ -104,6 +108,7 @@ data class HomeState(
     val awayImportant: Int = 0,
     val processingEnabled: Boolean = true,
     val now: Long = System.currentTimeMillis(),
+    val mode: AttentionMode = AttentionMode.NORMAL,
 )
 
 /**
@@ -117,13 +122,22 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             loaded = true,
             greeting = greeting(),
             userName = prefs.userName,
-            snapshot = Dashboard.build(all, now, catalog = catalog),
+            snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode),
             awayCount = away.size,
             awayImportant = away.count { it.needsAttention },
             processingEnabled = prefs.processingEnabled,
             now = now,
+            mode = prefs.mode.mode,
         )
     }.stateIn(viewModelScope, WhileSubscribed, HomeState())
+
+    /** Switch attention mode (manual only). Changes treatment, never data. */
+    fun setMode(mode: AttentionMode, onChanged: (AttentionMode) -> Unit) = viewModelScope.launch {
+        if (c.settings.setMode(mode)) {
+            c.repository.countModeChange()
+            onChanged(mode)
+        }
+    }
 
     fun done(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }
     fun undo(id: Long) = viewModelScope.launch { c.repository.reopen(id) }
@@ -195,9 +209,28 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 // ============================================================== Diagnostics (developer)
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
-    val report: StateFlow<ValidationReport?> = combine(c.repository.observeAll(), c.repository.observeStats(), minuteTicker) { all, stats, now ->
-        ValidationMetrics.compute(all, stats, now)
-    }.stateIn(viewModelScope, WhileSubscribed, null)
+    val report: StateFlow<ValidationReport?> =
+        combine(c.repository.observeAll(), c.repository.observeStats(), c.settings.settings, minuteTicker) { all, stats, prefs, now ->
+            ValidationMetrics.compute(all, stats, now, mode = prefs.mode)
+        }.stateIn(viewModelScope, WhileSubscribed, null)
+}
+
+// ============================================================== Attention & modes (Settings)
+
+/** Explains each mode and lets the user adjust how a mode treats each Space. The selector lives on Home. */
+class ModesViewModel(private val c: AppContainer) : ViewModel() {
+    data class State(val current: ModeContext = ModeContext.NORMAL, val catalog: SpaceCatalog = SpaceCatalog.EMPTY)
+
+    val state: StateFlow<State> = combine(c.settings.settings, catalogOf(c)) { prefs, catalog -> State(prefs.mode, catalog) }
+        .stateIn(viewModelScope, WhileSubscribed, State())
+
+    fun setTreatment(mode: AttentionMode, spaceId: String, treatment: SpaceTreatment) = viewModelScope.launch {
+        c.settings.setSpaceTreatment(mode, spaceId, treatment)
+    }
+
+    fun resetMode(mode: AttentionMode) = viewModelScope.launch {
+        (Category.entries.map { it.name } + state.value.catalog.custom.map { it.id }).forEach { c.settings.setSpaceTreatment(mode, it, null) }
+    }
 }
 
 // ============================================================== Space detail

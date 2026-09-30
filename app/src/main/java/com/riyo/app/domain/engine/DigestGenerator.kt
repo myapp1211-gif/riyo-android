@@ -1,5 +1,6 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CustomSpace
 import com.riyo.app.domain.model.SpaceCatalog
@@ -51,6 +52,8 @@ data class Digest(
     val stillOpen: Int = 0,
     /** Low-value items Riyo kept quiet in this window. */
     val keptQuiet: Int = 0,
+    /** "While you were in Focus": what a mode held back in this window, as counts per Space. */
+    val modeQuiet: ModeQuietSummary? = null,
 ) {
     /** The last line: whether anything still needs the user. */
     val closing: String
@@ -59,6 +62,16 @@ data class Digest(
             1 -> "1 thing still needs you. It's on Home."
             else -> "$stillOpen things still need you. They're on Home."
         }
+}
+
+/**
+ * "While you were in Focus · Riyo kept 14 notifications quiet · Work 4 · Social 5 · Shopping 3".
+ * Counts only, never message text. [mode] is the mode that held back the most in the window.
+ */
+data class ModeQuietSummary(val mode: AttentionMode, val total: Int, val bySpace: List<Pair<String, Int>>) {
+    val title: String get() = "While you were in ${mode.label}"
+    val line: String get() = if (total == 1) "Riyo kept 1 notification quiet." else "Riyo kept $total notifications quiet."
+    val breakdown: String get() = bySpace.joinToString(" · ") { (space, n) -> "$space $n" }
 }
 
 /**
@@ -182,7 +195,17 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
             sections = sections(inWindow, now, zone, catalog),
             stillOpen = inWindow.count { AttentionPlanner.isOpen(it, now) },
             keptQuiet = filtered.size,
+            modeQuiet = modeQuiet(inWindow, catalog),
         )
+    }
+
+    private fun modeQuiet(inWindow: List<RiyoNotification>, catalog: SpaceCatalog): ModeQuietSummary? {
+        val held = inWindow.filter { it.heldByMode && it.modeAtArrival != AttentionMode.NORMAL }
+        if (held.isEmpty()) return null
+        val mode = held.groupingBy { it.modeAtArrival }.eachCount().maxByOrNull { it.value }!!.key
+        val bySpace = held.groupingBy { catalog.label(if (catalog.isActive(it.spaceId)) it.spaceId else it.category.name) }
+            .eachCount().toList().sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+        return ModeQuietSummary(mode, held.size, bySpace)
     }
 
     /**

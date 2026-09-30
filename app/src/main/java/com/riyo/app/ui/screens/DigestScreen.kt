@@ -87,6 +87,23 @@ fun DigestScreen(nav: Nav) {
 
         d.sections.forEach { section -> item(key = "s-${section.id}") { SectionCard(section, nav) } }
 
+        // What a mode held back: counts per Space, never message text. Everything is still in History.
+        d.modeQuiet?.let { q ->
+            item(key = "mode-quiet") {
+                RiyoCard(onClick = { nav.to(com.riyo.app.ui.Routes.HISTORY) }, modifier = Modifier.padding(vertical = 6.dp)) {
+                    Text(q.title, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(q.line, style = MaterialTheme.typography.bodyLarge)
+                    if (q.breakdown.isNotEmpty()) {
+                        Text(q.breakdown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Text("All of them are in History.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+
         if (d.keptQuiet > 0) {
             item {
                 Text(

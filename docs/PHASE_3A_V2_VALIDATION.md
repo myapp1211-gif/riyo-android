@@ -6,7 +6,8 @@ contact name, phone number or app package name is recorded here.
 
 ## 1. Automated tests
 
-**Suite:** 472 tests, 0 failures. The 2 opt-in real-database tests run only with `-PriyoRealDb`.
+**Suite:** 473 tests, 0 failures, 3 skipped. The skipped ones are the opt-in real-database checks,
+which run only with `-PriyoRealDb`.
 
 New in V2:
 

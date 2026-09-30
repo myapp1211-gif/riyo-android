@@ -1,6 +1,15 @@
 package com.riyo.app.data
 
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
+import com.riyo.app.data.repository.toDomain
+import com.riyo.app.domain.model.AttentionState
+import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.CategorySource
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.ShadeReaction
+import kotlinx.coroutines.runBlocking
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
 import com.riyo.app.data.local.RiyoDatabase
@@ -73,6 +82,69 @@ class MigrationTest {
                 buildList { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name")) to c.getString(c.getColumnIndexOrThrow("type"))) }
             }
             assertEquals(listOf("day"), statsColumns.filter { it.second == "TEXT" }.map { it.first })
+        }
+    }
+
+    /** The app itself (Room + DAOs + mappers) can read an upgraded v0.2 database. */
+    @Test fun appOpensAnUpgradedV02DatabaseAndReadsEveryRow() = runBlocking {
+        helper.createDatabase(dbName, 2).use { seedV2(it) }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val room = Room.databaseBuilder(context, RiyoDatabase::class.java, dbName)
+            .addMigrations(*RiyoDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val rows = room.notifications().getSince(0).map { it.toDomain() }.associateBy { it.id }
+            assertEquals(4, rows.size)
+            assertEquals(AttentionState.OPEN, rows.getValue(1).state)
+            assertEquals(AttentionState.HANDLED, rows.getValue(2).state)
+            assertEquals(AttentionState.DISMISSED, rows.getValue(3).state)
+            assertEquals(AttentionState.OPEN, rows.getValue(4).state)
+            assertEquals(EventType.CARD_DUE, rows.getValue(1).event?.type)
+            assertEquals(12_480.0, rows.getValue(1).event?.amount)
+            assertEquals(ShadeReaction.DISMISSED, rows.getValue(3).reaction)
+            assertEquals(Category.WORK, rows.getValue(4).systemCategory)
+            assertEquals(CategorySource.SYSTEM, rows.getValue(4).categorySource)
+            val rules = room.rules().getAll().map { it.toDomain() }
+            assertEquals(setOf(RuleAction.MUTE, RuleAction.PRIORITIZE), rules.map { it.action }.toSet())
+            assertEquals(9, room.behavior().get("com.whatsapp", "Amma")?.opened)
+        } finally {
+            room.close()
+        }
+    }
+
+    /**
+     * Opt-in: upgrade a COPY of a database pulled from a real phone running v0.2, then check nothing
+     * was lost. Skipped unless run with -PriyoRealDb=<path>. Only counts are compared or printed;
+     * the original file is never opened for writing and no content is read into the test output.
+     */
+    @Test fun realV02DeviceDatabaseUpgradesWithoutLoss() = runBlocking {
+        val path = System.getProperty("riyo.realDb").orEmpty()
+        org.junit.Assume.assumeTrue("set -PriyoRealDb=<path to pulled riyo.db> to run", path.isNotBlank())
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val target = context.getDatabasePath("real-copy.db").apply { parentFile?.mkdirs() }
+        listOf("", "-wal", "-shm").forEach { suffix ->
+            val src = java.io.File(path + suffix)
+            if (src.exists()) src.copyTo(java.io.File(target.path + suffix), overwrite = true)
+        }
+        fun counts(db: SupportSQLiteDatabase) = listOf("notifications", "rules", "behavior").associateWith { db.count(it) }
+        val before = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context).name(target.name)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                }).build()
+        ).readableDatabase.let { db -> counts(db).also { db.close() } }
+
+        val room = Room.databaseBuilder(context, RiyoDatabase::class.java, target.name)
+            .addMigrations(*RiyoDatabase.ALL_MIGRATIONS).allowMainThreadQueries().build()
+        try {
+            val after = counts(room.openHelper.readableDatabase)
+            println("Real device DB: before=$before after=$after")
+            assertEquals(before, after)
+            assertEquals(before.getValue("notifications"), room.notifications().getSince(0).map { it.toDomain() }.size)
+        } finally {
+            room.close()
         }
     }
 

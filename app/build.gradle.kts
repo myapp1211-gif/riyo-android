@@ -35,7 +35,11 @@ android {
     // Room migration tests run on the JVM (Robolectric) and read the exported schemas as assets.
     // The schema JSON is table/column definitions only, no user data.
     sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Opt-in real-device migration check: ./gradlew :app:testDebugUnitTest -PriyoRealDb=<path to a pulled riyo.db>
+        unitTests.all { it.systemProperty("riyo.realDb", (project.findProperty("riyoRealDb") as String?).orEmpty()) }
+    }
 }
 
 ksp {

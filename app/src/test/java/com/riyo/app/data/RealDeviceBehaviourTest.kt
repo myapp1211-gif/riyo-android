@@ -89,6 +89,30 @@ class RealDeviceBehaviourTest {
                 patterns.joinToString { "${it.type}(${it.startHour ?: ""}) ${it.evidence.observedDays}/${it.evidence.consideredDays} ${it.confidence}" })
             val profile = com.riyo.app.domain.behaviour.BehaviourProfile.build(h.all.sortedByDescending { it.day })
             println("Real device 3B profile: " + profile.joinToString(" | ") { "${it.name}: ${it.confidence}" })
+
+            // Phase 3C: what the app itself stored after the upgrade, and the experiment maths on real days (counts only).
+            val stored = room.usage().getBehaviourDays()
+            println("Real device 3C stored: rollups=${stored.size} tapped=${stored.sortedBy { it.day }.map { it.tapped }} " +
+                "experiments=${room.change().experiments().size} goals=${room.change().goals().size}")
+            val appDays = room.usage().appDaysSince("0000").groupBy({ LocalDate.parse(it.day) }, { it.packageName to it.sessions })
+            val data = days.map { d ->
+                val day = LocalDate.parse(d.day)
+                com.riyo.app.domain.behaviour.DayData(day, d.complete, stored.firstOrNull { it.day == d.day }?.let { r ->
+                    com.riyo.app.domain.behaviour.Rollups.compute(day, zone, apps, unlocks, screens, null, null)
+                }, d.screenTimeMs / 60_000, appDays[day].orEmpty().toMap())
+            }
+            listOf(
+                com.riyo.app.domain.behaviour.MetricSpec(com.riyo.app.domain.behaviour.MetricKind.CHECKS_IN_WINDOW, 21, 23),
+                com.riyo.app.domain.behaviour.MetricSpec(com.riyo.app.domain.behaviour.MetricKind.LATE_NIGHT),
+                com.riyo.app.domain.behaviour.MetricSpec(com.riyo.app.domain.behaviour.MetricKind.SWITCHES_IN_WINDOW, 9, 11),
+                com.riyo.app.domain.behaviour.MetricSpec(com.riyo.app.domain.behaviour.MetricKind.SCREEN_TIME),
+            ).forEach { m ->
+                val b = com.riyo.app.domain.behaviour.ExperimentMath.baseline(m, data, today)
+                println("Real device 3C baseline ${m.kind}${m.window?.let { " $it" } ?: ""}: median=${b?.median} usual=${b?.low}-${b?.high} days=${b?.days}")
+            }
+            println("Real device 3C suggestions: " + com.riyo.app.domain.behaviour.Suggestions.from(patterns,
+                com.riyo.app.domain.behaviour.SuggestionMemory(), emptyList(), System.currentTimeMillis()).size +
+                " trends=" + com.riyo.app.domain.behaviour.Trends.of(data, today).size + " trendDaysNeeded=" + com.riyo.app.domain.behaviour.Trends.needed(data, today))
         } finally {
             room.close()
         }

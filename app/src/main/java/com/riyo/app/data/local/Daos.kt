@@ -49,6 +49,10 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications WHERE packageName = :pkg")
     suspend fun getByPackage(pkg: String): List<NotificationEntity>
 
+    /** A deleted Space: forget per-item choices for it (the rows themselves stay). */
+    @Query("UPDATE notifications SET overrideSpace = NULL WHERE overrideSpace = :spaceId")
+    suspend fun clearOverrideSpace(spaceId: String)
+
     @Query("UPDATE notifications SET isPinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)
 
@@ -107,6 +111,10 @@ interface RuleDao {
     )
     suspend fun deleteForTarget(scope: String, pkg: String?, sender: String?, category: String?)
 
+    /** A deleted Space: remove rules that move items into it or mute/prioritize it. */
+    @Query("DELETE FROM rules WHERE targetSpace = :spaceId OR category = :spaceId")
+    suspend fun deleteForSpace(spaceId: String)
+
     /** One Space rule per app or sender. */
     @Query(
         "DELETE FROM rules WHERE scope = :scope AND action = 'MOVE_TO_SPACE' " +
@@ -115,6 +123,30 @@ interface RuleDao {
     suspend fun deleteSpaceRule(scope: String, pkg: String?, sender: String?)
 
     @Query("DELETE FROM rules")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SpaceDao {
+    @Query("SELECT * FROM spaces ORDER BY sortOrder, createdAt")
+    fun observeAll(): Flow<List<SpaceEntity>>
+
+    @Query("SELECT * FROM spaces ORDER BY sortOrder, createdAt")
+    suspend fun getAll(): List<SpaceEntity>
+
+    @Query("SELECT * FROM spaces WHERE id = :id")
+    suspend fun get(id: String): SpaceEntity?
+
+    @Upsert
+    suspend fun upsert(space: SpaceEntity)
+
+    @Upsert
+    suspend fun upsertAll(spaces: List<SpaceEntity>)
+
+    @Query("DELETE FROM spaces WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM spaces")
     suspend fun deleteAll()
 }
 
@@ -161,6 +193,9 @@ interface CorrectionDao {
 
     @Query("DELETE FROM corrections WHERE packageName = :pkg")
     suspend fun deleteByPackage(pkg: String)
+
+    @Query("DELETE FROM corrections WHERE toSpace = :spaceId")
+    suspend fun deleteForSpace(spaceId: String)
 
     @Query("DELETE FROM corrections")
     suspend fun deleteAll()

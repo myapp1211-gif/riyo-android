@@ -71,6 +71,24 @@ data class NotificationEntity(
     @ColumnInfo(defaultValue = "") val systemCategory: String = "",
     /** CategorySource name: SYSTEM, RULE (a Move-to-Space rule) or OVERRIDE (moved by hand). */
     @ColumnInfo(defaultValue = "SYSTEM") val categorySource: String = "SYSTEM",
+
+    // ---- v4: the user's per-item Space choice, kept apart from the derived effective Space so a
+    // disabled custom Space can be re-enabled without losing where the user put things. ----
+    val overrideSpace: String? = null,
+)
+
+/** v4: a Space the user created. Default Spaces are not stored here; they stay the Category enum. */
+@Entity(tableName = "spaces")
+data class SpaceEntity(
+    /** "custom:<uuid>", stable forever. */
+    @PrimaryKey val id: String,
+    val name: String,
+    val icon: String,
+    val accent: String,
+    val sortOrder: Int,
+    val enabled: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long,
 )
 
 @Entity(tableName = "rules")

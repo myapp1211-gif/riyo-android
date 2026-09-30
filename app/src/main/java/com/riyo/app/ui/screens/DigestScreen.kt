@@ -32,6 +32,7 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.Routes
 import com.riyo.app.ui.components.CategoryBadge
+import com.riyo.app.ui.components.CustomSpaceBadge
 import com.riyo.app.ui.components.PriorityDot
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.components.formatRelative
@@ -84,7 +85,7 @@ fun DigestScreen(nav: Nav) {
             }
         }
 
-        d.sections.forEach { section -> item(key = "s-${section.space.name}") { SectionCard(section, nav) } }
+        d.sections.forEach { section -> item(key = "s-${section.id}") { SectionCard(section, nav) } }
 
         if (d.keptQuiet > 0) {
             item {
@@ -109,11 +110,11 @@ fun DigestScreen(nav: Nav) {
 private fun SectionCard(section: DigestSection, nav: Nav) {
     RiyoCard(modifier = Modifier.padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryBadge(section.space, 28.dp)
+            if (section.custom != null) CustomSpaceBadge(section.custom, 28.dp) else CategoryBadge(section.space!!, 28.dp)
             Spacer(Modifier.width(10.dp))
-            Text(section.space.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(section.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (section.more > 0) {
-                TextButton(onClick = { nav.space(section.space.name) }) { Text("+${section.more} more") }
+                TextButton(onClick = { nav.space(section.id) }) { Text("+${section.more} more") }
             }
         }
         Spacer(Modifier.height(6.dp))

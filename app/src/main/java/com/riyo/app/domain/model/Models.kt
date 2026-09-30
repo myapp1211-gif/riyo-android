@@ -154,8 +154,16 @@ data class RiyoNotification(
     val systemCategory: Category = category,
     /** Which layer decided [category]: the system, a personal rule, or a manual move. */
     val categorySource: CategorySource = CategorySource.SYSTEM,
+    /**
+     * Set when the effective Space is a custom Space ("custom:<uuid>"). Then [category] is Riyo's
+     * understanding used for scoring (the system classification), and this says where it lives.
+     */
+    val customSpaceId: String? = null,
 ) {
     val space: Space get() = category
+
+    /** Where the item lives: a custom Space id, or the default Space's canonical name. */
+    val spaceId: String get() = customSpaceId ?: category.name
 
     /** Pinned items always count as needing attention, regardless of score. */
     val needsAttention: Boolean get() = isPinned || level.needsAttention
@@ -199,10 +207,21 @@ data class Rule(
     val category: Category? = null,
     val label: String = "",
     val createdAt: Long = 0,
-    /** Destination for MOVE_TO_SPACE rules. */
+    /** Destination for MOVE_TO_SPACE rules (default Space). */
     val targetSpace: Category? = null,
     val origin: RuleOrigin = RuleOrigin.USER,
+    /**
+     * A custom Space this rule refers to: the MOVE_TO_SPACE destination, or the Space matched by a
+     * CATEGORY / APP_CATEGORY rule ("Mute Clients"). Null for default Spaces.
+     */
+    val customSpaceId: String? = null,
 ) {
+    /** MOVE_TO_SPACE destination as a Space id. */
+    val targetSpaceId: String? get() = if (action == RuleAction.MOVE_TO_SPACE) customSpaceId ?: targetSpace?.name else null
+
+    /** The Space a CATEGORY / APP_CATEGORY rule applies to, as a Space id. */
+    val spaceKey: String? get() = customSpaceId ?: category?.name
+
     /** For Space rules: matches by where the notification came from (app, or app + sender). */
     fun matchesSource(packageName: String, sender: String?): Boolean = when (scope) {
         RuleScope.APP -> this.packageName == packageName
@@ -219,12 +238,16 @@ data class Rule(
             RuleScope.CATEGORY -> 1
         }
 
-    fun matches(packageName: String, sender: String?, category: Category): Boolean = when (scope) {
+    /**
+     * Space-scoped rules match the item's **effective** Space ([spaceId]): "Mute Shopping" does not
+     * touch an Amazon item the user moved into a custom "Deals" Space.
+     */
+    fun matches(packageName: String, sender: String?, category: Category, spaceId: String = category.name): Boolean = when (scope) {
         RuleScope.APP -> this.packageName == packageName
         RuleScope.SENDER -> this.packageName == packageName && sender != null &&
             this.sender.equals(sender, ignoreCase = true)
-        RuleScope.CATEGORY -> this.category == category
-        RuleScope.APP_CATEGORY -> this.packageName == packageName && this.category == category
+        RuleScope.CATEGORY -> spaceKey == spaceId
+        RuleScope.APP_CATEGORY -> this.packageName == packageName && spaceKey == spaceId
     }
 }
 

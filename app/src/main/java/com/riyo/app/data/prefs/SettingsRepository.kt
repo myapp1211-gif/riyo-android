@@ -31,7 +31,12 @@ data class RiyoSettings(
     val cloudAiConsent: Boolean = false,
 )
 
-class SettingsRepository(private val context: Context) {
+/** What the notification pipeline needs from settings (lets tests run without DataStore). */
+fun interface SettingsSource {
+    suspend fun current(): RiyoSettings
+}
+
+class SettingsRepository(private val context: Context) : SettingsSource {
     private object Keys {
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val userName = stringPreferencesKey("user_name")
@@ -52,7 +57,7 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun current(): RiyoSettings = settings.first()
+    override suspend fun current(): RiyoSettings = settings.first()
 
     suspend fun setOnboardingDone(done: Boolean) = context.riyoDataStore.edit { it[Keys.onboardingDone] = done }
     suspend fun setUserName(name: String) = context.riyoDataStore.edit { it[Keys.userName] = name.trim().take(40) }

@@ -61,7 +61,24 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.model.AttentionState
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.BusinessCenter
+import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PersonSearch
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material.icons.outlined.StarOutline
 import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.SpaceCatalog
+import com.riyo.app.domain.model.SpaceIds
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.service.NotificationAccess
@@ -106,6 +123,48 @@ fun CategoryBadge(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
 
 @Composable
 fun CategoryBadge(category: Category, size: Dp = 40.dp) = CategoryBadge(category.icon(), category.tint(), size)
+
+// ------------------------------------------------------------------ custom Spaces
+
+/** Icon for a custom Space's stored icon key (see SpaceIcons). */
+fun spaceIcon(key: String): ImageVector = when (key) {
+    "wallet" -> Icons.Outlined.AccountBalanceWallet
+    "trending" -> Icons.AutoMirrored.Outlined.TrendingUp
+    "family" -> Icons.Outlined.FamilyRestroom
+    "heart" -> Icons.Outlined.FavoriteBorder
+    "health" -> Icons.Outlined.HealthAndSafety
+    "briefcase" -> Icons.Outlined.BusinessCenter
+    "search" -> Icons.Outlined.PersonSearch
+    "cart" -> Icons.Outlined.ShoppingCart
+    "plane" -> Icons.Outlined.Flight
+    "home" -> Icons.Outlined.Home
+    "school" -> Icons.Outlined.School
+    "pet" -> Icons.Outlined.Pets
+    "sport" -> Icons.Outlined.SportsSoccer
+    else -> Icons.Outlined.StarOutline
+}
+
+/** Accent for a custom Space's stored accent key (see SpaceAccents). Mid tones that read on light and dark. */
+fun spaceAccent(key: String): Color = when (key) {
+    "blue" -> Color(0xFF3B6FB6)
+    "green" -> Color(0xFF4C8C4A)
+    "purple" -> Color(0xFF7B5EA7)
+    "orange" -> Color(0xFFC2702A)
+    "pink" -> Color(0xFFB5527E)
+    "red" -> Color(0xFFB84A4A)
+    "gray" -> Color(0xFF6E7378)
+    else -> Color(0xFF2E7D74)
+}
+
+@Composable
+fun CustomSpaceBadge(space: CustomSpace, size: Dp = 40.dp) = CategoryBadge(spaceIcon(space.icon), spaceAccent(space.accent), size)
+
+/** Badge for any Space id: a default Space, or a custom one looked up in [catalog]. */
+@Composable
+fun SpaceBadge(spaceId: String, catalog: SpaceCatalog, size: Dp = 40.dp) {
+    val custom = catalog.custom(spaceId)
+    if (custom != null) CustomSpaceBadge(custom, size) else CategoryBadge(SpaceIds.defaultOf(spaceId) ?: Category.OTHER, size)
+}
 
 // ------------------------------------------------------------------ app icons (cached, on-device)
 

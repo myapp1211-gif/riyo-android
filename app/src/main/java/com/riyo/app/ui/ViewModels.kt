@@ -22,6 +22,10 @@ import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceLearning
+import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.SpaceCatalog
+import com.riyo.app.domain.model.SpaceIds
+import kotlinx.coroutines.flow.Flow
 import com.riyo.app.domain.engine.ValidationMetrics
 import com.riyo.app.domain.engine.ValidationReport
 import com.riyo.app.domain.engine.SpaceSuggestion
@@ -72,6 +76,9 @@ object RiyoViewModels {
 
 // ============================================================== Home
 
+/** All Spaces (defaults + the user's custom Spaces), kept current as the user edits them. */
+internal fun catalogOf(c: AppContainer): Flow<SpaceCatalog> = c.repository.observeCustomSpaces().map { SpaceCatalog(it) }
+
 /** Emits once a minute so time-based views (NOW/TODAY, "due tomorrow") stay correct. */
 private val minuteTicker = flow {
     while (true) {
@@ -96,13 +103,13 @@ data class HomeState(
  * ✓ handled and "Not important" on every item, then Spaces.
  */
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
-    val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, minuteTicker) { all, prefs, now ->
+    val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, catalogOf(c), minuteTicker) { all, prefs, catalog, now ->
         val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) }
         HomeState(
             loaded = true,
             greeting = greeting(),
             userName = prefs.userName,
-            snapshot = Dashboard.build(all, now),
+            snapshot = Dashboard.build(all, now, catalog = catalog),
             awayCount = away.size,
             awayImportant = away.count { it.needsAttention },
             processingEnabled = prefs.processingEnabled,
@@ -131,11 +138,11 @@ class SpacesViewModel(c: AppContainer) : ViewModel() {
         val filteredCount: Int = 0,
     )
 
-    val state: StateFlow<State> = combine(c.repository.observeAll(), minuteTicker) { all, now ->
+    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker) { all, catalog, now ->
         // Same window as Home: what is happening in each Space now (History has everything older).
         val live = all.filter { now - it.postedAt <= DAY }
         State(
-            spaces = Dashboard.summarizeSpaces(live, now),
+            spaces = Dashboard.summarizeSpaces(live, now, catalog = catalog),
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
             filteredCount = live.count { !it.needsAttention && it.level.isFiltered },
         )
@@ -178,13 +185,20 @@ object VirtualCategory {
 class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
     val key: String = handle.get<String>("key") ?: VirtualCategory.ALL
     val category: Category? = Category.entries.firstOrNull { it.name == key }
+    /** True for a real Space (default or custom), false for the virtual lists. */
+    val isSpace: Boolean = category != null || SpaceIds.isCustom(key)
 
-    val title: String = when (key) {
-        VirtualCategory.IMPORTANT -> "Important"
-        VirtualCategory.FILTERED -> "Low priority & filtered"
-        VirtualCategory.ALL -> "Everything"
-        else -> Category.fromName(key).label
-    }
+    /** Title updates if a custom Space is renamed while open. */
+    val title: StateFlow<String> = catalogOf(c).map { catalog ->
+        when (key) {
+            VirtualCategory.IMPORTANT -> "Important"
+            VirtualCategory.FILTERED -> "Low priority & filtered"
+            VirtualCategory.ALL -> "Everything"
+            else -> catalog.label(key)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, if (SpaceIds.isCustom(key)) "" else (category?.label ?: ""))
+
+    val customSpace: StateFlow<CustomSpace?> = catalogOf(c).map { it.custom(key) }.stateIn(viewModelScope, WhileSubscribed, null)
 
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(ListFilter.ALL)
@@ -207,20 +221,21 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         }.stateIn(viewModelScope, WhileSubscribed, null)
 
     val categoryMuted: StateFlow<Boolean> = c.repository.observeRules().map { rules ->
-        category != null && rules.any { it.scope == RuleScope.CATEGORY && it.category == category && it.action == RuleAction.MUTE }
+        isSpace && rules.any { it.scope == RuleScope.CATEGORY && it.spaceKey == key && it.action == RuleAction.MUTE }
     }.stateIn(viewModelScope, WhileSubscribed, false)
 
+    /** Items that live in this Space (effective Space), or the virtual list's items. */
     private fun inScope(n: RiyoNotification) = when (key) {
         VirtualCategory.IMPORTANT -> n.needsAttention
         VirtualCategory.FILTERED -> n.level.isFiltered && !n.isPinned
         VirtualCategory.ALL -> true
-        else -> n.category == category
+        else -> n.spaceId == key
     }
 
     fun toggleCategoryMute() = viewModelScope.launch {
-        val cat = category ?: return@launch
-        if (categoryMuted.value) c.repository.clearRulesFor(RuleScope.CATEGORY, category = cat)
-        else c.repository.addRule(RuleScope.CATEGORY, RuleAction.MUTE, label = cat.label, category = cat)
+        if (!isSpace) return@launch
+        if (categoryMuted.value) c.repository.clearRulesFor(RuleScope.CATEGORY, spaceId = key)
+        else c.repository.addRule(RuleScope.CATEGORY, RuleAction.MUTE, label = title.value, spaceId = key)
     }
 
     fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
@@ -229,7 +244,9 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         if (handled) c.repository.markHandled(id) else c.repository.reopen(id)
     }
     fun delete(id: Long) = viewModelScope.launch { c.repository.delete(id) }
-    fun moveToSpace(id: Long, target: Category, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, target, always) }
+    fun moveToSpace(id: Long, targetId: String, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, targetId, always) }
+
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
     fun muteApp(n: RiyoNotification) = viewModelScope.launch {
         c.repository.addRule(RuleScope.APP, RuleAction.MUTE, label = n.appName, packageName = n.packageName)
@@ -271,7 +288,7 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
                 it.packageName == n.packageName && it.sender.equals(n.sender, true)
             },
             typeIgnored = has(RuleScope.APP_CATEGORY, RuleAction.MUTE) {
-                it.packageName == n.packageName && it.category == n.category
+                it.packageName == n.packageName && it.spaceKey == n.spaceId
             },
         )
     }.stateIn(viewModelScope, WhileSubscribed, RuleState())
@@ -292,12 +309,16 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     }
     fun delete() = viewModelScope.launch { c.repository.delete(id) }
 
-    /** Move to Space: this item only, or "always" for its app. The classifier itself never changes. */
-    fun moveToSpace(target: Category, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, target, always) }
+    /** Move to Space (default or custom): this item only, or "always" for its app. The classifier never changes. */
+    fun moveToSpace(targetId: String, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, targetId, always) }
 
-    /** The app's current "always put in" Space rule, if any. */
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+
+    /** The Space rule that applies to this item (sender rule first, then app rule), if any. */
     val spaceRule: StateFlow<Rule?> = combine(notification, c.repository.observeRules()) { n, rules ->
-        if (n == null) null else rules.firstOrNull { it.action == RuleAction.MOVE_TO_SPACE && it.scope == RuleScope.APP && it.packageName == n.packageName }
+        if (n == null) null
+        else rules.filter { it.action == RuleAction.MOVE_TO_SPACE && it.matchesSource(n.packageName, n.sender) }
+            .maxWithOrNull(compareBy<Rule> { it.specificity }.thenBy { it.createdAt })
     }.stateIn(viewModelScope, WhileSubscribed, null)
 
     fun clearSpaceRule() = viewModelScope.launch {
@@ -308,11 +329,14 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val spaceSuggestion: StateFlow<SpaceSuggestion?> = notification
         .flatMapLatest { n -> if (n == null) flowOf(emptyList()) else c.repository.observeCorrections(n.packageName) }
-        .combine(spaceRule) { corrections, rule -> SpaceLearning.suggestion(corrections, rule?.targetSpace) }
+        .combine(combine(spaceRule, catalog) { r, cat -> r to cat }) { corrections, (rule, cat) ->
+            // Only the app-level rule competes with an app-level suggestion.
+            SpaceLearning.suggestFor(corrections, rule?.takeIf { it.scope == RuleScope.APP }, cat)
+        }
         .stateIn(viewModelScope, WhileSubscribed, null)
 
-    fun acceptSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpace) }
-    fun declineSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpace) }
+    fun acceptSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpaceId) }
+    fun declineSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpaceId) }
 
     fun toggleApp(action: RuleAction) = viewModelScope.launch {
         val n = notification.value ?: return@launch
@@ -331,10 +355,10 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
 
     fun toggleIgnoreType() = viewModelScope.launch {
         val n = notification.value ?: return@launch
-        if (rules.value.typeIgnored) c.repository.clearRulesFor(RuleScope.APP_CATEGORY, packageName = n.packageName, category = n.category)
+        if (rules.value.typeIgnored) c.repository.clearRulesFor(RuleScope.APP_CATEGORY, packageName = n.packageName, spaceId = n.spaceId)
         else c.repository.addRule(
-            RuleScope.APP_CATEGORY, RuleAction.MUTE, label = "${n.category.shortLabel} from ${n.appName}",
-            packageName = n.packageName, category = n.category,
+            RuleScope.APP_CATEGORY, RuleAction.MUTE, label = "${catalog.value.label(n.spaceId)} from ${n.appName}",
+            packageName = n.packageName, spaceId = n.spaceId,
         )
     }
 }
@@ -347,13 +371,13 @@ class DigestViewModel(private val c: AppContainer) : ViewModel() {
     val window = MutableStateFlow(DigestWindow.SINCE_LAST_VISIT)
     private val generator = DigestGenerator()
 
-    val digest: StateFlow<Digest?> = combine(c.repository.observeAll(), c.settings.settings, window) { all, prefs, w ->
+    val digest: StateFlow<Digest?> = combine(c.repository.observeAll(), c.settings.settings, window, catalogOf(c)) { all, prefs, w, catalog ->
         val start = when (w) {
             DigestWindow.TODAY -> startOfToday()
             // "Away" never reaches back more than a day, so the digest stays short.
             DigestWindow.SINCE_LAST_VISIT -> maxOf(prefs.lastDigestSeenAt, System.currentTimeMillis() - DAY)
         }
-        generator.build(all, start, now = System.currentTimeMillis())
+        generator.build(all, start, now = System.currentTimeMillis(), catalog = catalog)
     }.stateIn(viewModelScope, WhileSubscribed, null)
 
     fun markCaughtUp() = viewModelScope.launch { c.settings.setLastDigestSeenAt(System.currentTimeMillis()) }

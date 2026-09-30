@@ -27,9 +27,11 @@ class NotificationProcessor(
     fun process(raw: RawNotification, context: ScoringContext): ProcessedNotification {
         val signals = TextSignals.extract(raw.title, raw.text)
         val classification = classifier.classify(raw, signals)
-        val space = SpaceResolver.resolve(classification.category, raw.packageName, raw.sender, context.rules)
+        val space = SpaceResolver.resolveId(
+            classification.category, raw.packageName, raw.sender, context.rules, activeCustom = context.activeCustomSpaces,
+        )
         val event = extractor.extract(raw, space.space, signals)
-        val priority = engine.score(ScoringInput(raw, space.space, signals, event, context))
+        val priority = engine.score(ScoringInput(raw, space.space, signals, event, context, space.spaceId))
         return ProcessedNotification(raw, signals, classification, event, priority, space)
     }
 
@@ -38,9 +40,9 @@ class NotificationProcessor(
         extractor.extract(raw, space, TextSignals.extract(raw.title, raw.text))
 
     /** Re-rank without re-classifying (used after the user changes rules or gives feedback). */
-    fun rescore(raw: RawNotification, space: Category, context: ScoringContext): PriorityResult {
+    fun rescore(raw: RawNotification, space: Category, context: ScoringContext, spaceId: String = space.name): PriorityResult {
         val signals = TextSignals.extract(raw.title, raw.text)
         val event = extractor.extract(raw, space, signals)
-        return engine.score(ScoringInput(raw, space, signals, event, context))
+        return engine.score(ScoringInput(raw, space, signals, event, context, spaceId))
     }
 }

@@ -1,6 +1,9 @@
 package com.riyo.app.domain.engine
 
 import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.SpaceCatalog
+import com.riyo.app.domain.model.SpaceIds
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
@@ -21,11 +24,16 @@ data class DigestLine(
 
 /** One Space in "While you were away": "Money · ₹12,500 debited · ₹1,299 refund". */
 data class DigestSection(
-    val space: Category,
+    /** The default Space, or null for a custom Space (see [custom]). */
+    val space: Category?,
     val lines: List<DigestLine>,
     /** Further items in this Space that did not fit the short list. */
     val more: Int,
-)
+    val custom: CustomSpace? = null,
+) {
+    val id: String get() = custom?.id ?: space!!.name
+    val label: String get() = custom?.name ?: space!!.label
+}
 
 data class Digest(
     val windowStart: Long,
@@ -140,6 +148,7 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
         windowStart: Long,
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        catalog: SpaceCatalog = SpaceCatalog.EMPTY,
     ): Digest {
         // Handled items stay in the digest: it describes what happened, not what is still open.
         val inWindow = items.filter { it.postedAt >= windowStart }
@@ -170,7 +179,7 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
             usefulLines = lines(useful, 5),
             byCategory = inWindow.groupingBy { it.category }.eachCount().toList().sortedByDescending { it.second },
             headline = headline,
-            sections = sections(inWindow, now, zone),
+            sections = sections(inWindow, now, zone, catalog),
             stillOpen = inWindow.count { AttentionPlanner.isOpen(it, now) },
             keptQuiet = filtered.size,
         )
@@ -181,17 +190,18 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
      * a one-time code, or anything Riyo rated useful or important) and it is NOT still open in
      * Attention: open items are counted once in [Digest.stillOpen] and live on Home.
      */
-    private fun sections(inWindow: List<RiyoNotification>, now: Long, zone: ZoneId): List<DigestSection> {
+    private fun sections(inWindow: List<RiyoNotification>, now: Long, zone: ZoneId, catalog: SpaceCatalog): List<DigestSection> {
         val happened = inWindow.filter { n ->
             !AttentionPlanner.isOpen(n, now) &&
                 n.event?.type != EventType.OTP &&
                 !(n.level.isFiltered && !n.isPinned) &&
                 (n.event != null || n.level == PriorityLevel.NORMAL || n.needsAttention)
         }
-        val order = Category.DEFAULT_SPACES + Category.OTHER
-        return happened.groupBy { it.space }
+        // Grouped by where items live; default Spaces first, then custom Spaces in the user's order.
+        val order = (Category.DEFAULT_SPACES + Category.OTHER).map { it.name } + catalog.enabledCustom.map { it.id }
+        return happened.groupBy { if (catalog.isActive(it.spaceId)) it.spaceId else it.category.name }
             .toSortedMap(compareBy { order.indexOf(it) })
-            .map { (space, list) ->
+            .map { (spaceId, list) ->
                 val lines = list
                     .sortedWith(compareBy<RiyoNotification> { if (it.event != null) 0 else 1 }
                         .thenBy { it.level.ordinal }.thenByDescending { it.postedAt })
@@ -203,7 +213,10 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
                         )
                     }
                     .distinctBy { it.sentence }
-                DigestSection(space, lines.take(SECTION_LINES), more = (lines.size - SECTION_LINES).coerceAtLeast(0))
+                DigestSection(
+                    SpaceIds.defaultOf(spaceId), lines.take(SECTION_LINES), more = (lines.size - SECTION_LINES).coerceAtLeast(0),
+                    custom = catalog.custom(spaceId),
+                )
             }
     }
 

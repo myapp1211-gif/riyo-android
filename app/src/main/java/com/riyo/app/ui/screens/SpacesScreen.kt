@@ -89,9 +89,9 @@ fun SpacesScreen(nav: Nav) {
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
-        items(state.spaces.chunked(2), key = { row -> row.joinToString { it.space.name } }) { row ->
+        items(state.spaces.chunked(2), key = { row -> row.joinToString { it.id } }) { row ->
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { s -> SpaceCard(s, Modifier.weight(1f)) { nav.space(s.space.name) } }
+                row.forEach { s -> SpaceCard(s, Modifier.weight(1f)) { nav.space(s.id) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -135,19 +135,21 @@ fun SpaceDetailScreen(nav: Nav) {
     val query by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val muted by vm.categoryMuted.collectAsStateWithLifecycle()
+    val title by vm.title.collectAsStateWithLifecycle()
+    val custom by vm.customSpace.collectAsStateWithLifecycle()
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
 
     RiyoScaffold(
-        title = vm.title,
+        title = title,
         onBack = nav::back,
         snackbar = snackbar,
         actions = {
-            if (vm.category != null) {
+            if (vm.isSpace) {
                 IconButton(onClick = {
                     vm.toggleCategoryMute()
                     scope.launch {
-                        snackbar.showSnackbar(if (muted) "${vm.title} unmuted" else "${vm.title} muted: new items here will be filtered")
+                        snackbar.showSnackbar(if (muted) "$title unmuted" else "$title muted: new items here will be filtered")
                     }
                 }) {
                     Icon(
@@ -159,9 +161,9 @@ fun SpaceDetailScreen(nav: Nav) {
         },
         header = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                vm.category?.let {
+                (vm.category?.description ?: custom?.let { "Your Space. Riyo files things here only when you move them here or add a rule." })?.let {
                     Text(
-                        it.description,
+                        it,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
@@ -170,7 +172,7 @@ fun SpaceDetailScreen(nav: Nav) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { vm.query.value = it },
-                    placeholder = { Text("Search ${vm.title}") },
+                    placeholder = { Text("Search $title") },
                     leadingIcon = { Icon(Icons.Outlined.Search, null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Outlined.Close, "Clear") }
@@ -220,6 +222,7 @@ fun SpaceDetailScreen(nav: Nav) {
 
 @Composable
 private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: SnackbarHostState, scope: CoroutineScope) {
+    val catalog by vm.catalog.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     fun done(message: String) {
@@ -227,9 +230,9 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
         scope.launch { snackbar.showSnackbar(message) }
     }
     if (moving) {
-        MoveToSpaceDialog(n, onDismiss = { moving = false }) { target, always ->
+        MoveToSpaceDialog(n, catalog, onDismiss = { moving = false }) { target, always ->
             vm.moveToSpace(n.id, target, always)
-            done(if (always) "${n.appName} will go to ${target.label} from now on" else "Moved to ${target.label}")
+            done(if (always) "${n.appName} will go to ${catalog.label(target)} from now on" else "Moved to ${catalog.label(target)}")
         }
     }
     Box {

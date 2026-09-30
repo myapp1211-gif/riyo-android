@@ -21,15 +21,20 @@ data class ScoringContext(
     val recentFromSameApp: Int = 0,
     /** Local hour of day 0..23 when the notification arrived. */
     val hourOfDay: Int = 12,
+    /** Custom Space ids that may receive items (enabled, not deleted). */
+    val activeCustomSpaces: Set<String> = emptySet(),
 )
 
 /** One notification, fully understood, ready to be ranked. */
 data class ScoringInput(
     val notification: RawNotification,
+    /** Scoring category: what Riyo understands the item to be (drives the base score and factors). */
     val space: Category,
     val signals: TextSignals,
     val event: ExtractedEvent?,
     val context: ScoringContext,
+    /** Effective Space id (default name or custom id): what Space-scoped user rules match against. */
+    val spaceId: String = space.name,
 )
 
 data class PriorityResult(
@@ -109,7 +114,7 @@ class RuleBasedPriorityEngine(
         // User rules have the final word.
         val n = input.notification
         val rule = input.context.rules
-            .filter { it.action.affectsPriority && it.matches(n.packageName, n.sender, input.space) }
+            .filter { it.action.affectsPriority && it.matches(n.packageName, n.sender, input.space, input.spaceId) }
             .maxWithOrNull(compareBy<Rule> { it.specificity }.thenBy { it.createdAt })
         when (rule?.action) {
             RuleAction.MUTE -> {

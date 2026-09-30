@@ -58,6 +58,7 @@ import com.riyo.app.ui.NotificationDetailViewModel
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.components.AppIcon
 import com.riyo.app.ui.components.CategoryBadge
+import com.riyo.app.ui.components.SpaceBadge
 import com.riyo.app.ui.components.LevelChip
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.components.SectionLabel
@@ -83,6 +84,7 @@ fun NotificationDetailScreen(nav: Nav) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     val spaceRule by vm.spaceRule.collectAsStateWithLifecycle()
     val suggestion by vm.spaceSuggestion.collectAsStateWithLifecycle()
+    val catalog by vm.catalog.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
@@ -231,7 +233,7 @@ fun NotificationDetailScreen(nav: Nav) {
                     FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${note.sender}") })
                     FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Mute ${note.sender}") })
                 }
-                FilterChip(rules.typeIgnored, { vm.toggleIgnoreType() }, { Text("Ignore this type (${note.category.shortLabel} from ${note.appName})") })
+                FilterChip(rules.typeIgnored, { vm.toggleIgnoreType() }, { Text("Ignore this type (${catalog.label(note.spaceId)} from ${note.appName})") })
                 if (note.needsAttention) {
                     AssistChip(onClick = { vm.notImportant() }, label = { Text("Mark not important") })
                 }
@@ -247,7 +249,7 @@ fun NotificationDetailScreen(nav: Nav) {
                         TextButton(onClick = { vm.declineSuggestion(s) }) { Text("Not now") }
                         TextButton(onClick = {
                             vm.acceptSuggestion(s)
-                            scope.launch { snackbar.showSnackbar("${s.appName} will go to ${s.toSpace.label} from now on") }
+                            scope.launch { snackbar.showSnackbar("${s.appName} will go to ${s.spaceLabel} from now on") }
                         }) { Text("Always") }
                     }
                 }
@@ -260,11 +262,11 @@ fun NotificationDetailScreen(nav: Nav) {
             SectionLabel(why.heading, Modifier.padding(start = 4.dp))
             RiyoCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryBadge(note.category, 32.dp)
+                    SpaceBadge(note.spaceId, catalog, 32.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(why.title, style = MaterialTheme.typography.titleMedium)
-                        Text("${note.category.label} · ${AttentionLifecycle.effectiveState(note, System.currentTimeMillis()).label}",
+                        Text("${catalog.label(note.spaceId)} · ${AttentionLifecycle.effectiveState(note, System.currentTimeMillis()).label}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -279,7 +281,7 @@ fun NotificationDetailScreen(nav: Nav) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(spaceSourceLine(note, spaceRule), style = MaterialTheme.typography.bodySmall,
+                    Text(spaceSourceLine(note, spaceRule, catalog), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     TextButton(onClick = { showMove = true }) { Text("Move to Space") }
                 }
@@ -311,11 +313,11 @@ fun NotificationDetailScreen(nav: Nav) {
 
     val moving = n
     if (showMove && moving != null) {
-        MoveToSpaceDialog(moving, onDismiss = { showMove = false }) { target, always ->
+        MoveToSpaceDialog(moving, catalog, onDismiss = { showMove = false }) { target, always ->
             vm.moveToSpace(target, always)
             scope.launch {
                 snackbar.showSnackbar(
-                    if (always) "${moving.appName} will go to ${target.label} from now on" else "Moved to ${target.label}"
+                    if (always) "${moving.appName} will go to ${catalog.label(target)} from now on" else "Moved to ${catalog.label(target)}"
                 )
             }
         }

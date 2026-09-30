@@ -72,6 +72,7 @@ import com.riyo.app.ui.Routes
 import com.riyo.app.ui.SettingsViewModel
 import com.riyo.app.ui.components.AppIcon
 import com.riyo.app.ui.components.CategoryBadge
+import com.riyo.app.ui.components.CustomSpaceBadge
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.components.SectionLabel
 import com.riyo.app.ui.components.eventSummary
@@ -201,9 +202,9 @@ fun HomeScreen(nav: Nav) {
                         TextButton(onClick = { nav.tab(Routes.SPACES) }) { Text("All Spaces") }
                     }
                 }
-                items(active.chunked(2), key = { row -> row.joinToString { it.space.name } }) { row ->
+                items(active.chunked(2), key = { row -> row.joinToString { it.id } }) { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { s -> SpaceCard(s, Modifier.weight(1f)) { nav.space(s.space.name) } }
+                        row.forEach { s -> SpaceCard(s, Modifier.weight(1f)) { nav.space(s.id) } }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
@@ -336,12 +337,12 @@ fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
     val needs = s.state == SpaceState.NEEDS_ATTENTION
     RiyoCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryBadge(s.space, 36.dp)
+            if (s.custom != null) CustomSpaceBadge(s.custom, 36.dp) else CategoryBadge(s.space!!, 36.dp)
             Spacer(Modifier.weight(1f))
             if (needs) Box(Modifier.size(8.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
         }
         Spacer(Modifier.height(12.dp))
-        Text(s.space.label, style = MaterialTheme.typography.titleSmall)
+        Text(s.label, style = MaterialTheme.typography.titleSmall)
         Text(
             s.state.label,
             style = MaterialTheme.typography.labelMedium,

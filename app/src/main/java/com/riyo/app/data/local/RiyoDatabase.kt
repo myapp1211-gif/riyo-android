@@ -12,8 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * encrypted at rest by Android's file-based encryption; excluded from backups in the manifest).
  */
 @Database(
-    entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class],
-    version = 3,
+    entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
+        SpaceEntity::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun behavior(): BehaviorDao
     abstract fun corrections(): CorrectionDao
     abstract fun stats(): StatsDao
+    abstract fun spaces(): SpaceDao
 
     companion object {
         /**
@@ -99,7 +101,26 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /**
+         * v3 (0.3) → v4 (Phase 2B): custom Spaces.
+         * Additive: a `spaces` table for user-created Spaces, and `overrideSpace` so a per-item move
+         * is remembered apart from the derived effective Space. Default Spaces keep their enum names,
+         * so no existing row changes except copying today's manual moves into overrideSpace.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS spaces (
+                         id TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL, accent TEXT NOT NULL,
+                         sortOrder INTEGER NOT NULL, enabled INTEGER NOT NULL, createdAt INTEGER NOT NULL,
+                         updatedAt INTEGER NOT NULL, PRIMARY KEY(id))"""
+                )
+                db.execSQL("ALTER TABLE notifications ADD COLUMN overrideSpace TEXT")
+                db.execSQL("UPDATE notifications SET overrideSpace = category WHERE categorySource = 'OVERRIDE'")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun create(context: Context): RiyoDatabase =
             Room.databaseBuilder(context, RiyoDatabase::class.java, "riyo.db")

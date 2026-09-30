@@ -2,6 +2,8 @@ package com.riyo.app.domain.engine
 
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
@@ -114,7 +116,8 @@ enum class SpaceState(val label: String) {
 }
 
 data class SpaceSummary(
-    val space: Space,
+    /** The default Space, or null for a custom Space (see [custom]). */
+    val space: Space?,
     val total: Int,
     val needsAttention: Int,
     val unread: Int,
@@ -125,7 +128,13 @@ data class SpaceSummary(
     val highlights: List<String> = emptyList(),
     /** Number of recent items Riyo understood as events (debits, deliveries, meeting changes…). */
     val recentEvents: Int = 0,
+    /** Set for a user-created Space. */
+    val custom: CustomSpace? = null,
 ) {
+    /** Space id for navigation and keys: the default Space name or the custom id. */
+    val id: String get() = custom?.id ?: space!!.name
+    val label: String get() = custom?.name ?: space!!.label
+
     /** Fallback when there is nothing to name: "1 needs attention · 3 recent events". */
     val summaryLine: String
         get() = listOfNotNull(
@@ -182,7 +191,12 @@ data class Focus(val title: String, val detail: String?) {
 }
 
 object Dashboard {
-    fun build(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): DashboardSnapshot {
+    fun build(
+        items: List<RiyoNotification>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        catalog: SpaceCatalog = SpaceCatalog.EMPTY,
+    ): DashboardSnapshot {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         // Handled items still happened today: counts describe what arrived, not what is open.
@@ -196,28 +210,41 @@ object Dashboard {
             openAttention = plan.all,
             nowItems = plan[AttentionBucket.NOW],
             plan = plan,
-            spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now, zone),
+            spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now, zone, catalog),
         )
     }
 
-    /** All default Spaces (even empty ones, so the layout is stable), plus OTHER if it has content. */
-    fun summarizeSpaces(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<SpaceSummary> {
-        val bySpace = items.groupBy { it.space }
-        val spaces = Category.DEFAULT_SPACES + if (bySpace[Category.OTHER].isNullOrEmpty()) emptyList() else listOf(Category.OTHER)
-        return spaces.map { space ->
-            val list = bySpace[space].orEmpty()
-            val open = list.count { AttentionPlanner.isOpen(it, now) }
-            SpaceSummary(
-                space = space,
-                total = list.size,
-                needsAttention = open,
-                unread = list.count { !it.isRead },
-                latest = list.maxByOrNull { it.postedAt },
-                state = spaceState(list, open),
-                highlights = highlights(list, now, zone),
-                recentEvents = list.count { isNameable(it) },
-            )
-        }
+    /**
+     * All default Spaces (even empty ones, so the layout is stable), plus OTHER if it has content,
+     * then the user's enabled custom Spaces in their order. Items are grouped by where they *live*
+     * (effective Space id), so something moved into "Deals" no longer counts in Shopping.
+     */
+    fun summarizeSpaces(
+        items: List<RiyoNotification>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        catalog: SpaceCatalog = SpaceCatalog.EMPTY,
+    ): List<SpaceSummary> {
+        // An item in a Space that is no longer active (a moment before re-filing) shows under Riyo's own choice.
+        val bySpace = items.groupBy { if (catalog.isActive(it.spaceId)) it.spaceId else it.category.name }
+        val defaults = Category.DEFAULT_SPACES + if (bySpace[Category.OTHER.name].isNullOrEmpty()) emptyList() else listOf(Category.OTHER)
+        return defaults.map { summary(bySpace[it.name].orEmpty(), now, zone, space = it) } +
+            catalog.enabledCustom.map { summary(bySpace[it.id].orEmpty(), now, zone, custom = it) }
+    }
+
+    private fun summary(list: List<RiyoNotification>, now: Long, zone: ZoneId, space: Category? = null, custom: CustomSpace? = null): SpaceSummary {
+        val open = list.count { AttentionPlanner.isOpen(it, now) }
+        return SpaceSummary(
+            space = space,
+            total = list.size,
+            needsAttention = open,
+            unread = list.count { !it.isRead },
+            latest = list.maxByOrNull { it.postedAt },
+            state = spaceState(list, open),
+            highlights = highlights(list, now, zone),
+            recentEvents = list.count { isNameable(it) },
+            custom = custom,
+        )
     }
 
     /**

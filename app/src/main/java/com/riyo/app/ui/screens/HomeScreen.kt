@@ -1,5 +1,8 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.domain.engine.ThreadSummary
+import com.riyo.app.domain.engine.ThreadResolver
+import com.riyo.app.domain.engine.AttentionThread
 import android.service.notification.NotificationListenerService
 import android.content.ComponentName
 import com.riyo.app.service.ActiveNotificationCache
@@ -204,11 +207,11 @@ fun HomeScreen(nav: Nav) {
                     Text("${plan.snoozed} snoozed until later", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
                 }
-                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope, threadOf = plan::threadOf, reminderOf = state.reminders::get)
+                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope, threadOf = plan::threadOf, reminderOf = state.reminders::get, attentionThreadOf = plan::attentionThread)
                 bucket(
                     AttentionBucket.TODAY, plan[AttentionBucket.TODAY].filter(show::matches), state.now, nav, vm, snackbar, scope,
                     note = if (plan.movedToToday > 0 && show == AttentionFilter.ALL) "${plan.movedToToday} moved here from Now to keep Now short" else null,
-                    threadOf = plan::threadOf, reminderOf = state.reminders::get,
+                    threadOf = plan::threadOf, reminderOf = state.reminders::get, attentionThreadOf = plan::attentionThread,
                 )
                 val later = plan[AttentionBucket.LATER].filter(show::matches)
                 if (later.isNotEmpty()) {
@@ -222,7 +225,7 @@ fun HomeScreen(nav: Nav) {
                         }
                     }
                     if (laterOpen) {
-                        items(later, key = { "a${it.id}" }) { n -> AttentionCard(n, state.now, nav, vm, snackbar, scope, plan.threadOf(n), state.reminders[n.id]) }
+                        items(later, key = { "a${it.id}" }) { n -> AttentionCard(n, state.now, nav, vm, snackbar, scope, plan.threadOf(n), state.reminders[n.id], plan.attentionThread(n)) }
                     }
                 }
             }
@@ -269,6 +272,7 @@ private fun LazyListScope.bucket(
     note: String? = null,
     threadOf: (RiyoNotification) -> EventThread? = { null },
     reminderOf: (Long) -> Reminder? = { null },
+    attentionThreadOf: (RiyoNotification) -> AttentionThread = { AttentionThread(ThreadResolver.threadId(it), it, listOf(it)) },
 ) {
     if (list.isEmpty()) return
     item(key = "h-${b.name}") {
@@ -284,12 +288,13 @@ private fun LazyListScope.bucket(
             }
         }
     }
-    items(list, key = { "a${it.id}" }) { n -> AttentionCard(n, now, nav, vm, snackbar, scope, threadOf(n), reminderOf(n.id)) }
+    items(list, key = { "a${it.id}" }) { n -> AttentionCard(n, now, nav, vm, snackbar, scope, threadOf(n), reminderOf(n.id), attentionThreadOf(n)) }
 }
 
 /**
- * One thing that deserves attention: what it is, why it is here, and two honest actions.
- * Shows Riyo's reading (the event) first and the raw notification text only as a fallback.
+ * A THREAD CARD: one person, one conversation, or one thing that deserves attention, however many
+ * notifications it took. Shoulder-safe: built only from [ThreadSummary] (app, who/where, how many,
+ * when, how important, why), never the message text. Tap to open the thread and read it.
  */
 @Composable
 private fun AttentionCard(
@@ -302,9 +307,15 @@ private fun AttentionCard(
     /** The real-world event this is the latest update of ("Package delivery · Out for delivery · 3 updates"). */
     thread: EventThread? = null,
     reminder: Reminder? = null,
+    /** The attention thread [n] leads (its active notifications). */
+    at: AttentionThread = AttentionThread(ThreadResolver.threadId(n), n, listOf(n)),
 ) {
-    val safety = AttentionPlanner.isSafetyCritical(n)
-    RiyoCard(onClick = { nav.notification(n.id) }, contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 6.dp)) {
+    val safety = at.members.any { AttentionPlanner.isSafetyCritical(it) }
+    val summary = ThreadSummary.of(at, now, ::formatTime, thread)
+    RiyoCard(
+        onClick = { if (at.count > 1 || at.isConversation) nav.thread(at.id) else nav.notification(n.id) },
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 6.dp),
+    ) {
         Row(verticalAlignment = Alignment.Top) {
             Box {
                 AppIcon(n.packageName, n.appName, 32.dp)
@@ -312,26 +323,11 @@ private fun AttentionCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                // Chats read as "who — what": "Sales Team" then "Client meeting moved to 3 PM".
-                // Bank SMS also have a "sender": for money events Riyo's reading ("₹45,000 debited") reads better.
-                val conv = n.conversation?.takeIf { n.event?.type?.isFinancial != true }
-                Text(
-                    conv?.name ?: n.event?.title ?: n.title.ifBlank { n.appName },
-                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                val detail = if (conv != null) n.text.takeIf { it.isNotBlank() }
-                else n.event?.let { eventSummary(it).removePrefix(it.title).removePrefix(" · ") }?.takeIf { it.isNotBlank() }
-                    ?: n.text.takeIf { it.isNotBlank() && it != n.title }
-                detail?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                // One event, several notifications: say so once instead of listing them all.
-                thread?.let {
-                    Text("${it.summary.substringBeforeLast(" · ")} · ${it.updates - 1} earlier update${if (it.updates == 2) "" else "s"}",
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(summary.appName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(summary.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                summary.countLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                Text("${summary.timeLine} · ${summary.levelLabel}", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 // Your reminder on it, if any.
                 reminder?.let { r ->
                     Text(
@@ -343,27 +339,25 @@ private fun AttentionCard(
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                // Why it is here, in two short phrases (full explanation on the detail screen).
-                Text(Explainer.explain(n, now, thread = thread).oneLine, style = MaterialTheme.typography.labelMedium,
+                // Why it is here, in two short phrases (no content; the full explanation is inside).
+                Text(summary.why, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val from = n.sender?.takeIf { conv?.isGroup == true }?.let { " · $it" } ?: ""
-                Text("${n.appName}$from · ${formatTime(n.postedAt)}", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             CardMenu(n, now, vm, nav, snackbar, scope, reminder)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = {
-                vm.notImportant(n.id)
+                vm.notImportantThread(at)
                 scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${n.sender ?: n.appName} lower over time") }
             }) { Text("Not important") }
             TextButton(onClick = {
-                vm.done(n.id)
+                vm.doneThread(at)
                 scope.launch {
-                    val r = snackbar.showSnackbar("Handled. It stays in History", actionLabel = "Undo", withDismissAction = true)
-                    if (r == SnackbarResult.ActionPerformed) vm.undo(n.id)
+                    val r = snackbar.showSnackbar(if (at.count > 1) "Handled ${at.count} notifications. They stay in History" else "Handled. It stays in History",
+                        actionLabel = "Undo", withDismissAction = true)
+                    if (r == SnackbarResult.ActionPerformed) vm.undoThread(at)
                 }
             }) {
                 Icon(Icons.Outlined.Check, null, Modifier.size(18.dp).padding(end = 2.dp))

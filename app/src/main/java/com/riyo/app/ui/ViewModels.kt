@@ -26,6 +26,8 @@ import com.riyo.app.domain.engine.AppRuleState
 import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.engine.PrioritySuggestion
 import com.riyo.app.domain.engine.AttentionProfile
+import com.riyo.app.domain.engine.AttentionThread
+import com.riyo.app.domain.engine.ThreadResolver
 import com.riyo.app.domain.engine.SpaceStat
 import com.riyo.app.domain.engine.SpaceStats
 import com.riyo.app.domain.engine.SpaceThread
@@ -88,6 +90,7 @@ object RiyoViewModels {
         initializer { ModesViewModel(container()) }
         initializer { ProfileViewModel(container()) }
         initializer { SrioViewModel(container()) }
+        initializer { ThreadViewModel(container(), createSavedStateHandle()) }
         initializer { BehaviourSettingsViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
@@ -186,6 +189,10 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** Thread actions: every active notification in the thread, through the normal lifecycle. */
+    fun doneThread(t: AttentionThread) = viewModelScope.launch { c.repository.markThreadHandled(t.ids) }
+    fun undoThread(t: AttentionThread) = viewModelScope.launch { c.repository.reopenThread(t.ids) }
+    fun notImportantThread(t: AttentionThread) = viewModelScope.launch { c.repository.markThreadNotImportant(t.lead.id, t.ids) }
     fun done(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }
     fun undo(id: Long) = viewModelScope.launch { c.repository.reopen(id) }
     fun notImportant(id: Long) = viewModelScope.launch { c.repository.markNotImportant(id) }
@@ -430,6 +437,13 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
                 }
                 .filter { q.isBlank() || listOf(it.title, it.text, it.appName, it.sender.orEmpty()).any { s -> s.contains(q, ignoreCase = true) } }
                 .toList()
+        }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** A filter chip without a search: the matching notifications as THREADS again, never a flat message list. */
+    val filteredThreads: StateFlow<List<SpaceThread>?> =
+        combine(c.repository.observeAll(), items, query) { all, list, q ->
+            if (list == null || q.isNotBlank()) null
+            else SpaceThreads.group(list, AttentionPlanner.openIds(all, System.currentTimeMillis()), EventThreads.link(all))
         }.stateIn(viewModelScope, WhileSubscribed, null)
 
     val categoryMuted: StateFlow<Boolean> = c.repository.observeRules().map { rules ->

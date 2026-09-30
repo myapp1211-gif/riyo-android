@@ -42,6 +42,7 @@ import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.ModesScreen
 import com.riyo.app.ui.screens.ProfileScreen
 import com.riyo.app.ui.screens.SrioScreen
+import com.riyo.app.ui.screens.ThreadScreen
 import com.riyo.app.ui.screens.BehaviourSettingsScreen
 import com.riyo.app.ui.screens.DiagnosticsScreen
 import com.riyo.app.ui.screens.HistoryScreen
@@ -64,6 +65,7 @@ object Routes {
     const val DIAGNOSTICS = "diagnostics"
     const val SPACE = "space/{key}"
     const val NOTIFICATION = "notification/{id}"
+    const val THREAD = "thread/{tid}"
     const val LEARNING = "learning"
     const val APPS = "apps"
     const val PRIVACY = "privacy"
@@ -76,6 +78,7 @@ object Routes {
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
+    fun thread(tid: String) = "thread/" + android.net.Uri.encode(tid)
 }
 
 private data class TopLevel(val route: String, val label: String, val icon: ImageVector)
@@ -92,6 +95,7 @@ class Nav(private val controller: NavHostController) {
     fun back() { controller.popBackStack() }
     fun to(route: String) { controller.navigate(route) { launchSingleTop = true } }
     fun notification(id: Long) = to(Routes.notification(id))
+    fun thread(tid: String) = to(Routes.thread(tid))
     fun space(key: String) = to(Routes.space(key))
 
     fun tab(route: String) = controller.navigate(route) {
@@ -184,6 +188,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.MODES) { ModesScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.SRIO) { SrioScreen(nav) }
+            composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
             composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
         }
     }

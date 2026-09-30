@@ -106,3 +106,34 @@ class BehaviourSettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setNotifications(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourNotifications(v) }
     fun clearHistory(onDone: () -> Unit) = viewModelScope.launch { c.behaviour.clearHistory(); onDone() }
 }
+
+/**
+ * One thread (a person or a conversation in one app): every stored notification in it, newest first.
+ * The screen shows times and counts first; message text only after the user chooses to show it.
+ */
+class ThreadViewModel(private val c: AppContainer, handle: androidx.lifecycle.SavedStateHandle) : ViewModel() {
+    val threadId: String = handle.get<String>("tid").orEmpty()
+
+    data class State(
+        val loaded: Boolean = false,
+        val items: List<com.riyo.app.domain.model.RiyoNotification> = emptyList(),
+        /** Still open (not handled, dismissed or expired). */
+        val active: List<com.riyo.app.domain.model.RiyoNotification> = emptyList(),
+    ) {
+        val lead get() = active.minWithOrNull(compareBy<com.riyo.app.domain.model.RiyoNotification> { it.level.ordinal }.thenByDescending { it.postedAt })
+    }
+
+    val state: StateFlow<State> = c.repository.observeAll().map { all ->
+        val now = System.currentTimeMillis()
+        val items = all.filter { com.riyo.app.domain.engine.ThreadResolver.threadId(it) == threadId }.sortedByDescending { it.postedAt }
+        State(true, items, items.filter {
+            com.riyo.app.domain.engine.AttentionLifecycle.effectiveState(it, now) == com.riyo.app.domain.model.AttentionState.OPEN
+        })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())
+
+    fun handled() = viewModelScope.launch { c.repository.markThreadHandled(state.value.active.map { it.id }) }
+    fun notImportant() = viewModelScope.launch {
+        val s = state.value
+        s.lead?.let { c.repository.markThreadNotImportant(it.id, s.active.map { a -> a.id }) }
+    }
+}

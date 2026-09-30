@@ -336,6 +336,39 @@ class NotificationRepository(
         }
     }
 
+    /**
+     * ✓ Handled on a THREAD: every active notification in it becomes HANDLED (the normal lifecycle,
+     * no thread state), and learning counts it once, as one thing you dealt with.
+     */
+    suspend fun markThreadHandled(ids: List<Long>) {
+        val entities = ids.mapNotNull { dao.getById(it) }
+        val changed = entities.filter { applyAction(it, AttentionAction.HANDLE) }
+        val lead = changed.maxByOrNull { it.postedAt } ?: return
+        if (!lead.isDemo) {
+            bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = handled + 1) }
+            rescore(dao.getByPackageSince(lead.packageName, 0))
+        }
+    }
+
+    /** "Not important" on a THREAD: every active notification in it is dismissed; learning counts it once. */
+    suspend fun markThreadNotImportant(leadId: Long, ids: List<Long>) {
+        ids.forEach { dao.setPinned(it, false) }
+        markNotImportant(leadId)                                                  // 👎 once, on the lead
+        ids.filter { it != leadId }.mapNotNull { dao.getById(it) }.forEach { applyAction(it, AttentionAction.DISMISS) }
+    }
+
+    /** Undo a thread action: reopen them all (undoing ✓ takes back its one learning signal). */
+    suspend fun reopenThread(ids: List<Long>) {
+        val entities = ids.mapNotNull { dao.getById(it) }
+        val wasHandled = entities.filter { AttentionState.fromStored(it.attentionState) == AttentionState.HANDLED }
+        entities.forEach { applyAction(it, AttentionAction.REOPEN) }
+        val lead = wasHandled.maxByOrNull { it.postedAt } ?: return
+        if (!lead.isDemo) {
+            bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
+            rescore(dao.getByPackageSince(lead.packageName, 0))
+        }
+    }
+
     /** Undo ✓ or "Not important". Undoing ✓ also takes back its learning signal. */
     suspend fun reopen(id: Long) {
         val e = dao.getById(id) ?: return

@@ -160,6 +160,7 @@ private fun ShortcutRow(icon: ImageVector, tint: Color, title: String, subtitle:
 fun SpaceDetailScreen(nav: Nav) {
     val vm: SpaceDetailViewModel = viewModel(factory = RiyoViewModels.Factory)
     val items by vm.items.collectAsStateWithLifecycle()
+    val filteredThreads by vm.filteredThreads.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val muted by vm.categoryMuted.collectAsStateWithLifecycle()
@@ -280,7 +281,7 @@ fun SpaceDetailScreen(nav: Nav) {
         },
     ) {
         // Browsing a Space: counts and threads, no message text until you open a thread.
-        // Searching or filtering shows the matching notifications themselves (you asked for them).
+        // A filter chip keeps threads; only a search shows the matching notifications (you asked for them).
         val ov = overview
         if (vm.isSpace && query.isBlank() && filter == ListFilter.ALL && ov != null) {
             item {
@@ -310,6 +311,11 @@ fun SpaceDetailScreen(nav: Nav) {
         val list = items ?: return@RiyoScaffold
         if (list.isEmpty()) {
             item { EmptyState("Nothing here", if (query.isBlank()) "Quiet is good." else "No matches for “$query”.") }
+            return@RiyoScaffold
+        }
+        val grouped = filteredThreads
+        if (vm.isSpace && grouped != null) {
+            grouped.forEach { t -> spaceThread(t, expanded, nav, vm, snackbar, scope) }
             return@RiyoScaffold
         }
         list.groupBy { dayLabel(it.postedAt) }.forEach { (day, dayItems) ->

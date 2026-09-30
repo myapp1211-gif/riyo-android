@@ -94,24 +94,43 @@ object AttentionPlanner {
         }
         val due = byTarget.filterValues { it.isDue(now) }.keys
         val snoozed = byTarget.filterValues { it.kind == ReminderKind.SNOOZE && !it.isDue(now) }.keys
-        val grouped = items.asSequence()
+        // Active = open, not snoozed, not an older update of an event that has moved on.
+        val active = items.asSequence()
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
             .filter { it.id !in snoozed }
             .filter { n -> n.id in due || !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
-            .mapNotNull { n ->
-                val treatment = ModePolicy.decide(n, mode, now).treatment
-                when {
-                    n.id in due -> n to AttentionBucket.NOW
-                    treatment == ModeTreatment.BRING_FORWARD -> n to AttentionBucket.TODAY
-                    !n.needsAttention -> null
-                    treatment == ModeTreatment.QUIET -> { held += n; null }
-                    treatment == ModeTreatment.DEFER -> n to AttentionBucket.LATER
-                    else -> n to bucket(n, now, zone)
-                }
+            .toList()
+        val qualified = active.mapNotNull { n ->
+            val treatment = ModePolicy.decide(n, mode, now).treatment
+            when {
+                n.id in due -> n to AttentionBucket.NOW
+                treatment == ModeTreatment.BRING_FORWARD -> n to AttentionBucket.TODAY
+                !n.needsAttention -> null
+                treatment == ModeTreatment.QUIET -> { held += n; null }
+                treatment == ModeTreatment.DEFER -> n to AttentionBucket.LATER
+                else -> n to bucket(n, now, zone)
             }
-            .groupBy({ it.second }, { it.first })
-        // Safety items and your due reminders are never pushed out of NOW by the flood guard.
-        val (safety, others) = grouped[AttentionBucket.NOW].orEmpty().partition { isSafetyCritical(it) || it.id in due }
+        }
+        // Thread layer: notifications from one person or one conversation are ONE attention object.
+        // The thread goes where its most urgent notification goes; its lead is its most important
+        // notification (safety first), not simply the latest. Its members are all its active
+        // notifications, so ✓ Handled on the thread resolves every one of them.
+        val activeByThread = active.groupBy { ThreadResolver.threadId(it) }
+        val threadOfLead = mutableMapOf<Long, AttentionThread>()
+        val leadOrder = compareBy<RiyoNotification> { if (isSafetyCritical(it) || it.id in due) 0 else 1 }
+            .thenBy { if (it.isPinned) -1 else it.level.ordinal }
+            .thenByDescending { it.postedAt }
+        val grouped = qualified.groupBy { ThreadResolver.threadId(it.first) }.map { (tid, list) ->
+            val bucket = AttentionBucket.entries[list.minOf { it.second.ordinal }]
+            val lead = list.map { it.first }.sortedWith(leadOrder).first()
+            val members = activeByThread[tid].orEmpty().sortedBy { it.postedAt }
+            threadOfLead[lead.id] = AttentionThread(tid, lead, members.ifEmpty { listOf(lead) })
+            lead to bucket
+        }.groupBy({ it.second }, { it.first })
+        fun hasDue(lead: RiyoNotification) = threadOfLead[lead.id]?.members?.any { it.id in due } == true
+        // Safety threads and your due reminders are never pushed out of NOW by the flood guard; the
+        // limit counts threads, not notifications.
+        val (safety, others) = grouped[AttentionBucket.NOW].orEmpty().partition { isSafetyCritical(it) || hasDue(it) }
             .let { (s, o) -> s.sortedWith(defaultOrder) to o.sortedWith(defaultOrder) }
         val room = (NOW_LIMIT - safety.size).coerceAtLeast(0)
         val keptNow = safety + others.take(room)
@@ -124,7 +143,8 @@ object AttentionPlanner {
         grouped[AttentionBucket.LATER]?.let { buckets[AttentionBucket.LATER] = it.sortedWith(defaultOrder) }
         return AttentionPlan(
             buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode, threads = threads, superseded = superseded,
-            reminded = due.filter { id -> keptNow.any { it.id == id } }.toSet(), snoozed = snoozed.size,
+            reminded = keptNow.filter { hasDue(it) }.map { it.id }.toSet(), snoozed = snoozed.size,
+            attentionThreads = threadOfLead,
         )
     }
 
@@ -185,7 +205,16 @@ data class AttentionPlan(
     val reminded: Set<Long> = emptySet(),
     /** Items you snoozed that are out of Attention until their time. */
     val snoozed: Int = 0,
+    /** The thread each attention item leads (by the lead notification's id). */
+    val attentionThreads: Map<Long, AttentionThread> = emptyMap(),
 ) {
+    /** The thread [n] leads in Attention (a single notification is a thread of one). */
+    fun attentionThread(n: RiyoNotification): AttentionThread =
+        attentionThreads[n.id] ?: AttentionThread(ThreadResolver.threadId(n), n, listOf(n))
+
+    /** Every notification represented in Attention (leads and the rest of their threads). */
+    val allMembers: List<RiyoNotification> get() = all.flatMap { attentionThread(it).members }.distinctBy { it.id }
+
     val all: List<RiyoNotification> get() = buckets.values.flatten()
 
     /** The event this item is the latest update of, when it has more than one update. */

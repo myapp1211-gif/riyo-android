@@ -116,10 +116,10 @@ object SpaceThreads {
     fun group(items: List<RiyoNotification>, openIds: Set<Long>, threads: Map<Long, EventThread>): List<SpaceThread> =
         items.groupBy { n ->
             val t = threads[n.id]?.takeIf { it.updates > 1 }
-            val chat = n.conversation?.takeIf { n.event?.type?.isFinancial != true }
+            val chat = ThreadResolver.threadId(n).takeIf(ThreadResolver::isConversation)
             when {
                 t != null -> "event:${t.key}"
-                chat != null -> "chat:${n.packageName}:${chat.name.lowercase()}"
+                chat != null -> "chat:$chat"
                 else -> "app:${n.packageName}"
             }
         }.map { (key, list) ->

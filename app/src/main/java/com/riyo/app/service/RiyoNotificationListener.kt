@@ -1,0 +1,161 @@
+package com.riyo.app.service
+
+import android.app.Notification
+import android.content.pm.ApplicationInfo
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.domain.model.RawNotification
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.Collections
+
+/**
+ * Captures notifications after the user grants access in system settings.
+ *
+ * What Android allows a listener to do (and what Riyo does):
+ *  - read notifications as they are posted, plus those still in the shade at connect time
+ *  - learn *why* a notification left the shade (tapped vs. swiped) → implicit feedback
+ *  - dismiss a notification (opt-in "auto-clear noise")
+ *
+ * What Android does NOT allow (so Riyo does not pretend to):
+ *  - read notifications posted before access was granted and already dismissed
+ *  - stop the original app's sound/vibration: by the time a listener is called, the
+ *    alert has already fired (only Do-Not-Disturb policy access can pre-empt alerts)
+ *  - modify another app's notification content
+ *  - see content the app redacted, or OTP content that Android 15+ may hide from
+ *    untrusted listeners
+ */
+class RiyoNotificationListener : NotificationListenerService() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val container get() = (application as RiyoApplication).container
+
+    /** Keys Riyo itself removed, so they are not learned as "user dismissed". */
+    private val clearedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        Log.i(TAG, "Listener connected")
+        scope.launch {
+            val prefs = container.settings.current()
+            container.repository.pruneOld(prefs.retentionDays)
+            // Backfill whatever is currently in the shade (dedupe makes this idempotent).
+            val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+            active.forEach { handle(it) }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        ActiveNotificationCache.clear()
+        Log.i(TAG, "Listener disconnected")
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val notification = sbn ?: return
+        scope.launch { handle(notification) }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        val removed = sbn ?: return
+        ActiveNotificationCache.remove(removed.key)
+        if (clearedByRiyo.remove(removed.key)) return
+        val opened = when (reason) {
+            REASON_CLICK -> true
+            REASON_CANCEL -> false        // user swiped this one away
+            else -> return                // cleared-all, app cancelled, timeout...: not a clear signal
+        }
+        scope.launch { container.repository.recordShadeSignal(removed.key, wasOpened = opened) }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun handle(sbn: StatusBarNotification) {
+        if (!shouldCapture(sbn)) return
+        val raw = toRaw(sbn) ?: return
+
+        sbn.notification.contentIntent?.let { ActiveNotificationCache.put(sbn.key, it) }
+
+        val result = runCatching { container.repository.ingest(raw) }
+            .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }
+            .getOrNull() ?: return
+
+        if (result.level == PriorityLevel.NOISE && container.settings.current().autoClearNoise) {
+            clearedByRiyo.add(sbn.key)
+            runCatching { cancelNotification(sbn.key) }
+        }
+    }
+
+    private fun shouldCapture(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification ?: return false
+        if (sbn.packageName == packageName) return false
+        if (sbn.isOngoing) return false                                   // music, calls, downloads
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false // "3 new messages" wrapper
+        if (n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return false
+        if (n.category in IGNORED_CATEGORIES) return false
+        return true
+    }
+
+    private fun toRaw(sbn: StatusBarNotification): RawNotification? {
+        val n = sbn.notification
+        val extras = n.extras
+        var title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        var text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().trim()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+
+        // Chat apps: use the latest message and its real sender rather than "2 new messages".
+        var sender: String? = null
+        var isGroup = false
+        runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()?.let { style ->
+            val last = style.messages.lastOrNull()
+            isGroup = style.isGroupConversation
+            sender = last?.person?.name?.toString()
+            last?.text?.toString()?.takeIf { it.isNotBlank() }?.let { text = it }
+            if (isGroup) style.conversationTitle?.toString()?.let { title = it }
+        }
+        if (sender == null && n.category == Notification.CATEGORY_MESSAGE && title.isNotBlank()) sender = title
+        if (title.isBlank() && text.isBlank()) return null
+
+        val pm = packageManager
+        val appInfo: ApplicationInfo? = runCatching { pm.getApplicationInfo(sbn.packageName, 0) }.getOrNull()
+        val appName = appInfo?.let { pm.getApplicationLabel(it).toString() } ?: fallbackName(sbn.packageName)
+
+        return RawNotification(
+            key = sbn.key,
+            packageName = sbn.packageName,
+            appName = appName,
+            title = title,
+            text = text,
+            subText = subText,
+            sender = sender,
+            isGroupConversation = isGroup,
+            androidCategory = n.category,
+            appCategoryHint = appInfo?.category ?: -1,
+            postedAt = sbn.postTime,
+        )
+    }
+
+    private fun fallbackName(pkg: String) =
+        pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+
+    companion object {
+        private const val TAG = "RiyoListener"
+        private val IGNORED_CATEGORIES = setOf(
+            Notification.CATEGORY_TRANSPORT,
+            Notification.CATEGORY_PROGRESS,
+            Notification.CATEGORY_SERVICE,
+            Notification.CATEGORY_SYSTEM,
+        )
+    }
+}

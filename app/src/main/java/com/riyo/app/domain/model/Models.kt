@@ -1,0 +1,173 @@
+package com.riyo.app.domain.model
+
+/**
+ * Domain models. This package is pure Kotlin (no Android imports) so the intelligence
+ * layer can be unit-tested on the JVM and later swapped for an ML/LLM implementation.
+ */
+
+/**
+ * A **Space**: an area of life a notification belongs to (v0.2 product language).
+ *
+ * The enum keeps its v0.1 name and constant names on purpose: they are what is stored in
+ * the database, so renaming them would break existing users' history. `Space` is the
+ * name the rest of the app should use.
+ */
+enum class Category(
+    val label: String,
+    val shortLabel: String,
+    val emoji: String,
+    val description: String,
+) {
+    FINANCE("Money", "Money", "💰", "Everything related to your financial life."),
+    WORK("Work", "Work", "💼", "Colleagues, clients, meetings and work tools."),
+    PERSONAL("Personal", "Personal", "💬", "Messages from the people in your life."),
+    SOCIAL("Social", "Social", "📱", "Likes, follows, posts and feeds."),
+    SHOPPING("Shopping", "Shopping", "🛒", "Orders, offers and stores."),
+    ENTERTAINMENT("Entertainment", "Entertainment", "🎬", "Shows, music, videos and games."),
+    TRAVEL_DELIVERY("Travel", "Travel", "🚗", "Trips, rides, food and deliveries."),
+    CALENDAR("Calendar", "Calendar", "📅", "Events, reminders and alarms."),
+    NEWS("News", "News", "📰", "Headlines and updates."),
+    OTHER("Other", "Other", "🔔", "Everything that didn't fit a Space.");
+
+    companion object {
+        fun fromName(name: String?): Category =
+            entries.firstOrNull { it.name == name } ?: OTHER
+
+        /** The nine default Spaces, in display order. OTHER is shown only when it has content. */
+        val DEFAULT_SPACES: List<Category> = listOf(
+            FINANCE, WORK, PERSONAL, SOCIAL, SHOPPING, ENTERTAINMENT, TRAVEL_DELIVERY, CALENDAR, NEWS,
+        )
+    }
+}
+
+/** Product name for [Category]. */
+typealias Space = Category
+
+/** How the user reacted to the original notification in the system shade. */
+enum class ShadeReaction { NONE, OPENED, DISMISSED }
+
+/** Ordered from most to least urgent. `ordinal` is used for sorting. */
+enum class PriorityLevel(val label: String) {
+    CRITICAL("Critical"),
+    IMPORTANT("Important"),
+    NORMAL("Useful"),
+    LOW("Low"),
+    NOISE("Filtered");
+
+    val needsAttention: Boolean get() = this == CRITICAL || this == IMPORTANT
+    val isFiltered: Boolean get() = this == LOW || this == NOISE
+
+    companion object {
+        fun fromScore(score: Int): PriorityLevel = when {
+            score >= 80 -> CRITICAL
+            score >= 60 -> IMPORTANT
+            score >= 40 -> NORMAL
+            score >= 20 -> LOW
+            else -> NOISE
+        }
+
+        fun fromName(name: String?): PriorityLevel =
+            entries.firstOrNull { it.name == name } ?: NORMAL
+    }
+}
+
+/**
+ * A notification as captured from Android, before any intelligence is applied.
+ * Built by the listener service (or the demo generator) and fed into the pipeline.
+ */
+data class RawNotification(
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String,
+    val subText: String? = null,
+    /** Person who sent a message (MessagingStyle), if Android exposed one. */
+    val sender: String? = null,
+    val isGroupConversation: Boolean = false,
+    /** Notification.category string ("msg", "email", "event"...), if the app set one. */
+    val androidCategory: String? = null,
+    /** ApplicationInfo.category int hint (-1 if unknown). */
+    val appCategoryHint: Int = -1,
+    val postedAt: Long,
+    val isDemo: Boolean = false,
+)
+
+/** A processed notification as shown by the UI. */
+data class RiyoNotification(
+    val id: Long,
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String,
+    val sender: String?,
+    val postedAt: Long,
+    val category: Category,
+    val score: Int,
+    val level: PriorityLevel,
+    val reasons: List<String>,
+    val isRead: Boolean,
+    val isArchived: Boolean,
+    val isPinned: Boolean,
+    /** 1 = useful, -1 = not useful, 0 = no feedback. */
+    val feedback: Int,
+    val isDemo: Boolean,
+    /** What Riyo understood this notification to be about (null = just a notification). */
+    val event: ExtractedEvent? = null,
+    val reaction: ShadeReaction = ShadeReaction.NONE,
+    val reactedAt: Long? = null,
+) {
+    val space: Space get() = category
+
+    /** Pinned items always count as needing attention, regardless of score. */
+    val needsAttention: Boolean get() = isPinned || level.needsAttention
+}
+
+enum class RuleScope { APP, SENDER, CATEGORY, APP_CATEGORY }
+
+enum class RuleAction {
+    /** Always surface: floor the score at IMPORTANT. */
+    PRIORITIZE,
+    /** Always filter: force NOISE. */
+    MUTE,
+    /** Privacy control: never store notifications from this app at all. */
+    EXCLUDE,
+}
+
+data class Rule(
+    val id: Long = 0,
+    val scope: RuleScope,
+    val action: RuleAction,
+    val packageName: String? = null,
+    val sender: String? = null,
+    val category: Category? = null,
+    val label: String = "",
+    val createdAt: Long = 0,
+) {
+    /** More specific rules win over broader ones. */
+    val specificity: Int
+        get() = when (scope) {
+            RuleScope.SENDER -> 4
+            RuleScope.APP_CATEGORY -> 3
+            RuleScope.APP -> 2
+            RuleScope.CATEGORY -> 1
+        }
+
+    fun matches(packageName: String, sender: String?, category: Category): Boolean = when (scope) {
+        RuleScope.APP -> this.packageName == packageName
+        RuleScope.SENDER -> this.packageName == packageName && sender != null &&
+            this.sender.equals(sender, ignoreCase = true)
+        RuleScope.CATEGORY -> this.category == category
+        RuleScope.APP_CATEGORY -> this.packageName == packageName && this.category == category
+    }
+}
+
+/** How the user has historically behaved towards an app or a sender. */
+data class BehaviorSnapshot(
+    val posted: Int = 0,
+    val opened: Int = 0,
+    val dismissed: Int = 0,
+    val useful: Int = 0,
+    val notUseful: Int = 0,
+)

@@ -1,0 +1,442 @@
+package com.riyo.app.ui
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.riyo.app.AppContainer
+import com.riyo.app.RiyoApplication
+import com.riyo.app.data.prefs.RiyoSettings
+import com.riyo.app.data.repository.LearnedPreference
+import com.riyo.app.data.repository.NotificationRepository.Companion.DAY
+import com.riyo.app.domain.engine.AttentionBucket
+import com.riyo.app.domain.engine.AttentionPlanner
+import com.riyo.app.domain.engine.Dashboard
+import com.riyo.app.domain.engine.DashboardSnapshot
+import com.riyo.app.domain.engine.Digest
+import com.riyo.app.domain.engine.DigestGenerator
+import com.riyo.app.domain.engine.SpaceSummary
+import com.riyo.app.domain.model.ShadeReaction
+import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.Rule
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleScope
+import com.riyo.app.ui.components.startOfToday
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalTime
+
+private val WhileSubscribed = SharingStarted.WhileSubscribed(5_000)
+
+/** One factory for every screen; nav arguments arrive through SavedStateHandle. */
+object RiyoViewModels {
+    val Factory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { HomeViewModel(container()) }
+        initializer { AttentionViewModel(container()) }
+        initializer { SpacesViewModel(container()) }
+        initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
+        initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
+        initializer { DigestViewModel(container()) }
+        initializer { LearningViewModel(container()) }
+        initializer { AppRulesViewModel(container()) }
+        initializer { SettingsViewModel(container()) }
+        initializer { InsightsViewModel(container()) }
+    }
+
+    private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =
+        (this[APPLICATION_KEY] as RiyoApplication).container
+}
+
+// ============================================================== Home
+
+/** Emits once a minute so time-based views (NOW/TODAY, "due tomorrow") stay correct. */
+private val minuteTicker = flow {
+    while (true) {
+        emit(System.currentTimeMillis())
+        delay(60_000)
+    }
+}
+
+data class HomeState(
+    val loaded: Boolean = false,
+    val greeting: String = "",
+    val userName: String = "",
+    val snapshot: DashboardSnapshot? = null,
+    val awayCount: Int = 0,
+    val awayImportant: Int = 0,
+    val processingEnabled: Boolean = true,
+)
+
+class HomeViewModel(c: AppContainer) : ViewModel() {
+    val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, minuteTicker) { all, prefs, now ->
+        val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) && !it.isArchived }
+        HomeState(
+            loaded = true,
+            greeting = greeting(),
+            userName = prefs.userName,
+            snapshot = Dashboard.build(all, now),
+            awayCount = away.size,
+            awayImportant = away.count { it.needsAttention },
+            processingEnabled = prefs.processingEnabled,
+        )
+    }.stateIn(viewModelScope, WhileSubscribed, HomeState())
+
+    private fun greeting(): String = when (LocalTime.now().hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        in 17..21 -> "Good evening"
+        else -> "Hello"
+    }
+}
+
+// ============================================================== Attention
+
+class AttentionViewModel(private val c: AppContainer) : ViewModel() {
+    val plan: StateFlow<Map<AttentionBucket, List<RiyoNotification>>?> =
+        combine(c.repository.observeAll(), minuteTicker) { all, now -> AttentionPlanner.plan(all, now) }
+            .stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun done(id: Long) = viewModelScope.launch { c.repository.setArchived(id, true) }
+    fun undo(id: Long) = viewModelScope.launch { c.repository.setArchived(id, false) }
+    /** "Not important": teach Riyo and take it off the Attention list. */
+    fun notImportant(id: Long) = viewModelScope.launch {
+        c.repository.markNotImportant(id)
+        c.repository.setArchived(id, true)
+    }
+}
+
+// ============================================================== Spaces
+
+class SpacesViewModel(c: AppContainer) : ViewModel() {
+    data class State(
+        val spaces: List<SpaceSummary> = emptyList(),
+        val attentionCount: Int = 0,
+        val filteredCount: Int = 0,
+    )
+
+    val state: StateFlow<State> = combine(c.repository.observeAll(), minuteTicker) { all, now ->
+        val live = all.filter { !it.isArchived }
+        State(
+            spaces = Dashboard.summarizeSpaces(live, now),
+            attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
+            filteredCount = live.count { !it.needsAttention && it.level.isFiltered },
+        )
+    }.stateIn(viewModelScope, WhileSubscribed, State())
+}
+
+// ============================================================== Space detail
+
+enum class ListFilter(val label: String) { ALL("All"), IMPORTANT("Important"), UNREAD("Unread"), FILTERED("Filtered"), ARCHIVED("Archived") }
+
+/** Route key: a Category name, or one of the virtual views below. */
+object VirtualCategory {
+    const val IMPORTANT = "IMPORTANT"
+    const val FILTERED = "FILTERED"
+    const val ALL = "ALL"
+}
+
+class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
+    val key: String = handle.get<String>("key") ?: VirtualCategory.ALL
+    val category: Category? = Category.entries.firstOrNull { it.name == key }
+
+    val title: String = when (key) {
+        VirtualCategory.IMPORTANT -> "Important"
+        VirtualCategory.FILTERED -> "Low priority & filtered"
+        VirtualCategory.ALL -> "Everything"
+        else -> Category.fromName(key).label
+    }
+
+    val query = MutableStateFlow("")
+    val filter = MutableStateFlow(ListFilter.ALL)
+
+    val items: StateFlow<List<RiyoNotification>?> =
+        combine(c.repository.observeAll(), query, filter) { all, q, f ->
+            all.asSequence()
+                .filter { inScope(it) }
+                .filter { if (f == ListFilter.ARCHIVED) it.isArchived else !it.isArchived }
+                .filter {
+                    when (f) {
+                        ListFilter.IMPORTANT -> it.needsAttention
+                        ListFilter.UNREAD -> !it.isRead
+                        ListFilter.FILTERED -> it.level.isFiltered && !it.isPinned
+                        else -> true
+                    }
+                }
+                .filter { q.isBlank() || listOf(it.title, it.text, it.appName, it.sender.orEmpty()).any { s -> s.contains(q, ignoreCase = true) } }
+                .toList()
+        }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    val categoryMuted: StateFlow<Boolean> = c.repository.observeRules().map { rules ->
+        category != null && rules.any { it.scope == RuleScope.CATEGORY && it.category == category && it.action == RuleAction.MUTE }
+    }.stateIn(viewModelScope, WhileSubscribed, false)
+
+    private fun inScope(n: RiyoNotification) = when (key) {
+        VirtualCategory.IMPORTANT -> n.needsAttention
+        VirtualCategory.FILTERED -> n.level.isFiltered && !n.isPinned
+        VirtualCategory.ALL -> true
+        else -> n.category == category
+    }
+
+    fun toggleCategoryMute() = viewModelScope.launch {
+        val cat = category ?: return@launch
+        if (categoryMuted.value) c.repository.clearRulesFor(RuleScope.CATEGORY, category = cat)
+        else c.repository.addRule(RuleScope.CATEGORY, RuleAction.MUTE, label = cat.label, category = cat)
+    }
+
+    fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
+    fun notImportant(id: Long) = viewModelScope.launch { c.repository.markNotImportant(id) }
+    fun setArchived(id: Long, archived: Boolean) = viewModelScope.launch { c.repository.setArchived(id, archived) }
+    fun delete(id: Long) = viewModelScope.launch { c.repository.delete(id) }
+
+    fun muteApp(n: RiyoNotification) = viewModelScope.launch {
+        c.repository.addRule(RuleScope.APP, RuleAction.MUTE, label = n.appName, packageName = n.packageName)
+    }
+
+    fun prioritizeSender(n: RiyoNotification) = viewModelScope.launch {
+        val sender = n.sender ?: return@launch
+        c.repository.addRule(RuleScope.SENDER, RuleAction.PRIORITIZE, label = "$sender (${n.appName})", packageName = n.packageName, sender = sender)
+    }
+}
+
+// ============================================================== Notification detail
+
+data class RuleState(
+    val appPrioritized: Boolean = false,
+    val appMuted: Boolean = false,
+    val senderPrioritized: Boolean = false,
+    val senderMuted: Boolean = false,
+    val typeIgnored: Boolean = false,
+)
+
+class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
+    private val id: Long = handle.get<Long>("id") ?: -1L
+
+    val notification: StateFlow<RiyoNotification?> =
+        c.repository.observeNotification(id).stateIn(viewModelScope, WhileSubscribed, null)
+
+    val rules: StateFlow<RuleState> = combine(notification, c.repository.observeRules()) { n, rules ->
+        if (n == null) return@combine RuleState()
+        fun has(scope: RuleScope, action: RuleAction, pred: (Rule) -> Boolean) =
+            rules.any { it.scope == scope && it.action == action && pred(it) }
+        RuleState(
+            appPrioritized = has(RuleScope.APP, RuleAction.PRIORITIZE) { it.packageName == n.packageName },
+            appMuted = has(RuleScope.APP, RuleAction.MUTE) { it.packageName == n.packageName },
+            senderPrioritized = n.sender != null && has(RuleScope.SENDER, RuleAction.PRIORITIZE) {
+                it.packageName == n.packageName && it.sender.equals(n.sender, true)
+            },
+            senderMuted = n.sender != null && has(RuleScope.SENDER, RuleAction.MUTE) {
+                it.packageName == n.packageName && it.sender.equals(n.sender, true)
+            },
+            typeIgnored = has(RuleScope.APP_CATEGORY, RuleAction.MUTE) {
+                it.packageName == n.packageName && it.category == n.category
+            },
+        )
+    }.stateIn(viewModelScope, WhileSubscribed, RuleState())
+
+    init {
+        viewModelScope.launch { c.repository.markOpened(id) }
+    }
+
+    fun feedback(value: Int) = viewModelScope.launch {
+        val current = notification.value?.feedback ?: 0
+        c.repository.setFeedback(id, if (current == value) 0 else value)
+    }
+
+    fun setPinned(pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
+    fun notImportant() = viewModelScope.launch { c.repository.markNotImportant(id) }
+    fun setArchived(archived: Boolean) = viewModelScope.launch { c.repository.setArchived(id, archived) }
+    fun delete() = viewModelScope.launch { c.repository.delete(id) }
+
+    fun toggleApp(action: RuleAction) = viewModelScope.launch {
+        val n = notification.value ?: return@launch
+        val active = if (action == RuleAction.MUTE) rules.value.appMuted else rules.value.appPrioritized
+        if (active) c.repository.clearRulesFor(RuleScope.APP, packageName = n.packageName)
+        else c.repository.addRule(RuleScope.APP, action, label = n.appName, packageName = n.packageName)
+    }
+
+    fun toggleSender(action: RuleAction) = viewModelScope.launch {
+        val n = notification.value ?: return@launch
+        val sender = n.sender ?: return@launch
+        val active = if (action == RuleAction.MUTE) rules.value.senderMuted else rules.value.senderPrioritized
+        if (active) c.repository.clearRulesFor(RuleScope.SENDER, packageName = n.packageName, sender = sender)
+        else c.repository.addRule(RuleScope.SENDER, action, label = "$sender (${n.appName})", packageName = n.packageName, sender = sender)
+    }
+
+    fun toggleIgnoreType() = viewModelScope.launch {
+        val n = notification.value ?: return@launch
+        if (rules.value.typeIgnored) c.repository.clearRulesFor(RuleScope.APP_CATEGORY, packageName = n.packageName, category = n.category)
+        else c.repository.addRule(
+            RuleScope.APP_CATEGORY, RuleAction.MUTE, label = "${n.category.shortLabel} from ${n.appName}",
+            packageName = n.packageName, category = n.category,
+        )
+    }
+}
+
+// ============================================================== Digest
+
+enum class DigestWindow(val label: String) { SINCE_LAST_VISIT("Since last visit"), TODAY("Today") }
+
+class DigestViewModel(private val c: AppContainer) : ViewModel() {
+    val window = MutableStateFlow(DigestWindow.SINCE_LAST_VISIT)
+    private val generator = DigestGenerator()
+
+    val digest: StateFlow<Digest?> = combine(c.repository.observeAll(), c.settings.settings, window) { all, prefs, w ->
+        val start = when (w) {
+            DigestWindow.TODAY -> startOfToday()
+            // "Away" never reaches back more than a day, so the digest stays short.
+            DigestWindow.SINCE_LAST_VISIT -> maxOf(prefs.lastDigestSeenAt, System.currentTimeMillis() - DAY)
+        }
+        generator.build(all, start)
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun markCaughtUp() = viewModelScope.launch { c.settings.setLastDigestSeenAt(System.currentTimeMillis()) }
+}
+
+// ============================================================== Learning & rules
+
+class LearningViewModel(private val c: AppContainer) : ViewModel() {
+    val learned: StateFlow<List<LearnedPreference>> = c.repository.observeLearned()
+        .map { list -> list.filter { it.adjustment != 0 || it.snapshot.useful + it.snapshot.notUseful > 0 }.sortedByDescending { kotlin.math.abs(it.adjustment) } }
+        .stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    val rules: StateFlow<List<Rule>> = c.repository.observeRules().stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    fun removeRule(id: Long) = viewModelScope.launch { c.repository.removeRule(id) }
+    fun resetLearning() = viewModelScope.launch { c.repository.resetLearning() }
+}
+
+enum class AppMode(val label: String) { NORMAL("Smart"), PRIORITIZE("Prioritize"), MUTE("Mute"), EXCLUDE("Don't collect") }
+
+data class AppRow(val packageName: String, val appName: String, val count: Int, val filtered: Int, val mode: AppMode)
+
+class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
+    val apps: StateFlow<List<AppRow>?> = combine(c.repository.observeAll(), c.repository.observeRules()) { all, rules ->
+        val appRules = rules.filter { it.scope == RuleScope.APP && it.packageName != null }.associateBy { it.packageName!! }
+        val byPkg = all.groupBy { it.packageName }
+        val pkgs = (byPkg.keys + appRules.keys)
+        pkgs.map { pkg ->
+            val list = byPkg[pkg].orEmpty()
+            val rule = appRules[pkg]
+            AppRow(
+                packageName = pkg,
+                appName = list.firstOrNull()?.appName ?: rule?.label ?: pkg,
+                count = list.size,
+                filtered = list.count { it.level.isFiltered },
+                mode = when (rule?.action) {
+                    RuleAction.PRIORITIZE -> AppMode.PRIORITIZE
+                    RuleAction.MUTE -> AppMode.MUTE
+                    RuleAction.EXCLUDE -> AppMode.EXCLUDE
+                    null -> AppMode.NORMAL
+                },
+            )
+        }.sortedByDescending { it.count }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun setMode(row: AppRow, mode: AppMode) = viewModelScope.launch {
+        when (mode) {
+            AppMode.NORMAL -> c.repository.clearRulesFor(RuleScope.APP, packageName = row.packageName)
+            AppMode.PRIORITIZE -> c.repository.addRule(RuleScope.APP, RuleAction.PRIORITIZE, row.appName, packageName = row.packageName)
+            AppMode.MUTE -> c.repository.addRule(RuleScope.APP, RuleAction.MUTE, row.appName, packageName = row.packageName)
+            AppMode.EXCLUDE -> c.repository.addRule(RuleScope.APP, RuleAction.EXCLUDE, row.appName, packageName = row.packageName)
+        }
+    }
+}
+
+// ============================================================== Settings & privacy
+
+class SettingsViewModel(private val c: AppContainer) : ViewModel() {
+    val settings: StateFlow<RiyoSettings?> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val storedCount: StateFlow<Int> = c.repository.observeStoredCount().stateIn(viewModelScope, WhileSubscribed, 0)
+
+    fun completeOnboarding(name: String) = viewModelScope.launch {
+        if (name.isNotBlank()) c.settings.setUserName(name)
+        c.settings.setLastDigestSeenAt(System.currentTimeMillis())
+        c.settings.setOnboardingDone(true)
+    }
+
+    fun replayOnboarding() = viewModelScope.launch { c.settings.setOnboardingDone(false) }
+    fun setUserName(name: String) = viewModelScope.launch { c.settings.setUserName(name) }
+    fun setProcessingEnabled(v: Boolean) = viewModelScope.launch { c.settings.setProcessingEnabled(v) }
+    fun setAutoClearNoise(v: Boolean) = viewModelScope.launch { c.settings.setAutoClearNoise(v) }
+    fun setRetentionDays(days: Int) = viewModelScope.launch {
+        c.settings.setRetentionDays(days)
+        c.repository.pruneOld(days)
+    }
+
+    fun deleteAllHistory() = viewModelScope.launch { c.repository.deleteAllHistory() }
+    fun resetEverything() = viewModelScope.launch { c.repository.resetEverything() }
+    fun loadDemo() = c.appScope.launch { c.repository.loadDemoData() }
+    fun clearDemo() = viewModelScope.launch { c.repository.clearDemoData() }
+}
+
+// ============================================================== Insights
+
+data class InsightsState(
+    val loaded: Boolean = false,
+    val today: Int = 0,
+    val todayFiltered: Int = 0,
+    val todayImportant: Int = 0,
+    val weekTotal: Int = 0,
+    val weekFiltered: Int = 0,
+    val avgPerDay: Int = 0,
+    val daysOfData: Int = 0,
+    val bySpace: List<Pair<Category, Int>> = emptyList(),
+    val mostFilteredApps: List<Pair<String, Int>> = emptyList(),
+    val importantSenders: List<Pair<String, Int>> = emptyList(),
+    val mutedApps: List<String> = emptyList(),
+    val perDay: List<Pair<String, Int>> = emptyList(),
+    /** Times this week the user tapped or swiped a notification in the shade (a phone-checking proxy). */
+    val weekReactions: Int = 0,
+    /** Of those, reactions to things Riyo had already filtered as low value. */
+    val weekReactionsToNoise: Int = 0,
+    val reactionsPerDay: List<Pair<String, Int>> = emptyList(),
+)
+
+class InsightsViewModel(c: AppContainer) : ViewModel() {
+    val state: StateFlow<InsightsState> = combine(c.repository.observeAll(), c.repository.observeRules()) { all, rules ->
+        val real = all.filter { !it.isDemo }.ifEmpty { all }   // demo data only if nothing real yet
+        val today0 = startOfToday()
+        val week0 = today0 - 6 * DAY
+        val today = real.filter { it.postedAt >= today0 }
+        val week = real.filter { it.postedAt >= week0 }
+        val zone = java.time.ZoneId.systemDefault()
+        fun dayOf(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+        val byDay = week.groupBy { dayOf(it.postedAt) }
+        val reactions = real.filter { it.reaction != ShadeReaction.NONE && (it.reactedAt ?: 0) >= week0 }
+        val reactionsByDay = reactions.groupBy { dayOf(it.reactedAt!!) }
+        val days = (6 downTo 0).map { java.time.LocalDate.now().minusDays(it.toLong()) }
+        InsightsState(
+            loaded = true,
+            today = today.size,
+            todayFiltered = today.count { it.level.isFiltered && !it.isPinned },
+            todayImportant = today.count { it.needsAttention },
+            weekTotal = week.size,
+            weekFiltered = week.count { it.level.isFiltered && !it.isPinned },
+            avgPerDay = if (byDay.isEmpty()) 0 else week.size / byDay.size,
+            daysOfData = byDay.size,
+            bySpace = week.groupingBy { it.space }.eachCount().toList().sortedByDescending { it.second },
+            mostFilteredApps = week.filter { it.level.isFiltered }.groupingBy { it.appName }.eachCount().toList()
+                .sortedByDescending { it.second }.take(5),
+            importantSenders = week.filter { it.needsAttention }.groupingBy { it.sender ?: it.appName }.eachCount().toList()
+                .sortedByDescending { it.second }.take(5),
+            mutedApps = rules.filter { it.action == RuleAction.MUTE || it.action == RuleAction.EXCLUDE }.map { it.label },
+            perDay = days.map { d -> d.dayOfWeek.name.take(1) to (byDay[d]?.size ?: 0) },
+            weekReactions = reactions.size,
+            weekReactionsToNoise = reactions.count { it.level.isFiltered },
+            reactionsPerDay = days.map { d -> d.dayOfWeek.name.take(1) to (reactionsByDay[d]?.size ?: 0) },
+        )
+    }.stateIn(viewModelScope, WhileSubscribed, InsightsState())
+}

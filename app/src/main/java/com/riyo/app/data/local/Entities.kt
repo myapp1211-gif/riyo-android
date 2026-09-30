@@ -1,0 +1,83 @@
+package com.riyo.app.data.local
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * One captured notification plus Riyo's interpretation of it.
+ * Enums are stored as their names (plain TEXT) to keep migrations trivial.
+ */
+@Entity(
+    tableName = "notifications",
+    indices = [Index("postedAt"), Index("category"), Index("packageName"), Index("sbnKey")],
+)
+data class NotificationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sbnKey: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String,
+    val subText: String?,
+    val sender: String?,
+    val isGroupConversation: Boolean,
+    val androidCategory: String?,
+    val appCategoryHint: Int,
+    val postedAt: Long,
+    val category: String,
+    val categoryConfidence: Float,
+    val priorityScore: Int,
+    val priorityLevel: String,
+    /** Newline-separated explanation lines from the priority engine. */
+    val scoreReasons: String,
+    val contentHash: Int,
+    val recentFromSameApp: Int,
+    val isRead: Boolean = false,
+    val isArchived: Boolean = false,
+    val isPinned: Boolean = false,
+    val feedback: Int = 0,
+    val removedFromShade: Boolean = false,
+    val isDemo: Boolean = false,
+
+    // ---- v2: Notification → Event (all nullable: most notifications are not events) ----
+    val eventType: String? = null,
+    val eventTitle: String? = null,
+    val eventAmount: Double? = null,
+    val eventDueAt: Long? = null,
+    val eventCounterparty: String? = null,
+    val eventAction: String? = null,
+    /** Extractor version that produced the event fields; older rows are re-extracted. */
+    @ColumnInfo(defaultValue = "0") val eventVersion: Int = 0,
+
+    // ---- v2: how the user reacted in the system shade (0 none, 1 opened, 2 dismissed) ----
+    @ColumnInfo(defaultValue = "0") val shadeReaction: Int = 0,
+    val reactedAt: Long? = null,
+)
+
+@Entity(tableName = "rules")
+data class RuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val scope: String,
+    val action: String,
+    val packageName: String?,
+    val sender: String?,
+    val category: String?,
+    val label: String,
+    val createdAt: Long,
+)
+
+/** Local learning memory: how the user treats an app (sender = "") or a specific sender. */
+@Entity(tableName = "behavior", primaryKeys = ["packageName", "sender"])
+data class BehaviorEntity(
+    val packageName: String,
+    val sender: String,
+    val appName: String,
+    val posted: Int = 0,
+    val opened: Int = 0,
+    val dismissed: Int = 0,
+    val useful: Int = 0,
+    val notUseful: Int = 0,
+    val updatedAt: Long = 0,
+)

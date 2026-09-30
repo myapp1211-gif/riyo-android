@@ -1,0 +1,77 @@
+package com.riyo.app.domain.engine
+
+/**
+ * Lightweight, explainable text features extracted from a notification.
+ *
+ * These are deliberately simple regexes. They are one *input* to the priority engine,
+ * not the whole decision: category, sender, rules, frequency and learned behavior are
+ * weighed alongside them. An on-device ML model could later produce the same struct.
+ */
+data class TextSignals(
+    val amount: String? = null,
+    val isDebit: Boolean = false,
+    val isCredit: Boolean = false,
+    val isBillOrDue: Boolean = false,
+    val deadlineSoon: Boolean = false,
+    val urgent: Boolean = false,
+    val securityAlert: Boolean = false,
+    val isOtp: Boolean = false,
+    val isPromotional: Boolean = false,
+    val scheduleChange: Boolean = false,
+    val deliveryUpdate: Boolean = false,
+    val workAction: Boolean = false,
+    val socialLowValue: Boolean = false,
+    val bankMentioned: Boolean = false,
+    val workContext: Boolean = false,
+    /**
+     * Bank boilerplate like "Not you? Call 1800…". Common on every debit SMS, so it is
+     * NOT treated as a security alert by itself (v0.1 over-scored this).
+     */
+    val disputePrompt: Boolean = false,
+) {
+    val hasMoney: Boolean get() = amount != null
+    val amountValue: Double? get() = amount?.replace(",", "")?.toDoubleOrNull()
+
+    companion object {
+        private val opts = setOf(RegexOption.IGNORE_CASE)
+
+        private val AMOUNT = Regex("""(?:₹|\bRs\.?|\bINR)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", opts)
+        private val DEBIT = Regex("""\b(debited|spent|withdrawn|deducted|paid|sent to|purchase of|txn of|transaction of)\b""", opts)
+        private val CREDIT = Regex("""\b(credited|received|refund(ed)?|deposited)\b""", opts)
+        private val DUE = Regex("""\b(due|overdue|pay by|last date|bill (is )?(generated|ready)|emi|minimum amount|outstanding)\b""", opts)
+        private val DEADLINE = Regex("""\b(today|tonight|tomorrow|eod|end of day|within \d+ ?(hours?|hrs?|mins?|minutes?)|expir(es|ing|y)|ends? (soon|today|tonight)|by \d{1,2}(:\d{2})? ?(am|pm)?|in \d+ ?(mins?|minutes|hours?))\b""", opts)
+        private val URGENT = Regex("""\b(urgent|asap|immediately|action required|important|critical|final (notice|reminder)|declined|failed|blocked|overdrawn|insufficient)\b""", opts)
+        private val SECURITY = Regex("""\b(suspicious|unauthori[sz]ed (transaction|access|login|activity)|fraudulent|fraud (alert|detected|warning)|new (device|login|sign[- ]?in)|sign[- ]?in attempt|login attempt|password (changed|reset)|security alert|account (locked|compromised))\b""", opts)
+        private val OTP = Regex("""\b(otp|one[- ]time (password|pin|code)|verification code|security code|\d{4,8} is your)\b""", opts)
+        private val PROMO = Regex("""(\b(offer|sale|discount|cashback|coupon|deal|deals|limited[- ]time|hurry|shop now|exclusive|flat \d+|buy \d+|free delivery|lowest price|grab|don't miss|last chance|win|reward points|recommended for you|trending)\b|\d+\s?% ?off)""", opts)
+        private val SCHEDULE = Regex("""\b(rescheduled|moved to|postponed|cancel(l)?ed|delayed|gate (change|changed)|platform (change|changed)|time changed|new time|updated to|boarding)\b""", opts)
+        private val DELIVERY = Regex("""\b(out for delivery|arriving|arrives|delivered|shipped|dispatched|on the way|on its way|picked up|driver|rider|reached|order (is )?(ready|confirmed|placed)|eta)\b""", opts)
+        private val WORK_ACTION = Regex("""\b(replied|mentioned you|@you|assigned|review (requested|your)|approve|approval|invited you|meeting|invoice|proposal|deadline|client|shared (a|the) (doc|file)|pull request|pr #|ticket)\b""", opts)
+        private val SOCIAL_LOW = Regex("""\b(liked|reacted|started following|new followers?|is live|went live|posted (a|new)|new (post|story|reel|video)|suggested for you|people you may know|you have \d+ new|see what|memories)\b""", opts)
+        private val BANK = Regex("""\b(sbi|hdfc|icici|axis|kotak|yes bank|pnb|bank of baroda|canara|idfc|indusind|federal bank|au bank|rbl|citi|hsbc|amex|a/c|acct|account no|upi|neft|imps|rtgs|credit card|debit card|bank)\b""", opts)
+        private val DISPUTE = Regex("""\b(not you|not done by you|not initiated by you|if not (done|initiated|made) by you|report (it|fraud|unauthori[sz]ed))\b""", opts)
+        private val WORK_CONTEXT = Regex("""\b(meeting|invoice|proposal|client|deadline|project|standup|sprint|review|report|contract|interview|office|team|manager|quarterly|q[1-4])\b""", opts)
+
+        fun extract(title: String, text: String): TextSignals {
+            val all = "$title\n$text"
+            return TextSignals(
+                amount = AMOUNT.find(all)?.groupValues?.get(1),
+                isDebit = DEBIT.containsMatchIn(all),
+                isCredit = CREDIT.containsMatchIn(all),
+                isBillOrDue = DUE.containsMatchIn(all),
+                deadlineSoon = DEADLINE.containsMatchIn(all),
+                urgent = URGENT.containsMatchIn(all),
+                securityAlert = SECURITY.containsMatchIn(all),
+                isOtp = OTP.containsMatchIn(all),
+                isPromotional = PROMO.containsMatchIn(all),
+                scheduleChange = SCHEDULE.containsMatchIn(all),
+                deliveryUpdate = DELIVERY.containsMatchIn(all),
+                workAction = WORK_ACTION.containsMatchIn(all),
+                socialLowValue = SOCIAL_LOW.containsMatchIn(all),
+                bankMentioned = BANK.containsMatchIn(all),
+                workContext = WORK_CONTEXT.containsMatchIn(all),
+                disputePrompt = DISPUTE.containsMatchIn(all),
+            )
+        }
+    }
+}

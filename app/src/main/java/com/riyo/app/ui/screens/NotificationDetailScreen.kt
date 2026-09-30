@@ -1,0 +1,279 @@
+package com.riyo.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.riyo.app.domain.engine.Money
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.SuggestedAction
+import com.riyo.app.service.ActiveNotificationCache
+import com.riyo.app.ui.Nav
+import com.riyo.app.ui.NotificationDetailViewModel
+import com.riyo.app.ui.RiyoViewModels
+import com.riyo.app.ui.components.AppIcon
+import com.riyo.app.ui.components.CategoryBadge
+import com.riyo.app.ui.components.LevelChip
+import com.riyo.app.ui.components.RiyoCard
+import com.riyo.app.ui.components.SectionLabel
+import com.riyo.app.ui.components.formatRelative
+import com.riyo.app.ui.components.dueLabel
+import com.riyo.app.ui.components.formatTime
+import com.riyo.app.ui.theme.color
+import kotlinx.coroutines.launch
+
+@Composable
+private fun EventField(label: String, value: String) {
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NotificationDetailScreen(nav: Nav) {
+    val vm: NotificationDetailViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val n by vm.notification.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbar = rememberSnackbar()
+    val scope = rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    RiyoScaffold(
+        title = n?.appName ?: "",
+        onBack = nav::back,
+        snackbar = snackbar,
+        actions = {
+            val current = n
+            if (current != null) {
+                IconButton(onClick = { vm.setPinned(!current.isPinned) }) {
+                    Icon(Icons.Outlined.PushPin, if (current.isPinned) "Unmark important" else "Mark important",
+                        tint = if (current.isPinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
+                }
+                IconButton(onClick = { vm.setArchived(!current.isArchived); if (!current.isArchived) nav.back() }) {
+                    Icon(if (current.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, "Archive")
+                }
+                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete") }
+            }
+        },
+    ) {
+        val note = n ?: return@RiyoScaffold
+
+        // The notification itself
+        item {
+            RiyoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(note.packageName, note.appName, 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(note.appName, style = MaterialTheme.typography.titleSmall)
+                        Text("${formatTime(note.postedAt)} · ${formatRelative(note.postedAt)}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LevelChip(note.level)
+                }
+                Spacer(Modifier.height(16.dp))
+                if (note.title.isNotBlank()) Text(note.title, style = MaterialTheme.typography.titleLarge)
+                if (note.text.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(note.text, style = MaterialTheme.typography.bodyLarge)
+                }
+                if (note.isDemo) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Sample notification", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        val msg = when (ActiveNotificationCache.open(context, note.key, note.packageName)) {
+                            ActiveNotificationCache.OpenResult.OPENED_ORIGINAL -> null
+                            ActiveNotificationCache.OpenResult.OPENED_APP ->
+                                "Opened ${note.appName}. The exact screen isn't available once a notification leaves the shade."
+                            ActiveNotificationCache.OpenResult.UNAVAILABLE -> "${note.appName} can't be opened from here."
+                        }
+                        if (msg != null) scope.launch { snackbar.showSnackbar(msg) }
+                    },
+                    enabled = !note.isDemo,
+                ) {
+                    Icon(Icons.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp))
+                    Text("Open in ${note.appName}")
+                }
+            }
+        }
+
+        // Notification → Event: what Riyo understood, clearly labelled as its reading.
+        note.event?.let { e ->
+            item {
+                Column {
+                    SectionLabel("What Riyo understood", Modifier.padding(start = 4.dp))
+                    RiyoCard {
+                        Text(e.type.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text(e.title, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(10.dp))
+                        e.amount?.let { EventField("Amount", Money.format(it)) }
+                        e.dueAt?.let { EventField(if (e.type.isDue) "Due" else "When", dueLabel(it)) }
+                        e.counterparty?.let { EventField(if (e.type == EventType.CREDIT) "From" else "With", it) }
+                        if (e.action != SuggestedAction.NONE) EventField("Suggested", e.action.label)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            when {
+                                e.type == EventType.UPI_REQUEST -> "Riyo can't approve or decline payments. Only approve requests you were expecting, inside your UPI app."
+                                e.type == EventType.SUSPICIOUS -> "If this wasn't you, contact your bank using the number on your card, not a number from a message."
+                                e.action == SuggestedAction.PAY -> "Riyo can't make payments. It helps you remember; you pay in your bank or UPI app."
+                                else -> "Read from the notification text on this phone. It can be wrong."
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Feedback, with a gentle next step instead of a wall of options.
+        item { Column {
+            SectionLabel("Was this worth your attention?", Modifier.padding(start = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(
+                    selected = note.feedback == 1,
+                    onClick = { vm.feedback(1) },
+                    label = { Text("Useful") },
+                    leadingIcon = { Icon(Icons.Outlined.ThumbUp, null, Modifier.padding(2.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+                )
+                FilterChip(
+                    selected = note.feedback == -1,
+                    onClick = { vm.feedback(-1) },
+                    label = { Text("Not useful") },
+                    leadingIcon = { Icon(Icons.Outlined.ThumbDown, null, Modifier.padding(2.dp)) },
+                )
+            }
+            if (note.feedback != 0) {
+                val who = note.sender ?: note.appName
+                Text(
+                    if (note.feedback == 1) "Noted. Riyo will rank $who a little higher. Want it to always surface?"
+                    else "Noted. Riyo will rank $who a little lower. Want it gone for good?",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp, start = 4.dp, bottom = 4.dp),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (note.feedback == 1) {
+                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${note.sender}") }, enabled = !rules.senderPrioritized)
+                        AssistChip(onClick = { vm.toggleApp(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${note.appName}") }, enabled = !rules.appPrioritized)
+                    } else {
+                        AssistChip(onClick = { vm.toggleIgnoreType() }, label = { Text("Ignore this type") }, enabled = !rules.typeIgnored)
+                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.MUTE) }, label = { Text("Mute ${note.sender}") }, enabled = !rules.senderMuted)
+                        AssistChip(onClick = { vm.toggleApp(RuleAction.MUTE) }, label = { Text("Mute ${note.appName}") }, enabled = !rules.appMuted)
+                    }
+                }
+            }
+        } }
+
+        // Teach Riyo
+        item { Column {
+            SectionLabel("Rules", Modifier.padding(start = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(rules.appPrioritized, { vm.toggleApp(RuleAction.PRIORITIZE) }, { Text("Always prioritize ${note.appName}") })
+                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Always mute ${note.appName}") })
+                if (note.sender != null) {
+                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${note.sender}") })
+                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Mute ${note.sender}") })
+                }
+                FilterChip(rules.typeIgnored, { vm.toggleIgnoreType() }, { Text("Ignore this type (${note.category.shortLabel} from ${note.appName})") })
+                if (note.needsAttention) {
+                    AssistChip(onClick = { vm.notImportant() }, label = { Text("Mark not important") })
+                }
+            }
+        } }
+
+        // Explainability
+        item { Column {
+            SectionLabel("Why Riyo ranked it this way", Modifier.padding(start = 4.dp))
+            RiyoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CategoryBadge(note.category, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(note.category.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text("${note.score}/100", style = MaterialTheme.typography.titleSmall)
+                }
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { note.score / 100f },
+                    color = note.level.color(),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                )
+                Spacer(Modifier.height(12.dp))
+                note.reasons.forEach { r ->
+                    Row(Modifier.padding(vertical = 3.dp)) {
+                        Box(Modifier.padding(top = 7.dp).width(4.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.outline))
+                        Spacer(Modifier.width(10.dp))
+                        Text(r, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Riyo uses simple, explainable rules and what it learns from you on this phone. It can be wrong. Your rules always win.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this notification?") },
+            text = { Text("It will be removed from Riyo. The original app is not affected.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; vm.delete(); nav.back() }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+}

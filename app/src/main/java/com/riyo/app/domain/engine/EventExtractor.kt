@@ -1,0 +1,76 @@
+package com.riyo.app.domain.engine
+
+import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.ExtractedEvent
+import com.riyo.app.domain.model.RawNotification
+import com.riyo.app.domain.model.SuggestedAction
+import java.time.ZoneId
+
+/**
+ * Notification → Event. Seam for Phase 2 (on-device model / opt-in LLM extraction).
+ * Returning null is always acceptable: most notifications are not events.
+ */
+interface EventExtractor {
+    fun extract(notification: RawNotification, space: Category, signals: TextSignals): ExtractedEvent?
+}
+
+class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault()) : EventExtractor {
+
+    override fun extract(notification: RawNotification, space: Category, signals: TextSignals): ExtractedEvent? {
+        val title = notification.title
+        val text = notification.text
+        val all = "$title $text"
+
+        // Money first: bank alerts show up in the SMS app, bank apps, UPI apps and email.
+        if (space == Category.FINANCE || (signals.hasMoney && (signals.bankMentioned || signals.isDebit || signals.isCredit))) {
+            FinancialParser.parse(title, text, signals, notification.postedAt, zone)?.let { return it }
+        }
+        if (signals.isPromotional) return null
+
+        return when {
+            signals.scheduleChange && TRAVEL.containsMatchIn(all) -> ExtractedEvent(
+                EventType.TRAVEL_CHANGE, clip(title.ifBlank { "Travel change" }), dueAt = DateReader.find(text, notification.postedAt, zone),
+                counterparty = notification.appName, action = SuggestedAction.CHECK_PLANS,
+            )
+            signals.scheduleChange && MEETING.containsMatchIn(all) -> ExtractedEvent(
+                EventType.MEETING_CHANGE, clip(title.ifBlank { "Meeting changed" }), dueAt = DateReader.find(text, notification.postedAt, zone),
+                counterparty = notification.sender, action = SuggestedAction.CHECK_PLANS,
+            )
+            signals.deliveryUpdate && RIDE.containsMatchIn(all) && space == Category.TRAVEL_DELIVERY && !FOOD.containsMatchIn(all) -> ExtractedEvent(
+                EventType.RIDE, "Ride update", counterparty = notification.appName, action = SuggestedAction.TRACK,
+            )
+            signals.deliveryUpdate -> ExtractedEvent(
+                EventType.DELIVERY, if (DELIVERED.containsMatchIn(all)) "Delivered" else "Delivery on the way",
+                counterparty = notification.appName, action = if (DELIVERED.containsMatchIn(all)) SuggestedAction.NONE else SuggestedAction.TRACK,
+            )
+            space == Category.CALENDAR -> ExtractedEvent(
+                EventType.APPOINTMENT, clip(title.ifBlank { "Upcoming event" }),
+                dueAt = DateReader.find(text.ifBlank { title }, notification.postedAt, zone), action = SuggestedAction.PREPARE,
+            )
+            space == Category.WORK && signals.workAction -> ExtractedEvent(
+                EventType.WORK_REQUEST, clip(title.ifBlank { "Work request" }), counterparty = notification.sender ?: title.takeIf { it.isNotBlank() },
+                dueAt = if (signals.deadlineSoon) DateReader.find(text, notification.postedAt, zone) else null,
+                action = SuggestedAction.REPLY,
+            )
+            space == Category.PERSONAL && notification.sender != null && !notification.isGroupConversation -> ExtractedEvent(
+                EventType.MESSAGE, "Message from ${notification.sender}", counterparty = notification.sender, action = SuggestedAction.REPLY,
+            )
+            else -> null
+        }
+    }
+
+    private fun clip(s: String) = if (s.length <= 60) s else s.take(59).trimEnd() + "…"
+
+    companion object {
+        /** Bump when extraction improves; stored rows with an older version are re-extracted. */
+        const val VERSION = 1
+
+        private val opts = setOf(RegexOption.IGNORE_CASE)
+        private val TRAVEL = Regex("""\b(flight|train|bus|pnr|boarding|gate|platform|departure|arrival|check-?in|trip|booking)\b""", opts)
+        private val MEETING = Regex("""\b(meeting|call|sync|standup|interview|appointment|session|review)\b""", opts)
+        private val RIDE = Regex("""\b(ride|cab|driver|captain|pickup|pick-up|auto)\b""", opts)
+        private val FOOD = Regex("""\b(order|food|restaurant|rider)\b""", opts)
+        private val DELIVERED = Regex("""\bdelivered\b""", opts)
+    }
+}

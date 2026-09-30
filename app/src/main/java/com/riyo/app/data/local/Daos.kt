@@ -1,0 +1,124 @@
+package com.riyo.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface NotificationDao {
+    @Insert
+    suspend fun insert(entity: NotificationEntity): Long
+
+    @Update
+    suspend fun update(entity: NotificationEntity)
+
+    @Update
+    suspend fun updateAll(entities: List<NotificationEntity>)
+
+    @Query("SELECT * FROM notifications WHERE sbnKey = :key ORDER BY postedAt DESC LIMIT 1")
+    suspend fun latestByKey(key: String): NotificationEntity?
+
+    @Query("SELECT * FROM notifications WHERE id = :id")
+    suspend fun getById(id: Long): NotificationEntity?
+
+    @Query("SELECT * FROM notifications WHERE id = :id")
+    fun observeById(id: Long): Flow<NotificationEntity?>
+
+    /** Everything in the retention window; the UI slices it in memory (volumes are small). */
+    @Query("SELECT * FROM notifications WHERE postedAt >= :since ORDER BY postedAt DESC")
+    fun observeSince(since: Long): Flow<List<NotificationEntity>>
+
+    @Query("SELECT * FROM notifications WHERE postedAt >= :since")
+    suspend fun getSince(since: Long): List<NotificationEntity>
+
+    @Query("SELECT * FROM notifications WHERE packageName = :pkg AND postedAt >= :since")
+    suspend fun getByPackageSince(pkg: String, since: Long): List<NotificationEntity>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND postedAt >= :since")
+    suspend fun countByPackageSince(pkg: String, since: Long): Int
+
+    @Query("SELECT COUNT(*) FROM notifications")
+    fun observeCount(): Flow<Int>
+
+    @Query("UPDATE notifications SET isArchived = :archived WHERE id = :id")
+    suspend fun setArchived(id: Long, archived: Boolean)
+
+    @Query("UPDATE notifications SET isPinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: Long, pinned: Boolean)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE id = :id")
+    suspend fun markRead(id: Long)
+
+    @Query("UPDATE notifications SET feedback = :value WHERE id = :id")
+    suspend fun setFeedback(id: Long, value: Int)
+
+    @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key")
+    suspend fun markShadeReaction(key: String, reaction: Int, at: Long)
+
+    /** Rows whose event fields were produced by an older extractor (or before v2 existed). */
+    @Query("SELECT * FROM notifications WHERE eventVersion < :version")
+    suspend fun needingEventExtraction(version: Int): List<NotificationEntity>
+
+    @Query("DELETE FROM notifications WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM notifications WHERE postedAt < :before")
+    suspend fun deleteOlderThan(before: Long): Int
+
+    @Query("DELETE FROM notifications WHERE packageName = :pkg")
+    suspend fun deleteByPackage(pkg: String)
+
+    @Query("DELETE FROM notifications WHERE isDemo = 1")
+    suspend fun deleteDemo()
+
+    @Query("DELETE FROM notifications")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface RuleDao {
+    @Query("SELECT * FROM rules ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<RuleEntity>>
+
+    @Query("SELECT * FROM rules")
+    suspend fun getAll(): List<RuleEntity>
+
+    @Insert
+    suspend fun insert(rule: RuleEntity): Long
+
+    @Query("DELETE FROM rules WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /** Removes rules for the same target before a new one is added (one rule per target). */
+    @Query(
+        "DELETE FROM rules WHERE scope = :scope " +
+            "AND IFNULL(packageName, '') = IFNULL(:pkg, '') " +
+            "AND IFNULL(sender, '') = IFNULL(:sender, '') " +
+            "AND IFNULL(category, '') = IFNULL(:category, '')"
+    )
+    suspend fun deleteForTarget(scope: String, pkg: String?, sender: String?, category: String?)
+
+    @Query("DELETE FROM rules")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface BehaviorDao {
+    @Query("SELECT * FROM behavior WHERE packageName = :pkg AND sender = :sender")
+    suspend fun get(pkg: String, sender: String): BehaviorEntity?
+
+    @Upsert
+    suspend fun upsert(entity: BehaviorEntity)
+
+    @Query("SELECT * FROM behavior")
+    suspend fun getAll(): List<BehaviorEntity>
+
+    @Query("SELECT * FROM behavior ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<BehaviorEntity>>
+
+    @Query("DELETE FROM behavior")
+    suspend fun deleteAll()
+}

@@ -1,0 +1,180 @@
+package com.riyo.app.ui
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.riyo.app.ui.screens.AccessScreen
+import com.riyo.app.ui.screens.AppRulesScreen
+import com.riyo.app.ui.screens.AttentionScreen
+import com.riyo.app.ui.screens.DigestScreen
+import com.riyo.app.ui.screens.HomeScreen
+import com.riyo.app.ui.screens.InsightsScreen
+import com.riyo.app.ui.screens.LearningScreen
+import com.riyo.app.ui.screens.NotificationDetailScreen
+import com.riyo.app.ui.screens.OnboardingScreen
+import com.riyo.app.ui.screens.PrivacyCenterScreen
+import com.riyo.app.ui.screens.SettingsScreen
+import com.riyo.app.ui.screens.SpaceDetailScreen
+import com.riyo.app.ui.screens.SpacesScreen
+
+object Routes {
+    const val ONBOARDING = "onboarding"
+    const val ACCESS = "access"
+    const val HOME = "home"
+    const val ATTENTION = "attention"
+    const val SPACES = "spaces"
+    const val SPACE = "space/{key}"
+    const val NOTIFICATION = "notification/{id}"
+    const val DIGEST = "digest"
+    const val LEARNING = "learning"
+    const val APPS = "apps"
+    const val PRIVACY = "privacy"
+    const val SETTINGS = "settings"
+    const val INSIGHTS = "insights"
+
+    fun space(key: String) = "space/$key"
+    fun notification(id: Long) = "notification/$id"
+}
+
+private data class TopLevel(val route: String, val label: String, val icon: ImageVector)
+
+private val topLevel = listOf(
+    TopLevel(Routes.HOME, "Home", Icons.Outlined.Home),
+    TopLevel(Routes.ATTENTION, "Attention", Icons.Outlined.TrackChanges),
+    TopLevel(Routes.SPACES, "Spaces", Icons.Outlined.GridView),
+    TopLevel(Routes.DIGEST, "Digest", Icons.Outlined.Summarize),
+    TopLevel(Routes.SETTINGS, "Settings", Icons.Outlined.Settings),
+)
+
+/** Simple navigation actions passed to screens so they stay free of NavController. */
+class Nav(private val controller: NavHostController) {
+    fun back() { controller.popBackStack() }
+    fun to(route: String) { controller.navigate(route) { launchSingleTop = true } }
+    fun notification(id: Long) = to(Routes.notification(id))
+    fun space(key: String) = to(Routes.space(key))
+
+    fun tab(route: String) = controller.navigate(route) {
+        popUpTo(controller.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+
+    fun finishOnboarding() = controller.navigate(Routes.HOME) {
+        popUpTo(0) { inclusive = true }
+    }
+
+    fun restartOnboarding() = controller.navigate(Routes.ONBOARDING) {
+        popUpTo(0) { inclusive = true }
+    }
+}
+
+@Composable
+fun RiyoApp() {
+    val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val settings by settingsVm.settings.collectAsStateWithLifecycle()
+
+    val loaded = settings
+    if (loaded == null) {
+        // DataStore takes a few ms on first read; keep the window calm instead of flashing onboarding.
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+    } else {
+        RiyoNavigation(settingsVm, startAtHome = loaded.onboardingDone)
+    }
+}
+
+@Composable
+private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) {
+    val controller = rememberNavController()
+    val nav = remember(controller) { Nav(controller) }
+    val start = remember { if (startAtHome) Routes.HOME else Routes.ONBOARDING }
+    val backStack by controller.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route
+    val showBar = topLevel.any { it.route == currentRoute }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (showBar) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
+                    topLevel.forEach { item ->
+                        NavigationBarItem(
+                            selected = currentRoute == item.route,
+                            onClick = { nav.tab(item.route) },
+                            icon = { Icon(item.icon, contentDescription = null) },
+                            label = { Text(item.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = controller,
+            startDestination = start,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            enterTransition = { fadeIn(tween(220)) },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(220)) },
+            popExitTransition = { fadeOut(tween(160)) },
+        ) {
+            composable(Routes.ONBOARDING) {
+                OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)
+            }
+            composable(Routes.ACCESS) { AccessScreen(onBack = nav::back) }
+            composable(Routes.HOME) { HomeScreen(nav) }
+            composable(Routes.ATTENTION) { AttentionScreen(nav) }
+            composable(Routes.SPACES) { SpacesScreen(nav) }
+            composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
+                SpaceDetailScreen(nav)
+            }
+            composable(Routes.NOTIFICATION, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                NotificationDetailScreen(nav)
+            }
+            composable(Routes.DIGEST) { DigestScreen(nav) }
+            composable(Routes.LEARNING) { LearningScreen(nav) }
+            composable(Routes.APPS) { AppRulesScreen(nav) }
+            composable(Routes.PRIVACY) { PrivacyCenterScreen(nav, settingsVm) }
+            composable(Routes.SETTINGS) { SettingsScreen(nav, settingsVm) }
+            composable(Routes.INSIGHTS) { InsightsScreen(nav) }
+        }
+    }
+}

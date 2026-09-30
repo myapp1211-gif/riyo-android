@@ -191,6 +191,9 @@ interface CorrectionDao {
     @Query("SELECT * FROM corrections")
     suspend fun getAll(): List<CorrectionEntity>
 
+    @Query("SELECT * FROM corrections")
+    fun observeAll(): Flow<List<CorrectionEntity>>
+
     @Query("DELETE FROM corrections WHERE packageName = :pkg")
     suspend fun deleteByPackage(pkg: String)
 

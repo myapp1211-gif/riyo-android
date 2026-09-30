@@ -22,6 +22,9 @@ import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceLearning
+import com.riyo.app.domain.engine.AppAttention
+import com.riyo.app.domain.engine.AppRuleState
+import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.model.CustomSpace
 import com.riyo.app.ui.screens.MoveScope
 import com.riyo.app.domain.model.SpaceNameCheck
@@ -450,47 +453,67 @@ class LearningViewModel(private val c: AppContainer) : ViewModel() {
 
     val rules: StateFlow<List<Rule>> = c.repository.observeRules().stateIn(viewModelScope, WhileSubscribed, emptyList())
 
+    /** "Your rules": what the user told Riyo, each as a plain sentence (privacy rules live in App rules). */
+    val ruleLines: StateFlow<List<Pair<Rule, RuleLine>>> = combine(c.repository.observeRules(), catalogOf(c)) { rules, catalog ->
+        rules.filter { it.action != RuleAction.EXCLUDE }.map { it to RuleText.describe(it, catalog) }.sortedBy { it.second.group.ordinal }
+    }.stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    /** "Learned patterns" from Move to Space, before (or without) any rule. */
+    val movePatterns: StateFlow<List<String>> = combine(c.repository.observeAllCorrections(), catalogOf(c)) { corrections, catalog ->
+        SpaceLearning.patterns(corrections, catalog)
+    }.stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    /** "Suggestions": only these can turn a pattern into a rule, and only with Always do this. */
+    val suggestions: StateFlow<List<SpaceSuggestion>> =
+        combine(c.repository.observeAllCorrections(), c.repository.observeRules(), catalogOf(c)) { corrections, rules, catalog ->
+            SpaceLearning.suggestionsForAll(corrections, rules, catalog)
+        }.stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    fun accept(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpaceId) }
+    fun decline(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpaceId) }
+
     fun removeRule(id: Long) = viewModelScope.launch { c.repository.removeRule(id) }
     fun resetLearning() = viewModelScope.launch { c.repository.resetLearning() }
 }
 
-enum class AppMode(val label: String) { NORMAL("Smart"), PRIORITIZE("Prioritize"), MUTE("Mute"), EXCLUDE("Don't collect") }
-
-data class AppRow(val packageName: String, val appName: String, val count: Int, val filtered: Int, val mode: AppMode)
+/** One app on the App rules screen: its Space, attention and collection, in one place. */
+data class AppRow(
+    val packageName: String,
+    val appName: String,
+    val count: Int,
+    val filtered: Int,
+    val state: AppRuleState,
+    /** "Always in Shopping · Prioritized", "Not collected", "Riyo decides". */
+    val summary: String,
+)
 
 class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
-    val apps: StateFlow<List<AppRow>?> = combine(c.repository.observeAll(), c.repository.observeRules()) { all, rules ->
-        // App mode is about priority/privacy; Space rules (MOVE_TO_SPACE) are shown on the Learning screen.
-        val appRules = rules.filter { it.scope == RuleScope.APP && it.packageName != null && it.action != RuleAction.MOVE_TO_SPACE }
-            .associateBy { it.packageName!! }
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+
+    val apps: StateFlow<List<AppRow>?> = combine(c.repository.observeAll(), c.repository.observeRules(), catalogOf(c)) { all, rules, catalog ->
         val byPkg = all.groupBy { it.packageName }
-        val pkgs = (byPkg.keys + appRules.keys)
-        pkgs.map { pkg ->
+        val ruled = rules.filter { it.scope == RuleScope.APP && it.packageName != null }.associateBy { it.packageName!! }
+        (byPkg.keys + ruled.keys).map { pkg ->
             val list = byPkg[pkg].orEmpty()
-            val rule = appRules[pkg]
+            val state = AppRules.stateFor(pkg, rules)
             AppRow(
                 packageName = pkg,
-                appName = list.firstOrNull()?.appName ?: rule?.label ?: pkg,
+                appName = list.firstOrNull()?.appName ?: ruled[pkg]?.label ?: pkg,
                 count = list.size,
                 filtered = list.count { it.level.isFiltered },
-                mode = when (rule?.action) {
-                    RuleAction.PRIORITIZE -> AppMode.PRIORITIZE
-                    RuleAction.MUTE -> AppMode.MUTE
-                    RuleAction.EXCLUDE -> AppMode.EXCLUDE
-                    RuleAction.MOVE_TO_SPACE, null -> AppMode.NORMAL
-                },
+                state = state,
+                summary = AppRules.summary(state) { catalog.label(it) },
             )
-        }.sortedByDescending { it.count }
+        }.sortedWith(compareByDescending<AppRow> { it.state.hasRule }.thenByDescending { it.count })
     }.stateIn(viewModelScope, WhileSubscribed, null)
 
-    fun setMode(row: AppRow, mode: AppMode) = viewModelScope.launch {
-        when (mode) {
-            AppMode.NORMAL -> c.repository.clearRulesFor(RuleScope.APP, packageName = row.packageName)
-            AppMode.PRIORITIZE -> c.repository.addRule(RuleScope.APP, RuleAction.PRIORITIZE, row.appName, packageName = row.packageName)
-            AppMode.MUTE -> c.repository.addRule(RuleScope.APP, RuleAction.MUTE, row.appName, packageName = row.packageName)
-            AppMode.EXCLUDE -> c.repository.addRule(RuleScope.APP, RuleAction.EXCLUDE, row.appName, packageName = row.packageName)
-        }
+    /** Save the App rule sheet: Space, attention, collection. */
+    fun apply(row: AppRow, spaceId: String?, attention: AppAttention, collect: Boolean) = viewModelScope.launch {
+        c.repository.applyAppRule(row.packageName, row.appName, spaceId, attention, collect)
     }
+
+    /** "Remove rule": back to Riyo deciding everything for this app. */
+    fun remove(row: AppRow) = viewModelScope.launch { c.repository.removeAppRules(row.packageName) }
 }
 
 // ============================================================== Settings & privacy

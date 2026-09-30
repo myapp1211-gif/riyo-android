@@ -19,6 +19,8 @@ import com.riyo.app.domain.model.SpaceNameCheck
 import com.riyo.app.domain.model.SpaceNames
 import com.riyo.app.data.local.StatsDao
 import com.riyo.app.domain.engine.DailyStats
+import com.riyo.app.domain.engine.AppAttention
+import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.engine.Correction
 import com.riyo.app.domain.engine.DemoData
 import com.riyo.app.domain.model.RuleOrigin
@@ -307,6 +309,10 @@ class NotificationRepository(
         }
     }
 
+    fun observeAllCorrections(): Flow<List<Correction>> = correctionDao.observeAll().map { list ->
+        list.map { Correction(it.packageName, it.appName, it.toSpace, it.count, it.declined) }
+    }
+
     fun observeCorrections(packageName: String): Flow<List<Correction>> = correctionDao.observeFor(packageName).map { list ->
         list.map { Correction(it.packageName, it.appName, it.toSpace, it.count, it.declined) }
     }
@@ -413,6 +419,33 @@ class NotificationRepository(
             correctionDao.deleteForSpace(id)
         }
         rescoreAll()
+    }
+
+    /**
+     * The App rule sheet in one call: where the app's notifications go, how much attention they
+     * get, and whether they are collected. Uses the existing lanes (one Space rule, one
+     * priority/privacy rule per app); unchanged parts are left alone so no rule is rewritten needlessly.
+     * "Don't collect" also erases what was stored (same privacy promise as before).
+     */
+    suspend fun applyAppRule(packageName: String, appName: String, spaceId: String?, attention: AppAttention, collect: Boolean) {
+        val before = AppRules.stateFor(packageName, ruleDao.getAll().map { it.toDomain() })
+        if (spaceId != before.spaceId) {
+            if (spaceId == null) clearSpaceRule(packageName, null) else setSpaceRule(packageName, appName, null, spaceId)
+        }
+        when {
+            !collect -> if (before.collect) addRule(RuleScope.APP, RuleAction.EXCLUDE, appName, packageName = packageName)
+            attention == AppAttention.NORMAL ->
+                if (before.attention != AppAttention.NORMAL || !before.collect) clearRulesFor(RuleScope.APP, packageName = packageName)
+            attention != before.attention || !before.collect -> addRule(
+                RuleScope.APP, if (attention == AppAttention.MUTE) RuleAction.MUTE else RuleAction.PRIORITIZE, appName, packageName = packageName,
+            )
+        }
+    }
+
+    /** "Remove rule" on the App rule sheet: the app's Space rule and its priority/privacy rule. */
+    suspend fun removeAppRules(packageName: String) {
+        ruleDao.deleteSpaceRule(RuleScope.APP.name, packageName, null)
+        clearRulesFor(RuleScope.APP, packageName = packageName)        // also re-files and re-scores
     }
 
     suspend fun clearSpaceRule(packageName: String, sender: String?) {

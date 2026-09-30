@@ -84,6 +84,31 @@ class LearningVsRuleTest {
         assertEquals(CategorySource.RULE, f.get(next).categorySource)
     }
 
+    @Test fun learningScreenSuggestionsCoverEveryAppButRespectExplicitRules() {
+        val zepto = "com.zeptoconsumerapp"
+        val corrections = listOf(
+            Correction(zepto, "Zepto", Category.SHOPPING, 4),
+            Correction(amazon, "Amazon", Category.SHOPPING, 5),
+            Correction("com.whatsapp", "WhatsApp", Category.WORK, 2),                 // not enough yet
+        )
+        val userRuleForAmazon = listOf(appRule(Category.FINANCE, RuleOrigin.USER))
+        val s = SpaceLearning.suggestionsForAll(corrections, userRuleForAmazon, SpaceCatalog.EMPTY)
+        assertEquals(listOf("Zepto"), s.map { it.appName })                          // Amazon: the user already decided
+        assertEquals("You've moved Zepto to Shopping 4 times. Always put it there?", s.single().question)
+    }
+
+    @Test fun learnedPatternsAreDescribedWithoutCreatingAnything() {
+        val corrections = listOf(
+            Correction("com.zeptoconsumerapp", "Zepto", Category.SHOPPING, 4),
+            Correction("com.whatsapp", "WhatsApp", Category.WORK, 2),
+            Correction("x", "Once", Category.NEWS, 1),
+        )
+        assertEquals(
+            listOf("You often move Zepto to Shopping (4 times)", "You have moved WhatsApp to Work (2 times)"),
+            SpaceLearning.patterns(corrections, SpaceCatalog.EMPTY),
+        )
+    }
+
     @Test fun anExplicitRuleReplacesALearnedOneForTheSameApp() = runBlocking {
         val deals = f.repo.createSpace("Deals").second!!
         f.repo.acceptSpaceSuggestion(amazon, "Amazon", deals.id)

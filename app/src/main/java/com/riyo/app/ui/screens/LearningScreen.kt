@@ -1,19 +1,17 @@
 package com.riyo.app.ui.screens
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,56 +28,83 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.LearningExplainer
-import com.riyo.app.domain.model.Rule
-import com.riyo.app.domain.model.RuleAction
-import com.riyo.app.domain.model.RuleScope
-import com.riyo.app.ui.AppMode
-import com.riyo.app.ui.AppRow
-import com.riyo.app.ui.AppRulesViewModel
 import com.riyo.app.ui.LearningViewModel
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.components.AppIcon
-import com.riyo.app.ui.components.EmptyState
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.components.SectionLabel
 
+/**
+ * Learning & preferences (the existing Settings screen), in three clearly separate parts:
+ * YOUR RULES (what you told Riyo; they always win), LEARNED PATTERNS (what Riyo noticed; no effect
+ * on where things go), and SUGGESTIONS (the only way a pattern becomes a rule: Always do this).
+ */
 @Composable
 fun LearningScreen(nav: Nav) {
     val vm: LearningViewModel = viewModel(factory = RiyoViewModels.Factory)
     val learned by vm.learned.collectAsStateWithLifecycle()
-    val rules by vm.rules.collectAsStateWithLifecycle()
+    val ruleLines by vm.ruleLines.collectAsStateWithLifecycle()
+    val patterns by vm.movePatterns.collectAsStateWithLifecycle()
+    val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
-    RiyoScaffold(title = "Learning", onBack = nav::back) {
+    RiyoScaffold(title = "Learning & preferences", onBack = nav::back) {
         item {
             Text(
-                "Riyo learns what deserves your attention from what you open, what you swipe away, and what you mark useful. " +
-                    "It needs at least 5 signals before changing anything, and adjusts by at most 15 points. It learns on this phone only, " +
-                    "and it never tries to make you open more.",
+                "Your rules are things you told Riyo. Riyo also notices patterns in what you open, swipe away and move, " +
+                    "but a pattern never becomes a rule unless you say so. Everything stays on this phone.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
 
+        // ---- Suggestions first: they are the only thing asking for a decision.
+        if (suggestions.isNotEmpty()) {
+            item { SectionLabel("Suggestions", Modifier.padding(start = 4.dp)) }
+            items(suggestions, key = { "s${it.packageName}|${it.toSpaceId}" }) { s ->
+                RiyoCard(modifier = Modifier.padding(vertical = 4.dp)) {
+                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { vm.decline(s) }) { Text("Not now") }
+                        TextButton(onClick = { vm.accept(s) }) { Text("Always do this") }
+                    }
+                }
+            }
+        }
+
+        // ---- Your rules: explicit, always stronger than anything learned.
         item { SectionLabel("Your rules", Modifier.padding(start = 4.dp)) }
-        val visibleRules = rules.filter { it.action != RuleAction.EXCLUDE }
-        if (visibleRules.isEmpty()) {
+        if (ruleLines.isEmpty()) {
             item {
-                Text("No rules yet. Open any notification and use 👍/👎 or the Rules chips, or set per-app rules in App rules.",
+                Text("No rules yet. Use Move to Space → “Future notifications from…”, or open App rules.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
-        items(visibleRules, key = { "r${it.id}" }) { rule -> RuleRow(rule) { vm.removeRule(rule.id) } }
+        items(ruleLines, key = { "r${it.first.id}" }) { (rule, line) ->
+            RiyoCard(contentPadding = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(line.text, style = MaterialTheme.typography.titleSmall)
+                        line.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    IconButton(onClick = { vm.removeRule(rule.id) }) { Icon(Icons.Outlined.Close, "Remove rule") }
+                }
+            }
+        }
 
-        item { SectionLabel("What Riyo has noticed", Modifier.padding(start = 4.dp)) }
-        if (learned.isEmpty()) {
+        // ---- Learned patterns: what Riyo noticed. Shown so it is never a black box.
+        item { SectionLabel("Learned patterns", Modifier.padding(start = 4.dp)) }
+        if (learned.isEmpty() && patterns.isEmpty()) {
             item {
                 Text("Nothing yet. Patterns appear after you've interacted with a few notifications.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp))
             }
+        }
+        items(patterns, key = { "m$it" }) { p ->
+            Text(p, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
         }
         items(learned, key = { "l${it.packageName}|${it.sender}" }) { p ->
             RiyoCard(contentPadding = PaddingValues(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
@@ -118,100 +143,9 @@ fun LearningScreen(nav: Nav) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset learning?") },
-            text = { Text("Riyo forgets what it learned from your behavior. Your explicit rules are kept.") },
+            text = { Text("Riyo forgets the patterns it noticed and the suggestions it made. Your rules are kept.") },
             confirmButton = { TextButton(onClick = { vm.resetLearning(); confirmReset = false }) { Text("Reset") } },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
-    }
-}
-
-@Composable
-private fun RuleRow(rule: Rule, onRemove: () -> Unit) {
-    val verb = when (rule.action) {
-        RuleAction.MUTE -> "Mute"
-        RuleAction.PRIORITIZE -> "Prioritize"
-        RuleAction.MOVE_TO_SPACE -> "Always in ${rule.targetSpace?.label ?: "a Space"}"
-        RuleAction.EXCLUDE -> "Don't collect"
-    }
-    val what = when (rule.scope) {
-        RuleScope.APP -> "app"
-        RuleScope.SENDER -> "sender"
-        RuleScope.CATEGORY -> "category"
-        RuleScope.APP_CATEGORY -> "type"
-    }
-    RiyoCard(contentPadding = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(rule.label, style = MaterialTheme.typography.titleSmall)
-                Text("$verb · $what", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Remove rule") }
-        }
-    }
-}
-
-@Composable
-fun AppRulesScreen(nav: Nav) {
-    val vm: AppRulesViewModel = viewModel(factory = RiyoViewModels.Factory)
-    val apps by vm.apps.collectAsStateWithLifecycle()
-    var pendingExclude by remember { mutableStateOf<AppRow?>(null) }
-
-    RiyoScaffold(title = "App rules", onBack = nav::back) {
-        item {
-            Text(
-                "Smart lets Riyo decide. Prioritize and Mute override it. “Don't collect” stops Riyo from storing anything from that app and erases what it has.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-        }
-        val list = apps ?: return@RiyoScaffold
-        if (list.isEmpty()) {
-            item { EmptyState("No apps yet", "Apps appear here once they send a notification.") }
-        }
-        items(list, key = { it.packageName }) { row ->
-            RiyoCard(contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(row.packageName, row.appName, 36.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(row.appName, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            if (row.mode == AppMode.EXCLUDE) "Not collected"
-                            else "${row.count} stored · ${row.filtered} filtered",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    ModePicker(row.mode) { mode ->
-                        if (mode == AppMode.EXCLUDE) pendingExclude = row else vm.setMode(row, mode)
-                    }
-                }
-            }
-        }
-    }
-
-    pendingExclude?.let { row ->
-        AlertDialog(
-            onDismissRequest = { pendingExclude = null },
-            title = { Text("Stop collecting ${row.appName}?") },
-            text = { Text("Riyo will ignore this app's notifications and delete the ${row.count} it has stored. You can undo this later.") },
-            confirmButton = { TextButton(onClick = { vm.setMode(row, AppMode.EXCLUDE); pendingExclude = null }) { Text("Stop collecting") } },
-            dismissButton = { TextButton(onClick = { pendingExclude = null }) { Text("Cancel") } },
-        )
-    }
-}
-
-@Composable
-private fun ModePicker(mode: AppMode, onPick: (AppMode) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) {
-            Text(mode.label)
-            Icon(Icons.Outlined.ExpandMore, null)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            AppMode.entries.forEach { m ->
-                DropdownMenuItem(text = { Text(m.label) }, onClick = { open = false; if (m != mode) onPick(m) })
-            }
-        }
     }
 }

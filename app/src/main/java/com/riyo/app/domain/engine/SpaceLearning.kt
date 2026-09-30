@@ -56,6 +56,31 @@ object SpaceLearning {
             ?.let { SpaceSuggestion(it.packageName, it.appName, it.toSpaceId, it.count, catalog.label(it.toSpaceId)) }
     }
 
+    /**
+     * Suggestions for every app at once (Learning & preferences). Each app is judged against its own
+     * app-level Space rule, with the same guarantees as [suggestFor].
+     */
+    fun suggestionsForAll(corrections: List<Correction>, rules: List<Rule>, catalog: SpaceCatalog): List<SpaceSuggestion> =
+        corrections.groupBy { it.packageName }.mapNotNull { (pkg, list) ->
+            val appRule = rules.filter {
+                it.action == com.riyo.app.domain.model.RuleAction.MOVE_TO_SPACE &&
+                    it.scope == com.riyo.app.domain.model.RuleScope.APP && it.packageName == pkg
+            }.maxByOrNull { it.createdAt }
+            suggestFor(list, appRule, catalog)
+        }.sortedByDescending { it.count }
+
+    /**
+     * What Riyo noticed about your moves, in plain words, before (or without) any rule:
+     * "You often move Zepto to Shopping (4 times)". Declined and inactive targets are left out.
+     */
+    fun patterns(corrections: List<Correction>, catalog: SpaceCatalog): List<String> =
+        corrections.filter { it.count >= 2 && catalog.isActive(it.toSpaceId) }
+            .sortedByDescending { it.count }
+            .map { c ->
+                val how = if (c.count >= SUGGEST_AFTER) "often move" else "have moved"
+                "You $how ${c.appName} to ${catalog.label(c.toSpaceId)} (${c.count} times)"
+            }
+
     /** v0.3 call shape (default Spaces, no explicit-rule check). */
     fun suggestion(corrections: List<Correction>, currentRuleTarget: Category?): SpaceSuggestion? =
         corrections

@@ -315,7 +315,7 @@ class DigestViewModel(private val c: AppContainer) : ViewModel() {
             // "Away" never reaches back more than a day, so the digest stays short.
             DigestWindow.SINCE_LAST_VISIT -> maxOf(prefs.lastDigestSeenAt, System.currentTimeMillis() - DAY)
         }
-        generator.build(all, start)
+        generator.build(all, start, now = System.currentTimeMillis())
     }.stateIn(viewModelScope, WhileSubscribed, null)
 
     fun markCaughtUp() = viewModelScope.launch { c.settings.setLastDigestSeenAt(System.currentTimeMillis()) }

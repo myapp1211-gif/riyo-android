@@ -15,6 +15,16 @@ data class DigestLine(
     val category: Category,
     val appName: String,
     val sentence: String,
+    /** The user already dealt with it (✓ Handled). */
+    val handled: Boolean = false,
+)
+
+/** One Space in "While you were away": "Money · ₹12,500 debited · ₹1,299 refund". */
+data class DigestSection(
+    val space: Category,
+    val lines: List<DigestLine>,
+    /** Further items in this Space that did not fit the short list. */
+    val more: Int,
 )
 
 data class Digest(
@@ -27,12 +37,25 @@ data class Digest(
     val usefulLines: List<DigestLine>,
     val byCategory: List<Pair<Category, Int>>,
     val headline: String,
-)
+    /** What happened, Space by Space, in the default Space order. Excludes what is still open in Attention. */
+    val sections: List<DigestSection> = emptyList(),
+    /** Items from this window still open in Attention: named once as a count, never repeated. */
+    val stillOpen: Int = 0,
+    /** Low-value items Riyo kept quiet in this window. */
+    val keptQuiet: Int = 0,
+) {
+    /** The last line: whether anything still needs the user. */
+    val closing: String
+        get() = when (stillOpen) {
+            0 -> "Nothing urgent requires your attention."
+            1 -> "1 thing still needs you. It's on Home."
+            else -> "$stillOpen things still need you. They're on Home."
+        }
+}
 
 /**
- * Seam for LLM-powered summaries (Phase 2). The on-device template version below never
- * sends content anywhere. A cloud implementation must only be wired in after explicit
- * user consent, and would need the INTERNET permission added to the manifest.
+ * Seam for richer on-device summaries later. The template version below runs on the phone and
+ * never sends content anywhere; Riyo has no network access at all.
  */
 interface DigestSummarizer {
     fun sentence(n: RiyoNotification): String
@@ -109,7 +132,15 @@ class TemplateSummarizer(
  */
 class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummarizer()) {
 
-    fun build(items: List<RiyoNotification>, windowStart: Long): Digest {
+    /**
+     * @param now used to tell what is still open in Attention (not repeated here) and to word dates.
+     */
+    fun build(
+        items: List<RiyoNotification>,
+        windowStart: Long,
+        now: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Digest {
         // Handled items stay in the digest: it describes what happened, not what is still open.
         val inWindow = items.filter { it.postedAt >= windowStart }
         val important = inWindow.filter { it.needsAttention }
@@ -139,6 +170,44 @@ class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummari
             usefulLines = lines(useful, 5),
             byCategory = inWindow.groupingBy { it.category }.eachCount().toList().sortedByDescending { it.second },
             headline = headline,
+            sections = sections(inWindow, now, zone),
+            stillOpen = inWindow.count { AttentionPlanner.isOpen(it, now) },
+            keptQuiet = filtered.size,
         )
+    }
+
+    /**
+     * "What happened", per Space. An item belongs here if it meant something (an event other than
+     * a one-time code, or anything Riyo rated useful or important) and it is NOT still open in
+     * Attention: open items are counted once in [Digest.stillOpen] and live on Home.
+     */
+    private fun sections(inWindow: List<RiyoNotification>, now: Long, zone: ZoneId): List<DigestSection> {
+        val happened = inWindow.filter { n ->
+            !AttentionPlanner.isOpen(n, now) &&
+                n.event?.type != EventType.OTP &&
+                !(n.level.isFiltered && !n.isPinned) &&
+                (n.event != null || n.level == PriorityLevel.NORMAL || n.needsAttention)
+        }
+        val order = Category.DEFAULT_SPACES + Category.OTHER
+        return happened.groupBy { it.space }
+            .toSortedMap(compareBy { order.indexOf(it) })
+            .map { (space, list) ->
+                val lines = list
+                    .sortedWith(compareBy<RiyoNotification> { if (it.event != null) 0 else 1 }
+                        .thenBy { it.level.ordinal }.thenByDescending { it.postedAt })
+                    .map { n ->
+                        DigestLine(
+                            n.id, n.level, n.category, n.appName,
+                            EventPhrase.of(n, now, zone) ?: Explainer.title(n, now, zone),
+                            handled = n.state == com.riyo.app.domain.model.AttentionState.HANDLED,
+                        )
+                    }
+                    .distinctBy { it.sentence }
+                DigestSection(space, lines.take(SECTION_LINES), more = (lines.size - SECTION_LINES).coerceAtLeast(0))
+            }
+    }
+
+    companion object {
+        const val SECTION_LINES = 3
     }
 }

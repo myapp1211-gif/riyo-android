@@ -22,9 +22,16 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
         val text = notification.text
         val all = "$title $text"
 
+        // Android or the app hid the content: never infer an event from a placeholder.
+        if (signals.contentHidden) return null
+
         // Money first: bank alerts show up in the SMS app, bank apps, UPI apps and email.
         if (space == Category.FINANCE || (signals.hasMoney && (signals.bankMentioned || signals.isDebit || signals.isCredit))) {
             FinancialParser.parse(title, text, signals, notification.postedAt, zone)?.let { return it }
+        }
+        // One-time codes from any sender (Google, delivery apps, logins), not only banks.
+        if (signals.isOtp && !signals.securityAlert) {
+            return ExtractedEvent(EventType.OTP, "One-time code", counterparty = title.takeIf { it.isNotBlank() })
         }
         if (signals.isPromotional) return null
 
@@ -64,7 +71,8 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
 
     companion object {
         /** Bump when extraction improves; stored rows with an older version are re-extracted. */
-        const val VERSION = 1
+        /** 2: OTPs from any sender; nothing extracted from hidden (redacted) content. */
+        const val VERSION = 2
 
         private val opts = setOf(RegexOption.IGNORE_CASE)
         private val TRAVEL = Regex("""\b(flight|train|bus|pnr|boarding|gate|platform|departure|arrival|check-?in|trip|booking)\b""", opts)

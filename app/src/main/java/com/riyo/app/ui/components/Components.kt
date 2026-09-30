@@ -59,6 +59,8 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.riyo.app.domain.engine.AttentionLifecycle
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
@@ -196,6 +198,7 @@ fun NotificationRow(
     item: RiyoNotification,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    now: Long = System.currentTimeMillis(),
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val muted = item.level.isFiltered && !item.isPinned
@@ -246,7 +249,7 @@ fun NotificationRow(
             }
             if (item.text.isNotBlank()) {
                 Text(
-                    item.text,
+                    AttentionLifecycle.displayText(item, now),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -257,11 +260,29 @@ fun NotificationRow(
             if (!muted && type != null && type != com.riyo.app.domain.model.EventType.MESSAGE &&
                 type != com.riyo.app.domain.model.EventType.OTP
             ) EventLine(item)
+            stateLabel(item, now)?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
         }
         if (trailing != null) {
             Spacer(Modifier.width(4.dp))
             trailing()
         }
+    }
+}
+
+/** A quiet lifecycle note under a row: codes show their validity; resolved items say so. */
+fun stateLabel(item: RiyoNotification, now: Long): String? {
+    val state = AttentionLifecycle.effectiveState(item, now)
+    if (AttentionLifecycle.isOtp(item)) {
+        val left = ((item.postedAt + AttentionLifecycle.OTP_WINDOW - now) / 60_000L).coerceAtLeast(1)
+        return if (state == AttentionState.EXPIRED) "Code expired" else "One-time code · about $left min left"
+    }
+    return when (state) {
+        AttentionState.HANDLED -> "✓ Handled"
+        AttentionState.DISMISSED -> "Marked not important"
+        else -> null
     }
 }
 

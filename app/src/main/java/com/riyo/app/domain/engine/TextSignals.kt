@@ -28,6 +28,11 @@ data class TextSignals(
      * NOT treated as a security alert by itself (v0.1 over-scored this).
      */
     val disputePrompt: Boolean = false,
+    /**
+     * Android (15+) or the app replaced the real text with a placeholder such as
+     * "Sensitive notification content hidden". Riyo must not guess what was behind it.
+     */
+    val contentHidden: Boolean = false,
 ) {
     val hasMoney: Boolean get() = amount != null
     val amountValue: Double? get() = amount?.replace(",", "")?.toDoubleOrNull()
@@ -52,8 +57,14 @@ data class TextSignals(
         private val DISPUTE = Regex("""\b(not you|not done by you|not initiated by you|if not (done|initiated|made) by you|report (it|fraud|unauthori[sz]ed))\b""", opts)
         private val WORK_CONTEXT = Regex("""\b(meeting|invoice|proposal|client|deadline|project|standup|sprint|review|report|contract|interview|office|team|manager|quarterly|q[1-4])\b""", opts)
 
+        private val HIDDEN = Regex("""\b(sensitive notification content hidden|(notification )?contents? hidden|hidden for your privacy)\b""", opts)
+
         fun extract(title: String, text: String): TextSignals {
             val all = "$title\n$text"
+            // Redacted: only the sender/title is real. Read nothing into the placeholder.
+            if (HIDDEN.containsMatchIn(text) || (HIDDEN.containsMatchIn(title) && text.isBlank())) {
+                return TextSignals(bankMentioned = BANK.containsMatchIn(title), contentHidden = true)
+            }
             return TextSignals(
                 amount = AMOUNT.find(all)?.groupValues?.get(1),
                 isDebit = DEBIT.containsMatchIn(all),

@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.Money
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.EventType
@@ -122,7 +123,7 @@ fun NotificationDetailScreen(nav: Nav) {
                 if (note.title.isNotBlank()) Text(note.title, style = MaterialTheme.typography.titleLarge)
                 if (note.text.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(note.text, style = MaterialTheme.typography.bodyLarge)
+                    Text(AttentionLifecycle.displayText(note, System.currentTimeMillis()), style = MaterialTheme.typography.bodyLarge)
                 }
                 if (note.isDemo) {
                     Spacer(Modifier.height(10.dp))

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose draws everything; this theme only sets the pre-Compose window. -->
+    <!-- Compose draws everything; this theme only sets the pre-Compose window (warm cream, like the app). -->
     <style name="Theme.Riyo" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/riyo_window_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

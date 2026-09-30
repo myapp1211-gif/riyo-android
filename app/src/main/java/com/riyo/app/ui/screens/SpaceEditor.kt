@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,8 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -98,7 +98,7 @@ fun SpaceEditorDialog(
 @Composable
 fun CreateSpaceCard(modifier: Modifier, onClick: () -> Unit) {
     RiyoCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
-        CategoryBadge(Icons.Outlined.Add, MaterialTheme.colorScheme.primary, 36.dp)
+        CategoryBadge(com.riyo.app.ui.design.RiyoGlyphs.Add, MaterialTheme.colorScheme.primary, 36.dp)
         Spacer(Modifier.height(12.dp))
         Text("Create Space", style = MaterialTheme.typography.titleSmall)
         Text("Family, Clients, Investments…", style = MaterialTheme.typography.bodySmall,

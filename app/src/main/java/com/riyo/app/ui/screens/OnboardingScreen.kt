@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -24,12 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +76,7 @@ fun OnboardingScreen(vm: SettingsViewModel, onDone: () -> Unit) {
                 when (page) {
                     0 -> MeetRiyo(name) { name = it }
                     1 -> OnePlace()
-                    2 -> AttentionStaysYours()
+                    2 -> AttentionStaysYours(name) { name = it }
                     else -> AllowAccess(granted)
                 }
             }
@@ -106,14 +102,14 @@ fun OnboardingScreen(vm: SettingsViewModel, onDone: () -> Unit) {
             if (!last) {
                 TextButton(onClick = { scope.launch { pager.animateScrollToPage(3) } }) { Text("Skip intro") }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) { Text("Continue") }
+                com.riyo.app.ui.design.RiyoPrimaryButton("Continue", { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } })
             } else {
                 // No dark patterns: "later" is a real, equally visible option.
                 if (!granted) TextButton(onClick = ::finish) { Text("Not now") }
                 Spacer(Modifier.weight(1f))
                 AnimatedContent(granted, label = "cta") { ok ->
-                    if (ok) Button(onClick = ::finish) { Text("Go to Riyo") }
-                    else Button(onClick = { NotificationAccess.openSettings(context) }) { Text("Open settings") }
+                    if (ok) com.riyo.app.ui.design.RiyoPrimaryButton("Go to Riyo", ::finish)
+                    else com.riyo.app.ui.design.RiyoPrimaryButton("Continue", { NotificationAccess.openSettings(context) })
                 }
             }
         }
@@ -121,75 +117,59 @@ fun OnboardingScreen(vm: SettingsViewModel, onDone: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.Hero(title: String, body: String) {
-    Box(
-        Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-        Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
-    }
-    Spacer(Modifier.height(8.dp))
-    Text(title, style = MaterialTheme.typography.displaySmall)
-    Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ColumnScope.Hero(title: String, body: String, showSun: Boolean = true, sunX: Float = 0.78f) {
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    // A Riyo landscape, not a permission screen.
+    com.riyo.app.ui.design.RiyoLandscape(
+        Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(com.riyo.app.ui.theme.RiyoRadius.hero)).background(c.backgroundSecondary),
+        sunX = sunX, sunY = 0.32f, showSun = showSun,
+    )
+    Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.s))
+    Text(title, style = MaterialTheme.typography.headlineLarge, color = c.textPrimary)
+    Text(body, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
 }
 
 @Composable
 private fun ColumnScope.MeetRiyo(name: String, onName: (String) -> Unit) {
-    Hero(
-        "Meet Riyo",
-        "Your phone receives everything.\nRiyo helps you decide what deserves your attention.",
-    )
-    Spacer(Modifier.height(12.dp))
-    Text(
-        "Less noise. More meaning.",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Spacer(Modifier.height(20.dp))
+    Hero("Your phone knows everything.", "Messages. Money. Work. Shopping. Travel. People.", sunX = 0.22f)
+    val cats = listOf(Category.PERSONAL, Category.FINANCE, Category.WORK, Category.SHOPPING, Category.TRAVEL_DELIVERY, Category.SOCIAL)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        cats.forEach { c -> CategoryBadge(c, 44.dp) }
+    }
+}
+
+@Composable
+private fun ColumnScope.OnePlace() {
+    Hero("You don't need to check everything.", "Riyo understands what deserves your attention, and keeps the rest quietly organized in Spaces.", sunX = 0.5f)
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Important, "Now, Today, Later", "The few things that need you, in order.")
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Spaces, "Spaces for your life", "Money, Work, Personal… as counts, never message text.")
+}
+
+@Composable
+private fun ColumnScope.AttentionStaysYours(name: String, onName: (String) -> Unit) {
+    Hero("And helps you understand your habits.", "Srio shows how you use your attention, compared only with you.", sunX = 0.8f)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        com.riyo.app.ui.design.RiyoLogo(com.riyo.app.ui.design.LogoVariant.STACKED, height = 120.dp)
+    }
     OutlinedTextField(
         value = name,
         onValueChange = onName,
         label = { Text("What should Riyo call you? (optional)") },
         singleLine = true,
+        shape = RoundedCornerShape(com.riyo.app.ui.theme.RiyoRadius.pill),
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @Composable
-private fun ColumnScope.OnePlace() {
-    Hero("Spaces for your life", "Riyo sorts notifications into Spaces like Money, Work and Personal, and pulls out the few things that actually need you.")
-    val cats = listOf(Category.FINANCE, Category.WORK, Category.PERSONAL, Category.SOCIAL, Category.SHOPPING, Category.ENTERTAINMENT)
-    cats.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            pair.forEach { c ->
-                RiyoCard(Modifier.weight(1f)) {
-                    CategoryBadge(c, 36.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text(c.shortLabel, style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.AttentionStaysYours() {
-    Hero("Your attention stays yours", "Notifications can contain private things: bank alerts, messages, codes. Riyo is built so they never leave your phone.")
-    PrivacyPoint(Icons.Outlined.PhoneAndroid, "Processed on this phone", "Sorting and ranking run on-device. No account, no server.")
-    PrivacyPoint(Icons.Outlined.WifiOff, "No internet permission", "This build of Riyo cannot connect to the internet at all. Android enforces it.")
-    PrivacyPoint(Icons.Outlined.DeleteOutline, "Kept briefly, deleted easily", "History is auto-deleted after 7 days by default. Wipe it any time.")
-    PrivacyPoint(Icons.Outlined.Lock, "Never sold, never shared", "Not for ads, not for training, not for anyone.")
-}
-
-@Composable
-fun PrivacyPoint(icon: ImageVector, title: String, body: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+fun PrivacyPoint(glyph: com.riyo.app.ui.design.RiyoGlyph, title: String, body: String) {
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.riyo.app.ui.design.RiyoIconTile(glyph, c.teal, size = 44.dp)
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         }
     }
 }
@@ -197,10 +177,14 @@ fun PrivacyPoint(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun ColumnScope.AllowAccess(granted: Boolean) {
     Hero(
-        "Allow notification access",
-        "To organize notifications, Android requires you to turn on “Notification access” for Riyo in system settings. Riyo can't do this for you. " +
-            "Riyo sees notifications after they arrive: it helps you stop reacting to every one, it doesn't block them.",
+        "Notification access",
+        "Riyo needs to see incoming notifications so it can understand what deserves your attention. Android asks you to turn this on in system settings; " +
+            "Riyo can't do it for you. It sees notifications after they arrive, and never blocks them.",
+        showSun = false,
     )
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Phone, "Processed on this phone", "No account, no server, no internet permission.")
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Privacy, "Shoulder-safe by design", "Cards show who and how many, never message text.")
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Delete, "Kept briefly, deleted easily", "History is removed after 7 days by default.")
     AccessExplainer(granted)
 }
 
@@ -210,7 +194,7 @@ fun AccessExplainer(granted: Boolean) {
     if (granted) {
         RiyoCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(RiyoIcons.Handled, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Text("Access is on. Riyo will start organizing new notifications.", style = MaterialTheme.typography.bodyLarge)
             }

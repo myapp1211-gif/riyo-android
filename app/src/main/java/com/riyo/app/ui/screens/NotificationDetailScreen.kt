@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import com.riyo.app.domain.engine.Reminders
 import com.riyo.app.domain.model.ReminderKind
 import com.riyo.app.domain.model.AttentionLabel
@@ -18,14 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -109,14 +103,14 @@ fun NotificationDetailScreen(nav: Nav) {
             val current = n
             if (current != null) {
                 IconButton(onClick = { vm.setPinned(!current.isPinned) }) {
-                    Icon(Icons.Outlined.PushPin, if (current.isPinned) "Unmark important" else "Mark important",
+                    Icon(RiyoIcons.Pin, if (current.isPinned) "Unmark important" else "Mark important",
                         tint = if (current.isPinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                 }
                 val resolved = current.state == AttentionState.HANDLED || current.state == AttentionState.DISMISSED
                 IconButton(onClick = { vm.setHandled(!resolved); if (!resolved) nav.back() }) {
-                    Icon(if (resolved) Icons.Outlined.Restore else Icons.Outlined.Check, if (resolved) "Reopen" else "Mark handled")
+                    Icon(if (resolved) RiyoIcons.Undo else RiyoIcons.Check, if (resolved) "Reopen" else "Mark handled")
                 }
-                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete") }
+                IconButton(onClick = { confirmDelete = true }) { Icon(RiyoIcons.Delete, "Delete") }
             }
         },
     ) {
@@ -161,7 +155,7 @@ fun NotificationDetailScreen(nav: Nav) {
                     },
                     enabled = !note.isDemo,
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp))
+                    Icon(RiyoIcons.Open, null, Modifier.padding(end = 8.dp))
                     Text("Open in ${note.appName}")
                 }
             }
@@ -185,7 +179,7 @@ fun NotificationDetailScreen(nav: Nav) {
                 why.because.forEach { r ->
                     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
                         if (why.surfaced) {
-                            Icon(Icons.Outlined.Check, null, Modifier.size(18.dp).padding(top = 3.dp), tint = note.level.color())
+                            Icon(RiyoIcons.Check, null, Modifier.size(18.dp).padding(top = 3.dp), tint = note.level.color())
                         } else {
                             Box(Modifier.padding(top = 8.dp).width(5.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
                                 .background(note.level.color()))
@@ -222,7 +216,7 @@ fun NotificationDetailScreen(nav: Nav) {
                         if (t.candidates.size > 1) {
                             Text("Rules that matched", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                             t.candidates.forEach { rc ->
-                                Text("${if (rc.won) "✓" else "–"} ${rc.rule.label}: ${rc.note}", style = MaterialTheme.typography.bodySmall,
+                                Text("${if (rc.won) "Applied:" else "Not applied:"} ${rc.rule.label}: ${rc.note}", style = MaterialTheme.typography.bodySmall,
                                     color = if (rc.won) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -309,7 +303,7 @@ fun NotificationDetailScreen(nav: Nav) {
                 val resolved = note.state == AttentionState.HANDLED || note.state == AttentionState.DISMISSED
                 if (!resolved) {
                     AssistChip(onClick = { vm.setHandled(true); nav.back() }, label = { Text("Handled") },
-                        leadingIcon = { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) })
+                        leadingIcon = { Icon(RiyoIcons.Check, null, Modifier.size(18.dp)) })
                     AssistChip(onClick = { vm.notImportant() }, label = { Text("Not important") })
                 }
                 val conv = note.conversation
@@ -375,14 +369,14 @@ fun NotificationDetailScreen(nav: Nav) {
                     selected = note.feedback == 1,
                     onClick = { vm.feedback(1) },
                     label = { Text("Useful") },
-                    leadingIcon = { Icon(Icons.Outlined.ThumbUp, null, Modifier.padding(2.dp)) },
+                    leadingIcon = { Icon(RiyoIcons.MoreLikeThis, null, Modifier.padding(2.dp)) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
                 )
                 FilterChip(
                     selected = note.feedback == -1,
                     onClick = { vm.feedback(-1) },
                     label = { Text("Not useful") },
-                    leadingIcon = { Icon(Icons.Outlined.ThumbDown, null, Modifier.padding(2.dp)) },
+                    leadingIcon = { Icon(RiyoIcons.NotImportant, null, Modifier.padding(2.dp)) },
                 )
             }
             if (note.feedback != 0) {

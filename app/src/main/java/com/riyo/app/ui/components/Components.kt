@@ -1,5 +1,7 @@
 package com.riyo.app.ui.components
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.animation.animateContentSize
@@ -19,20 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.FilterAlt
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material.icons.outlined.PriorityHigh
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -61,20 +50,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.model.AttentionState
-import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.BusinessCenter
-import androidx.compose.material.icons.outlined.FamilyRestroom
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Flight
-import androidx.compose.material.icons.outlined.HealthAndSafety
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.PersonSearch
-import androidx.compose.material.icons.outlined.Pets
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material.icons.outlined.SportsSoccer
-import androidx.compose.material.icons.outlined.StarOutline
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CustomSpace
 import com.riyo.app.domain.model.SpaceCatalog
@@ -82,6 +57,16 @@ import com.riyo.app.domain.model.SpaceIds
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.service.NotificationAccess
+import com.riyo.app.ui.design.RiyoGlyph
+import com.riyo.app.ui.design.RiyoGlyphs
+import com.riyo.app.ui.design.RiyoIconTile
+import com.riyo.app.ui.design.RiyoEmptyState
+import com.riyo.app.ui.design.RiyoAttentionBadge
+import com.riyo.app.ui.theme.RiyoPalette
+import com.riyo.app.ui.theme.RiyoRadius
+import com.riyo.app.ui.theme.RiyoSpacing
+import com.riyo.app.ui.theme.RiyoTheme
+import com.riyo.app.ui.theme.RiyoElevation
 import com.riyo.app.ui.theme.color
 import com.riyo.app.ui.theme.tint
 import java.time.Instant
@@ -90,74 +75,70 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 
-// ------------------------------------------------------------------ icons
+// ------------------------------------------------------------------ icons (the Riyo icon family)
 
-fun Category.icon(): ImageVector = when (this) {
-    Category.FINANCE -> Icons.Outlined.AccountBalance
-    Category.WORK -> Icons.Outlined.Work
-    Category.PERSONAL -> Icons.AutoMirrored.Outlined.Chat
-    Category.SOCIAL -> Icons.Outlined.Groups
-    Category.SHOPPING -> Icons.Outlined.ShoppingBag
-    Category.ENTERTAINMENT -> Icons.Outlined.Movie
-    Category.TRAVEL_DELIVERY -> Icons.Outlined.LocalShipping
-    Category.CALENDAR -> Icons.Outlined.Event
-    Category.NEWS -> Icons.Outlined.Newspaper
-    Category.OTHER -> Icons.Outlined.Widgets
+/** Each default Space's Riyo glyph. */
+fun Category.glyph(): RiyoGlyph = when (this) {
+    Category.FINANCE -> RiyoGlyphs.Money
+    Category.WORK -> RiyoGlyphs.Work
+    Category.PERSONAL -> RiyoGlyphs.Personal
+    Category.SOCIAL -> RiyoGlyphs.Social
+    Category.SHOPPING -> RiyoGlyphs.Shopping
+    Category.ENTERTAINMENT -> RiyoGlyphs.Entertainment
+    Category.TRAVEL_DELIVERY -> RiyoGlyphs.Travel
+    Category.CALENDAR -> RiyoGlyphs.Calendar
+    Category.NEWS -> RiyoGlyphs.News
+    Category.OTHER -> RiyoGlyphs.Other
 }
 
-val ImportantIcon: ImageVector get() = Icons.Outlined.PriorityHigh
-val FilteredIcon: ImageVector get() = Icons.Outlined.FilterAlt
+fun Category.icon(): ImageVector = glyph().vector
+
+val ImportantIcon: ImageVector get() = RiyoIcons.Important
+val FilteredIcon: ImageVector get() = RiyoIcons.Quiet
+
+/** A Space's icon on its soft tile, in full colour. */
+@Composable
+fun CategoryBadge(glyph: RiyoGlyph, tint: Color, size: Dp = 40.dp) = RiyoIconTile(glyph, tint, size = size)
 
 @Composable
-fun CategoryBadge(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.32f))
-            .background(tint.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
-    }
-}
-
-@Composable
-fun CategoryBadge(category: Category, size: Dp = 40.dp) = CategoryBadge(category.icon(), category.tint(), size)
+fun CategoryBadge(category: Category, size: Dp = 40.dp) = CategoryBadge(category.glyph(), category.tint(), size)
 
 // ------------------------------------------------------------------ custom Spaces
 
-/** Icon for a custom Space's stored icon key (see SpaceIcons). */
-fun spaceIcon(key: String): ImageVector = when (key) {
-    "wallet" -> Icons.Outlined.AccountBalanceWallet
-    "trending" -> Icons.AutoMirrored.Outlined.TrendingUp
-    "family" -> Icons.Outlined.FamilyRestroom
-    "heart" -> Icons.Outlined.FavoriteBorder
-    "health" -> Icons.Outlined.HealthAndSafety
-    "briefcase" -> Icons.Outlined.BusinessCenter
-    "search" -> Icons.Outlined.PersonSearch
-    "cart" -> Icons.Outlined.ShoppingCart
-    "plane" -> Icons.Outlined.Flight
-    "home" -> Icons.Outlined.Home
-    "school" -> Icons.Outlined.School
-    "pet" -> Icons.Outlined.Pets
-    "sport" -> Icons.Outlined.SportsSoccer
-    else -> Icons.Outlined.StarOutline
+/** Glyph for a custom Space's stored icon key (see SpaceIcons). */
+fun spaceGlyph(key: String): RiyoGlyph = when (key) {
+    "wallet" -> RiyoGlyphs.Money
+    "trending" -> RiyoGlyphs.Trend
+    "family" -> RiyoGlyphs.Family
+    "heart" -> RiyoGlyphs.Health
+    "health" -> RiyoGlyphs.Health
+    "briefcase" -> RiyoGlyphs.Work
+    "search" -> RiyoGlyphs.Personal
+    "cart" -> RiyoGlyphs.Shopping
+    "plane" -> RiyoGlyphs.Travel
+    "home" -> RiyoGlyphs.Home
+    "school" -> RiyoGlyphs.Learning
+    "pet" -> RiyoGlyphs.Family
+    "sport" -> RiyoGlyphs.Entertainment
+    else -> RiyoGlyphs.Important
 }
 
-/** Accent for a custom Space's stored accent key (see SpaceAccents). Mid tones that read on light and dark. */
+fun spaceIcon(key: String): ImageVector = spaceGlyph(key).vector
+
+/** Accent for a custom Space's stored accent key (see SpaceAccents), from the brand palette only. */
 fun spaceAccent(key: String): Color = when (key) {
-    "blue" -> Color(0xFF3B6FB6)
-    "green" -> Color(0xFF4C8C4A)
-    "purple" -> Color(0xFF7B5EA7)
-    "orange" -> Color(0xFFC2702A)
-    "pink" -> Color(0xFFB5527E)
-    "red" -> Color(0xFFB84A4A)
-    "gray" -> Color(0xFF6E7378)
-    else -> Color(0xFF2E7D74)
+    "blue" -> RiyoPalette.Aqua
+    "green" -> RiyoPalette.Olive
+    "purple" -> RiyoPalette.DeepTeal
+    "orange" -> RiyoPalette.Sun
+    "pink" -> RiyoPalette.Coral
+    "red" -> RiyoPalette.Terracotta
+    "gray" -> RiyoPalette.Brown
+    else -> RiyoPalette.Teal
 }
 
 @Composable
-fun CustomSpaceBadge(space: CustomSpace, size: Dp = 40.dp) = CategoryBadge(spaceIcon(space.icon), spaceAccent(space.accent), size)
+fun CustomSpaceBadge(space: CustomSpace, size: Dp = 40.dp) = CategoryBadge(spaceGlyph(space.icon), spaceAccent(space.accent), size)
 
 /** Badge for any Space id: a default Space, or a custom one looked up in [catalog]. */
 @Composable
@@ -207,29 +188,32 @@ fun AppIcon(packageName: String, appName: String, size: Dp = 36.dp) {
 fun RiyoCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(20.dp),
+    contentPadding: PaddingValues = PaddingValues(RiyoSpacing.l),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .shadow(if (RiyoTheme.colors.isDark) 0.dp else RiyoElevation.floating, RoundedCornerShape(RiyoRadius.large),
+                ambientColor = RiyoTheme.colors.brown.copy(alpha = RiyoElevation.shadowAlpha), spotColor = RiyoTheme.colors.brown.copy(alpha = RiyoElevation.shadowAlpha))
+            .clip(RoundedCornerShape(RiyoRadius.large))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(RiyoRadius.large),
+        color = RiyoTheme.colors.surface,
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.padding(contentPadding).animateContentSize(), content = content)
     }
 }
 
+/** A section title in the reference board's hierarchy (quiet, title-case, never shouting). */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = 20.dp, bottom = 8.dp),
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = RiyoTheme.colors.textPrimary,
+        modifier = modifier.padding(top = RiyoSpacing.xl, bottom = RiyoSpacing.xs),
     )
 }
 
@@ -240,14 +224,8 @@ fun PriorityDot(level: PriorityLevel, size: Dp = 8.dp) {
 
 @Composable
 fun LevelChip(level: PriorityLevel) {
-    val c = level.color()
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PriorityDot(level, 6.dp)
-        Spacer(Modifier.width(6.dp))
-        Text(level.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+    Box(Modifier.clip(RoundedCornerShape(RiyoRadius.pill)).background(RiyoTheme.colors.surfaceMuted).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        RiyoAttentionBadge(level)
     }
 }
 
@@ -286,7 +264,7 @@ fun NotificationRow(
                 )
                 if (item.isPinned) {
                     Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Outlined.PushPin, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.secondary)
+                    Icon(RiyoIcons.Pin, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.secondary)
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -329,7 +307,7 @@ fun stateLabel(item: RiyoNotification, now: Long): String? {
         return if (state == AttentionState.EXPIRED) "Code expired" else "One-time code · about $left min left"
     }
     return when (state) {
-        AttentionState.HANDLED -> "✓ Handled"
+        AttentionState.HANDLED -> "Handled"
         AttentionState.DISMISSED -> "Marked not important"
         // Captured and kept while a mode held it back; never a separate lifecycle state.
         AttentionState.OPEN -> if (item.heldByMode) "Held back in ${item.modeAtArrival.label}" else null
@@ -338,21 +316,7 @@ fun stateLabel(item: RiyoNotification, now: Long): String? {
 }
 
 @Composable
-fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
-        }
-        Spacer(Modifier.size(8.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
+fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) = RiyoEmptyState(title, body, modifier)
 
 // ------------------------------------------------------------------ time helpers
 

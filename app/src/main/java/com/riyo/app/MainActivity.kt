@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.riyo.app.ui.RiyoApp
 import com.riyo.app.ui.theme.RiyoTheme
 
@@ -11,8 +14,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val settings = (application as RiyoApplication).container.settings.settings
         setContent {
-            RiyoTheme { RiyoApp() }
+            // Appearance: follow the phone unless the user chose light or dark in Settings.
+            val mode by settings.collectAsState(initial = null)
+            val dark = when (mode?.themeMode) {
+                "LIGHT" -> false
+                "DARK" -> true
+                else -> isSystemInDarkTheme()
+            }
+            RiyoTheme(dark = dark) { RiyoApp() }
         }
     }
 }

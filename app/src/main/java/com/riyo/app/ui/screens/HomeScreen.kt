@@ -1,5 +1,17 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.*
+import com.riyo.app.ui.theme.RiyoRadius
+import com.riyo.app.ui.theme.RiyoSpacing
+import com.riyo.app.ui.theme.RiyoTheme
+import com.riyo.app.ui.components.glyph
+import com.riyo.app.ui.components.spaceGlyph
+import com.riyo.app.ui.components.spaceAccent
+import com.riyo.app.ui.theme.tint
+import androidx.compose.foundation.shape.RoundedCornerShape
+
+import com.riyo.app.ui.design.RiyoIcons
+
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.ThreadSummary
 import com.riyo.app.domain.engine.ThreadResolver
@@ -12,7 +24,6 @@ import com.riyo.app.domain.model.ReminderKind
 import com.riyo.app.domain.model.Reminder
 import com.riyo.app.domain.engine.Reminders
 import com.riyo.app.domain.engine.ListenerHealth
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
@@ -36,15 +47,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.PauseCircle
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -135,20 +137,18 @@ fun HomeScreen(nav: Nav) {
             item {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "RIYO",
-                            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 4.sp),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { nav.to(Routes.HISTORY) }) { Icon(Icons.Outlined.History, "History") }
-                        IconButton(onClick = { nav.to(Routes.INSIGHTS) }) { Icon(Icons.Outlined.Insights, "Insights") }
-                        IconButton(onClick = { nav.to(Routes.PRIVACY) }) { Icon(Icons.Outlined.Shield, "Privacy Center") }
+                        RiyoBrandBar(Modifier.weight(1f))
+                        RiyoIconButton(RiyoGlyphs.History, "History") { nav.to(Routes.HISTORY) }
+                        RiyoIconButton(RiyoGlyphs.Privacy, "Privacy Center") { nav.to(Routes.PRIVACY) }
                     }
-                    val name = state.userName.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
-                    Text("${state.greeting}$name", style = MaterialTheme.typography.headlineMedium)
-                    ModeChip(state.mode) { m ->
-                        vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
+                    Spacer(Modifier.height(RiyoSpacing.s))
+                    HomeHero(state.greeting, state.userName, snap?.focus)
+                    Row(Modifier.padding(top = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
+                        ModeChip(state.mode) { m ->
+                            vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { nav.to(Routes.INSIGHTS) }) { Text("Insights", style = MaterialTheme.typography.labelLarge) }
                     }
                 }
             }
@@ -169,7 +169,7 @@ fun HomeScreen(nav: Nav) {
                 item {
                     RiyoCard(onClick = { nav.to(Routes.PRIVACY) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.PauseCircle, null, tint = MaterialTheme.colorScheme.secondary)
+                            Icon(RiyoIcons.Pause, null, tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(12.dp))
                             Text("Riyo is paused. Nothing new is being stored.", style = MaterialTheme.typography.bodyLarge)
                         }
@@ -185,23 +185,10 @@ fun HomeScreen(nav: Nav) {
                 }
             }
             if (snap != null) {
-                // What matters, in one line.
-                item { SectionLabel("Your attention", Modifier.padding(start = 2.dp, top = 4.dp)) }
-                item {
-                    RiyoCard(contentPadding = PaddingValues(24.dp)) {
-                        Crossfade(snap.focus, label = "focus") { f ->
-                            Column {
-                                Text(f.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Normal)
-                                f.detail?.let {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-
                 val plan = snap.plan
+                if (plan.all.isEmpty()) item(key = "clear") {
+                    RiyoEmptyState("You're all caught up.", "Nothing needs your attention right now.")
+                }
                 // Light filters: only when there is something to narrow, and never above NOW/TODAY/LATER in weight.
                 if (plan.all.size >= 3 && plan.all.any { it.conversation != null }) {
                     item(key = "filters") {
@@ -229,7 +216,7 @@ fun HomeScreen(nav: Nav) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionLabel("Later · ${later.size}", Modifier.weight(1f).padding(start = 2.dp))
                             IconButton(onClick = { laterOpen = !laterOpen }) {
-                                Icon(if (laterOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                Icon(if (laterOpen) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown,
                                     if (laterOpen) "Hide later items" else "Show later items")
                             }
                         }
@@ -287,14 +274,11 @@ private fun LazyListScope.bucket(
     if (list.isEmpty()) return
     item(key = "h-${b.name}") {
         Column {
-            Row(verticalAlignment = Alignment.Bottom) {
-                SectionLabel(b.label, Modifier.padding(start = 2.dp))
-                Text("  ${b.hint}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp))
-            }
+            RiyoSectionHeader(b.label.lowercase().replaceFirstChar { it.uppercase() }, count = list.size, trailing = {
+                Text(b.hint, style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textMuted)
+            })
             note?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textMuted, modifier = Modifier.padding(bottom = 6.dp))
             }
         }
     }
@@ -320,58 +304,54 @@ private fun AttentionCard(
     /** The attention thread [n] leads (its active notifications). */
     at: AttentionThread = AttentionThread(ThreadResolver.threadId(n), n, listOf(n)),
 ) {
-    val safety = at.members.any { AttentionPlanner.isSafetyCritical(it) }
     val summary = ThreadSummary.of(at, now, ::formatTime, thread)
-    RiyoCard(
-        onClick = { if (at.count > 1 || at.isConversation) nav.thread(at.id) else nav.notification(n.id) },
-        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Box {
-                AppIcon(n.packageName, n.appName, 32.dp)
-                if (safety) Box(Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
+    RiyoThreadCard(
+        summary = summary,
+        packageName = n.packageName,
+        level = at.level,
+        count = at.count,
+        onOpen = { if (at.count > 1 || at.isConversation) nav.thread(at.id) else nav.notification(n.id) },
+        reminderLine = reminder?.let { r ->
+            when {
+                r.isDue(now) -> "You asked to be reminded"
+                r.kind == ReminderKind.SNOOZE -> "Snoozed until ${formatTime(r.remindAt)}"
+                else -> "Reminder at ${formatTime(r.remindAt)}"
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(summary.appName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(summary.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                summary.countLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                Text("${summary.timeLine} · ${summary.levelLabel}", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-                // Your reminder on it, if any.
-                reminder?.let { r ->
-                    Text(
-                        when {
-                            r.isDue(now) -> "⏰ You asked to be reminded"
-                            r.kind == ReminderKind.SNOOZE -> "Snoozed until ${formatTime(r.remindAt)}"
-                            else -> "⏰ Reminder at ${formatTime(r.remindAt)}"
-                        },
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                // Why it is here, in two short phrases (no content; the full explanation is inside).
-                Text(summary.why, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        menu = { CardMenu(n, now, vm, nav, snackbar, scope, reminder) },
+        onNotImportant = {
+            vm.notImportantThread(at)
+            scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") }
+        },
+        onHandled = {
+            vm.doneThread(at)
+            scope.launch {
+                val r = snackbar.showSnackbar(if (at.count > 1) "Handled ${at.count} notifications. They stay in History" else "Handled. It stays in History",
+                    actionLabel = "Undo", withDismissAction = true)
+                if (r == SnackbarResult.ActionPerformed) vm.undoThread(at)
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            CardMenu(n, now, vm, nav, snackbar, scope, reminder)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                vm.notImportantThread(at)
-                scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") }
-            }) { Text("Not important") }
-            TextButton(onClick = {
-                vm.doneThread(at)
-                scope.launch {
-                    val r = snackbar.showSnackbar(if (at.count > 1) "Handled ${at.count} notifications. They stay in History" else "Handled. It stays in History",
-                        actionLabel = "Undo", withDismissAction = true)
-                    if (r == SnackbarResult.ActionPerformed) vm.undoThread(at)
+        },
+    )
+}
+
+/**
+ * The Home hero: a warm landscape band with the greeting and, as its sentence, what Home is about
+ * right now ("2 things need you now."). Illustration is decorative; the text carries the meaning.
+ */
+@Composable
+private fun HomeHero(greeting: String, name: String, focus: com.riyo.app.domain.engine.Focus?) {
+    val c = RiyoTheme.colors
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.hero)).background(c.backgroundSecondary)) {
+        RiyoLandscape(Modifier.matchParentSize(), sunX = 0.84f, sunY = 0.26f)
+        Column(Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.l, bottom = RiyoSpacing.xxxl + RiyoSpacing.xl)) {
+            Text(if (name.isNotBlank()) "$greeting," else greeting, style = MaterialTheme.typography.titleMedium, color = c.textSecondary)
+            if (name.isNotBlank()) Text(name, style = MaterialTheme.typography.headlineLarge, color = c.textPrimary)
+            Spacer(Modifier.height(RiyoSpacing.xxs))
+            Crossfade(focus, label = "focus") { f ->
+                Column {
+                    Text(f?.title ?: "Here's what deserves your attention.", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+                    f?.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary) }
                 }
-            }) {
-                Icon(Icons.Outlined.Check, null, Modifier.size(18.dp).padding(end = 2.dp))
-                Text("Handled")
             }
         }
     }
@@ -379,18 +359,13 @@ private fun AttentionCard(
 
 @Composable
 private fun AccessCard(onTurnOn: () -> Unit, onDemo: () -> Unit, onWhy: () -> Unit) {
-    RiyoCard {
-        Text("Riyo can't see notifications yet", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Turn on Notification access so Riyo can organize what arrives from now on. Or explore with sample data first; it goes through the same on-device pipeline.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column {
+        RiyoPermissionCard(
+            title = "Notification access",
+            why = "Riyo needs to see incoming notifications so it can understand what deserves your attention. Everything stays on this phone. " +
+                "You can also explore with sample data first; it goes through the same on-device pipeline.",
+            action = "Continue", onAction = onTurnOn, secondary = "Try sample data", onSecondary = onDemo,
         )
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onTurnOn) { Text("Turn on") }
-            OutlinedButton(onClick = onDemo) { Text("Try sample data") }
-        }
         TextButton(onClick = onWhy) { Text("Why Riyo needs this") }
     }
 }
@@ -402,40 +377,15 @@ private fun AccessCard(onTurnOn: () -> Unit, onDemo: () -> Unit, onWhy: () -> Un
  */
 @Composable
 fun SpaceCard(s: SpaceSummary, modifier: Modifier, onClick: () -> Unit) {
-    val needs = s.needsAttention > 0
-    RiyoCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
-        if (s.custom != null) CustomSpaceBadge(s.custom, 36.dp) else CategoryBadge(s.space!!, 36.dp)
-        Spacer(Modifier.height(12.dp))
-        Text(s.label, style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-            if (needs) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(LocalRiyoColors.current.critical))
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                s.attentionLine,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (needs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        if (s.total > 0) {
-            (listOf(s.notificationsLine) + s.stats.map { it.text }).forEach { line ->
-                Text(line, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else {
-            Text("0 new items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        s.latestAt?.let { t ->
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Latest activity · ${latestTime(t)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-    }
+    val glyph = s.custom?.let { spaceGlyph(it.icon) } ?: s.space!!.glyph()
+    val tint = s.custom?.let { spaceAccent(it.accent) } ?: s.space!!.tint()
+    RiyoSpaceCard(
+        glyph = glyph, tint = tint, label = s.label,
+        lines = if (s.total > 0) listOf(s.notificationsLine) + s.stats.map { it.text } else listOf("Nothing new"),
+        attentionLine = s.attentionLine.takeIf { s.needsAttention > 0 }, needsAttention = s.needsAttention > 0,
+        latest = s.latestAt?.let { "Latest · ${latestTime(it)}" },
+        onClick = onClick, modifier = modifier,
+    )
 }
 
 /** "4:32 PM" today, otherwise "Yesterday" / a date: when, never what. */
@@ -461,7 +411,7 @@ private fun ModeChip(current: com.riyo.app.domain.model.AttentionMode, onPick: (
         AssistChip(
             onClick = { open = true },
             label = { Text(current.label) },
-            trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp)) },
+            trailingIcon = { Icon(RiyoIcons.ChevronDown, null, Modifier.size(18.dp)) },
             modifier = Modifier.semantics { contentDescription = "Attention mode: ${current.label}. Change mode" },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -473,7 +423,7 @@ private fun ModeChip(current: com.riyo.app.domain.model.AttentionMode, onPick: (
                             Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
-                    trailingIcon = if (m == current) ({ Icon(Icons.Outlined.Check, "Current mode") }) else null,
+                    trailingIcon = if (m == current) ({ Icon(RiyoIcons.Check, "Current mode") }) else null,
                     onClick = { open = false; onPick(m) },
                 )
             }
@@ -500,7 +450,7 @@ private fun CardMenu(
     val context = LocalContext.current
     fun say(msg: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, "More actions") }
+        IconButton(onClick = { open = true }) { Icon(RiyoIcons.More, "More actions") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(if (n.isPinned) "Stop keeping in Attention" else "Keep in Attention") },

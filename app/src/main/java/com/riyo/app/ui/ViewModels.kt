@@ -768,6 +768,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setUserName(name: String) = viewModelScope.launch { c.settings.setUserName(name) }
     fun setProcessingEnabled(v: Boolean) = viewModelScope.launch { c.settings.setProcessingEnabled(v) }
     fun setAutoClearNoise(v: Boolean) = viewModelScope.launch { c.settings.setAutoClearNoise(v) }
+    fun setThemeMode(mode: String) = viewModelScope.launch { c.settings.setThemeMode(mode) }
     fun setRetentionDays(days: Int) = viewModelScope.launch {
         c.settings.setRetentionDays(days)
         c.repository.pruneOld(days)

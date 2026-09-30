@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -123,7 +123,7 @@ fun LearningScreen(nav: Nav) {
                         Text(line.text, style = MaterialTheme.typography.titleSmall)
                         line.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    IconButton(onClick = { vm.removeRule(rule.id) }) { Icon(Icons.Outlined.Close, "Remove rule") }
+                    IconButton(onClick = { vm.removeRule(rule.id) }) { Icon(RiyoIcons.Close, "Remove rule") }
                 }
             }
         }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.12.0"
+        versionCode = 15
+        versionName = "0.13.0"
     }
 
     buildTypes {
@@ -38,7 +38,7 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Opt-in real-device migration check: ./gradlew :app:testDebugUnitTest -PriyoRealDb=<path to a pulled riyo.db>
-        unitTests.all { it.systemProperty("riyo.realDb", (project.findProperty("riyoRealDb") as String?).orEmpty()) }
+        unitTests.all { it.systemProperty("riyo.realDb", (project.findProperty("riyoRealDb") as String?).orEmpty()); it.systemProperty("riyo.screens", (project.findProperty("riyoScreens") as String?).orEmpty()) }
     }
 }
 
@@ -76,7 +76,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    // Phase 3D: no Material icon pack; Riyo draws its own icon family (ui/design/RiyoIcons.kt).
     implementation("androidx.compose.foundation:foundation")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
@@ -103,4 +103,8 @@ dependencies {
     testImplementation("androidx.room:room-testing:$room")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
+    // Phase 3D: Compose UI tests and screenshots under Robolectric (test-only; nothing added to the app's runtime).
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

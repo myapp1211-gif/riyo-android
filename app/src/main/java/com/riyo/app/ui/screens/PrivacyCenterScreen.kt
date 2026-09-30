@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,14 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -75,14 +69,14 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrivacyPoint(Icons.Outlined.PhoneAndroid, "On-device only",
+                    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Phone, "On-device only",
                         "Categorizing, ranking, learning and summaries all run locally. There is no Riyo server and no account.")
-                    PrivacyPoint(Icons.Outlined.WifiOff, "Physically offline",
+                    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Offline, "Physically offline",
                         "This app does not request the Internet permission, so Android blocks every network connection it could make.")
-                    PrivacyPoint(Icons.Outlined.Block, "Not backed up",
+                    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Ignore, "Not backed up",
                         "Riyo opts out of Android cloud backup and device transfer. History never lands in a backup.")
-                    PrivacyPoint(Icons.Outlined.Lock, "Never sold or shared", "No ads, no analytics SDKs, no data brokers. Ever.")
-                    PrivacyPoint(Icons.Outlined.AutoAwesome, "Cloud AI: off",
+                    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Privacy, "Never sold or shared", "No ads, no analytics SDKs, no data brokers. Ever.")
+                    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Insight, "Cloud AI: off",
                         "Not available in this version. If it's ever added, it will be opt-in, explain exactly what is sent, and stay off until you turn it on.")
                 }
             }
@@ -93,7 +87,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             RiyoCard {
                 Text(
                     "For each notification: the app, title, text, time, and Riyo's reading of it (Space, priority, event such as amount or due date). " +
-                        "Plus what you taught it: rules, reminders, 👍/👎, and counts of what you opened or swiped away. Nothing else: no location, no identifiers, " +
+                        "Plus what you taught it: rules, reminders, your “more / less like this” feedback, and counts of what you opened or swiped away. Nothing else: no location, no identifiers, " +
                         "and your contacts are never copied (an optional setting only checks whether a sender is a saved contact).",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -157,7 +151,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard {
                 OutlinedButton(onClick = { confirm = "history" }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.padding(end = 8.dp))
+                    Icon(RiyoIcons.Delete, null, Modifier.padding(end = 8.dp))
                     Text("Delete all notification history")
                 }
                 Spacer(Modifier.height(8.dp))
@@ -232,7 +226,7 @@ fun NavRow(title: String, body: String, onClick: () -> Unit) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(RiyoIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

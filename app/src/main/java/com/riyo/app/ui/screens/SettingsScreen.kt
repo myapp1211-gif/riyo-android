@@ -1,5 +1,8 @@
 package com.riyo.app.ui.screens
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,33 +77,73 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         }
     }
 
-    RiyoScaffold(title = "Settings", onBack = null, snackbar = snackbar) {
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    RiyoScaffold(title = "Settings", onBack = null, snackbar = snackbar, subtitle = "Control how Riyo works for you.") {
         item {
-            RiyoCard {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it; vm.setUserName(it) },
-                    label = { Text("Your name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it; vm.setUserName(it) },
+                label = { Text("What should Riyo call you?") },
+                singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(com.riyo.app.ui.theme.RiyoRadius.pill),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = c.surfaceElevated, focusedContainerColor = c.surfaceElevated,
+                    unfocusedBorderColor = c.divider, focusedBorderColor = c.teal,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
-        // Baseline Settings (as reviewed on the device). Personalization lives in App rules and
-        // Learning & preferences; custom Spaces are created and managed from the Spaces tab.
-        item { SectionLabel("Riyo", Modifier.padding(start = 4.dp)) }
-        item { NavRow("Your attention profile", "Who and what matters to you, and what you've told Riyo") { nav.to(Routes.PROFILE) } }
-        item { NavRow("Behaviour & privacy", "What Srio measures about your phone use, and every switch for it") { nav.to(Routes.BEHAVIOUR) } }
-        item { NavRow("Privacy Center", "What Riyo stores, retention, delete everything") { nav.to(Routes.PRIVACY) } }
-        item { NavRow("Attention & modes", "What each mode does, and how it treats your Spaces") { nav.to(Routes.MODES) } }
-        item { NavRow("Apps & notifications", "Each app's default attention, Space and collection") { nav.to(Routes.APPS) } }
-        item { NavRow("Learning & preferences", "What Riyo has learned from you, and your rules") { nav.to(Routes.LEARNING) } }
-        item { NavRow("Insights", "How much noise Riyo kept away") { nav.to(Routes.INSIGHTS) } }
-        item { NavRow("Notification access", "Why Riyo needs it and how to manage it") { nav.to(Routes.ACCESS) } }
-        // Developer-only: debug builds show validation metrics; release builds never include this row.
-        if (isDebuggable) {
-            item { NavRow("Diagnostics (developer)", "Validation counts, false-positive and false-negative candidates") { nav.to(Routes.DIAGNOSTICS) } }
+        // Control, grouped as on the reference board. Custom Spaces are managed from the Spaces tab.
+        item { com.riyo.app.ui.design.RiyoSectionHeader("Attention") }
+        item {
+            RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Attention & modes", "Priorities, Spaces and quiet periods") { nav.to(Routes.MODES) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.coral, "People & your profile", "Who and what matters to you") { nav.to(Routes.PROFILE) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Apps & notifications", "Each app's attention, Space and collection") { nav.to(Routes.APPS) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.olive, "Learning & rules", "What Riyo has learned from you") { nav.to(Routes.LEARNING) }
+            }
+        }
+        item { com.riyo.app.ui.design.RiyoSectionHeader("Behaviour") }
+        item {
+            RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Srio, c.aqua, "Behaviour", "Measurement, experiments, history") { nav.to(Routes.BEHAVIOUR) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Pattern, c.teal, "Insights", "How much noise Riyo kept away") { nav.to(Routes.INSIGHTS) }
+            }
+        }
+        item { com.riyo.app.ui.design.RiyoSectionHeader("Privacy") }
+        item {
+            RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Privacy, c.deepTeal, "Privacy", "Sensitive content, retention, clear data") { nav.to(Routes.PRIVACY) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Safety, c.teal, "Notification access", "Why Riyo needs it and how to manage it") { nav.to(Routes.ACCESS) }
+            }
+        }
+        item { com.riyo.app.ui.design.RiyoSectionHeader("Appearance") }
+        item {
+            RiyoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.riyo.app.ui.design.RiyoIconTile(com.riyo.app.ui.design.RiyoGlyphs.Appearance, c.terracotta, size = 44.dp)
+                    Spacer(Modifier.width(com.riyo.app.ui.theme.RiyoSpacing.m))
+                    Column {
+                        Text("Theme", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text("Warm light, deep-teal dark, or follow your phone", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                }
+                Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.s))
+                Row(horizontalArrangement = Arrangement.spacedBy(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                    listOf("SYSTEM" to "System", "LIGHT" to "Light", "DARK" to "Dark").forEach { (key, label) ->
+                        com.riyo.app.ui.design.RiyoChip(label, s.themeMode == key, onClick = { vm.setThemeMode(key) })
+                    }
+                }
+            }
+        }
+        item { com.riyo.app.ui.design.RiyoSectionHeader("System") }
+        item {
+            RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Data, c.brown, "Data & storage", "What Riyo keeps, and for how long") { nav.to(Routes.PRIVACY) }
+                // Developer-only: debug builds show validation metrics; release builds never include this row.
+                if (isDebuggable) com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Diagnostics, c.olive, "Diagnostics", "Developer counts (debug builds only)") { nav.to(Routes.DIAGNOSTICS) }
+            }
         }
 
         item { SectionLabel("Behavior", Modifier.padding(start = 4.dp)) }
@@ -200,10 +243,12 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         }
 
         item {
-            Column(Modifier.fillMaxWidth().padding(top = 28.dp, start = 4.dp)) {
-                Text("Riyo ${BuildConfigInfo.VERSION}", style = MaterialTheme.typography.titleSmall)
-                Text("Less noise. More meaning.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // About Riyo: the approved stacked logo (emblem only on dark), version, tagline.
+            Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                com.riyo.app.ui.design.RiyoLogo(com.riyo.app.ui.design.LogoVariant.STACKED, height = 132.dp)
+                Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.s))
+                Text("Riyo ${BuildConfigInfo.VERSION}", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(androidx.compose.ui.res.stringResource(com.riyo.app.R.string.tagline), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 TextButton(onClick = { vm.replayOnboarding(); nav.restartOnboarding() }, modifier = Modifier.padding(top = 4.dp)) {
                     Text("Show introduction again")
                 }

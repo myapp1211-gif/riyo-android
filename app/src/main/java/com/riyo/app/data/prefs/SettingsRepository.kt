@@ -43,6 +43,8 @@ data class RiyoSettings(
     val profilePromptDone: Boolean = false,
     /** Phase 3A: Behaviour measurement (Srio). Off until the user sets it up. */
     val behaviour: BehaviourSettings = BehaviourSettings(),
+    /** Phase 3D: SYSTEM (follow the phone), LIGHT or DARK. */
+    val themeMode: String = "SYSTEM",
 )
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
@@ -123,6 +125,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val modeHistory = stringSetPreferencesKey("mode_history")
         val modeHistorySince = longPreferencesKey("mode_history_since")
         val allowSuggestions = booleanPreferencesKey("behaviour_allow_suggestions")
+        val themeMode = stringPreferencesKey("theme_mode")
         val allowHold = booleanPreferencesKey("behaviour_allow_hold")
         val experimentDays = intPreferencesKey("behaviour_experiment_days")
         val quietWindow = stringPreferencesKey("behaviour_quiet_window")
@@ -149,6 +152,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             ),
             useContacts = p[Keys.useContacts] ?: false,
             profilePromptDone = p[Keys.profilePromptDone] ?: false,
+            themeMode = p[Keys.themeMode] ?: "SYSTEM",
             behaviour = BehaviourSettings(
                 enabled = p[Keys.behaviourEnabled] ?: false,
                 perAppDetail = p[Keys.behaviourPerApp] ?: true,
@@ -213,6 +217,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val periods = (closed + ModePeriod(AttentionMode.fromName(p[Keys.mode]).name, currentSince, now)).sortedBy { it.start }
         return ModeHistory(minOf(since, periods.minOf { it.start }), periods)
     }
+
+    suspend fun setThemeMode(mode: String) = store.edit { it[Keys.themeMode] = mode }
 
     suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }
     suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }

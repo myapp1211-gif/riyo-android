@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="riyo_launcher_bg">#1E3F3B</color>
-    <color name="riyo_window_bg">#F6F5F1</color>
+    <!-- Only what Android draws before Compose (launcher, splash, window). Everything else: ui/design/RiyoTokens.kt. -->
+    <color name="riyo_launcher_bg">#FDF6EB</color>
+    <color name="riyo_window_bg">#F9F3E9</color>
+    <color name="riyo_window_bg_dark">#0E1B1C</color>
 </resources>

@@ -1,0 +1,144 @@
+package com.riyo.app.ui
+
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.engine.DemoData
+import com.riyo.app.domain.engine.PrivacyPresentationPolicy
+import com.riyo.app.domain.engine.ThreadSummary
+import com.riyo.app.domain.engine.AttentionThread
+import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.ui.design.RiyoThreadCard
+import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Phase 3D UI tests: the redesigned screens, driven through the real app with SYNTHETIC demo data.
+ * The key property: collapsed UI (Home, Spaces, thread cards) never renders message text.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class RiyoUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
+
+    private fun grantAccess(on: Boolean) = Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
+        if (on) "${app.packageName}/com.riyo.app.service.RiyoNotificationListener" else "")
+
+    private fun start(dark: Boolean = false, demo: Boolean = true, access: Boolean = true) {
+        grantAccess(access)
+        runBlocking {
+            app.container.settings.setOnboardingDone(true)
+            if (demo) app.container.repository.loadDemoData()
+        }
+        compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
+        if (demo) compose.waitUntil(15_000) { compose.onAllNodes(hasText("Now")).fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(1_000)
+    }
+
+    /** Every text currently in the semantics tree. */
+    private fun allText(): List<String> = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().flatMap { root ->
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+            (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()) + n.children.flatMap(::walk)
+        walk(root)
+    }
+
+    /** Distinctive message bodies of the synthetic demo notifications (what must never be on a collapsed screen). */
+    private val bodies = DemoData.generate(System.currentTimeMillis()).map { it.text }.filter { it.length > 25 }.map { it.take(25) }
+
+    private fun assertNoContent(where: String) {
+        val shown = allText().joinToString("\n")
+        bodies.forEach { b -> assertFalse("$where shows message text: \"$b\"", shown.contains(b)) }
+        assertFalse("$where shows a full phone number", Regex("""\+\d{2} ?\d{5} ?\d{5}""").containsMatchIn(shown))
+    }
+
+    private fun tab(label: String) {
+        compose.onAllNodes(hasText(label)).onLast().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+    }
+
+    @Test fun homeRendersThreadCardsWithoutMessageText() {
+        start()
+        assertTrue(allText().any { it == "Handled" })
+        assertTrue(allText().any { it == "Not important" })
+        assertNoContent("Home")
+        runCatching { compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Today")) }
+        assertNoContent("Home (scrolled)")
+    }
+
+    @Test fun spacesAreStatisticsFirst() {
+        start()
+        tab("Spaces")
+        assertTrue(allText().any { it.endsWith("notifications") })
+        assertNoContent("Spaces")
+    }
+
+    @Test fun threadDetailHidesContentUntilRevealed() {
+        start()
+        val thread = compose.onAllNodes(hasText("new messages", substring = true)).fetchSemanticsNodes()
+        if (thread.isEmpty()) return                                                  // demo has no multi-message thread in NOW
+        compose.onAllNodes(hasText("new messages", substring = true)).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        assertTrue(allText().any { it == "Message content is hidden." })
+        assertNoContent("Thread (before reveal)")
+        compose.onAllNodes(hasText("Reveal")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(800)
+        assertTrue(allText().any { it == "Messages are showing" })
+    }
+
+    @Test fun navigationReachesEveryTopLevelScreen() {
+        start()
+        tab("Spaces"); assertTrue(allText().contains("Spaces"))
+        tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))
+        tab("Settings"); assertTrue(allText().contains("Control how Riyo works for you."))
+        tab("Home"); assertTrue(allText().contains("Now"))
+    }
+
+    @Test fun darkThemeRendersTheSameScreens() {
+        start(dark = true)
+        assertNoContent("Home (dark)")
+        tab("Settings"); assertTrue(allText().contains("Attention & modes"))
+    }
+
+    @Test fun permissionIsExplainedBeforeItIsRequested() {
+        start(demo = false, access = false)
+        val t = allText()
+        assertTrue(t.contains("Notification access"))
+        assertTrue(t.any { it.startsWith("Riyo needs to see incoming notifications") })
+        assertTrue(t.contains("Continue"))
+    }
+
+    @Test fun threadCardTakesOnlyASafeSummary() {
+        val secret = "zq-private-body 482913 https://example.test"
+        val n = com.riyo.app.domain.Fixtures.note(level = PriorityLevel.IMPORTANT, title = "+91 90000 12345", sender = "+91 90000 12345",
+            text = secret, app = "WhatsApp Business", pkg = "com.whatsapp.w4b")
+        val t = AttentionThread("p:x", n, listOf(n, n.copy(id = 99)))
+        compose.setContent {
+            RiyoTheme {
+                RiyoThreadCard(ThreadSummary.of(t, System.currentTimeMillis(), { "6:41 PM" }), n.packageName, t.level, t.count, {}, {}, {})
+            }
+        }
+        val shown = allText().joinToString("\n")
+        assertFalse(shown.contains("zq-private-body")); assertFalse(shown.contains("482913")); assertFalse(shown.contains("example.test"))
+        assertFalse(shown.contains("90000 12345"))
+        assertTrue(shown.contains(PrivacyPresentationPolicy.mask("+91 90000 12345")))
+        assertTrue(shown.contains("2 new messages"))
+    }
+}

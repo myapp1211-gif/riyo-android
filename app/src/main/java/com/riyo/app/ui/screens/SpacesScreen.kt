@@ -1,10 +1,17 @@
 package com.riyo.app.ui.screens
+import androidx.compose.foundation.shape.RoundedCornerShape
+
+import com.riyo.app.ui.components.glyph
+import com.riyo.app.ui.theme.tint
+import com.riyo.app.ui.theme.RiyoTheme
+import com.riyo.app.ui.theme.RiyoSpacing
+import com.riyo.app.ui.theme.RiyoRadius
+
+import com.riyo.app.ui.design.RiyoIcons
 
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.text.style.TextOverflow
 import com.riyo.app.ui.components.AppIcon
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.ExpandLess
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.SpaceThread
 import com.riyo.app.domain.engine.SpaceStats
@@ -21,28 +28,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.riyo.app.domain.engine.SpaceSummary
 import com.riyo.app.domain.model.SpaceIcons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -98,14 +87,7 @@ fun SpacesScreen(nav: Nav) {
     val colors = LocalRiyoColors.current
     var creating by remember { mutableStateOf(false) }
 
-    RiyoScaffold(title = "Spaces", onBack = null) {
-        item {
-            Text(
-                "What's happening across your life in the last 24 hours, as counts, never message text. Tap a Space to see its conversations and events.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-        }
+    RiyoScaffold(title = "Spaces", onBack = null, subtitle = "Your digital life, organized. The last 24 hours, as counts, never message text.") {
         // Riyo's Spaces, then yours, then "+ Create Space": one grid, one card style.
         val cells: List<SpaceSummary?> = state.spaces + null
         items(cells.chunked(2), key = { row -> row.joinToString { it?.id ?: "create" } }) { row ->
@@ -119,15 +101,15 @@ fun SpacesScreen(nav: Nav) {
         }
         item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp)) }
         item {
-            ShortcutRow(ImportantIcon, colors.critical, "Needs attention", "${state.attentionCount} open") { nav.tab(Routes.HOME) }
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Important, colors.critical, "Needs attention", "${state.attentionCount} open") { nav.tab(Routes.HOME) }
         }
         item {
-            ShortcutRow(FilteredIcon, colors.low, "Low priority & filtered", "${state.filteredCount} held back") {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Quiet, colors.low, "Low priority & filtered", "${state.filteredCount} held back") {
                 nav.space(VirtualCategory.FILTERED)
             }
         }
         item {
-            ShortcutRow(Icons.Outlined.History, colors.low, "History", "Everything Riyo kept, including handled") {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.History, colors.low, "History", "Everything Riyo kept, including handled") {
                 nav.to(Routes.HISTORY)
             }
         }
@@ -142,18 +124,8 @@ fun SpacesScreen(nav: Nav) {
 }
 
 @Composable
-private fun ShortcutRow(icon: ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit) {
-    RiyoCard(onClick = onClick, contentPadding = PaddingValues(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryBadge(icon, tint)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun ShortcutRow(icon: com.riyo.app.ui.design.RiyoGlyph, tint: Color, title: String, subtitle: String, onClick: () -> Unit) {
+    com.riyo.app.ui.design.RiyoSettingsRow(icon, tint, title, subtitle, onClick = onClick)
 }
 
 /** One Space: chronological, searchable, with quick teaching actions on every row. */
@@ -211,7 +183,7 @@ fun SpaceDetailScreen(nav: Nav) {
                     }
                 }) {
                     Icon(
-                        if (muted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
+                        if (muted) RiyoIcons.Quiet else RiyoIcons.Notification,
                         contentDescription = if (muted) "Unmute Space" else "Mute Space",
                     )
                 }
@@ -219,23 +191,23 @@ fun SpaceDetailScreen(nav: Nav) {
             // Only your own Spaces can be renamed, reordered or deleted; Riyo's Spaces are fixed.
             if (custom != null) {
                 Box {
-                    IconButton(onClick = { manageOpen = true }) { Icon(Icons.Outlined.MoreVert, "Manage Space") }
+                    IconButton(onClick = { manageOpen = true }) { Icon(RiyoIcons.More, "Manage Space") }
                     DropdownMenu(expanded = manageOpen, onDismissRequest = { manageOpen = false }) {
-                        DropdownMenuItem(text = { Text("Rename or change icon") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        DropdownMenuItem(text = { Text("Rename or change icon") }, leadingIcon = { Icon(RiyoIcons.Edit, null) },
                             onClick = { manageOpen = false; vm.editProblem.value = null; editing = true })
-                        DropdownMenuItem(text = { Text("Move earlier") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) },
+                        DropdownMenuItem(text = { Text("Move earlier") }, leadingIcon = { Icon(RiyoIcons.ChevronUp, null) },
                             enabled = (position?.first ?: 0) > 0, onClick = { manageOpen = false; vm.moveSpace(-1) })
-                        DropdownMenuItem(text = { Text("Move later") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null) },
+                        DropdownMenuItem(text = { Text("Move later") }, leadingIcon = { Icon(RiyoIcons.ChevronDown, null) },
                             enabled = position?.let { it.first < it.second - 1 } == true, onClick = { manageOpen = false; vm.moveSpace(+1) })
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Delete Space") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                        DropdownMenuItem(text = { Text("Delete Space") }, leadingIcon = { Icon(RiyoIcons.Delete, null) },
                             onClick = { manageOpen = false; confirmDelete = true })
                     }
                 }
             }
         },
         header = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column {
                 (vm.category?.description ?: custom?.let { "Your Space. Riyo files things here only when you move them here or add a rule." })?.let {
                     Text(
                         it,
@@ -248,17 +220,18 @@ fun SpaceDetailScreen(nav: Nav) {
                     value = query,
                     onValueChange = { vm.query.value = it },
                     placeholder = { Text("Search $title") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    leadingIcon = { Icon(RiyoIcons.Search, null) },
                     trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Outlined.Close, "Clear") }
+                        if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(RiyoIcons.Close, "Clear") }
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(RiyoRadius.pill),
                     colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        unfocusedBorderColor = Color.Transparent,
+                        unfocusedContainerColor = RiyoTheme.colors.surfaceElevated,
+                        focusedContainerColor = RiyoTheme.colors.surfaceElevated,
+                        unfocusedBorderColor = RiyoTheme.colors.divider,
+                        focusedBorderColor = RiyoTheme.colors.teal,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -267,7 +240,7 @@ fun SpaceDetailScreen(nav: Nav) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ListFilter.entries.forEach { f ->
-                        FilterChip(selected = filter == f, onClick = { vm.filter.value = f }, label = { Text(f.label) })
+                        com.riyo.app.ui.design.RiyoChip(f.label, filter == f, onClick = { vm.filter.value = f })
                     }
                 }
                 if (muted) {
@@ -286,14 +259,12 @@ fun SpaceDetailScreen(nav: Nav) {
         val ov = overview
         if (vm.isSpace && query.isBlank() && filter == ListFilter.ALL && ov != null) {
             item {
-                RiyoCard {
-                    Text("Overview", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(4.dp))
-                    Text(SpaceStats.attentionLine(ov.open, ov.total), style = MaterialTheme.typography.titleMedium)
-                    (listOf(SpaceStats.notificationsLine(ov.total)) + ov.stats.map { it.text }).forEach {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                SpaceHero(
+                    glyph = custom?.let { com.riyo.app.ui.components.spaceGlyph(it.icon) } ?: (vm.category ?: com.riyo.app.domain.model.Category.OTHER).glyph(),
+                    tint = custom?.let { com.riyo.app.ui.components.spaceAccent(it.accent) } ?: (vm.category ?: com.riyo.app.domain.model.Category.OTHER).tint(),
+                    attention = SpaceStats.attentionLine(ov.open, ov.total), needs = ov.open > 0,
+                    lines = listOf(SpaceStats.notificationsLine(ov.total)) + ov.stats.map { it.text },
+                )
             }
             if (ov.total == 0) {
                 item { EmptyState("Nothing here", "Quiet is good.") }
@@ -344,35 +315,35 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
         }
     }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, "Actions") }
+        IconButton(onClick = { open = true }) { Icon(RiyoIcons.More, "Actions") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (n.isPinned) {
                 DropdownMenuItem(
-                    text = { Text("Unmark important") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
+                    text = { Text("Unmark important") }, leadingIcon = { Icon(RiyoIcons.Pin, null) },
                     onClick = { vm.setPinned(n.id, false); done("Unmarked") },
                 )
             } else {
                 DropdownMenuItem(
-                    text = { Text("Mark important") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
+                    text = { Text("Mark important") }, leadingIcon = { Icon(RiyoIcons.Pin, null) },
                     onClick = { vm.setPinned(n.id, true); done("Marked important") },
                 )
             }
             DropdownMenuItem(
-                text = { Text("Mark not important") }, leadingIcon = { Icon(Icons.Outlined.ThumbDown, null) },
+                text = { Text("Mark not important") }, leadingIcon = { Icon(RiyoIcons.NotImportant, null) },
                 onClick = { vm.notImportant(n.id); done("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") },
             )
             DropdownMenuItem(
-                text = { Text("Move to Space…") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
+                text = { Text("Move to Space…") }, leadingIcon = { Icon(RiyoIcons.Move, null) },
                 onClick = { open = false; moving = true },
             )
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Mute ${n.appName}") }, leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null) },
+                text = { Text("Mute ${n.appName}") }, leadingIcon = { Icon(RiyoIcons.Quiet, null) },
                 onClick = { vm.muteApp(n); done("${n.appName} muted. Undo in Settings → Learning") },
             )
             if (n.sender != null) {
                 DropdownMenuItem(
-                    text = { Text("Prioritize ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") }, leadingIcon = { Icon(Icons.Outlined.PersonAdd, null) },
+                    text = { Text("Prioritize ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") }, leadingIcon = { Icon(RiyoIcons.PersonAdd, null) },
                     onClick = { vm.prioritizeSender(n); done("${PrivacyPresentationPolicy.mask(n.sender.orEmpty())} will always be surfaced") },
                 )
             }
@@ -380,12 +351,12 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             val resolved = n.state == AttentionState.HANDLED || n.state == AttentionState.DISMISSED
             DropdownMenuItem(
                 text = { Text(if (resolved) "Reopen" else "Mark handled") },
-                leadingIcon = { Icon(if (resolved) Icons.Outlined.Restore else Icons.Outlined.Check, null) },
+                leadingIcon = { Icon(if (resolved) RiyoIcons.Undo else RiyoIcons.Check, null) },
                 onClick = { vm.setHandled(n.id, !resolved); done(if (resolved) "Reopened" else "Marked handled. It stays in History") },
             )
             DropdownMenuItem(
                 text = { Text("Delete from Riyo") },
-                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                leadingIcon = { Icon(RiyoIcons.Delete, null) },
                 onClick = { vm.delete(n.id); done("Deleted from Riyo") },
             )
         }
@@ -412,7 +383,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.spaceThread(
             modifier = Modifier.padding(vertical = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(t.packageName, t.appName, 32.dp)
+                AppIcon(t.packageName, t.appName, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -421,19 +392,36 @@ private fun androidx.compose.foundation.lazy.LazyListScope.spaceThread(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        (if (t.open > 0) "${t.open} need${if (t.open == 1) "s" else ""} attention · " else "") + "${t.level.label} · ${latestTime(t.latestAt)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (t.open > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        com.riyo.app.ui.design.RiyoAttentionBadge(t.level)
+                        Text(" · ${latestTime(t.latestAt)}", style = MaterialTheme.typography.labelMedium, color = RiyoTheme.colors.textMuted)
+                    }
+                    if (t.open > 0) Text("${t.open} need${if (t.open == 1) "s" else ""} attention", style = MaterialTheme.typography.labelMedium, color = RiyoTheme.colors.attention)
                 }
-                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "Close thread" else "Open thread")
+                Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, if (open) "Close thread" else "Open thread")
             }
         }
     }
     if (t.key in expanded) {
         items(t.items, key = { "ti-${t.key}-${it.id}" }) { n ->
             NotificationRow(n, onClick = { nav.notification(n.id) }, trailing = { RowMenu(n, vm, snackbar, scope) })
+        }
+    }
+}
+
+/** The top of a Space: its icon, what needs attention, and its activity as statistics (never content). */
+@Composable
+private fun SpaceHero(glyph: com.riyo.app.ui.design.RiyoGlyph, tint: Color, attention: String, needs: Boolean, lines: List<String>) {
+    val c = RiyoTheme.colors
+    com.riyo.app.ui.design.RiyoSurface {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.riyo.app.ui.design.RiyoIconTile(glyph, tint, size = 64.dp)
+            Spacer(Modifier.width(RiyoSpacing.m))
+            Column(Modifier.weight(1f)) {
+                Text("Today", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                com.riyo.app.ui.design.RiyoStatLine(attention, numberColor = if (needs) c.attention else c.teal)
+                lines.forEach { com.riyo.app.ui.design.RiyoStatLine(it) }
+            }
         }
     }
 }

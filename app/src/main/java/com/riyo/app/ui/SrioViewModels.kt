@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class SrioTab(val label: String) { TODAY("Today"), PATTERNS("Patterns"), EXPERIMENTS("Experiments"), PROGRESS("Progress") }
+enum class SrioTab(val label: String) { TODAY("Today"), WEEK("7 Days"), MONTH("30 Days") }
 
 /** An experiment with where it stands (live while active, frozen once over). */
 data class ExperimentView(

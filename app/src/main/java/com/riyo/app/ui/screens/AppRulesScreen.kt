@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,10 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,7 +76,7 @@ fun AppRulesScreen(nav: Nav) {
         item {
             OutlinedTextField(
                 value = query, onValueChange = { vm.query.value = it }, singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Search apps") },
+                leadingIcon = { Icon(RiyoIcons.Search, null) }, placeholder = { Text("Search apps") },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
         }
@@ -114,7 +112,7 @@ fun AppRulesScreen(nav: Nav) {
                                 color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(RiyoIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -199,7 +197,7 @@ private fun AppRuleSheet(
                 Box(Modifier.padding(top = 4.dp)) {
                     OutlinedButton(onClick = { spaceMenu = true }, enabled = collect, modifier = Modifier.fillMaxWidth()) {
                         Text(space?.let { "Always in ${catalog.label(it)}" } ?: "Riyo decides", Modifier.weight(1f))
-                        Icon(Icons.Outlined.ExpandMore, null)
+                        Icon(RiyoIcons.ChevronDown, null)
                     }
                     DropdownMenu(expanded = spaceMenu, onDismissRequest = { spaceMenu = false }) {
                         DropdownMenuItem(text = { Text("Riyo decides") }, onClick = { space = null; spaceMenu = false })

@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -31,9 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -130,20 +129,10 @@ fun SrioScreen(nav: Nav) {
     RiyoScaffold(
         title = "Srio",
         onBack = null,
+        subtitle = "A mirror of your digital behaviour.",
         snackbar = snackbar,
         header = if (s.loaded && s.ready) {
-            {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    SrioTab.entries.forEachIndexed { i, t ->
-                        SegmentedButton(
-                            selected = tab == t,
-                            onClick = { vm.tab.value = t },
-                            shape = SegmentedButtonDefaults.itemShape(i, SrioTab.entries.size),
-                            icon = {},
-                        ) { Text(t.label, maxLines = 1) }
-                    }
-                }
-            }
+            { com.riyo.app.ui.design.RiyoSegmented(SrioTab.entries.map { it.label }, tab.ordinal, onSelect = { vm.tab.value = SrioTab.entries[it] }) }
         } else null,
     ) {
         if (!s.loaded) return@RiyoScaffold
@@ -153,11 +142,15 @@ fun SrioScreen(nav: Nav) {
             return@RiyoScaffold
         }
         when (tab) {
-            SrioTab.TODAY -> today(s, vm, nav) { open = it }
-            SrioTab.PATTERNS -> patterns(s, vm, onTry = { vm.tab.value = SrioTab.EXPERIMENTS }) { open = it }
-            SrioTab.EXPERIMENTS -> experiments(s, vm, label, onPropose = { propose = it },
-                onNewExperiment = { picking = "experiment" }, onNewGoal = { picking = "goal" })
-            SrioTab.PROGRESS -> { trends(s); profile(s); history(s) }
+            // Today tells the story in the spec's order; 7 and 30 days show how the days have looked.
+            SrioTab.TODAY -> {
+                today(s, vm, nav) { open = it }
+                trends(s)
+                patterns(s, vm, onTry = {}) { open = it }
+                experiments(s, vm, label, onPropose = { propose = it }, onNewExperiment = { picking = "experiment" }, onNewGoal = { picking = "goal" })
+            }
+            SrioTab.WEEK -> { history(s, 7); profile(s) }
+            SrioTab.MONTH -> { history(s, 30); profile(s) }
         }
         item {
             Column(Modifier.padding(horizontal = 4.dp, vertical = 12.dp)) {
@@ -178,8 +171,8 @@ fun SrioScreen(nav: Nav) {
 
 @Composable
 private fun Question(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+    Text(text, style = MaterialTheme.typography.titleLarge, color = com.riyo.app.ui.theme.RiyoTheme.colors.textPrimary,
+        modifier = Modifier.padding(top = com.riyo.app.ui.theme.RiyoSpacing.l, bottom = 4.dp))
 }
 
 @Composable
@@ -207,10 +200,11 @@ private fun ConfidenceDot(c: Confidence) {
         Confidence.LOW -> MaterialTheme.colorScheme.outline
         Confidence.INSUFFICIENT_DATA -> MaterialTheme.colorScheme.outlineVariant
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+    val t = com.riyo.app.ui.theme.RiyoTheme.colors
+    Row(Modifier.clip(CircleShape).background(t.sandContainer).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(if (c == Confidence.HIGH || c == Confidence.MEDIUM) t.terracotta else t.outline))
         Spacer(Modifier.width(6.dp))
-        Text(c.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(c.label, style = MaterialTheme.typography.labelMedium, color = if (t.isDark) t.cream else t.brown)
     }
 }
 
@@ -224,7 +218,7 @@ private fun Section(title: String, summary: String?, startOpen: Boolean = false,
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 summary?.let { Muted(it, Modifier) }
             }
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(top = 12.dp)) { content() }
@@ -256,18 +250,11 @@ private fun Line(label: String, value: String) {
 private fun LazyListScope.today(s: SrioState, vm: SrioViewModel, nav: Nav, onInsight: (Insight) -> Unit) {
     val d = s.day
     val todayDate = LocalDate.now()
-    item {
-        Question(if (d == null || d.isToday) "Your attention today" else "Your attention on ${d.day.format(dayFormat)}")
-    }
     if (s.selectable.size > 1) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 s.selectable.forEach { day ->
-                    FilterChip(
-                        selected = (d?.day ?: todayDate) == day,
-                        onClick = { vm.select(if (day == todayDate) null else day) },
-                        label = { Text(dayName(day, todayDate)) },
-                    )
+                    com.riyo.app.ui.design.RiyoChip(dayName(day, todayDate), (d?.day ?: todayDate) == day, onClick = { vm.select(if (day == todayDate) null else day) })
                 }
             }
         }
@@ -313,25 +300,22 @@ private fun LazyListScope.today(s: SrioState, vm: SrioViewModel, nav: Nav, onIns
 
 @Composable
 private fun Overview(d: SrioDayModel, r: DayRollup?, analysis: Boolean) {
-    RiyoCard(contentPadding = PaddingValues(24.dp)) {
-        Text(if (d.isToday) "TODAY" else d.day.format(dayFormat).uppercase(), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(SrioText.duration(d.screenMs), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Light)
-        Text("screen attention · ${d.unlocks} unlocks", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        d.measuredFrom?.let { Muted("Measured since ${formatTime(it)}", Modifier) }
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Tile(r?.checks?.toString() ?: "–", "estimated checks", Modifier.weight(1f))
-            Tile(if (!analysis) "off" else r?.linked?.toString() ?: "–", "notification-linked", Modifier.weight(1f))
-            Tile(r?.switches?.toString() ?: "–", "app switches", Modifier.weight(1f))
-        }
-        val line = d.comparison ?: d.forming
-        if (line != null) {
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                Spacer(Modifier.width(10.dp))
-                Text(line, style = MaterialTheme.typography.bodyMedium)
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    com.riyo.app.ui.design.RiyoSurface(padding = PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xl)) {
+        Column {
+            Text(if (d.isToday) "Your attention today" else "Your attention on ${d.day.format(dayFormat)}",
+                style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+            // The number is the hero.
+            Text(SrioText.duration(d.screenMs), style = com.riyo.app.ui.theme.RiyoType.hero, color = c.textPrimary)
+            (d.comparison ?: d.forming)?.let { com.riyo.app.ui.design.RiyoDeltaPill(it, Modifier.padding(top = com.riyo.app.ui.theme.RiyoSpacing.xxs)) }
+            d.measuredFrom?.let { Muted("Measured since ${formatTime(it)}", Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.l))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                com.riyo.app.ui.design.RiyoStat(r?.checks?.toString() ?: "${d.unlocks}", if (r?.checks != null) "estimated checks" else "unlocks", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(36.dp).background(c.divider))
+                com.riyo.app.ui.design.RiyoStat(if (!analysis) "off" else r?.linked?.toString() ?: "–", "notification linked", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(36.dp).background(c.divider))
+                com.riyo.app.ui.design.RiyoStat(r?.switches?.toString() ?: "–", "context switches", Modifier.weight(1f))
             }
         }
     }
@@ -402,27 +386,40 @@ private fun LaneRow(lane: RhythmLane, picked: Int, onPick: (Int) -> Unit) {
 @Composable
 private fun HourChart(slots: List<HourSlot>, picked: Int, onPick: (Int) -> Unit) {
     val max = slots.maxOfOrNull { it.screenMs }?.coerceAtLeast(60_000L) ?: 60_000L
-    val cs = MaterialTheme.colorScheme
-    val colors = mapOf(DayPart.MORNING to cs.primary.copy(alpha = 0.45f), DayPart.AFTERNOON to cs.primary.copy(alpha = 0.65f),
-        DayPart.EVENING to cs.primary.copy(alpha = 0.9f), DayPart.LATE_NIGHT to cs.tertiary)
-    val track = cs.surfaceVariant.copy(alpha = 0.6f)
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
     var started by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (started) 1f else 0f, tween(700), label = "rhythm")
+    val grow by animateFloatAsState(if (started) 1f else 0f, tween(com.riyo.app.ui.theme.RiyoMotion.LONG * 2), label = "rhythm")
     LaunchedEffect(Unit) { started = true }
-    Canvas(Modifier.fillMaxWidth().height(80.dp).pointerInput(slots) {
+    val nowHour = java.time.LocalTime.now().hour
+    // The day as a landscape (the reference board's rhythm): soft hills of attention, bars per hour, the sun at now.
+    Canvas(Modifier.fillMaxWidth().height(120.dp).pointerInput(slots) {
         detectTapGestures { o -> onPick((o.x / size.width * 24).toInt().coerceIn(0, 23)) }
     }) {
         val w = size.width / 24f
-        slots.forEach { s ->
-            val x = s.hour * w + w * 0.18f
-            val bw = w * 0.64f
-            drawRoundRect(track, Offset(x, 0f), Size(bw, size.height), CornerRadius(bw / 2))
-            val h = (s.screenMs.toFloat() / max) * size.height * grow
-            if (h > 0f) {
-                val part = DayPart.entries.first { s.hour in it.hours }
-                drawRoundRect(if (s.hour == picked) cs.secondary else colors.getValue(part), Offset(x, size.height - h), Size(bw, h), CornerRadius(bw / 2))
+        val base = size.height
+        val hill = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, base)
+            val pts = (0 until 24).map { h ->
+                val v = (slots.getOrNull(h - 1)?.screenMs ?: 0L) * 0.25f + (slots.getOrNull(h)?.screenMs ?: 0L) * 0.5f + (slots.getOrNull(h + 1)?.screenMs ?: 0L) * 0.25f
+                Offset(h * w + w / 2, base - (v / max) * base * 0.8f * grow - base * 0.06f)
             }
+            lineTo(0f, pts.first().y)
+            pts.zipWithNext().forEach { (a, b) -> cubicTo((a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x, b.y) }
+            lineTo(size.width, pts.last().y); lineTo(size.width, base); close()
         }
+        drawPath(hill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.aqua.copy(alpha = 0.35f), c.aqua.copy(alpha = 0.08f)), startY = 0f, endY = base))
+        slots.forEach { s ->
+            val x = s.hour * w + w * 0.26f
+            val bw = w * 0.48f
+            val h = (s.screenMs.toFloat() / max) * base * 0.9f * grow
+            if (h > 0f) drawRoundRect(
+                if (s.hour == picked) androidx.compose.ui.graphics.SolidColor(c.terracotta)
+                else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.teal, c.teal.copy(alpha = 0.55f)), startY = base - h, endY = base),
+                Offset(x, base - h), Size(bw, h), CornerRadius(bw / 2))
+        }
+        val sx = nowHour * w + w / 2
+        drawCircle(c.sun.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = Offset(sx, 14.dp.toPx()))
+        drawCircle(c.sun, radius = 7.dp.toPx(), center = Offset(sx, 14.dp.toPx()))
     }
 }
 
@@ -450,14 +447,20 @@ private fun HourDetail(h: HourSlot, lanes: List<RhythmLane>) {
 /** The one observation (if any): templated, with its confidence, opening to the evidence. */
 @Composable
 private fun Observation(i: Insight, onOpen: () -> Unit) {
-    RiyoCard(onClick = onOpen) {
-        Text("ONE OBSERVATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(4.dp))
-        Text(i.title, style = MaterialTheme.typography.titleMedium)
-        Text(i.summary, style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { ConfidenceDot(i.confidence) }
-            TextButton(onClick = onOpen) { Text("See why") }
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    com.riyo.app.ui.design.RiyoSurface(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.Top) {
+            com.riyo.app.ui.design.RiyoIconTile(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.teal, size = 44.dp)
+            Spacer(Modifier.width(com.riyo.app.ui.theme.RiyoSpacing.s))
+            Column(Modifier.weight(1f)) {
+                Text("Something I noticed", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(i.title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                Text(i.summary, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { ConfidenceDot(i.confidence) }
+                    TextButton(onClick = onOpen) { Text("See why") }
+                }
+            }
         }
     }
 }
@@ -548,7 +551,7 @@ private fun CategoryRow(c: CategoryLine, color: Color, expanded: Boolean, onClic
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(SrioText.duration(c.foregroundMs), style = MaterialTheme.typography.titleSmall)
-        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.padding(start = 6.dp).size(20.dp),
+        Icon(if (expanded) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, null, Modifier.padding(start = 6.dp).size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -685,7 +688,7 @@ private fun PatternRow(p: BehaviourPattern, i: Insight, onOpen: () -> Unit, onHi
                 Text(i.title, style = MaterialTheme.typography.titleMedium)
                 Box(Modifier.padding(top = 4.dp)) { ConfidenceDot(p.confidence) }
             }
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (p.startHour != null && p.endHour != null) {
             Spacer(Modifier.height(10.dp))
@@ -770,13 +773,13 @@ private fun Dimension(d: ProfileDimension) {
 
 // ====================================================================== HISTORY
 
-private fun LazyListScope.history(s: SrioState) {
-    item { Question("How your days have looked") }
+private fun LazyListScope.history(s: SrioState, range: Int) {
+    item { Question(if (range <= 7) "Your last 7 days" else "Your last 30 days") }
     if (s.history.isEmpty()) {
         item { RiyoCard { Text(SrioText.NOT_ENOUGH, style = MaterialTheme.typography.bodyMedium) } }
         return
     }
-    item { HistoryChart(s.history) }
+    item(key = "chart-$range") { HistoryChart(s.history.take(range)) }
     item { SectionLabel("Weekdays and weekends, described separately", Modifier.padding(start = 4.dp, top = 8.dp)) }
     item {
         RiyoCard {
@@ -796,7 +799,7 @@ private fun LazyListScope.history(s: SrioState) {
     item { SectionLabel("Day by day", Modifier.padding(start = 4.dp, top = 8.dp)) }
     item {
         RiyoCard {
-            s.history.take(14).forEach { h -> HistoryRow(h) }
+            s.history.take(range).forEach { h -> HistoryRow(h) }
             Muted("– = not measured that day. * = only partly measured.", Modifier.padding(top = 8.dp))
         }
     }
@@ -804,16 +807,10 @@ private fun LazyListScope.history(s: SrioState) {
 
 @Composable
 private fun HistoryChart(days: List<HistoryDay>) {
-    var thirty by rememberSaveable { mutableStateOf(false) }
-    val ordered = (if (thirty) days else days.take(7)).reversed()
+    val ordered = days.reversed()
     RiyoCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Screen attention", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (days.size > 7) {
-                FilterChip(!thirty, { thirty = false }, { Text("7 days") })
-                Spacer(Modifier.width(6.dp))
-                FilterChip(thirty, { thirty = true }, { Text("30 days") })
-            }
         }
         val avg = if (ordered.isEmpty()) 0L else ordered.map { it.screenMs }.average().toLong()
         Muted("Average ${SrioText.duration(avg)} a day over ${ordered.size} day${if (ordered.size == 1) "" else "s"} (dashed line)", Modifier)

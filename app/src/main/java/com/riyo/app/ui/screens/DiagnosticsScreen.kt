@@ -85,7 +85,7 @@ fun DiagnosticsScreen(nav: Nav) {
         item {
             Metrics(
                 "Handled" to report.handled, "Not important" to report.dismissed, "Expired" to report.expired,
-                "👍" to report.thumbsUp, "👎" to report.thumbsDown, "Moved to another Space" to report.corrections,
+                "More like this" to report.thumbsUp, "Less like this" to report.thumbsDown, "Moved to another Space" to report.corrections,
             )
         }
         item { SectionLabel("By Space", Modifier.padding(start = 4.dp)) }

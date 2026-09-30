@@ -1,5 +1,7 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,8 +63,8 @@ fun HistoryScreen(nav: Nav) {
                     value = query,
                     onValueChange = { vm.query.value = it },
                     placeholder = { Text("Search history") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
+                    leadingIcon = { Icon(RiyoIcons.Search, null) },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(RiyoIcons.Close, "Clear") } },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     shape = MaterialTheme.shapes.medium,
@@ -91,7 +90,7 @@ fun HistoryScreen(nav: Nav) {
                     "Nothing here",
                     when {
                         query.isNotBlank() -> "No matches for “$query”."
-                        filter == HistoryFilter.HANDLED -> "Items you mark ✓ Handled on Home stay here."
+                        filter == HistoryFilter.HANDLED -> "Items you mark Handled on Home stay here."
                         else -> "New notifications will be kept here for ${state.retentionDays} days."
                     },
                 )

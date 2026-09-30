@@ -1,5 +1,7 @@
 package com.riyo.app.ui
 
+import com.riyo.app.ui.design.RiyoIcons
+
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -9,11 +11,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Timelapse
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -81,13 +78,11 @@ object Routes {
     fun thread(tid: String) = "thread/" + android.net.Uri.encode(tid)
 }
 
-private data class TopLevel(val route: String, val label: String, val icon: ImageVector)
-
 private val topLevel = listOf(
-    TopLevel(Routes.HOME, "Home", Icons.Outlined.Home),
-    TopLevel(Routes.SPACES, "Spaces", Icons.Outlined.GridView),
-    TopLevel(Routes.SRIO, "Srio", Icons.Outlined.Timelapse),
-    TopLevel(Routes.SETTINGS, "Settings", Icons.Outlined.Settings),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SPACES, "Spaces", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Srio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SETTINGS, "Settings", com.riyo.app.ui.design.RiyoGlyphs.Settings),
 )
 
 /** Simple navigation actions passed to screens so they stay free of NavController. */
@@ -141,19 +136,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showBar) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
-                    topLevel.forEach { item ->
-                        NavigationBarItem(
-                            selected = currentRoute == item.route,
-                            onClick = { nav.tab(item.route) },
-                            icon = { Icon(item.icon, contentDescription = null) },
-                            label = { Text(item.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                        )
-                    }
-                }
+                com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) })
             }
         },
     ) { padding ->
@@ -161,10 +144,11 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             navController = controller,
             startDestination = start,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            enterTransition = { fadeIn(tween(220)) },
-            exitTransition = { fadeOut(tween(160)) },
-            popEnterTransition = { fadeIn(tween(220)) },
-            popExitTransition = { fadeOut(tween(160)) },
+            // Calm: a fade with a small rise, never a slide or a bounce. Android's "remove animations" makes these instant.
+            enterTransition = { fadeIn(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) + androidx.compose.animation.slideInVertically(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) { it / 40 } },
+            exitTransition = { fadeOut(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) },
+            popEnterTransition = { fadeIn(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) },
+            popExitTransition = { fadeOut(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) + androidx.compose.animation.slideOutVertically(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) { it / 40 } },
         ) {
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)

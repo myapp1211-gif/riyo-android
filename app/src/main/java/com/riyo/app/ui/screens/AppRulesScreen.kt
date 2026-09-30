@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -37,6 +41,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.AppAttention
 import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.Rule
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleScope
 import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.ui.AppRow
 import com.riyo.app.ui.AppRulesViewModel
@@ -47,32 +54,44 @@ import com.riyo.app.ui.components.EmptyState
 import com.riyo.app.ui.components.RiyoCard
 
 /**
- * App rules (the existing Settings screen, expanded): per app, where its notifications go,
- * how much attention they get, and whether Riyo collects them. Tap an app to change it.
+ * Settings → Apps & notifications (the existing App rules screen, extended in 2C V2). The apps Riyo
+ * has seen, each with a default attention level, Space and collection choice. A default, not a
+ * verdict: people and conversations can have their own settings, and Riyo still reads each message.
  */
 @Composable
 fun AppRulesScreen(nav: Nav) {
     val vm: AppRulesViewModel = viewModel(factory = RiyoViewModels.Factory)
     val apps by vm.apps.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
-    var open by remember { mutableStateOf<AppRow?>(null) }
+    val query by vm.query.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf<String?>(null) }
 
-    RiyoScaffold(title = "App rules", onBack = nav::back) {
+    RiyoScaffold(title = "Apps & notifications", onBack = nav::back) {
         item {
             Text(
-                "Riyo decides by default. For any app you can choose its Space, give it more or less attention, " +
-                    "or stop collecting it. Tap an app to change it.",
+                "Set the default attention level for each app. Riyo can still understand individual messages and events, " +
+                    "and people or conversations can have their own settings.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { vm.query.value = it }, singleLine = true,
+                leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Search apps") },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            )
+        }
         val list = apps ?: return@RiyoScaffold
         if (list.isEmpty()) {
-            item { EmptyState("No apps yet", "Apps appear here once they send a notification.") }
+            item {
+                EmptyState(if (query.isBlank()) "No apps yet" else "No matching apps",
+                    if (query.isBlank()) "Apps appear here once they send a notification." else "Try another name.")
+            }
         }
         items(list, key = { it.packageName }) { row ->
             RiyoCard(
-                onClick = { open = row },
+                onClick = { open = row.packageName },
                 contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                 modifier = Modifier.padding(vertical = 4.dp),
             ) {
@@ -87,8 +106,12 @@ fun AppRulesScreen(nav: Nav) {
                             color = if (row.state.hasRule) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (row.state.collect) {
-                            Text("${row.count} stored · ${row.filtered} kept quiet", style = MaterialTheme.typography.bodySmall,
+                            Text("${row.count} seen · ${row.filtered} kept quiet", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (row.state.personalRules.isNotEmpty()) {
+                            Text("Some people or conversations have their own settings", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -97,16 +120,32 @@ fun AppRulesScreen(nav: Nav) {
         }
     }
 
-    open?.let { row ->
+    // Look the row up live so the sheet reflects removals made inside it.
+    apps?.firstOrNull { it.packageName == open }?.let { row ->
         AppRuleSheet(row, catalog, onDismiss = { open = null },
             onSave = { space, attention, collect -> vm.apply(row, space, attention, collect); open = null },
-            onRemove = { vm.remove(row); open = null })
+            onRemove = { vm.remove(row); open = null },
+            onRemovePersonal = vm::removePersonalRule)
     }
 }
 
+/** "Mom · Priority", "Sales Team (conversation) · Quiet". */
+private fun personalLine(rule: Rule): String {
+    val who = rule.sender ?: rule.label
+    val kind = if (rule.scope == RuleScope.CONVERSATION) "$who (conversation)" else who
+    val treatment = when (rule.action) {
+        RuleAction.PRIORITIZE -> "Priority"
+        RuleAction.QUIET -> "Quiet"
+        RuleAction.MUTE -> "Ignore"
+        else -> "Normal"
+    }
+    return "$kind · $treatment"
+}
+
 /**
- * App rule: Space, Attention, Collection, status, Remove rule. Three plain choices, no rule builder.
- * Muting never hides possible fraud, failed payments or security alerts; the sheet says so.
+ * The app sheet: Attention (Priority / Normal / Quiet / Ignore), the people and conversations with
+ * their own settings, Space and Collection. Ignore and Quiet never hide possible fraud, failed
+ * payments or security alerts; the sheet says so.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,6 +155,7 @@ private fun AppRuleSheet(
     onDismiss: () -> Unit,
     onSave: (spaceId: String?, attention: AppAttention, collect: Boolean) -> Unit,
     onRemove: () -> Unit,
+    onRemovePersonal: (Rule) -> Unit,
 ) {
     var space by remember { mutableStateOf(row.state.spaceId) }
     var attention by remember { mutableStateOf(row.state.attention) }
@@ -126,7 +166,35 @@ private fun AppRuleSheet(
         onDismissRequest = onDismiss,
         title = { Text(row.appName) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Attention", style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    AppAttention.entries.forEachIndexed { i, a ->
+                        SegmentedButton(
+                            selected = attention == a, enabled = collect, onClick = { attention = a },
+                            shape = SegmentedButtonDefaults.itemShape(i, AppAttention.entries.size),
+                        ) { Text(a.label, maxLines = 1) }
+                    }
+                }
+                if (collect) {
+                    Text(attention.explain, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+
+                if (row.state.personalRules.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("People and conversations", style = MaterialTheme.typography.labelLarge)
+                    Text("These have their own settings, which win over the app's.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    row.state.personalRules.forEach { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(personalLine(r), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRemovePersonal(r) }) { Text("Remove") }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
                 Text("Space", style = MaterialTheme.typography.labelLarge)
                 Box(Modifier.padding(top = 4.dp)) {
                     OutlinedButton(onClick = { spaceMenu = true }, enabled = collect, modifier = Modifier.fillMaxWidth()) {
@@ -149,22 +217,6 @@ private fun AppRuleSheet(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("Attention", style = MaterialTheme.typography.labelLarge)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    AppAttention.entries.forEachIndexed { i, a ->
-                        SegmentedButton(
-                            selected = attention == a, enabled = collect, onClick = { attention = a },
-                            shape = SegmentedButtonDefaults.itemShape(i, AppAttention.entries.size),
-                        ) { Text(a.label) }
-                    }
-                }
-                if (attention == AppAttention.IGNORE && collect) {
-                    Text("Possible fraud, failed payments and security alerts still come through.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp))
-                }
-
-                Spacer(Modifier.height(14.dp))
                 Text("Collection", style = MaterialTheme.typography.labelLarge)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     SegmentedButton(selected = collect, onClick = { collect = true }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Collect") }
@@ -177,10 +229,10 @@ private fun AppRuleSheet(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text(if (row.state.hasRule) "Rule status: Active" else "Rule status: none, Riyo decides",
+                Text(if (row.state.hasRule) "App setting: active" else "App setting: none, Riyo decides",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (row.state.hasRule) {
-                    TextButton(onClick = onRemove, contentPadding = PaddingValues(0.dp)) { Text("Remove rule") }
+                    TextButton(onClick = onRemove, contentPadding = PaddingValues(0.dp)) { Text("Reset this app") }
                 }
             }
         },

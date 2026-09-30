@@ -25,6 +25,7 @@ import com.riyo.app.domain.engine.SpaceLearning
 import com.riyo.app.domain.engine.AppAttention
 import com.riyo.app.domain.engine.AppRuleState
 import com.riyo.app.domain.engine.AppRules
+import com.riyo.app.domain.engine.PrioritySuggestion
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.CustomSpace
 import com.riyo.app.domain.model.ModeContext
@@ -38,6 +39,7 @@ import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.domain.model.SpaceIds
 import kotlinx.coroutines.flow.Flow
 import com.riyo.app.domain.engine.ValidationMetrics
+import com.riyo.app.domain.engine.LearningCounts
 import com.riyo.app.domain.engine.ValidationReport
 import com.riyo.app.domain.engine.SpaceSuggestion
 import kotlinx.coroutines.flow.flatMapLatest
@@ -210,8 +212,11 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
     val report: StateFlow<ValidationReport?> =
-        combine(c.repository.observeAll(), c.repository.observeStats(), c.settings.settings, minuteTicker) { all, stats, prefs, now ->
-            ValidationMetrics.compute(all, stats, now, mode = prefs.mode)
+        combine(
+            c.repository.observeAll(), c.repository.observeStats(), c.settings.settings, minuteTicker,
+            combine(c.repository.observeRules(), c.repository.observeLearningRows()) { rules, rows -> LearningCounts.of(rules, rows) },
+        ) { all, stats, prefs, now, learning ->
+            ValidationMetrics.compute(all, stats, now, mode = prefs.mode, learning = learning)
         }.stateIn(viewModelScope, WhileSubscribed, null)
 }
 
@@ -358,6 +363,8 @@ data class RuleState(
     val senderPrioritized: Boolean = false,
     val senderMuted: Boolean = false,
     val typeIgnored: Boolean = false,
+    val conversationPrioritized: Boolean = false,
+    val conversationMuted: Boolean = false,
 )
 
 class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
@@ -382,8 +389,37 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
             typeIgnored = has(RuleScope.APP_CATEGORY, RuleAction.MUTE) {
                 it.packageName == n.packageName && it.spaceKey == n.spaceId
             },
+            conversationPrioritized = conversationRule(n, rules, RuleAction.PRIORITIZE),
+            conversationMuted = conversationRule(n, rules, RuleAction.MUTE),
         )
     }.stateIn(viewModelScope, WhileSubscribed, RuleState())
+
+    private fun conversationRule(n: RiyoNotification, rules: List<Rule>, action: RuleAction): Boolean {
+        val conv = n.conversation?.takeIf { it.isGroup } ?: return false
+        return rules.any { it.scope == RuleScope.CONVERSATION && it.action == action && it.packageName == n.packageName && it.sender.equals(conv.name, true) }
+    }
+
+    /** Prioritize (or with [action] = MUTE, ignore) this group conversation; tapping again removes it. */
+    fun toggleConversation(action: RuleAction = RuleAction.PRIORITIZE) = viewModelScope.launch {
+        val n = notification.value ?: return@launch
+        val conv = n.conversation?.takeIf { it.isGroup } ?: return@launch
+        val active = if (action == RuleAction.MUTE) rules.value.conversationMuted else rules.value.conversationPrioritized
+        c.repository.setAttentionFor(RuleScope.CONVERSATION, n.packageName, n.appName, conv.name, if (active) null else action)
+    }
+
+    /** The "treat as important?" question for this item's person or conversation, if Riyo has one. */
+    val prioritySuggestion: StateFlow<PrioritySuggestion?> = combine(notification, c.repository.observePrioritySuggestions()) { n, list ->
+        if (n == null) null
+        else list.firstOrNull { s ->
+            s.packageName == n.packageName && (
+                (s.isConversation && n.conversation?.takeIf { it.isGroup }?.name.equals(s.name, true)) ||
+                    (!s.isConversation && n.sender.equals(s.name, true))
+                )
+        }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun acceptPrioritySuggestion(s: PrioritySuggestion) = viewModelScope.launch { c.repository.acceptPrioritySuggestion(s) }
+    fun declinePrioritySuggestion(s: PrioritySuggestion) = viewModelScope.launch { c.repository.declinePrioritySuggestion(s) }
 
     init {
         viewModelScope.launch { c.repository.markOpened(id) }
@@ -502,6 +538,13 @@ class LearningViewModel(private val c: AppContainer) : ViewModel() {
             SpaceLearning.suggestionsForAll(corrections, rules, catalog)
         }.stateIn(viewModelScope, WhileSubscribed, emptyList())
 
+    /** "Treat Sales Team as important?" for people and conversations the user keeps acting on. */
+    val prioritySuggestions: StateFlow<List<PrioritySuggestion>> =
+        c.repository.observePrioritySuggestions().stateIn(viewModelScope, WhileSubscribed, emptyList())
+
+    fun acceptPriority(s: PrioritySuggestion) = viewModelScope.launch { c.repository.acceptPrioritySuggestion(s) }
+    fun declinePriority(s: PrioritySuggestion) = viewModelScope.launch { c.repository.declinePrioritySuggestion(s) }
+
     fun accept(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpaceId) }
     fun decline(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpaceId) }
 
@@ -523,6 +566,9 @@ data class AppRow(
 class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
     val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
+    /** Search box text (app name or package). Declared before [apps], which reads it. */
+    val query = MutableStateFlow("")
+
     val apps: StateFlow<List<AppRow>?> = combine(c.repository.observeAll(), c.repository.observeRules(), catalogOf(c)) { all, rules, catalog ->
         val byPkg = all.groupBy { it.packageName }
         val ruled = rules.filter { it.scope == RuleScope.APP && it.packageName != null }.associateBy { it.packageName!! }
@@ -537,8 +583,13 @@ class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
                 state = state,
                 summary = AppRules.summary(state) { catalog.label(it) },
             )
-        }.sortedWith(compareByDescending<AppRow> { it.state.hasRule }.thenByDescending { it.count })
+        }.sortedWith(compareByDescending<AppRow> { it.state.hasRule || it.state.personalRules.isNotEmpty() }.thenByDescending { it.count })
+    }.combine(query) { list, q ->
+        list?.filter { q.isBlank() || it.appName.contains(q.trim(), ignoreCase = true) || it.packageName.contains(q.trim(), ignoreCase = true) }
     }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** Remove one person's or conversation's own setting; the app default applies to them again. */
+    fun removePersonalRule(rule: Rule) = viewModelScope.launch { c.repository.removeRule(rule.id) }
 
     /** Save the App rule sheet: Space, attention, collection. */
     fun apply(row: AppRow, spaceId: String?, attention: AppAttention, collect: Boolean) = viewModelScope.launch {

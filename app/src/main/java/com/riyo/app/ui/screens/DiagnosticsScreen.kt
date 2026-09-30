@@ -45,6 +45,20 @@ fun DiagnosticsScreen(nav: Nav) {
         item {
             Metrics("Now" to report.now, "Today" to report.today, "Later" to report.later, "Moved from Now to Today" to report.movedToToday)
         }
+        item { SectionLabel("By level", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics(*com.riyo.app.domain.model.PriorityLevel.entries.map { it.label to (report.byLevel[it] ?: 0) }.toTypedArray())
+        }
+        item { SectionLabel("People & conversations", Modifier.padding(start = 4.dp)) }
+        item {
+            Metrics(
+                "Sender rules" to report.senderRules,
+                "Conversation rules" to report.conversationRules,
+                "Suggestions waiting" to report.suggestionsPending,
+                "Suggestions accepted" to report.suggestionsAccepted,
+                "Suggestions declined" to report.suggestionsDeclined,
+            )
+        }
         item { SectionLabel("Attention mode · ${report.currentMode.label}", Modifier.padding(start = 4.dp)) }
         item {
             Metrics(

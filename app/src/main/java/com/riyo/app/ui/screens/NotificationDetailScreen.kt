@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,6 +69,12 @@ import com.riyo.app.ui.components.formatTime
 import com.riyo.app.ui.theme.color
 import kotlinx.coroutines.launch
 
+/** A developer reason line without its points: "+28 Money left your account" → "Money left your account". */
+private fun plainReason(r: String): String? {
+    if (Regex("""^\d+ base for """).containsMatchIn(r)) return null
+    return r.replace(Regex("""^[+-]\d+\s+"""), "")
+}
+
 @Composable
 private fun EventField(label: String, value: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
@@ -84,6 +91,7 @@ fun NotificationDetailScreen(nav: Nav) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     val spaceRule by vm.spaceRule.collectAsStateWithLifecycle()
     val suggestion by vm.spaceSuggestion.collectAsStateWithLifecycle()
+    val prioritySuggestion by vm.prioritySuggestion.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = rememberSnackbar()
@@ -120,8 +128,11 @@ fun NotificationDetailScreen(nav: Nav) {
                     AppIcon(note.packageName, note.appName, 40.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(note.appName, style = MaterialTheme.typography.titleSmall)
-                        Text("${formatTime(note.postedAt)} · ${formatRelative(note.postedAt)}",
+                        // App · conversation, then who said it (when Android exposed them).
+                        val conv = note.conversation?.takeIf { it.isGroup }
+                        Text(listOfNotNull(note.appName, conv?.name).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
+                        val from = note.sender?.takeIf { conv != null }?.let { "From $it · " } ?: ""
+                        Text("$from${formatTime(note.postedAt)} · ${formatRelative(note.postedAt)}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     LevelChip(note.level)
@@ -151,6 +162,93 @@ fun NotificationDetailScreen(nav: Nav) {
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp))
                     Text("Open in ${note.appName}")
+                }
+            }
+        }
+
+        // Why Riyo surfaced this (or kept it quiet): plain reasons from the reason codes, never a score.
+        item { Column {
+            val why = Explainer.explain(note, System.currentTimeMillis())
+            SectionLabel(why.heading, Modifier.padding(start = 4.dp))
+            RiyoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SpaceBadge(note.spaceId, catalog, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(why.title, style = MaterialTheme.typography.titleMedium)
+                        Text("${catalog.label(note.spaceId)} · ${AttentionLifecycle.effectiveState(note, System.currentTimeMillis()).label}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                why.because.forEach { r ->
+                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                        if (why.surfaced) {
+                            Icon(Icons.Outlined.Check, null, Modifier.size(18.dp).padding(top = 3.dp), tint = note.level.color())
+                        } else {
+                            Box(Modifier.padding(top = 8.dp).width(5.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
+                                .background(note.level.color()))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(r, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(spaceSourceLine(note, spaceRule, catalog), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showMove = true }) { Text("Move to Space") }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Riyo uses simple rules and what it learns from you on this phone. It can be wrong. Your rules always win.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { showDetails = !showDetails }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text(if (showDetails) "Hide details" else "Details")
+                }
+                if (showDetails) {
+                    // The considerations behind the level, in words (no points, no score).
+                    note.reasons.mapNotNull(::plainReason).forEach { r ->
+                        Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            }
+        } }
+
+        // What you can do with it: resolve it, or teach Riyo about this person / conversation.
+        item { Column {
+            SectionLabel("Actions", Modifier.padding(start = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val resolved = note.state == AttentionState.HANDLED || note.state == AttentionState.DISMISSED
+                if (!resolved) {
+                    AssistChip(onClick = { vm.setHandled(true); nav.back() }, label = { Text("Handled") },
+                        leadingIcon = { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = { vm.notImportant() }, label = { Text("Not important") })
+                }
+                val conv = note.conversation
+                if (conv?.isGroup == true) {
+                    FilterChip(rules.conversationPrioritized, { vm.toggleConversation() }, { Text("Prioritize ${conv.name}") })
+                }
+                if (note.sender != null && note.event?.type?.isFinancial != true) {
+                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${note.sender}") })
+                }
+            }
+        } }
+
+        // "Treat Sales Team as important?": asked after repeated action, never applied without a yes.
+        prioritySuggestion?.let { s ->
+            item {
+                RiyoCard(modifier = Modifier.padding(top = 4.dp)) {
+                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { vm.declinePrioritySuggestion(s) }) { Text("No") }
+                        TextButton(onClick = {
+                            vm.acceptPrioritySuggestion(s)
+                            scope.launch { snackbar.showSnackbar("${s.name} will be treated as important. Greetings still stay quiet.") }
+                        }) { Text("Yes") }
+                    }
                 }
             }
         }
@@ -228,10 +326,13 @@ fun NotificationDetailScreen(nav: Nav) {
             SectionLabel("Rules", Modifier.padding(start = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(rules.appPrioritized, { vm.toggleApp(RuleAction.PRIORITIZE) }, { Text("Always prioritize ${note.appName}") })
-                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Always mute ${note.appName}") })
+                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Ignore ${note.appName}") })
                 if (note.sender != null) {
                     FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${note.sender}") })
-                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Mute ${note.sender}") })
+                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Ignore ${note.sender}") })
+                }
+                note.conversation?.takeIf { it.isGroup }?.let { conv ->
+                    FilterChip(rules.conversationMuted, { vm.toggleConversation(RuleAction.MUTE) }, { Text("Ignore ${conv.name}") })
                 }
                 FilterChip(rules.typeIgnored, { vm.toggleIgnoreType() }, { Text("Ignore this type (${catalog.label(note.spaceId)} from ${note.appName})") })
                 if (note.needsAttention) {
@@ -256,59 +357,6 @@ fun NotificationDetailScreen(nav: Nav) {
             }
         }
 
-        // Explainability: plain language first; the technical breakdown only on request.
-        item { Column {
-            val why = Explainer.explain(note, System.currentTimeMillis())
-            SectionLabel(why.heading, Modifier.padding(start = 4.dp))
-            RiyoCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SpaceBadge(note.spaceId, catalog, 32.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(why.title, style = MaterialTheme.typography.titleMedium)
-                        Text("${catalog.label(note.spaceId)} · ${AttentionLifecycle.effectiveState(note, System.currentTimeMillis()).label}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                why.because.forEach { r ->
-                    Row(Modifier.padding(vertical = 3.dp)) {
-                        Box(Modifier.padding(top = 8.dp).width(5.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(note.level.color()))
-                        Spacer(Modifier.width(10.dp))
-                        Text(r, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(spaceSourceLine(note, spaceRule, catalog), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showMove = true }) { Text("Move to Space") }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Riyo uses simple rules and what it learns from you on this phone. It can be wrong. Your rules always win.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = { showDetails = !showDetails }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text(if (showDetails) "Hide details" else "Details")
-                }
-                if (showDetails) {
-                    LinearProgressIndicator(
-                        progress = { note.score / 100f },
-                        color = note.level.color(),
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text("Score ${note.score}/100 · ${note.level.label}", style = MaterialTheme.typography.labelMedium)
-                    note.reasons.forEach { r ->
-                        Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 2.dp))
-                    }
-                }
-            }
-        } }
     }
 
     val moving = n

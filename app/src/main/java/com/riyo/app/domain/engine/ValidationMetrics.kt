@@ -66,7 +66,36 @@ data class ValidationReport(
     val overridesAfterMode: Int = 0,
     /** Held back by the current mode right now (would otherwise need attention). */
     val heldNow: Int = 0,
+    // 2C V2 (numbers only)
+    val byLevel: Map<PriorityLevel, Int> = emptyMap(),
+    val senderRules: Int = 0,
+    val conversationRules: Int = 0,
+    val suggestionsPending: Int = 0,
+    val suggestionsAccepted: Int = 0,
+    val suggestionsDeclined: Int = 0,
 )
+
+/** Personalisation counts for Diagnostics (2C V2). No names, no text. */
+data class LearningCounts(
+    val senderRules: Int = 0,
+    val conversationRules: Int = 0,
+    val suggestionsPending: Int = 0,
+    val suggestionsAccepted: Int = 0,
+    val suggestionsDeclined: Int = 0,
+) {
+    companion object {
+        fun of(rules: List<com.riyo.app.domain.model.Rule>, rows: List<LearningRow>): LearningCounts {
+            val attention = rules.filter { it.action.affectsPriority }
+            return LearningCounts(
+                senderRules = attention.count { it.scope == com.riyo.app.domain.model.RuleScope.SENDER },
+                conversationRules = attention.count { it.scope == com.riyo.app.domain.model.RuleScope.CONVERSATION },
+                suggestionsPending = PriorityLearning.suggestions(rows, rules).size,
+                suggestionsAccepted = rows.count { it.answer == PriorityLearning.ANSWER_ACCEPTED },
+                suggestionsDeclined = rows.count { it.answer == PriorityLearning.ANSWER_DECLINED },
+            )
+        }
+    }
+}
 
 /**
  * Real-device validation, computed on the phone from what Riyo already stores. Measures what
@@ -91,6 +120,7 @@ object ValidationMetrics {
         now: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         mode: com.riyo.app.domain.model.ModeContext = com.riyo.app.domain.model.ModeContext.NORMAL,
+        learning: LearningCounts = LearningCounts(),
     ): ValidationReport {
         val real = items.filter { !it.isDemo }
         val plan = AttentionPlanner.planWithGuard(real, now, zone, mode)
@@ -147,6 +177,12 @@ object ValidationMetrics {
             surfacedDespiteMode = stats.sumOf { it.surfacedDespiteMode },
             overridesAfterMode = stats.sumOf { it.overridesAfterMode },
             heldNow = plan.heldBack.size,
+            byLevel = real.groupingBy { it.level }.eachCount(),
+            senderRules = learning.senderRules,
+            conversationRules = learning.conversationRules,
+            suggestionsPending = learning.suggestionsPending,
+            suggestionsAccepted = learning.suggestionsAccepted,
+            suggestionsDeclined = learning.suggestionsDeclined,
         )
     }
 }

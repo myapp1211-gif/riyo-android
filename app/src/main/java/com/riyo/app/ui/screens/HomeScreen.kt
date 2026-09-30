@@ -35,6 +35,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.AttentionBucket
+import com.riyo.app.domain.engine.AttentionFilter
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.Explainer
 import com.riyo.app.domain.engine.SpaceState
@@ -106,6 +108,7 @@ fun HomeScreen(nav: Nav) {
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     var laterOpen by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(AttentionFilter.ALL.name) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -149,6 +152,7 @@ fun HomeScreen(nav: Nav) {
 
             if (snap != null) {
                 // What matters, in one line.
+                item { SectionLabel("Your attention", Modifier.padding(start = 2.dp, top = 4.dp)) }
                 item {
                     RiyoCard(contentPadding = PaddingValues(24.dp)) {
                         Crossfade(snap.focus, label = "focus") { f ->
@@ -164,12 +168,23 @@ fun HomeScreen(nav: Nav) {
                 }
 
                 val plan = snap.plan
-                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW], state.now, nav, vm, snackbar, scope)
+                // Light filters: only when there is something to narrow, and never above NOW/TODAY/LATER in weight.
+                if (plan.all.size >= 3 && plan.all.any { it.conversation != null }) {
+                    item(key = "filters") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AttentionFilter.entries.forEach { f ->
+                                FilterChip(selected = filter == f.name, onClick = { filter = f.name }, label = { Text(f.label) })
+                            }
+                        }
+                    }
+                }
+                val show = AttentionFilter.valueOf(filter)
+                bucket(AttentionBucket.NOW, plan[AttentionBucket.NOW].filter(show::matches), state.now, nav, vm, snackbar, scope)
                 bucket(
-                    AttentionBucket.TODAY, plan[AttentionBucket.TODAY], state.now, nav, vm, snackbar, scope,
-                    note = if (plan.movedToToday > 0) "${plan.movedToToday} moved here from Now to keep Now short" else null,
+                    AttentionBucket.TODAY, plan[AttentionBucket.TODAY].filter(show::matches), state.now, nav, vm, snackbar, scope,
+                    note = if (plan.movedToToday > 0 && show == AttentionFilter.ALL) "${plan.movedToToday} moved here from Now to keep Now short" else null,
                 )
-                val later = plan[AttentionBucket.LATER]
+                val later = plan[AttentionBucket.LATER].filter(show::matches)
                 if (later.isNotEmpty()) {
                     item(key = "later-header") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -282,11 +297,15 @@ private fun AttentionCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                // Chats read as "who — what": "Sales Team" then "Client meeting moved to 3 PM".
+                // Bank SMS also have a "sender": for money events Riyo's reading ("₹45,000 debited") reads better.
+                val conv = n.conversation?.takeIf { n.event?.type?.isFinancial != true }
                 Text(
-                    n.event?.title ?: n.title.ifBlank { n.appName },
+                    conv?.name ?: n.event?.title ?: n.title.ifBlank { n.appName },
                     style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                val detail = n.event?.let { eventSummary(it).removePrefix(it.title).removePrefix(" · ") }?.takeIf { it.isNotBlank() }
+                val detail = if (conv != null) n.text.takeIf { it.isNotBlank() }
+                else n.event?.let { eventSummary(it).removePrefix(it.title).removePrefix(" · ") }?.takeIf { it.isNotBlank() }
                     ?: n.text.takeIf { it.isNotBlank() && it != n.title }
                 detail?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -296,7 +315,8 @@ private fun AttentionCard(
                 Text(Explainer.explain(n, now).oneLine, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${n.appName} · ${formatTime(n.postedAt)}", style = MaterialTheme.typography.labelSmall,
+                val from = n.sender?.takeIf { conv?.isGroup == true }?.let { " · $it" } ?: ""
+                Text("${n.appName}$from · ${formatTime(n.postedAt)}", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
         }

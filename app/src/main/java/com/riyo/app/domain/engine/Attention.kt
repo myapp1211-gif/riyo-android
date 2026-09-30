@@ -121,6 +121,24 @@ object AttentionPlanner {
         .thenByDescending { it.postedAt }
 }
 
+/**
+ * Light view filters on Home. They only narrow what is shown inside NOW / TODAY / LATER; the plan
+ * (and the NOW flood guard) is always computed on everything.
+ */
+enum class AttentionFilter(val label: String) {
+    ALL("All"),
+    PEOPLE("People"),
+    WORK("Work"),
+    GROUPS("Groups");
+
+    fun matches(n: RiyoNotification): Boolean = when (this) {
+        ALL -> true
+        PEOPLE -> n.conversation?.kind == com.riyo.app.domain.model.ConversationKind.DIRECT && n.event?.type?.isFinancial != true
+        WORK -> n.category == Category.WORK || com.riyo.app.domain.model.Reason.WORK_CONVERSATION in n.reasonCodes
+        GROUPS -> n.conversation?.isGroup == true
+    }
+}
+
 /** The Attention plan plus how many items the NOW flood guard moved to TODAY. */
 data class AttentionPlan(
     val buckets: Map<AttentionBucket, List<RiyoNotification>>,

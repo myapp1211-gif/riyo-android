@@ -47,6 +47,7 @@ fun LearningScreen(nav: Nav) {
     val ruleLines by vm.ruleLines.collectAsStateWithLifecycle()
     val patterns by vm.movePatterns.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+    val prioritySuggestions by vm.prioritySuggestions.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
     RiyoScaffold(title = "Learning & preferences", onBack = nav::back) {
@@ -60,8 +61,21 @@ fun LearningScreen(nav: Nav) {
         }
 
         // ---- Suggestions first: they are the only thing asking for a decision.
-        if (suggestions.isNotEmpty()) {
+        if (suggestions.isNotEmpty() || prioritySuggestions.isNotEmpty()) {
             item { SectionLabel("Suggestions", Modifier.padding(start = 4.dp)) }
+            // People and conversations you keep acting on. Only Yes creates a rule; No is remembered.
+            items(prioritySuggestions, key = { "p${it.packageName}|${it.key}" }) { s ->
+                RiyoCard(modifier = Modifier.padding(vertical = 4.dp)) {
+                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
+                    Text(s.appName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { vm.declinePriority(s) }) { Text("No") }
+                        TextButton(onClick = { vm.acceptPriority(s) }) { Text("Yes") }
+                    }
+                }
+            }
+        }
+        if (suggestions.isNotEmpty()) {
             items(suggestions, key = { "s${it.packageName}|${it.toSpaceId}" }) { s ->
                 RiyoCard(modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(s.question, style = MaterialTheme.typography.bodyLarge)
@@ -77,7 +91,7 @@ fun LearningScreen(nav: Nav) {
         item { SectionLabel("Your rules", Modifier.padding(start = 4.dp)) }
         if (ruleLines.isEmpty()) {
             item {
-                Text("No rules yet. Use Move to Space → “Future notifications from…”, or open App rules.",
+                Text("No rules yet. Use Move to Space → “Future notifications from…”, or open Apps & notifications.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp))
             }

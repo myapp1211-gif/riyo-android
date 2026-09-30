@@ -81,6 +81,21 @@ class AppRuleTest {
         assertEquals(Category.SHOPPING.name, f.get(id).spaceId)
     }
 
+    @Test fun muteFromTheAppRuleSheetNeverHidesSafetyEvents() = runBlocking {
+        val sms = "com.google.android.apps.messaging"
+        val vault = f.repo.createSpace("Vault").second!!
+        f.repo.applyAppRule(sms, "Messages", vault.id, AppAttention.MUTE, collect = true)
+        val fraud = f.ingest(sms, "Messages", "AX-SBIINB", "Suspicious transaction of Rs 9,999 on your card XX1234. If not done by you, call the bank.")
+        val failed = f.ingest(sms, "Messages", "AX-ICICIB", "Your payment of Rs 1,200 has failed.")
+        val login = f.ingest(sms, "Messages", "SECURITY", "New login to your account from an unknown device.")
+        val chatter = f.ingest(sms, "Messages", "Ravi", "see you at 5", sender = "Ravi")
+        listOf(fraud, failed, login).forEach { id ->
+            assertTrue(f.get(id).level.needsAttention)                         // safety floor holds
+            assertEquals(vault.id, f.get(id).spaceId)                          // and it still lives where the user put the app
+        }
+        assertEquals(PriorityLevel.NOISE, f.get(chatter).level)               // ordinary items are muted as asked
+    }
+
     @Test fun learnedSpaceRuleIsShownAsLearned() = runBlocking {
         f.repo.acceptSpaceSuggestion(amazon, "Amazon", Category.SHOPPING.name)
         assertTrue(state(amazon).spaceLearned)

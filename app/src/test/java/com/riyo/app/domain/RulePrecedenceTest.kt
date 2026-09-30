@@ -53,6 +53,14 @@ class RulePrecedenceTest {
         assertEquals(CategorySource.OVERRIDE, r.source)
     }
 
+    @Test fun aLearnedAppRuleSitsBelowSenderRulesAndItemOverrides() {
+        val learned = move(deals).copy(origin = com.riyo.app.domain.model.RuleOrigin.LEARNED)
+        val sender = move(clients, RuleScope.SENDER, sender = "Seller Co")
+        assertEquals(deals, resolve(listOf(learned)).spaceId)                                  // above the classifier
+        assertEquals(clients, resolve(listOf(learned, sender), sender = "Seller Co").spaceId) // below a sender rule
+        assertEquals(Category.WORK.name, resolve(listOf(learned), override = Category.WORK.name).spaceId)   // below the item
+    }
+
     @Test fun newestWinsAmongEquallySpecificRules() {
         assertEquals(clients, resolve(listOf(move(deals, at = 1), move(clients, at = 9))).spaceId)
         assertEquals(deals, resolve(listOf(move(deals, at = 9), move(clients, at = 1))).spaceId)

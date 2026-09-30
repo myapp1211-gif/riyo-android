@@ -43,6 +43,11 @@ class RealDeviceEventsTest {
                 "byKind=${threads.groupingBy { it.kind }.eachCount()} byStage=${staged.groupingBy { it }.eachCount()} " +
                 "attention=${plan.all.size} openBeforeThreads=$withoutThreads superseded=${plan.superseded} now=${plan[com.riyo.app.domain.engine.AttentionBucket.NOW].size}")
             assertTrue(plan.all.size <= withoutThreads)
+            // Home as thread cards: how many cards, how many notifications they carry, card sizes.
+            val cards = plan.all.map { plan.attentionThread(it) }
+            println("Real device threads: cards=${cards.size} conversationCards=${cards.count { it.isConversation }} " +
+                "membersShown=${plan.allMembers.size} sizes=${cards.map { it.count }.sortedDescending()}")
+            assertTrue("one card per thread", cards.map { it.id }.toSet().size == cards.size)
             // What the Space cards would show: counts only (Space names are Riyo's own labels).
             com.riyo.app.domain.engine.Dashboard.summarizeSpaces(items.filter { now - it.postedAt <= 24 * 3_600_000L }, now).forEach { s ->
                 println("Real device Space: ${s.label} | ${s.attentionLine} | ${s.notificationsLine} | ${s.stats.joinToString { it.text }}")

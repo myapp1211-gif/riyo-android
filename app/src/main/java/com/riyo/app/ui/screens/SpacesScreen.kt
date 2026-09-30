@@ -16,9 +16,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import com.riyo.app.domain.engine.SpaceSummary
+import com.riyo.app.domain.model.SpaceIcons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
@@ -81,7 +86,9 @@ import kotlinx.coroutines.launch
 fun SpacesScreen(nav: Nav) {
     val vm: SpacesViewModel = viewModel(factory = RiyoViewModels.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
+    val createProblem by vm.createProblem.collectAsStateWithLifecycle()
     val colors = LocalRiyoColors.current
+    var creating by remember { mutableStateOf(false) }
 
     RiyoScaffold(title = "Spaces", onBack = null) {
         item {
@@ -91,16 +98,15 @@ fun SpacesScreen(nav: Nav) {
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
-        items(state.spaces.chunked(2), key = { row -> row.joinToString { it.id } }) { row ->
+        // Riyo's Spaces, then yours, then "+ Create Space": one grid, one card style.
+        val cells: List<SpaceSummary?> = state.spaces + null
+        items(cells.chunked(2), key = { row -> row.joinToString { it?.id ?: "create" } }) { row ->
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { s -> SpaceCard(s, Modifier.weight(1f)) { nav.space(s.id) } }
+                row.forEach { s ->
+                    if (s != null) SpaceCard(s, Modifier.weight(1f)) { nav.space(s.id) }
+                    else CreateSpaceCard(Modifier.weight(1f)) { vm.createProblem.value = null; creating = true }
+                }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-        item {
-            TextButton(onClick = { nav.to(Routes.MANAGE_SPACES) }, modifier = Modifier.padding(top = 4.dp)) {
-                Icon(Icons.Outlined.Add, null, Modifier.padding(end = 6.dp))
-                Text("New Space")
             }
         }
         item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp)) }
@@ -117,6 +123,13 @@ fun SpacesScreen(nav: Nav) {
                 nav.to(Routes.HISTORY)
             }
         }
+    }
+
+    if (creating) {
+        SpaceEditorDialog(
+            title = "Create a Space", confirmLabel = "Create", initialName = "", initialIcon = SpaceIcons.DEFAULT,
+            problem = createProblem, onDismiss = { creating = false },
+        ) { name, icon -> vm.createSpace(name, icon) { creating = false } }
     }
 }
 
@@ -145,8 +158,33 @@ fun SpaceDetailScreen(nav: Nav) {
     val muted by vm.categoryMuted.collectAsStateWithLifecycle()
     val title by vm.title.collectAsStateWithLifecycle()
     val custom by vm.customSpace.collectAsStateWithLifecycle()
+    val position by vm.customPosition.collectAsStateWithLifecycle()
+    val editProblem by vm.editProblem.collectAsStateWithLifecycle()
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
+    var manageOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val space = custom
+    if (editing && space != null) {
+        SpaceEditorDialog(
+            title = "Edit Space", confirmLabel = "Save", initialName = space.name, initialIcon = space.icon,
+            problem = editProblem, onDismiss = { editing = false },
+        ) { name, icon -> vm.renameSpace(name, icon) { editing = false } }
+    }
+    if (confirmDelete && space != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${space.name}?") },
+            text = {
+                Text("Nothing in History is deleted. Notifications here go back to where Riyo would put them, " +
+                    "and rules that move things into ${space.name} are removed.")
+            },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteSpace { nav.back() } }) { Text("Delete Space") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
 
     RiyoScaffold(
         title = title,
@@ -164,6 +202,23 @@ fun SpaceDetailScreen(nav: Nav) {
                         if (muted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
                         contentDescription = if (muted) "Unmute Space" else "Mute Space",
                     )
+                }
+            }
+            // Only your own Spaces can be renamed, reordered or deleted; Riyo's Spaces are fixed.
+            if (custom != null) {
+                Box {
+                    IconButton(onClick = { manageOpen = true }) { Icon(Icons.Outlined.MoreVert, "Manage Space") }
+                    DropdownMenu(expanded = manageOpen, onDismissRequest = { manageOpen = false }) {
+                        DropdownMenuItem(text = { Text("Rename or change icon") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                            onClick = { manageOpen = false; vm.editProblem.value = null; editing = true })
+                        DropdownMenuItem(text = { Text("Move earlier") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) },
+                            enabled = (position?.first ?: 0) > 0, onClick = { manageOpen = false; vm.moveSpace(-1) })
+                        DropdownMenuItem(text = { Text("Move later") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null) },
+                            enabled = position?.let { it.first < it.second - 1 } == true, onClick = { manageOpen = false; vm.moveSpace(+1) })
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text("Delete Space") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                            onClick = { manageOpen = false; confirmDelete = true })
+                    }
                 }
             }
         },

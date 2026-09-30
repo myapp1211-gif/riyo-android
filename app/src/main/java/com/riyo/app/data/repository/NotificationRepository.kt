@@ -347,14 +347,15 @@ class NotificationRepository(
     private suspend fun activeCustom(): Set<String> = spaceCatalog().activeCustomIds
 
     /** Create a Space. Returns the check result; only [SpaceNameCheck.Ok] creates anything. */
-    suspend fun createSpace(name: String, icon: String = SpaceIcons.DEFAULT, accent: String = SpaceAccents.DEFAULT): Pair<SpaceNameCheck, CustomSpace?> {
+    /** @param accent null = pick the next colour from the palette, so Spaces look distinct without asking. */
+    suspend fun createSpace(name: String, icon: String = SpaceIcons.DEFAULT, accent: String? = null): Pair<SpaceNameCheck, CustomSpace?> {
         val existing = spaceDao.getAll().map { it.toDomain() }
         val check = SpaceNames.validate(name, existing)
         if (check !is SpaceNameCheck.Ok) return check to null
         val now = System.currentTimeMillis()
         val space = CustomSpace(
             id = SpaceIds.newCustomId(), name = check.name, icon = icon.takeIf { it in SpaceIcons.ALL } ?: SpaceIcons.DEFAULT,
-            accent = accent.takeIf { it in SpaceAccents.ALL } ?: SpaceAccents.DEFAULT,
+            accent = accent?.takeIf { it in SpaceAccents.ALL } ?: SpaceAccents.ALL[existing.size % SpaceAccents.ALL.size],
             sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1, enabled = true, createdAt = now, updatedAt = now,
         )
         spaceDao.upsert(space.toEntity())

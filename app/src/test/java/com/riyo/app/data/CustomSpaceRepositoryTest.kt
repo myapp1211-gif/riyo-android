@@ -43,6 +43,24 @@ class CustomSpaceRepositoryTest {
         assertEquals(SpaceAccents.DEFAULT, space.accent)
     }
 
+    @Test fun createWithoutAColourPicksDistinctOnesFromThePalette() = runBlocking {
+        val a = f.repo.createSpace("Family").second!!
+        val b = f.repo.createSpace("Clients").second!!
+        val c = f.repo.createSpace("Health").second!!
+        assertEquals(3, setOf(a.accent, b.accent, c.accent).size)
+        assertTrue(listOf(a, b, c).all { it.accent in SpaceAccents.ALL })
+    }
+
+    @Test fun defaultSpacesCannotBeDeletedOrDuplicated() = runBlocking {
+        val item = f.ingest("com.whatsapp", "WhatsApp", "Amma", "Call me", sender = "Amma")
+        Category.entries.forEach { f.repo.deleteSpace(it.name) }             // every default: no-op
+        assertEquals(Category.PERSONAL.name, f.get(item).spaceId)
+        Category.entries.forEach { c ->
+            assertEquals(SpaceNameCheck.SameAsDefault(c), f.repo.createSpace(c.label).first)
+        }
+        assertTrue(spaces().isEmpty())
+    }
+
     @Test fun renameKeepsIdAndRejectsDuplicates() = runBlocking {
         val a = f.repo.createSpace("Clients").second!!
         f.repo.createSpace("Family")

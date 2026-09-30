@@ -65,8 +65,6 @@ object RiyoViewModels {
         initializer { SpacesViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
-        initializer { ManageSpacesViewModel(container()) }
-        initializer { RulesViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { DigestViewModel(container()) }
@@ -137,7 +135,17 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
 // ============================================================== Spaces
 
-class SpacesViewModel(c: AppContainer) : ViewModel() {
+class SpacesViewModel(private val c: AppContainer) : ViewModel() {
+    /** Why the last create was refused, shown in the Create Space dialog. */
+    val createProblem = MutableStateFlow<String?>(null)
+
+    /** "+ Create Space" on the Spaces grid: name and icon; the colour is picked from the palette. */
+    fun createSpace(name: String, icon: String, onCreated: () -> Unit) = viewModelScope.launch {
+        val (check, _) = c.repository.createSpace(name, icon)
+        createProblem.value = spaceNameProblem(check)
+        if (check is SpaceNameCheck.Ok) onCreated()
+    }
+
     data class State(
         val spaces: List<SpaceSummary> = emptyList(),
         val attentionCount: Int = 0,
@@ -169,48 +177,15 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, WhileSubscribed, State())
 }
 
-// ============================================================== Personalization: Spaces and Rules
+// ============================================================== Custom Spaces (managed from the Spaces tab)
 
-class ManageSpacesViewModel(private val c: AppContainer) : ViewModel() {
-    val spaces: StateFlow<List<CustomSpace>?> = c.repository.observeCustomSpaces().stateIn(viewModelScope, WhileSubscribed, null)
-
-    /** User-facing result of a create/rename, or null on success. */
-    val message = MutableStateFlow<String?>(null)
-
-    private fun explain(check: SpaceNameCheck): String? = when (check) {
-        is SpaceNameCheck.Ok -> null
-        SpaceNameCheck.Blank -> "Give the Space a name."
-        SpaceNameCheck.TooLong -> "Keep it under ${SpaceNames.MAX_LENGTH} characters."
-        is SpaceNameCheck.SameAsDefault -> "${check.space.label} is already one of Riyo's Spaces. Move things there instead."
-        is SpaceNameCheck.SameAsCustom -> "You already have a Space called ${check.space.name}."
-    }
-
-    fun create(name: String, icon: String, accent: String, onDone: () -> Unit) = viewModelScope.launch {
-        val (check, _) = c.repository.createSpace(name, icon, accent)
-        message.value = explain(check)
-        if (check is SpaceNameCheck.Ok) onDone()
-    }
-
-    fun edit(space: CustomSpace, name: String, icon: String, accent: String, onDone: () -> Unit) = viewModelScope.launch {
-        val check = c.repository.renameSpace(space.id, name)
-        message.value = explain(check)
-        if (check is SpaceNameCheck.Ok) {
-            c.repository.setSpaceAppearance(space.id, icon, accent)
-            onDone()
-        }
-    }
-
-    fun move(space: CustomSpace, delta: Int) = viewModelScope.launch { c.repository.moveSpace(space.id, delta) }
-    fun setEnabled(space: CustomSpace, enabled: Boolean) = viewModelScope.launch { c.repository.setSpaceEnabled(space.id, enabled) }
-    fun delete(space: CustomSpace) = viewModelScope.launch { c.repository.deleteSpace(space.id) }
-}
-
-class RulesViewModel(private val c: AppContainer) : ViewModel() {
-    val lines: StateFlow<List<Pair<Rule, RuleLine>>?> = combine(c.repository.observeRules(), catalogOf(c)) { rules, catalog ->
-        rules.map { it to RuleText.describe(it, catalog) }.sortedBy { it.second.group.ordinal }
-    }.stateIn(viewModelScope, WhileSubscribed, null)
-
-    fun remove(rule: Rule) = viewModelScope.launch { c.repository.removeRule(rule.id) }
+/** User-facing reason a Space name was refused, or null when it is fine. */
+fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
+    is SpaceNameCheck.Ok -> null
+    SpaceNameCheck.Blank -> "Give the Space a name."
+    SpaceNameCheck.TooLong -> "Keep it under ${SpaceNames.MAX_LENGTH} characters."
+    is SpaceNameCheck.SameAsDefault -> "${check.space.label} is already one of Riyo's Spaces. Move things there instead."
+    is SpaceNameCheck.SameAsCustom -> "You already have a Space called ${check.space.name}."
 }
 
 // ============================================================== Diagnostics (developer)
@@ -249,6 +224,34 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
     }.stateIn(viewModelScope, SharingStarted.Eagerly, if (SpaceIds.isCustom(key)) "" else (category?.label ?: ""))
 
     val customSpace: StateFlow<CustomSpace?> = catalogOf(c).map { it.custom(key) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** Position among custom Spaces, for enabling Move earlier / later. */
+    val customPosition: StateFlow<Pair<Int, Int>?> = catalogOf(c).map { cat ->
+        cat.custom.indexOfFirst { it.id == key }.takeIf { it >= 0 }?.let { it to cat.custom.size }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    // ---- managing a custom Space from its own screen (default Spaces can't be changed) ----
+    val editProblem = MutableStateFlow<String?>(null)
+
+    fun renameSpace(name: String, icon: String, onDone: () -> Unit) = viewModelScope.launch {
+        val space = customSpace.value ?: return@launch
+        val check = c.repository.renameSpace(space.id, name)
+        editProblem.value = spaceNameProblem(check)
+        if (check is SpaceNameCheck.Ok) {
+            c.repository.setSpaceAppearance(space.id, icon, space.accent)
+            onDone()
+        }
+    }
+
+    fun moveSpace(delta: Int) = viewModelScope.launch { if (SpaceIds.isCustom(key)) c.repository.moveSpace(key, delta) }
+
+    /** Delete this custom Space. Notifications and History stay; items return to where Riyo would put them. */
+    fun deleteSpace(onDone: () -> Unit) = viewModelScope.launch {
+        if (SpaceIds.isCustom(key)) {
+            c.repository.deleteSpace(key)
+            onDone()
+        }
+    }
 
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(ListFilter.ALL)

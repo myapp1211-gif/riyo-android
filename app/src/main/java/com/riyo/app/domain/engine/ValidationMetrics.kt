@@ -73,6 +73,12 @@ data class ValidationReport(
     val suggestionsPending: Int = 0,
     val suggestionsAccepted: Int = 0,
     val suggestionsDeclined: Int = 0,
+    // Pre-Phase-3 (numbers only)
+    val noiseByKind: Map<NoiseKind, Int> = emptyMap(),
+    /** Your labels ("this should have been NOW"): how many, how many Riyo agreed with, and the misses by kind. */
+    val labelled: Int = 0,
+    val labelAgreed: Int = 0,
+    val labelMisses: Map<String, Int> = emptyMap(),
 )
 
 /** Personalisation counts for Diagnostics (2C V2). No names, no text. */
@@ -126,6 +132,7 @@ object ValidationMetrics {
         val plan = AttentionPlanner.planWithGuard(real, now, zone, mode)
         val states = real.groupingBy { AttentionLifecycle.effectiveState(it, now) }.eachCount()
         val events = real.mapNotNull { it.event?.type }
+        val labelled = real.mapNotNull { n -> n.expectedLabel?.let { it to AttentionAccuracy.actualOf(n, now, zone) } }
 
         fun candidate(n: RiyoNotification, why: String) = Candidate(n.id, n.appName, n.space, n.level, n.event?.type, why)
 
@@ -183,6 +190,21 @@ object ValidationMetrics {
             suggestionsPending = learning.suggestionsPending,
             suggestionsAccepted = learning.suggestionsAccepted,
             suggestionsDeclined = learning.suggestionsDeclined,
+            noiseByKind = real.filter { it.level.isFiltered && !it.isPinned }.groupingBy { NoiseFingerprint.kindOf(it) }.eachCount(),
+            labelled = labelled.size,
+            labelAgreed = labelled.count { (expected, actual) -> expected == actual },
+            labelMisses = labelled.filter { (e, a) -> e != a }.groupingBy { (e, a) -> "${e.label} → ${a.label}" }.eachCount(),
         )
     }
+}
+
+/** The accuracy check: where Riyo put an item, in the same terms as your label. */
+object AttentionAccuracy {
+    fun actualOf(n: com.riyo.app.domain.model.RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): com.riyo.app.domain.model.AttentionLabel =
+        if (!n.level.needsAttention && !n.isPinned) com.riyo.app.domain.model.AttentionLabel.QUIET
+        else when (AttentionPlanner.bucket(n, now, zone)) {
+            AttentionBucket.NOW -> com.riyo.app.domain.model.AttentionLabel.NOW
+            AttentionBucket.TODAY -> com.riyo.app.domain.model.AttentionLabel.TODAY
+            AttentionBucket.LATER -> com.riyo.app.domain.model.AttentionLabel.LATER
+        }
 }

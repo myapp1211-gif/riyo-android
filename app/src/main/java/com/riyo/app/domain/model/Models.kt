@@ -165,6 +165,8 @@ data class RiyoNotification(
     val heldByMode: Boolean = false,
     /** Android marked it as a group conversation (MessagingStyle). */
     val isGroupConversation: Boolean = false,
+    /** v7: your label for the accuracy check (where it should have gone), or null. */
+    val expectedLabel: AttentionLabel? = null,
 ) {
     val space: Space get() = category
 

@@ -80,6 +80,46 @@ data class NotificationEntity(
     // Used for "While you were in Focus" and "waiting quietly"; the stored priority is unaffected. ----
     @ColumnInfo(defaultValue = "NORMAL") val modeAtArrival: String = "NORMAL",
     @ColumnInfo(defaultValue = "0") val heldByMode: Boolean = false,
+
+    // ---- v7: the user's own label for the accuracy check ("this should have been NOW / Today /
+    // Later / Quiet"). Null = not labelled. A label, never content. ----
+    val expectedLabel: String? = null,
+)
+
+/**
+ * v7: "Remind me at 4 PM" (REMIND) or "Snooze until tomorrow" (SNOOZE) for one notification.
+ * A treatment of the attention item, not a lifecycle state. Shown inside Riyo when due; posting a
+ * phone notification for it is Phase 3.
+ */
+@Entity(tableName = "reminders", indices = [Index("notificationId")])
+data class ReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val notificationId: Long,
+    /** The event thread, so the reminder follows newer updates of the same ride / parcel / trip. */
+    val threadKey: String?,
+    val remindAt: Long,
+    val createdAt: Long,
+    val kind: String,
+    val cancelled: Boolean = false,
+)
+
+/** v7: one change to the user's rules, for "Recent changes" and undo. Copies the rule's fields. */
+@Entity(tableName = "rule_log")
+data class RuleLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    /** ADDED or REMOVED. */
+    val change: String,
+    val ruleId: Long,
+    val scope: String,
+    val action: String,
+    val packageName: String?,
+    val sender: String?,
+    val category: String?,
+    val label: String,
+    val targetSpace: String?,
+    val origin: String,
+    val undone: Boolean = false,
 )
 
 /** v4: a Space the user created. Default Spaces are not stored here; they stay the Category enum. */

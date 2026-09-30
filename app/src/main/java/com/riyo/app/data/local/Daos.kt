@@ -62,6 +62,9 @@ interface NotificationDao {
     @Query("UPDATE notifications SET feedback = :value WHERE id = :id")
     suspend fun setFeedback(id: Long, value: Int)
 
+    @Query("UPDATE notifications SET expectedLabel = :label WHERE id = :id")
+    suspend fun setExpectedLabel(id: Long, label: String?)
+
     @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key")
     suspend fun markShadeReaction(key: String, reaction: Int, at: Long)
 
@@ -234,5 +237,49 @@ interface BehaviorDao {
     suspend fun setSuggestion(pkg: String, sender: String, answer: Int)
 
     @Query("DELETE FROM behavior")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface ReminderDao {
+    @Insert
+    suspend fun insert(entity: ReminderEntity): Long
+
+    /** Active = not cancelled. At most one per notification is kept active by the repository. */
+    @Query("SELECT * FROM reminders WHERE cancelled = 0")
+    fun observeActive(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE cancelled = 0")
+    suspend fun getActive(): List<ReminderEntity>
+
+    @Query("UPDATE reminders SET cancelled = 1 WHERE notificationId = :notificationId AND cancelled = 0")
+    suspend fun cancelFor(notificationId: Long)
+
+    /** Housekeeping: reminders whose notification is gone (retention or delete). */
+    @Query("DELETE FROM reminders WHERE notificationId NOT IN (SELECT id FROM notifications)")
+    suspend fun deleteOrphans()
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface RuleLogDao {
+    @Insert
+    suspend fun insertAll(entries: List<RuleLogEntity>)
+
+    @Query("SELECT * FROM rule_log ORDER BY at DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 30): Flow<List<RuleLogEntity>>
+
+    @Query("SELECT * FROM rule_log WHERE id = :id")
+    suspend fun get(id: Long): RuleLogEntity?
+
+    @Query("UPDATE rule_log SET undone = 1 WHERE id = :id")
+    suspend fun markUndone(id: Long)
+
+    @Query("DELETE FROM rule_log WHERE at < :before")
+    suspend fun deleteBefore(before: Long)
+
+    @Query("DELETE FROM rule_log")
     suspend fun deleteAll()
 }

@@ -8,6 +8,8 @@ import com.riyo.app.domain.model.ModeContext
 import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.domain.model.Reminder
+import com.riyo.app.domain.model.ReminderKind
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.Space
 import java.time.Instant
@@ -75,6 +77,8 @@ object AttentionPlanner {
         now: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         mode: ModeContext = ModeContext.NORMAL,
+        /** Active reminders and snoozes (the user's own "remind me" / "later"), by notification id. */
+        reminders: Map<Long, Reminder> = emptyMap(),
     ): AttentionPlan {
         // Context layer (after priority, before planning): SURFACE / DEFER → LATER / QUIET → held
         // back / BRING_FORWARD → TODAY. Normal mode decides SURFACE for everything, exactly as before.
@@ -83,12 +87,21 @@ object AttentionPlanner {
         // are one attention object. The newest update speaks for it; older ones stay in History.
         val threads = EventThreads.link(items)
         var superseded = 0
+        // Your reminders: a reminder follows its event to the newest update. A due one brings the item
+        // to the top of NOW (you asked); a snooze keeps it out of Attention until its time.
+        val byTarget = reminders.values.associateBy { r ->
+            threads[r.notificationId]?.takeIf { it.key == r.threadKey }?.latest?.id ?: r.notificationId
+        }
+        val due = byTarget.filterValues { it.isDue(now) }.keys
+        val snoozed = byTarget.filterValues { it.kind == ReminderKind.SNOOZE && !it.isDue(now) }.keys
         val grouped = items.asSequence()
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
-            .filter { n -> !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
+            .filter { it.id !in snoozed }
+            .filter { n -> n.id in due || !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
             .mapNotNull { n ->
                 val treatment = ModePolicy.decide(n, mode, now).treatment
                 when {
+                    n.id in due -> n to AttentionBucket.NOW
                     treatment == ModeTreatment.BRING_FORWARD -> n to AttentionBucket.TODAY
                     !n.needsAttention -> null
                     treatment == ModeTreatment.QUIET -> { held += n; null }
@@ -97,7 +110,8 @@ object AttentionPlanner {
                 }
             }
             .groupBy({ it.second }, { it.first })
-        val (safety, others) = grouped[AttentionBucket.NOW].orEmpty().partition { isSafetyCritical(it) }
+        // Safety items and your due reminders are never pushed out of NOW by the flood guard.
+        val (safety, others) = grouped[AttentionBucket.NOW].orEmpty().partition { isSafetyCritical(it) || it.id in due }
             .let { (s, o) -> s.sortedWith(defaultOrder) to o.sortedWith(defaultOrder) }
         val room = (NOW_LIMIT - safety.size).coerceAtLeast(0)
         val keptNow = safety + others.take(room)
@@ -108,7 +122,10 @@ object AttentionPlanner {
         val today = moved + grouped[AttentionBucket.TODAY].orEmpty().sortedWith(defaultOrder)
         if (today.isNotEmpty()) buckets[AttentionBucket.TODAY] = today
         grouped[AttentionBucket.LATER]?.let { buckets[AttentionBucket.LATER] = it.sortedWith(defaultOrder) }
-        return AttentionPlan(buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode, threads = threads, superseded = superseded)
+        return AttentionPlan(
+            buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode, threads = threads, superseded = superseded,
+            reminded = due.filter { id -> keptNow.any { it.id == id } }.toSet(), snoozed = snoozed.size,
+        )
     }
 
     /**
@@ -164,6 +181,10 @@ data class AttentionPlan(
     val threads: Map<Long, EventThread> = emptyMap(),
     /** Older updates that left Attention because their event moved on (still in History). */
     val superseded: Int = 0,
+    /** Items in NOW because a reminder you set is due. */
+    val reminded: Set<Long> = emptySet(),
+    /** Items you snoozed that are out of Attention until their time. */
+    val snoozed: Int = 0,
 ) {
     val all: List<RiyoNotification> get() = buckets.values.flatten()
 
@@ -288,12 +309,13 @@ object Dashboard {
         zone: ZoneId = ZoneId.systemDefault(),
         catalog: SpaceCatalog = SpaceCatalog.EMPTY,
         mode: ModeContext = ModeContext.NORMAL,
+        reminders: Map<Long, Reminder> = emptyMap(),
     ): DashboardSnapshot {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         // Handled items still happened today: counts describe what arrived, not what is open.
         val todays = items.filter { it.postedAt >= start }
-        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode)
+        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, reminders)
         // Waiting quietly = held back right now (would need attention), plus anything the mode held
         // when it arrived since this mode started, as long as it is still open.
         val waiting = if (mode.mode == AttentionMode.NORMAL) 0 else (plan.heldBack.map { it.id } + items.filter {

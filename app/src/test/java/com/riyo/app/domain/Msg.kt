@@ -45,8 +45,14 @@ object Msg {
         sender: BehaviorSnapshot? = null,
         conversation: BehaviorSnapshot? = null,
         app: BehaviorSnapshot? = null,
+        hour: Int = 10,
+        day: Int? = null,
+        repeats: Int = 0,
+        engaged: Boolean = false,
+        contact: Boolean? = null,
     ): RiyoNotification {
-        val p = processor.process(raw, ScoringContext(rules = rules, appBehavior = app, senderBehavior = sender, conversationBehavior = conversation, hourOfDay = 10))
+        val p = processor.process(raw, ScoringContext(rules = rules, appBehavior = app, senderBehavior = sender, conversationBehavior = conversation,
+            hourOfDay = hour, dayOfWeek = day, templateRepeats = repeats, templateEngaged = engaged, senderIsContact = contact))
         return RiyoNotification(
             id = n++, key = raw.key, packageName = raw.packageName, appName = raw.appName, title = raw.title, text = raw.text,
             sender = raw.sender, postedAt = raw.postedAt, category = p.space.space, score = p.priority.score, level = p.priority.level,

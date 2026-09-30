@@ -36,6 +36,10 @@ data class RiyoSettings(
     val cloudAiConsent: Boolean = false,
     /** Current attention mode, chosen by the user (no automatic switching). Survives restarts. */
     val mode: ModeContext = ModeContext.NORMAL,
+    /** Optional: use contacts only to tell whether a sender is a saved contact. Off by default. */
+    val useContacts: Boolean = false,
+    /** The "tell Riyo who matters" prompt on Home was dismissed or completed. */
+    val profilePromptDone: Boolean = false,
 )
 
 /** What the notification pipeline needs from settings (lets tests run without DataStore). */
@@ -55,6 +59,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val mode = stringPreferencesKey("attention_mode")
         val modeSince = longPreferencesKey("attention_mode_since")
         val modeSettings = stringSetPreferencesKey("attention_mode_spaces")
+        val useContacts = booleanPreferencesKey("use_contacts")
+        val profilePromptDone = booleanPreferencesKey("profile_prompt_done")
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
@@ -70,6 +76,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 since = p[Keys.modeSince] ?: 0L,
                 settings = ModeSettings.decode(p[Keys.modeSettings]),
             ),
+            useContacts = p[Keys.useContacts] ?: false,
+            profilePromptDone = p[Keys.profilePromptDone] ?: false,
         )
     }
 
@@ -90,6 +98,22 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             it[Keys.modeSince] = at
         }
         return true
+    }
+
+    suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }
+    suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }
+
+    /** Mode adjustments in their stored form, for the setup backup. */
+    suspend fun modeSettingsRaw(): Set<String> = store.data.first()[Keys.modeSettings].orEmpty()
+
+    /** Adds a backup's mode adjustments; adjustments already set on this phone win. */
+    suspend fun importModeSettings(stored: Set<String>) = store.edit { p ->
+        val mine = ModeSettings.decode(p[Keys.modeSettings])
+        val theirs = ModeSettings.decode(stored)
+        val merged = theirs.overrides.entries.fold(mine) { acc, (mode, spaces) ->
+            spaces.entries.fold(acc) { a, (space, t) -> if (a.isAdjusted(mode, space)) a else a.with(mode, space, t) }
+        }
+        p[Keys.modeSettings] = merged.encode()
     }
 
     /** Adjust (or with null, reset) how [mode] treats one Space. */

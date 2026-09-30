@@ -87,7 +87,8 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
         /** Bump when extraction improves; stored rows with an older version are re-extracted. */
         /** 2: OTPs from any sender; nothing extracted from hidden (redacted) content. */
         /** 3: ride stages; work requests in work group chats. */
-        const val VERSION = 3
+        /** 4: ride "trip started"; Hinglish money phrases ("payment fail ho gaya"). */
+        const val VERSION = 4
 
         private val opts = setOf(RegexOption.IGNORE_CASE)
         private val TRAVEL = Regex("""\b(flight|train|bus|pnr|boarding|gate|platform|departure|arrival|check-?in|trip|booking)\b""", opts)

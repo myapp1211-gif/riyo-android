@@ -13,8 +13,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
-        SpaceEntity::class],
-    version = 6,
+        SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class],
+    version = 7,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -24,6 +24,8 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun corrections(): CorrectionDao
     abstract fun stats(): StatsDao
     abstract fun spaces(): SpaceDao
+    abstract fun reminders(): ReminderDao
+    abstract fun ruleLog(): RuleLogDao
 
     companion object {
         /**
@@ -147,7 +149,27 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        /**
+         * v6 (0.7) → v7 (pre-Phase-3): reminders and snooze, the user's accuracy labels, and a log of
+         * rule changes for undo. Additive: two new tables and one nullable column.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN expectedLabel TEXT")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, notificationId INTEGER NOT NULL,
+                       threadKey TEXT, remindAt INTEGER NOT NULL, createdAt INTEGER NOT NULL, kind TEXT NOT NULL, cancelled INTEGER NOT NULL)"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reminders_notificationId ON reminders (notificationId)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS rule_log (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, at INTEGER NOT NULL, change TEXT NOT NULL,
+                       ruleId INTEGER NOT NULL, scope TEXT NOT NULL, action TEXT NOT NULL, packageName TEXT, sender TEXT, category TEXT,
+                       label TEXT NOT NULL, targetSpace TEXT, origin TEXT NOT NULL, undone INTEGER NOT NULL)"""
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun create(context: Context): RiyoDatabase =
             Room.databaseBuilder(context, RiyoDatabase::class.java, "riyo.db")

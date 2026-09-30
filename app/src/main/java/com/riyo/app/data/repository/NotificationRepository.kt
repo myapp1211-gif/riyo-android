@@ -52,6 +52,13 @@ import com.riyo.app.domain.model.RuleAction
 import com.riyo.app.domain.model.RuleScope
 import com.riyo.app.domain.engine.LearningRow
 import com.riyo.app.domain.engine.NoiseFingerprint
+import com.riyo.app.domain.engine.EventThreads
+import com.riyo.app.domain.engine.Reminders
+import com.riyo.app.domain.model.AttentionLabel
+import com.riyo.app.domain.model.Reminder
+import com.riyo.app.domain.model.ReminderKind
+import com.riyo.app.data.local.ReminderEntity
+import com.riyo.app.data.local.RuleLogEntity
 import com.riyo.app.domain.engine.PriorityLearning
 import com.riyo.app.domain.engine.PrioritySuggestion
 import com.riyo.app.domain.model.Conversation
@@ -64,6 +71,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 data class IngestResult(val id: Long, val level: PriorityLevel)
+
+/** One change to your rules, for "Recent changes" and undo. */
+data class RuleChange(val id: Long, val at: Long, val added: Boolean, val rule: Rule, val undone: Boolean)
 
 /** A learned preference as shown on the Learning screen. */
 data class LearnedPreference(
@@ -91,6 +101,8 @@ class NotificationRepository(
     private val correctionDao = db.corrections()
     private val statsDao = db.stats()
     private val spaceDao = db.spaces()
+    private val reminderDao = db.reminders()
+    private val ruleLogDao = db.ruleLog()
     private val ingestLock = Mutex()
 
     // ---------------------------------------------------------------- reads
@@ -338,10 +350,128 @@ class NotificationRepository(
     private suspend fun applyAction(e: NotificationEntity, action: AttentionAction): Boolean {
         val next = AttentionLifecycle.transition(AttentionState.fromStored(e.attentionState), action) ?: return false
         dao.setState(e.id, next.name, System.currentTimeMillis())
+        // Resolved: any reminder or snooze on it has done its job.
+        if (next != AttentionState.OPEN) reminderDao.cancelFor(e.id)
         return true
     }
 
     suspend fun delete(id: Long) = dao.delete(id)
+
+    // ---------------------------------------------------------------- reminders & snooze (pre-Phase-3)
+
+    /** Active reminders and snoozes by notification id (the latest one per item). */
+    fun observeReminders(): Flow<Map<Long, Reminder>> = reminderDao.observeActive().map { list ->
+        list.sortedBy { it.createdAt }.associate { it.notificationId to it.toDomain() }
+    }
+
+    /**
+     * "Remind me at …" (REMIND) or "Snooze until …" (SNOOZE). Replaces any earlier one for the item.
+     * Returns false when the time has passed or the item is already resolved. Shown inside Riyo when
+     * due; a phone notification for it is Phase 3.
+     */
+    suspend fun setReminder(id: Long, at: Long, kind: ReminderKind): Boolean {
+        val e = dao.getById(id) ?: return false
+        val now = System.currentTimeMillis()
+        val recent = dao.getSince(e.postedAt - 10 * DAY).map { it.toDomain() }
+        val threads = EventThreads.link(recent)
+        Reminders.request(e.toDomain(), at, now, threads) ?: return false
+        reminderDao.cancelFor(id)
+        reminderDao.insert(ReminderEntity(notificationId = id, threadKey = threads[id]?.key, remindAt = at, createdAt = now, kind = kind.name))
+        return true
+    }
+
+    suspend fun cancelReminder(id: Long) = reminderDao.cancelFor(id)
+
+    // ---------------------------------------------------------------- setup backup (pre-Phase-3)
+
+    /** Rules and custom Spaces for a local backup file (no notification content). */
+    suspend fun exportSetup(modeSettings: Set<String>): SetupBackup = SetupBackup(ruleDao.getAll(), spaceDao.getAll(), modeSettings)
+
+    /**
+     * Adds what the backup has and this phone doesn't: custom Spaces (by id) and rules (skipping ones
+     * already present). Nothing existing is overwritten or removed. Returns how many rules were added.
+     */
+    suspend fun importSetup(backup: SetupBackup): Int = logged {
+        val spaces = spaceDao.getAll().map { it.id }.toSet()
+        backup.spaces.filter { it.id !in spaces }.forEach { spaceDao.upsert(it) }
+        fun RuleEntity.key() = listOf(scope, action, packageName, sender?.lowercase(), category, targetSpace)
+        val existing = ruleDao.getAll().map { it.key() }.toSet()
+        // "Don't collect" erases data when added; never apply it silently from a file.
+        val added = backup.rules.filter { it.key() !in existing && it.action != "EXCLUDE" }
+        added.forEach { ruleDao.insert(it.copy(id = 0)) }
+        if (added.isNotEmpty()) rescoreAll()
+        added.size
+    }
+
+    // ---------------------------------------------------------------- accuracy labels (pre-Phase-3)
+
+    /** Your label for the accuracy check ("this should have been NOW"); null clears it. */
+    suspend fun setExpectedLabel(id: Long, label: AttentionLabel?) = dao.setExpectedLabel(id, label?.name)
+
+    // ---------------------------------------------------------------- rule history & undo (pre-Phase-3)
+
+    fun observeRuleChanges(): Flow<List<RuleChange>> = ruleLogDao.observeRecent().map { list -> list.map { it.toChange() } }
+
+    /**
+     * Undo one change: remove a rule that was added, or put back a rule that was removed. "Don't
+     * collect" can be undone as a rule, but the notifications it erased are gone.
+     */
+    suspend fun undoRuleChange(logId: Long): Boolean {
+        val e = ruleLogDao.get(logId) ?: return false
+        if (e.undone) return false
+        logDepth.incrementAndGet()                      // an undo is not itself a new change to log
+        try {
+            when (e.change) {
+                CHANGE_ADDED -> ruleDao.delete(e.ruleId)
+                CHANGE_REMOVED -> ruleDao.insert(
+                    RuleEntity(scope = e.scope, action = e.action, packageName = e.packageName, sender = e.sender, category = e.category,
+                        label = e.label, createdAt = System.currentTimeMillis(), targetSpace = e.targetSpace, origin = e.origin)
+                )
+            }
+        } finally {
+            logDepth.decrementAndGet()
+        }
+        ruleLogDao.markUndone(logId)
+        rescoreAll()
+        return true
+    }
+
+    private val logDepth = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /**
+     * Records what a rule operation changed, by comparing the rules before and after it. Every path
+     * that changes rules goes through here, so the log can't miss one; nested calls log once.
+     */
+    private suspend inline fun <T> logged(block: () -> T): T {
+        if (logDepth.get() > 0) return block()
+        logDepth.incrementAndGet()
+        val before = ruleDao.getAll()
+        try {
+            return block()
+        } finally {
+            logDepth.decrementAndGet()
+            recordRuleChanges(before)
+        }
+    }
+
+    private suspend fun recordRuleChanges(before: List<RuleEntity>) {
+        val old = before.associateBy { it.id }
+        val new = ruleDao.getAll().associateBy { it.id }
+        val now = System.currentTimeMillis()
+        val entries = (new.keys - old.keys).map { new.getValue(it).toLog(CHANGE_ADDED, now) } +
+            (old.keys - new.keys).map { old.getValue(it).toLog(CHANGE_REMOVED, now) }
+        if (entries.isNotEmpty()) ruleLogDao.insertAll(entries)
+    }
+
+    private fun RuleEntity.toLog(change: String, at: Long) = RuleLogEntity(
+        at = at, change = change, ruleId = id, scope = scope, action = action, packageName = packageName, sender = sender,
+        category = category, label = label, targetSpace = targetSpace, origin = origin,
+    )
+
+    private fun RuleLogEntity.toChange() = RuleChange(
+        id = id, at = at, added = change == CHANGE_ADDED, undone = undone,
+        rule = RuleEntity(ruleId, scope, action, packageName, sender, category, label, at, targetSpace, origin).toDomain(),
+    )
 
     /**
      * Move to Space. Stores a personal override for this notification (the global classifier is
@@ -391,7 +521,7 @@ class NotificationRepository(
         setSpaceRule(packageName, appName, sender, target.name, origin)
 
     /** "Always put <app/sender> in <Space>". One Space rule per app or sender; replaces the previous one. */
-    suspend fun setSpaceRule(packageName: String, appName: String, sender: String?, targetId: String, origin: RuleOrigin = RuleOrigin.USER) {
+    suspend fun setSpaceRule(packageName: String, appName: String, sender: String?, targetId: String, origin: RuleOrigin = RuleOrigin.USER): Unit = logged {
         val scope = if (sender != null) RuleScope.SENDER else RuleScope.APP
         ruleDao.deleteSpaceRule(scope.name, packageName, sender)
         ruleDao.insert(
@@ -471,7 +601,7 @@ class NotificationRepository(
      * deterministically (sender rule → app rule → Riyo's choice). Rules pointing at it, per-item
      * choices for it and learning about it are removed, because they would point nowhere.
      */
-    suspend fun deleteSpace(id: String) {
+    suspend fun deleteSpace(id: String): Unit = logged {
         if (!SpaceIds.isCustom(id)) return                 // default Spaces can't be deleted
         db.withTransaction {
             spaceDao.delete(id)
@@ -488,7 +618,7 @@ class NotificationRepository(
      * priority/privacy rule per app); unchanged parts are left alone so no rule is rewritten needlessly.
      * "Don't collect" also erases what was stored (same privacy promise as before).
      */
-    suspend fun applyAppRule(packageName: String, appName: String, spaceId: String?, attention: AppAttention, collect: Boolean) {
+    suspend fun applyAppRule(packageName: String, appName: String, spaceId: String?, attention: AppAttention, collect: Boolean): Unit = logged {
         val before = AppRules.stateFor(packageName, ruleDao.getAll().map { it.toDomain() })
         if (spaceId != before.spaceId) {
             if (spaceId == null) clearSpaceRule(packageName, null) else setSpaceRule(packageName, appName, null, spaceId)
@@ -504,12 +634,12 @@ class NotificationRepository(
     }
 
     /** "Remove rule" on the App rule sheet: the app's Space rule and its priority/privacy rule. */
-    suspend fun removeAppRules(packageName: String) {
+    suspend fun removeAppRules(packageName: String): Unit = logged {
         ruleDao.deleteSpaceRule(RuleScope.APP.name, packageName, null)
         clearRulesFor(RuleScope.APP, packageName = packageName)        // also re-files and re-scores
     }
 
-    suspend fun clearSpaceRule(packageName: String, sender: String?) {
+    suspend fun clearSpaceRule(packageName: String, sender: String?): Unit = logged {
         ruleDao.deleteSpaceRule(if (sender != null) RuleScope.SENDER.name else RuleScope.APP.name, packageName, sender)
         rescore(dao.getByPackage(packageName))
     }
@@ -525,7 +655,7 @@ class NotificationRepository(
         /** For Space-scoped rules on any Space (default name or custom id); overrides [category]. */
         spaceId: String? = null,
         origin: RuleOrigin = RuleOrigin.USER,
-    ) {
+    ): Unit = logged {
         val key = spaceId ?: category?.name
         ruleDao.deleteForTarget(scope.name, packageName, sender, key)
         ruleDao.insert(
@@ -577,12 +707,12 @@ class NotificationRepository(
 
     private fun BehaviorEntity.toLearningRow() = LearningRow(packageName, appName, sender, toSnapshot(), suggestion)
 
-    suspend fun clearRulesFor(scope: RuleScope, packageName: String? = null, sender: String? = null, category: Category? = null, spaceId: String? = null) {
+    suspend fun clearRulesFor(scope: RuleScope, packageName: String? = null, sender: String? = null, category: Category? = null, spaceId: String? = null): Unit = logged {
         ruleDao.deleteForTarget(scope.name, packageName, sender, spaceId ?: category?.name)
         rescoreAll()
     }
 
-    suspend fun removeRule(id: Long) {
+    suspend fun removeRule(id: Long): Unit = logged {
         ruleDao.delete(id)
         rescoreAll()
     }
@@ -592,7 +722,10 @@ class NotificationRepository(
     suspend fun pruneOld(retentionDays: Int): Int {
         // Counters hold no content; keep 90 days of them for validation trends.
         statsDao.deleteBefore(dayKey(System.currentTimeMillis() - STATS_DAYS * DAY))
-        return dao.deleteOlderThan(RetentionPolicy.cutoff(System.currentTimeMillis(), retentionDays))
+        val removed = dao.deleteOlderThan(RetentionPolicy.cutoff(System.currentTimeMillis(), retentionDays))
+        reminderDao.deleteOrphans()
+        ruleLogDao.deleteBefore(System.currentTimeMillis() - STATS_DAYS * DAY)
+        return removed
     }
 
     /**
@@ -608,7 +741,10 @@ class NotificationRepository(
         return stale.size
     }
 
-    suspend fun deleteAllHistory() = dao.deleteAll()
+    suspend fun deleteAllHistory() {
+        dao.deleteAll()
+        reminderDao.deleteAll()
+    }
 
     suspend fun resetLearning() {
         behaviorDao.deleteAll()
@@ -624,6 +760,8 @@ class NotificationRepository(
             correctionDao.deleteAll()
             statsDao.deleteAll()
             spaceDao.deleteAll()
+            reminderDao.deleteAll()
+            ruleLogDao.deleteAll()
         }
     }
 
@@ -732,6 +870,8 @@ class NotificationRepository(
         const val DAY = 24 * HOUR
         const val STATS_DAYS = 90L
         /** Surfaced in a non-Normal mode because of safety, your pin, time-sensitivity or your rule. */
+        const val CHANGE_ADDED = "ADDED"
+        const val CHANGE_REMOVED = "REMOVED"
         private val PROTECTED_WHY = setOf(ModeWhy.SAFETY, ModeWhy.YOUR_PIN, ModeWhy.TIME_SENSITIVE, ModeWhy.YOUR_RULE)
     }
 }
@@ -791,6 +931,7 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     modeAtArrival = AttentionMode.fromName(modeAtArrival),
     heldByMode = heldByMode,
     isGroupConversation = isGroupConversation,
+    expectedLabel = com.riyo.app.domain.model.AttentionLabel.fromName(expectedLabel),
 )
 
 /** Default Spaces are stored by name; custom Spaces by "custom:<uuid>" in the same TEXT columns. */
@@ -805,3 +946,5 @@ fun RuleEntity.toDomain() = Rule(
     origin = RuleOrigin.fromName(origin),
     customSpaceId = targetSpace?.takeIf { SpaceIds.isCustom(it) } ?: category?.takeIf { SpaceIds.isCustom(it) },
 )
+
+private fun ReminderEntity.toDomain() = Reminder(id, notificationId, threadKey, remindAt, ReminderKind.fromName(kind))

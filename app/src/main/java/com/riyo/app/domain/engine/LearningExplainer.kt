@@ -8,9 +8,10 @@ object LearningExplainer {
 
     fun describe(b: BehaviorSnapshot): String {
         val adj = RuleBasedPriorityEngine.behaviorAdjustment(b)
-        val signals = b.opened + b.dismissed + b.useful + b.notUseful
+        val signals = b.opened + b.dismissed + b.useful + b.notUseful + b.handled
         val parts = buildList {
             if (b.opened > 0) add("opened ${b.opened}")
+            if (b.handled > 0) add("handled ${b.handled}")
             if (b.dismissed > 0) add("swiped away ${b.dismissed}")
             if (b.useful > 0) add("marked ${b.useful} useful")
             if (b.notUseful > 0) add("marked ${b.notUseful} not useful")

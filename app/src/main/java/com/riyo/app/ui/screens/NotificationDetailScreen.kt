@@ -81,6 +81,8 @@ fun NotificationDetailScreen(nav: Nav) {
     val vm: NotificationDetailViewModel = viewModel(factory = RiyoViewModels.Factory)
     val n by vm.notification.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
+    val spaceRule by vm.spaceRule.collectAsStateWithLifecycle()
+    val suggestion by vm.spaceSuggestion.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
@@ -236,6 +238,22 @@ fun NotificationDetailScreen(nav: Nav) {
             }
         } }
 
+        // Learning from corrections: a question, never a silent change.
+        suggestion?.let { s ->
+            item {
+                RiyoCard(modifier = Modifier.padding(top = 12.dp)) {
+                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { vm.declineSuggestion(s) }) { Text("Not now") }
+                        TextButton(onClick = {
+                            vm.acceptSuggestion(s)
+                            scope.launch { snackbar.showSnackbar("${s.appName} will go to ${s.toSpace.label} from now on") }
+                        }) { Text("Always") }
+                    }
+                }
+            }
+        }
+
         // Explainability: plain language first; the technical breakdown only on request.
         item { Column {
             val why = Explainer.explain(note, System.currentTimeMillis())
@@ -261,7 +279,7 @@ fun NotificationDetailScreen(nav: Nav) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(spaceSourceLine(note), style = MaterialTheme.typography.bodySmall,
+                    Text(spaceSourceLine(note, spaceRule), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     TextButton(onClick = { showMove = true }) { Text("Move to Space") }
                 }

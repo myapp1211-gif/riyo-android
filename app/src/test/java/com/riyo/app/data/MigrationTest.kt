@@ -63,6 +63,10 @@ class MigrationTest {
             assertEquals(4, db.int("SELECT COUNT(*) FROM notifications WHERE categorySource = 'SYSTEM'"))
             assertEquals(0, db.int("SELECT COUNT(*) FROM rules WHERE targetSpace IS NOT NULL"))
             assertEquals("", db.string("SELECT reasonCodes FROM notifications WHERE id = 1"))
+            // Learning additions start empty; existing learning is untouched.
+            assertEquals(0, db.int("SELECT COUNT(*) FROM corrections"))
+            assertEquals(0, db.int("SELECT SUM(handled) FROM behavior"))
+            assertEquals(2, db.int("SELECT COUNT(*) FROM rules WHERE origin = 'USER'"))
         }
     }
 

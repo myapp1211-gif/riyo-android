@@ -119,6 +119,27 @@ interface RuleDao {
 }
 
 @Dao
+interface CorrectionDao {
+    @Query("SELECT * FROM corrections WHERE packageName = :pkg AND sender = :sender AND toSpace = :to")
+    suspend fun get(pkg: String, sender: String, to: String): CorrectionEntity?
+
+    @Upsert
+    suspend fun upsert(entity: CorrectionEntity)
+
+    @Query("SELECT * FROM corrections WHERE packageName = :pkg")
+    fun observeFor(pkg: String): Flow<List<CorrectionEntity>>
+
+    @Query("SELECT * FROM corrections")
+    suspend fun getAll(): List<CorrectionEntity>
+
+    @Query("DELETE FROM corrections WHERE packageName = :pkg")
+    suspend fun deleteByPackage(pkg: String)
+
+    @Query("DELETE FROM corrections")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface BehaviorDao {
     @Query("SELECT * FROM behavior WHERE packageName = :pkg AND sender = :sender")
     suspend fun get(pkg: String, sender: String): BehaviorEntity?

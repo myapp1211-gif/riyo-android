@@ -168,6 +168,11 @@ enum class CategorySource { SYSTEM, RULE, OVERRIDE;
 
 enum class RuleScope { APP, SENDER, CATEGORY, APP_CATEGORY }
 
+/** USER: made directly. LEARNED: the user accepted Riyo's "you keep doing this" suggestion. */
+enum class RuleOrigin { USER, LEARNED;
+    companion object { fun fromName(name: String?) = entries.firstOrNull { it.name == name } ?: USER }
+}
+
 enum class RuleAction {
     /** Always surface: floor the score at IMPORTANT. */
     PRIORITIZE,
@@ -196,6 +201,7 @@ data class Rule(
     val createdAt: Long = 0,
     /** Destination for MOVE_TO_SPACE rules. */
     val targetSpace: Category? = null,
+    val origin: RuleOrigin = RuleOrigin.USER,
 ) {
     /** For Space rules: matches by where the notification came from (app, or app + sender). */
     fun matchesSource(packageName: String, sender: String?): Boolean = when (scope) {
@@ -229,4 +235,6 @@ data class BehaviorSnapshot(
     val dismissed: Int = 0,
     val useful: Int = 0,
     val notUseful: Int = 0,
+    /** Items the user marked ✓ Handled: acting on something means it mattered. */
+    val handled: Int = 0,
 )

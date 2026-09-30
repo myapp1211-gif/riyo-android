@@ -85,6 +85,25 @@ data class RuleEntity(
     val createdAt: Long,
     /** v3: destination Space for MOVE_TO_SPACE rules. */
     val targetSpace: String? = null,
+    /** v3: USER (made directly) or LEARNED (accepted from a "you keep moving this" suggestion). */
+    @ColumnInfo(defaultValue = "USER") val origin: String = "USER",
+)
+
+/**
+ * v3: how often the user moved an app's (or sender's) notifications to a Space by hand.
+ * After a few consistent moves Riyo *asks* whether to make it a rule; it never does so silently.
+ */
+@Entity(tableName = "corrections", primaryKeys = ["packageName", "sender", "toSpace"])
+data class CorrectionEntity(
+    val packageName: String,
+    /** "" = app level. */
+    val sender: String,
+    val toSpace: String,
+    val appName: String,
+    val count: Int = 0,
+    /** The user said "Not now" to the suggestion; don't ask again for this pair. */
+    val declined: Boolean = false,
+    val updatedAt: Long = 0,
 )
 
 /** Local learning memory: how the user treats an app (sender = "") or a specific sender. */
@@ -99,4 +118,6 @@ data class BehaviorEntity(
     val useful: Int = 0,
     val notUseful: Int = 0,
     val updatedAt: Long = 0,
+    /** v3: items the user marked ✓ Handled (acting on something = it mattered). */
+    @ColumnInfo(defaultValue = "0") val handled: Int = 0,
 )

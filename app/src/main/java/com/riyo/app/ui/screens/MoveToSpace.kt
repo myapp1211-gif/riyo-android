@@ -21,15 +21,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.riyo.app.domain.engine.SpaceLearning
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CategorySource
 import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.Rule
+import com.riyo.app.domain.model.RuleOrigin
 import com.riyo.app.ui.components.CategoryBadge
 
-/** Plain sentence about who decided this item's Space. */
-fun spaceSourceLine(n: RiyoNotification): String = when (n.categorySource) {
+/** Plain sentence about who decided this item's Space. [rule] is the app's Space rule, if any. */
+fun spaceSourceLine(n: RiyoNotification, rule: Rule? = null): String = when (n.categorySource) {
     CategorySource.SYSTEM -> "Riyo put this in ${n.category.label}."
-    CategorySource.RULE -> "In ${n.category.label} because you chose to always put ${n.appName} here."
+    CategorySource.RULE ->
+        if (rule?.origin == RuleOrigin.LEARNED) SpaceLearning.learnedRuleExplanation(n.category)
+        else "In ${n.category.label} because you chose to always put ${n.appName} here."
     CategorySource.OVERRIDE -> "You moved this to ${n.category.label}. Riyo had put it in ${n.systemCategory.label}."
 }
 

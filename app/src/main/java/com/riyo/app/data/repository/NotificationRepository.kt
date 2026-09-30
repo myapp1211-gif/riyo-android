@@ -8,7 +8,10 @@ import com.riyo.app.data.local.RuleEntity
 import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.domain.engine.AttentionAction
 import com.riyo.app.domain.engine.AttentionLifecycle
+import com.riyo.app.data.local.CorrectionEntity
+import com.riyo.app.domain.engine.Correction
 import com.riyo.app.domain.engine.DemoData
+import com.riyo.app.domain.model.RuleOrigin
 import com.riyo.app.domain.engine.SpaceResolution
 import com.riyo.app.domain.engine.SpaceResolver
 import com.riyo.app.domain.model.CategorySource
@@ -60,6 +63,7 @@ class NotificationRepository(
     private val dao = db.notifications()
     private val ruleDao = db.rules()
     private val behaviorDao = db.behavior()
+    private val correctionDao = db.corrections()
     private val ingestLock = Mutex()
 
     // ---------------------------------------------------------------- reads
@@ -196,11 +200,27 @@ class NotificationRepository(
         if (e.feedback == -1) applyAction(e, AttentionAction.DISMISS) else setFeedback(id, -1)
     }
 
-    /** ✓ The user dealt with it. It leaves Attention and stays in History. */
-    suspend fun markHandled(id: Long) { dao.getById(id)?.let { applyAction(it, AttentionAction.HANDLE) } }
+    /**
+     * ✓ The user dealt with it. It leaves Attention and stays in History. Acting on something is
+     * a (light) sign it mattered, so it counts towards learning for this app/sender.
+     */
+    suspend fun markHandled(id: Long) {
+        val e = dao.getById(id) ?: return
+        if (applyAction(e, AttentionAction.HANDLE) && !e.isDemo) {
+            bumpBehavior(e.packageName, e.sender, e.appName) { copy(handled = handled + 1) }
+            rescore(dao.getByPackageSince(e.packageName, 0))
+        }
+    }
 
-    /** Undo ✓ or "Not important". */
-    suspend fun reopen(id: Long) { dao.getById(id)?.let { applyAction(it, AttentionAction.REOPEN) } }
+    /** Undo ✓ or "Not important". Undoing ✓ also takes back its learning signal. */
+    suspend fun reopen(id: Long) {
+        val e = dao.getById(id) ?: return
+        val wasHandled = AttentionState.fromStored(e.attentionState) == AttentionState.HANDLED
+        if (applyAction(e, AttentionAction.REOPEN) && wasHandled && !e.isDemo) {
+            bumpBehavior(e.packageName, e.sender, e.appName) { copy(handled = (handled - 1).coerceAtLeast(0)) }
+            rescore(dao.getByPackageSince(e.packageName, 0))
+        }
+    }
 
     /** Applies a lifecycle action only if [AttentionLifecycle] allows it from the current state. */
     private suspend fun applyAction(e: NotificationEntity, action: AttentionAction): Boolean {
@@ -229,17 +249,36 @@ class NotificationRepository(
         val moved = fresh.copy(category = res.space.name, categorySource = res.source.name)
         dao.update(if (moved.category == fresh.category) moved else moved.withEvent(processor.extractEvent(fresh.toRaw(), res.space)))
         rescore(listOfNotNull(dao.getById(id)))
+        // Learning: remember one-off corrections so repeated ones can become a suggestion.
+        if (!always && !e.isDemo && target.name != e.category) {
+            val current = correctionDao.get(e.packageName, "", target.name)
+                ?: CorrectionEntity(packageName = e.packageName, sender = "", toSpace = target.name, appName = e.appName)
+            correctionDao.upsert(current.copy(count = current.count + 1, appName = e.appName, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun observeCorrections(packageName: String): Flow<List<Correction>> = correctionDao.observeFor(packageName).map { list ->
+        list.map { Correction(it.packageName, it.appName, Category.fromName(it.toSpace), it.count, it.declined) }
+    }
+
+    /** The user said yes to "Always put Naukri in Personal?": a rule that remembers it was learned. */
+    suspend fun acceptSpaceSuggestion(packageName: String, appName: String, target: Category) =
+        setSpaceRule(packageName, appName, null, target, origin = RuleOrigin.LEARNED)
+
+    /** "Not now": don't ask again for this app and Space. */
+    suspend fun declineSpaceSuggestion(packageName: String, target: Category) {
+        correctionDao.get(packageName, "", target.name)?.let { correctionDao.upsert(it.copy(declined = true)) }
     }
 
     /** "Always put <app/sender> in <Space>". One Space rule per app or sender; replaces the previous one. */
-    suspend fun setSpaceRule(packageName: String, appName: String, sender: String?, target: Category) {
+    suspend fun setSpaceRule(packageName: String, appName: String, sender: String?, target: Category, origin: RuleOrigin = RuleOrigin.USER) {
         val scope = if (sender != null) RuleScope.SENDER else RuleScope.APP
         ruleDao.deleteSpaceRule(scope.name, packageName, sender)
         ruleDao.insert(
             RuleEntity(
                 scope = scope.name, action = RuleAction.MOVE_TO_SPACE.name, packageName = packageName, sender = sender,
                 category = null, label = sender?.let { "$it ($appName)" } ?: appName,
-                createdAt = System.currentTimeMillis(), targetSpace = target.name,
+                createdAt = System.currentTimeMillis(), targetSpace = target.name, origin = origin.name,
             )
         )
         rescore(dao.getByPackage(packageName))
@@ -265,8 +304,11 @@ class NotificationRepository(
                 category = category?.name, label = label, createdAt = System.currentTimeMillis(),
             )
         )
-        // "Don't collect" is a privacy promise: also erase what was already stored.
-        if (action == RuleAction.EXCLUDE && packageName != null) dao.deleteByPackage(packageName)
+        // "Don't collect" is a privacy promise: also erase what was already stored about that app.
+        if (action == RuleAction.EXCLUDE && packageName != null) {
+            dao.deleteByPackage(packageName)
+            correctionDao.deleteByPackage(packageName)
+        }
         rescoreAll()
     }
 
@@ -302,6 +344,7 @@ class NotificationRepository(
 
     suspend fun resetLearning() {
         behaviorDao.deleteAll()
+        correctionDao.deleteAll()
         rescoreAll()
     }
 
@@ -310,6 +353,7 @@ class NotificationRepository(
             dao.deleteAll()
             ruleDao.deleteAll()
             behaviorDao.deleteAll()
+            correctionDao.deleteAll()
         }
     }
 
@@ -410,7 +454,7 @@ private fun NotificationEntity.toEvent(): ExtractedEvent? {
     )
 }
 
-private fun BehaviorEntity.toSnapshot() = BehaviorSnapshot(posted, opened, dismissed, useful, notUseful)
+private fun BehaviorEntity.toSnapshot() = BehaviorSnapshot(posted, opened, dismissed, useful, notUseful, handled)
 
 private fun NotificationEntity.toRaw() = RawNotification(
     key = sbnKey, packageName = packageName, appName = appName, title = title, text = text,
@@ -441,4 +485,5 @@ fun RuleEntity.toDomain() = Rule(
     category = category?.let { Category.fromName(it) },
     label = label, createdAt = createdAt,
     targetSpace = targetSpace?.let { Category.fromName(it) },
+    origin = RuleOrigin.fromName(origin),
 )

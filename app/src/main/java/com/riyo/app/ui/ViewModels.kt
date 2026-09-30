@@ -21,6 +21,10 @@ import com.riyo.app.domain.engine.Digest
 import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
+import com.riyo.app.domain.engine.SpaceLearning
+import com.riyo.app.domain.engine.SpaceSuggestion
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import com.riyo.app.domain.engine.SpaceSummary
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.ShadeReaction
@@ -288,6 +292,16 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     fun clearSpaceRule() = viewModelScope.launch {
         notification.value?.let { c.repository.clearSpaceRule(it.packageName, null) }
     }
+
+    /** "You've moved Naukri to Personal 3 times. Always put it there?" (never applied without a yes). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val spaceSuggestion: StateFlow<SpaceSuggestion?> = notification
+        .flatMapLatest { n -> if (n == null) flowOf(emptyList()) else c.repository.observeCorrections(n.packageName) }
+        .combine(spaceRule) { corrections, rule -> SpaceLearning.suggestion(corrections, rule?.targetSpace) }
+        .stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun acceptSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpace) }
+    fun declineSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpace) }
 
     fun toggleApp(action: RuleAction) = viewModelScope.launch {
         val n = notification.value ?: return@launch

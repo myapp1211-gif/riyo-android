@@ -82,6 +82,9 @@ object Explainer {
             }
         }
 
+        // Shown despite the user's mute or learning: say so right away, it must never be cut off.
+        if (Reason.SAFETY_FLOOR in codes) add("Kept visible because it may affect your money or account")
+
         // 2. When it matters.
         val due = e?.dueAt
         when {
@@ -99,7 +102,6 @@ object Explainer {
 
         // 4. The user's own say, when it is what put it here.
         if (n.isPinned) add("You kept this in Attention")
-        if (Reason.SAFETY_FLOOR in codes) add("Kept visible because it may affect your money or account")
         if (Reason.RULE_PRIORITIZE in codes) add("You asked Riyo to always surface this")
         if (Reason.LEARNED_UP in codes) add("You usually act on these")
 

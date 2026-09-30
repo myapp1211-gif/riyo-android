@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * encrypted at rest by Android's file-based encryption; excluded from backups in the manifest).
  */
 @Database(
-    entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class],
+    entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class],
     version = 3,
     exportSchema = true,
 )
@@ -20,6 +20,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun notifications(): NotificationDao
     abstract fun rules(): RuleDao
     abstract fun behavior(): BehaviorDao
+    abstract fun corrections(): CorrectionDao
 
     companion object {
         /**
@@ -76,6 +77,16 @@ abstract class RiyoDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE notifications ADD COLUMN categorySource TEXT NOT NULL DEFAULT 'SYSTEM'")
                 db.execSQL("UPDATE notifications SET systemCategory = category")
                 db.execSQL("ALTER TABLE rules ADD COLUMN targetSpace TEXT")
+                db.execSQL("ALTER TABLE rules ADD COLUMN origin TEXT NOT NULL DEFAULT 'USER'")
+
+                // Personal learning: handled counts and Space corrections.
+                db.execSQL("ALTER TABLE behavior ADD COLUMN handled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS corrections (
+                         packageName TEXT NOT NULL, sender TEXT NOT NULL, toSpace TEXT NOT NULL, appName TEXT NOT NULL,
+                         count INTEGER NOT NULL, declined INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
+                         PRIMARY KEY(packageName, sender, toSpace))"""
+                )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_attentionState ON notifications(attentionState)")
             }
         }

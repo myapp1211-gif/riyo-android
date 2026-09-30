@@ -126,8 +126,24 @@ class RuleBasedPriorityEngine(
             }
             else -> Unit
         }
+
+        // Safety floor: learning, modes, app mutes and Space mutes must never bury a possible fraud,
+        // a failed payment or an account-security alert. Only muting that exact sender can.
+        if (isSafetyCritical(input) && level.ordinal > PriorityLevel.IMPORTANT.ordinal && rule?.let {
+                it.action == RuleAction.MUTE && it.scope == com.riyo.app.domain.model.RuleScope.SENDER
+            } != true
+        ) {
+            score = score.coerceAtLeast(SAFETY_FLOOR)
+            level = PriorityLevel.fromScore(score)
+            reasons += "Kept visible: this may affect your money or account"
+            codes += Reason.SAFETY_FLOOR
+        }
         return PriorityResult(score, level, reasons, codes.toSet())
     }
+
+    private fun isSafetyCritical(i: ScoringInput): Boolean =
+        i.event?.type == EventType.SUSPICIOUS || i.event?.type == EventType.PAYMENT_FAILED ||
+            (i.signals.securityAlert && !i.signals.isPromotional)
 
     companion object {
         val BASE: Map<Category, Int> = mapOf(
@@ -143,6 +159,8 @@ class RuleBasedPriorityEngine(
             Category.OTHER to 25,
         )
         const val LARGE_AMOUNT = 10_000.0
+        /** Lowest score a safety-critical item can have (IMPORTANT). */
+        const val SAFETY_FLOOR = 65
         private val LOW_VALUE_SPACES = setOf(Category.SOCIAL, Category.ENTERTAINMENT, Category.SHOPPING, Category.NEWS)
         private const val DAY_MS = 24 * 60 * 60 * 1000L
 
@@ -235,7 +253,7 @@ class RuleBasedPriorityEngine(
          * never buries an app.
          */
         fun behaviorAdjustment(b: BehaviorSnapshot): Int {
-            val positive = b.opened + 3 * b.useful
+            val positive = b.opened + b.handled + 3 * b.useful
             val negative = b.dismissed + 3 * b.notUseful
             val total = positive + negative
             if (total < 5) return 0

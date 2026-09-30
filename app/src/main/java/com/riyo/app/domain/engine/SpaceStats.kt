@@ -136,7 +136,7 @@ object SpaceThreads {
             }
             SpaceThread(
                 key = key,
-                title = t?.kind?.label ?: chat?.name ?: first.appName,
+                title = t?.kind?.label ?: chat?.let { PrivacyPresentationPolicy.identity(first) } ?: first.appName,
                 packageName = first.packageName,
                 appName = first.appName,
                 items = list.sortedByDescending { it.postedAt },

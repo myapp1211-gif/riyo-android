@@ -93,7 +93,7 @@ class SpacesStatsTest {
         assertTrue(moneyThreads.first().open > 0)
         assertTrue(moneyThreads.any { it.description.endsWith("transaction notifications") || it.description.startsWith("Money debited") })
         val chatThreads = SpaceThreads.group(chats, openIds, threads)
-        assertEquals(setOf("+91 73864 12345", "Priya", "College Buddies"), chatThreads.map { it.title }.toSet())
+        assertEquals(setOf("+91 ••••• ••345", "Priya", "College Buddies"), chatThreads.map { it.title }.toSet())
         assertEquals("2 messages", chatThreads.single { it.title == "College Buddies" }.description)
         // A thread row carries counts and a level, never the message text.
         val rows = (moneyThreads + chatThreads).joinToString("|") { "${it.title} ${it.description} ${it.level.label}" }

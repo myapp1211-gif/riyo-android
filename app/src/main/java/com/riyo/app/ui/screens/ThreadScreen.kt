@@ -50,7 +50,8 @@ fun ThreadScreen(nav: Nav) {
     val s by vm.state.collectAsStateWithLifecycle()
     var reveal by rememberSaveable { mutableStateOf(false) }
     val first = s.items.firstOrNull()
-    val name = first?.conversation?.name ?: first?.appName.orEmpty()
+    // Masked until the user chooses to show messages (a phone number is private too).
+    val name = first?.let { if (reveal) it.conversation?.name ?: it.appName else com.riyo.app.domain.engine.PrivacyPresentationPolicy.identity(it) }.orEmpty()
 
     RiyoScaffold(title = name, onBack = nav::back) {
         if (!s.loaded || first == null) return@RiyoScaffold

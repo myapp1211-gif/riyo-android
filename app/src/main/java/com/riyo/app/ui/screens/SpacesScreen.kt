@@ -5,6 +5,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.riyo.app.ui.components.AppIcon
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
+import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.SpaceThread
 import com.riyo.app.domain.engine.SpaceStats
 import androidx.compose.foundation.horizontalScroll
@@ -358,7 +359,7 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             }
             DropdownMenuItem(
                 text = { Text("Mark not important") }, leadingIcon = { Icon(Icons.Outlined.ThumbDown, null) },
-                onClick = { vm.notImportant(n.id); done("Got it. Riyo will rank ${n.sender ?: n.appName} lower over time") },
+                onClick = { vm.notImportant(n.id); done("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") },
             )
             DropdownMenuItem(
                 text = { Text("Move to Space…") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
@@ -371,8 +372,8 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             )
             if (n.sender != null) {
                 DropdownMenuItem(
-                    text = { Text("Prioritize ${n.sender}") }, leadingIcon = { Icon(Icons.Outlined.PersonAdd, null) },
-                    onClick = { vm.prioritizeSender(n); done("${n.sender} will always be surfaced") },
+                    text = { Text("Prioritize ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") }, leadingIcon = { Icon(Icons.Outlined.PersonAdd, null) },
+                    onClick = { vm.prioritizeSender(n); done("${PrivacyPresentationPolicy.mask(n.sender.orEmpty())} will always be surfaced") },
                 )
             }
             HorizontalDivider()

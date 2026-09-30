@@ -1,5 +1,6 @@
 package com.riyo.app.ui.screens
 
+import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.ThreadSummary
 import com.riyo.app.domain.engine.ThreadResolver
 import com.riyo.app.domain.engine.AttentionThread
@@ -350,7 +351,7 @@ private fun AttentionCard(
             Spacer(Modifier.weight(1f))
             TextButton(onClick = {
                 vm.notImportantThread(at)
-                scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${n.sender ?: n.appName} lower over time") }
+                scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") }
             }) { Text("Not important") }
             TextButton(onClick = {
                 vm.doneThread(at)
@@ -520,7 +521,7 @@ private fun CardMenu(
             }
             if (n.sender != null && n.event?.type?.isFinancial != true) {
                 val on = vm.isPrioritized(n, conversation = false)
-                DropdownMenuItem(text = { Text(if (on) "Stop prioritizing ${n.sender}" else "Prioritize ${n.sender}") },
+                DropdownMenuItem(text = { Text(if (on) "Stop prioritizing ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}" else "Prioritize ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") },
                     onClick = { open = false; vm.togglePriority(n, conversation = false) })
             }
             if (!n.isDemo) {

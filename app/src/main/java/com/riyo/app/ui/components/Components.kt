@@ -296,29 +296,19 @@ fun NotificationRow(
                 )
             }
             Spacer(Modifier.size(2.dp))
-            if (item.title.isNotBlank()) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (item.isRead || muted) FontWeight.Normal else FontWeight.SemiBold,
-                    color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // Collapsed = shoulder-safe: who and what kind, never the title or text (open it to read).
+            val safe = com.riyo.app.domain.engine.PrivacyPresentationPolicy.row(item)
+            Text(
+                safe.identity ?: safe.kind,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (item.isRead || muted) FontWeight.Normal else FontWeight.SemiBold,
+                color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (safe.identity != null) {
+                Text(safe.kind, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            if (item.text.isNotBlank()) {
-                Text(
-                    AttentionLifecycle.displayText(item, now),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val type = item.event?.type
-            if (!muted && type != null && type != com.riyo.app.domain.model.EventType.MESSAGE &&
-                type != com.riyo.app.domain.model.EventType.OTP
-            ) EventLine(item)
             stateLabel(item, now)?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp))

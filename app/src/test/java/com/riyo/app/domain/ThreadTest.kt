@@ -107,7 +107,7 @@ class ThreadTest {
         val s = ThreadSummary.of(t, now, ::time)
         assertEquals("3 new messages", s.countLine)
         assertEquals("t30 – t3", s.timeLine)
-        assertEquals(personA, s.title)
+        assertEquals("+91 ••••• ••001", s.title)             // a number is masked on the card
         assertEquals("WhatsApp Business", s.appName)
     }
 

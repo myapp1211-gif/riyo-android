@@ -78,7 +78,7 @@ data class ThreadSummary(
             val chat = t.isConversation
             // Who / where it is from, or Riyo's own reading of it. Never the notification's text.
             val title = when {
-                chat -> lead.conversation!!.name
+                chat -> PrivacyPresentationPolicy.identity(lead)
                 eventThread != null -> "${eventThread.kind.label} · ${eventThread.stage.label}"
                 lead.event != null -> lead.event.type.label
                 else -> lead.appName
@@ -92,7 +92,8 @@ data class ThreadSummary(
             val timeLine = if (t.count > 1 && time(t.firstAt) != time(t.latestAt)) "${time(t.firstAt)} – ${time(t.latestAt)}"
             else "Latest activity · ${time(t.latestAt)}"
             val levelLabel = if (lead.isPinned) "Kept in Attention" else t.level.label
-            return ThreadSummary(title, lead.appName, countLine, timeLine, levelLabel, Explainer.explain(lead, now, thread = eventThread).oneLine)
+            return ThreadSummary(title, lead.appName, countLine, timeLine, levelLabel,
+                PrivacyPresentationPolicy.reason(Explainer.explain(lead, now, thread = eventThread).oneLine))
         }
     }
 }

@@ -16,3 +16,6 @@ captures/
 *.sqlite
 device-data/
 validation-reports/
+
+# Kotlin compiler caches and error logs
+.kotlin/

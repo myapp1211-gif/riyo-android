@@ -38,6 +38,8 @@ class RealDeviceEventsTest {
             val staged = items.mapNotNull { EventThreads.stageOf(it) }
             val plan = AttentionPlanner.planWithGuard(items, now)
             val withoutThreads = items.count { AttentionPlanner.isOpen(it, now) }
+            println("Real device states: " + items.groupingBy { it.state.name + (if (it.needsAttention) "/attn" else "") }.eachCount() +
+                " last24h=" + items.count { now - it.postedAt <= 24 * 3_600_000L })
             println("Real device events: items=${items.size} staged=${staged.size} threads=${threads.size} " +
                 "multiUpdateThreads=${threads.count { it.updates > 1 }} " +
                 "byKind=${threads.groupingBy { it.kind }.eachCount()} byStage=${staged.groupingBy { it }.eachCount()} " +

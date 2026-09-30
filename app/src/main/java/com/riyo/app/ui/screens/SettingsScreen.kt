@@ -54,10 +54,14 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
             }
         }
 
+        item { SectionLabel("Personalization", Modifier.padding(start = 4.dp)) }
+        item { NavRow("Spaces", "Create your own Spaces; reorder, turn off or delete them") { nav.to(Routes.MANAGE_SPACES) } }
+        item { NavRow("Rules", "What you told Riyo to do: where things go, what gets attention") { nav.to(Routes.RULES) } }
+        item { NavRow("Learning", "What Riyo has picked up from you, and how to reset it") { nav.to(Routes.LEARNING) } }
+        item { NavRow("App rules", "Per-app prioritize, mute, or don't collect") { nav.to(Routes.APPS) } }
+
         item { SectionLabel("Riyo", Modifier.padding(start = 4.dp)) }
         item { NavRow("Privacy Center", "What Riyo stores, retention, delete everything") { nav.to(Routes.PRIVACY) } }
-        item { NavRow("App rules", "Per-app prioritize, mute, or don't collect") { nav.to(Routes.APPS) } }
-        item { NavRow("Learning & preferences", "What Riyo has learned from you, and your rules") { nav.to(Routes.LEARNING) } }
         item { NavRow("Insights", "How much noise Riyo kept away") { nav.to(Routes.INSIGHTS) } }
         item { NavRow("Notification access", "Why Riyo needs it and how to manage it") { nav.to(Routes.ACCESS) } }
         // Developer-only: debug builds show validation metrics; release builds never include this row.

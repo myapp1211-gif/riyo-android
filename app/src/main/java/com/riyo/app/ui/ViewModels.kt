@@ -23,6 +23,10 @@ import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceLearning
 import com.riyo.app.domain.model.CustomSpace
+import com.riyo.app.domain.model.SpaceNameCheck
+import com.riyo.app.domain.model.SpaceNames
+import com.riyo.app.domain.engine.RuleLine
+import com.riyo.app.domain.engine.RuleText
 import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.domain.model.SpaceIds
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +65,8 @@ object RiyoViewModels {
         initializer { SpacesViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
+        initializer { ManageSpacesViewModel(container()) }
+        initializer { RulesViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { DigestViewModel(container()) }
@@ -161,6 +167,50 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<State> = combine(c.repository.observeAll(), c.settings.settings, query, filter, minuteTicker) { all, prefs, q, f, now ->
         State(History.select(all, f, q, now), prefs.retentionDays, now)
     }.stateIn(viewModelScope, WhileSubscribed, State())
+}
+
+// ============================================================== Personalization: Spaces and Rules
+
+class ManageSpacesViewModel(private val c: AppContainer) : ViewModel() {
+    val spaces: StateFlow<List<CustomSpace>?> = c.repository.observeCustomSpaces().stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** User-facing result of a create/rename, or null on success. */
+    val message = MutableStateFlow<String?>(null)
+
+    private fun explain(check: SpaceNameCheck): String? = when (check) {
+        is SpaceNameCheck.Ok -> null
+        SpaceNameCheck.Blank -> "Give the Space a name."
+        SpaceNameCheck.TooLong -> "Keep it under ${SpaceNames.MAX_LENGTH} characters."
+        is SpaceNameCheck.SameAsDefault -> "${check.space.label} is already one of Riyo's Spaces. Move things there instead."
+        is SpaceNameCheck.SameAsCustom -> "You already have a Space called ${check.space.name}."
+    }
+
+    fun create(name: String, icon: String, accent: String, onDone: () -> Unit) = viewModelScope.launch {
+        val (check, _) = c.repository.createSpace(name, icon, accent)
+        message.value = explain(check)
+        if (check is SpaceNameCheck.Ok) onDone()
+    }
+
+    fun edit(space: CustomSpace, name: String, icon: String, accent: String, onDone: () -> Unit) = viewModelScope.launch {
+        val check = c.repository.renameSpace(space.id, name)
+        message.value = explain(check)
+        if (check is SpaceNameCheck.Ok) {
+            c.repository.setSpaceAppearance(space.id, icon, accent)
+            onDone()
+        }
+    }
+
+    fun move(space: CustomSpace, delta: Int) = viewModelScope.launch { c.repository.moveSpace(space.id, delta) }
+    fun setEnabled(space: CustomSpace, enabled: Boolean) = viewModelScope.launch { c.repository.setSpaceEnabled(space.id, enabled) }
+    fun delete(space: CustomSpace) = viewModelScope.launch { c.repository.deleteSpace(space.id) }
+}
+
+class RulesViewModel(private val c: AppContainer) : ViewModel() {
+    val lines: StateFlow<List<Pair<Rule, RuleLine>>?> = combine(c.repository.observeRules(), catalogOf(c)) { rules, catalog ->
+        rules.map { it to RuleText.describe(it, catalog) }.sortedBy { it.second.group.ordinal }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun remove(rule: Rule) = viewModelScope.launch { c.repository.removeRule(rule.id) }
 }
 
 // ============================================================== Diagnostics (developer)

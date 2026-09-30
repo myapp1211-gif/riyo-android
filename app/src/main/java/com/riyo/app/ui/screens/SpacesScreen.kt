@@ -16,7 +16,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
@@ -93,6 +95,12 @@ fun SpacesScreen(nav: Nav) {
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { s -> SpaceCard(s, Modifier.weight(1f)) { nav.space(s.id) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        item {
+            TextButton(onClick = { nav.to(Routes.MANAGE_SPACES) }, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.Outlined.Add, null, Modifier.padding(end = 6.dp))
+                Text("New Space")
             }
         }
         item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp)) }

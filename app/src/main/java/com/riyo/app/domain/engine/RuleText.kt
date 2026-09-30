@@ -1,0 +1,45 @@
+package com.riyo.app.domain.engine
+
+import com.riyo.app.domain.model.Rule
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleOrigin
+import com.riyo.app.domain.model.RuleScope
+import com.riyo.app.domain.model.SpaceCatalog
+
+/** How a rule is shown in Settings → Rules. */
+data class RuleLine(val group: RuleGroup, val text: String, val note: String?)
+
+enum class RuleGroup(val title: String) {
+    WHERE("Where things go"),
+    ATTENTION("What gets attention"),
+    PRIVACY("Not collected"),
+}
+
+/**
+ * One plain sentence per rule, e.g. "Amazon → Shopping", "Mute Instagram", "Always surface Amma
+ * (WhatsApp)". No automation jargon: every rule reads like something the user said.
+ */
+object RuleText {
+    fun describe(rule: Rule, catalog: SpaceCatalog): RuleLine {
+        val who = rule.label.ifBlank { rule.packageName ?: "this app" }
+        val space = rule.spaceKey?.let { catalog.label(it) }
+        return when (rule.action) {
+            RuleAction.MOVE_TO_SPACE -> RuleLine(
+                RuleGroup.WHERE,
+                "$who → ${catalog.label(rule.targetSpaceId)}",
+                if (rule.origin == RuleOrigin.LEARNED) "Learned from your choices, with your OK" else null,
+            )
+            RuleAction.MUTE -> RuleLine(
+                RuleGroup.ATTENTION,
+                when (rule.scope) {
+                    RuleScope.CATEGORY -> "Keep the $space Space quiet"
+                    RuleScope.APP_CATEGORY -> "Keep $who quiet"
+                    else -> "Keep $who quiet"
+                },
+                "Possible fraud, failed payments and security alerts still come through",
+            )
+            RuleAction.PRIORITIZE -> RuleLine(RuleGroup.ATTENTION, "Always surface $who", null)
+            RuleAction.EXCLUDE -> RuleLine(RuleGroup.PRIVACY, "Don't collect $who", "Riyo stores nothing from this app")
+        }
+    }
+}

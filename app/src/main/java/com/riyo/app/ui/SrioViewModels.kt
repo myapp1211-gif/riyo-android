@@ -8,6 +8,7 @@ import com.riyo.app.domain.behaviour.AppCategories
 import com.riyo.app.domain.behaviour.AppEvidence
 import com.riyo.app.domain.behaviour.AttentionCategory
 import com.riyo.app.domain.behaviour.Baseline
+import com.riyo.app.domain.behaviour.byNowFromRollups
 import com.riyo.app.domain.behaviour.BaselineStatus
 import com.riyo.app.domain.behaviour.BehaviourHistory
 import com.riyo.app.domain.behaviour.BehaviourMetrics
@@ -173,7 +174,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
             when (val status = Baseline.status(i.days, date)) {
                 is BaselineStatus.Forming -> forming = SrioText.forming(status)
                 is BaselineStatus.Ready -> {
-                    val vs = if (isToday) usualByNow(i.days, rollupOf, today, i.now, zone, usage.screenTimeMs)
+                    val vs = if (isToday) Baseline.byNowFromRollups(i.days, rollupOf, today, i.now, zone, usage.screenTimeMs)
                     else if (usage.complete) TodayVsUsual(usage.screenTimeMs, status.usualMs, status.days, status.type) else null
                     if (vs != null) {
                         comparison = if (isToday) SrioText.comparison(vs) else SrioText.dayComparison(vs)
@@ -280,18 +281,6 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     /** A baseline preview for the create sheet (what "your usual" is before starting). */
     suspend fun baselineFor(metric: com.riyo.app.domain.behaviour.MetricSpec): com.riyo.app.domain.behaviour.MetricBaseline? =
         com.riyo.app.domain.behaviour.ExperimentMath.baseline(metric, c.change.days(), LocalDate.now())
-
-    /** Your usual by this time of day, from rollups' hourly minutes (no raw sessions re-read). */
-    private fun usualByNow(days: List<DayUsage>, rollups: Map<LocalDate, DayRollup>, today: LocalDate, now: Long, zone: ZoneId, todayMs: Long): TodayVsUsual? {
-        val type = com.riyo.app.domain.behaviour.DayType.of(today)
-        val usable = Baseline.eligible(days, today).mapNotNull { rollups[it.day] }
-        if (usable.size < Baseline.need(type)) return null
-        val t = java.time.Instant.ofEpochMilli(now).atZone(zone)
-        val h = t.hour
-        val frac = (t.minute * 60 + t.second) / 3600.0
-        val byNow = usable.map { r -> ((r.hourScreenMin.take(h).sum() + r.hourScreenMin[h] * frac) * 60_000L).toLong() }
-        return TodayVsUsual(todayMs, Baseline.median(byNow), usable.size, type)
-    }
 
     private fun evidence(notes: List<RiyoNotification>): Map<String, AppEvidence> = SrioBuilder.evidence(notes.map { n ->
         val type = n.event?.type

@@ -1,5 +1,7 @@
 package com.riyo.app.ui
 
+import com.riyo.app.domain.behaviour.byNowFromRollups
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -164,6 +166,21 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             showProfilePrompt = !prefs.profilePromptDone && people >= 3 && AttentionProfile.of(rules, 0).isEmpty,
         )
     }.stateIn(viewModelScope, WhileSubscribed, HomeState())
+
+    /**
+     * Home V3: the typed Attention Command Center state, from the same snapshot (planner, threads, lifecycle)
+     * plus the Phase 3 baseline when Behaviour measurement is on and ready. Protection is added by the screen
+     * (it depends on Android state the screen observes).
+     */
+    val ui: StateFlow<HomeUiState> = combine(state, c.repository.observeAll(), c.behaviour.observeDays(60), c.behaviour.observeRollups(60), c.settings.settings) { s, all, days, rollups, prefs ->
+        val snap = s.snapshot ?: return@combine HomeUiState()
+        val zone = java.time.ZoneId.systemDefault()
+        val today = com.riyo.app.domain.behaviour.DailyAggregator.dayOf(s.now, zone)
+        val vs = if (!prefs.behaviour.enabled) null else days.firstOrNull { it.day == today }?.let { usage ->
+            com.riyo.app.domain.behaviour.Baseline.byNowFromRollups(days, rollups.associateBy { it.day }, today, s.now, zone, usage.screenTimeMs)
+        }
+        HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs)
+    }.stateIn(viewModelScope, WhileSubscribed, HomeUiState())
 
     /** "Remind me" / "Snooze" from a card. Reports whether it was set (false = time passed or resolved). */
     fun remind(id: Long, at: Long, kind: ReminderKind, onDone: (Boolean) -> Unit) = viewModelScope.launch {

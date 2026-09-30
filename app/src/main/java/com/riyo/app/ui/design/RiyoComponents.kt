@@ -460,7 +460,7 @@ fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (S
 
 /** A round 48dp icon button (back, search, more) in the Riyo style. */
 @Composable
-fun RiyoIconButton(glyph: RiyoGlyph, contentDescription: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun RiyoIconButton(glyph: RiyoGlyph, contentDescription: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
     val c = RiyoTheme.colors
     Box(
         modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = Role.Button)
@@ -468,7 +468,7 @@ fun RiyoIconButton(glyph: RiyoGlyph, contentDescription: String, modifier: Modif
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.surfaceElevated).border(1.dp, c.divider, CircleShape), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(glyph.vector, null, tint = c.textPrimary, modifier = Modifier.size(RiyoIconSize.inline))
+            androidx.compose.material3.Icon(glyph.vector, null, tint = tint ?: c.textPrimary, modifier = Modifier.size(RiyoIconSize.inline))
         }
     }
 }

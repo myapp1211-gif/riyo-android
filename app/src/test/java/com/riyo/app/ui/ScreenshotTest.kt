@@ -111,7 +111,7 @@ class ScreenshotTest {
     private fun screens(dark: Boolean) {
         setUp(onboarded = true)
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
-        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Now")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { (compose.onAllNodes(hasText("All clear")).fetchSemanticsNodes() + compose.onAllNodes(hasText("Needs your attention")).fetchSemanticsNodes()).isNotEmpty() }
         compose.mainClock.advanceTimeBy(1_000)
         val t = if (dark) "dark" else "light"
         shot("home_$t"); scroll(); shot("home2_$t")

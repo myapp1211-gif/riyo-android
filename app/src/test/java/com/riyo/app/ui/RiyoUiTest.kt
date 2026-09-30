@@ -49,7 +49,7 @@ class RiyoUiTest {
             if (demo) app.container.repository.loadDemoData()
         }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
-        if (demo) compose.waitUntil(15_000) { compose.onAllNodes(hasText("Now")).fetchSemanticsNodes().isNotEmpty() }
+        if (demo) compose.waitUntil(15_000) { (compose.onAllNodes(hasText("All clear")).fetchSemanticsNodes() + compose.onAllNodes(hasText("Needs your attention")).fetchSemanticsNodes()).isNotEmpty() }
         compose.mainClock.advanceTimeBy(1_000)
     }
 
@@ -108,7 +108,8 @@ class RiyoUiTest {
         tab("Spaces"); assertTrue(allText().contains("Spaces"))
         tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))
         tab("Settings"); assertTrue(allText().contains("Control how Riyo works for you."))
-        tab("Home"); assertTrue(allText().contains("Now"))
+        tab("Home"); assertTrue(allText().any { it == "All clear" || it == "Needs your attention" })
+        assertFalse(allText().any { it.contains("last 24 hours") })   // Home V3: no Spaces grid on Home
     }
 
     @Test fun darkThemeRendersTheSameScreens() {

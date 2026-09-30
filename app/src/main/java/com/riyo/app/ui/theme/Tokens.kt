@@ -78,6 +78,11 @@ data class RiyoColors(
     val chart: Color,
     val chartSoft: Color,
     val chartTrack: Color,
+    // Home V3: the Attention Center's calm dark surface (OLED-friendly in dark mode)
+    val command: Color,
+    val commandEnd: Color,
+    val onCommand: Color,
+    val onCommandMuted: Color,
 )
 
 val LightRiyoColors = RiyoColors(
@@ -119,6 +124,10 @@ val LightRiyoColors = RiyoColors(
     chart = RiyoPalette.Teal,
     chartSoft = RiyoPalette.Aqua,
     chartTrack = Color(0xFFEFE6D9),
+    command = Color(0xFF0F2B2C),
+    commandEnd = Color(0xFF17403F),
+    onCommand = Color(0xFFF3EBDD),
+    onCommandMuted = Color(0xFFB7C8C3),
 )
 
 /** A deliberate night palette: deep teal near-black, cream text, muted aqua; never pure black or neon. */
@@ -161,6 +170,10 @@ val DarkRiyoColors = RiyoColors(
     chart = Color(0xFF52B5B1),
     chartSoft = Color(0xFF2E6F6E),
     chartTrack = Color(0xFF1E3435),
+    command = Color(0xFF081213),
+    commandEnd = Color(0xFF10201F),
+    onCommand = Color(0xFFF3EBDD),
+    onCommandMuted = Color(0xFFA9B8B4),
 )
 
 val LocalRiyoTokens = staticCompositionLocalOf { LightRiyoColors }

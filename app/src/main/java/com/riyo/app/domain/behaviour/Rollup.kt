@@ -218,3 +218,15 @@ object Rollups {
 
 /** Mode periods known to Riyo, and from when that record is complete (earlier days: not measured). */
 data class ModeHistory(val coveredFrom: Long, val periods: List<ModePeriod>)
+
+/** Your usual by this time of day, from rollups' hourly minutes (shared by Srio and Home). Null without a Ready baseline. */
+fun Baseline.byNowFromRollups(days: List<DayUsage>, rollups: Map<LocalDate, DayRollup>, today: LocalDate, now: Long, zone: ZoneId, todayMs: Long): TodayVsUsual? {
+    val type = DayType.of(today)
+    val usable = eligible(days, today).mapNotNull { rollups[it.day] }
+    if (usable.size < need(type)) return null
+    val t = java.time.Instant.ofEpochMilli(now).atZone(zone)
+    val h = t.hour
+    val frac = (t.minute * 60 + t.second) / 3600.0
+    val byNow = usable.map { r -> ((r.hourScreenMin.take(h).sum() + r.hourScreenMin[h] * frac) * 60_000L).toLong() }
+    return TodayVsUsual(todayMs, median(byNow), usable.size, type)
+}

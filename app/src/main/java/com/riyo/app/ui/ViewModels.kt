@@ -263,6 +263,11 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 // ============================================================== Diagnostics (developer)
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
+    /** Phase 3B: the latest measured day, as counts (null when Behaviour is off or nothing is measured yet). */
+    val behaviour: StateFlow<Pair<com.riyo.app.domain.behaviour.DayUsage, com.riyo.app.domain.behaviour.DayRollup?>?> =
+        combine(c.behaviour.observeDays(1), c.behaviour.observeRollups(1)) { d, r -> d.firstOrNull()?.let { it to r.firstOrNull()?.takeIf { x -> x.day == it.day } } }
+            .stateIn(viewModelScope, WhileSubscribed, null)
+
     val report: StateFlow<ValidationReport?> =
         combine(
             c.repository.observeAll(), c.repository.observeStats(), c.settings.settings, minuteTicker,

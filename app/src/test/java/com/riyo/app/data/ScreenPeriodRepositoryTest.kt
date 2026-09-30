@@ -79,7 +79,7 @@ class ScreenPeriodRepositoryTest {
         db.usage().upsertDay(com.riyo.app.data.local.UsageDayEntity(today.toString(), 8 * 60_000L, 1, 1, at(0), false, at(11)))
         prefs.s = prefs.s.copy(measurementVersion = 2, cursor = at(11), firstMeasuredAt = at(0))
         repo.collect()
-        assertEquals(3, prefs.s.measurementVersion)
+        assertEquals(BehaviourRepository.MEASUREMENT_VERSION, prefs.s.measurementVersion)
         assertEquals(listOf(ScreenPeriod(at(9), at(9, 10))), repo.checks(at(0), now).second)
         assertEquals(8 * 60_000L, repo.observeDays().first().single().screenTimeMs)       // not wiped, not changed
         assertEquals(1, repo.sessions(at(0), now).size)

@@ -39,6 +39,8 @@ class RiyoApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts } }
+        // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
+        container.appScope.launch { container.settings.startModeHistory() }
         // Data minimization: enforce the retention window every time the app process starts.
         container.appScope.launch {
             container.repository.pruneOld(container.settings.current().retentionDays)
@@ -52,5 +54,5 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.10.0"
+    const val VERSION = "0.11.0"
 }

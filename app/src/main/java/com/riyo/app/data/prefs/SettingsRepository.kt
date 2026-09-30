@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.riyo.app.domain.behaviour.ModeHistory
+import com.riyo.app.domain.behaviour.ModePeriod
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.ModeContext
 import com.riyo.app.domain.model.ModeSettings
@@ -73,6 +75,8 @@ interface BehaviourPrefs {
     suspend fun saveProgress(cursor: Long, firstMeasuredAt: Long?, lastCollectedAt: Long)
     suspend fun resetProgress()
     suspend fun saveMeasurementVersion(v: Int)
+    /** Attention-mode periods up to [now] (Phase 3B focus measurement); null = not recorded. */
+    suspend fun modeHistory(now: Long): ModeHistory? = null
 }
 
 /** What the notification pipeline needs from settings (lets tests run without DataStore). */
@@ -103,6 +107,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val usageVersion = intPreferencesKey("usage_measurement_version")
         val appCategories = stringSetPreferencesKey("behaviour_app_categories")
         val patternsHidden = stringSetPreferencesKey("behaviour_patterns_hidden")
+        val modeHistory = stringSetPreferencesKey("mode_history")
+        val modeHistorySince = longPreferencesKey("mode_history_since")
+    }
+
+    private companion object {
+        const val MODE_HISTORY_MS = 30L * 24 * 3_600_000
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
@@ -146,10 +156,35 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setMode(mode: AttentionMode, at: Long = System.currentTimeMillis()): Boolean {
         if (current().mode.mode == mode) return false
         store.edit {
+            // Mode history (Phase 3B): the period that just ended, kept 30 days. Mode names and times only.
+            val prev = AttentionMode.fromName(it[Keys.mode])
+            if (it[Keys.modeHistorySince] == null) it[Keys.modeHistorySince] = at
+            val start = (it[Keys.modeSince] ?: 0L).takeIf { s -> s > 0 } ?: it[Keys.modeHistorySince] ?: at
+            val kept = it[Keys.modeHistory].orEmpty().filter { e -> (e.split('|').getOrNull(2)?.toLongOrNull() ?: 0L) >= at - MODE_HISTORY_MS }
+            it[Keys.modeHistory] = (kept + "${prev.name}|$start|$at").toSet()
             it[Keys.mode] = mode.name
             it[Keys.modeSince] = at
         }
         return true
+    }
+
+    /** Starts recording mode history (once; from then on, focus periods can be measured). */
+    suspend fun startModeHistory(now: Long = System.currentTimeMillis()) {
+        store.edit { if (it[Keys.modeHistorySince] == null) it[Keys.modeHistorySince] = now }
+    }
+
+    override suspend fun modeHistory(now: Long): ModeHistory? {
+        val p = store.data.first()
+        val since = p[Keys.modeHistorySince] ?: return null
+        val closed = p[Keys.modeHistory].orEmpty().mapNotNull { e ->
+            val parts = e.split('|')
+            val a = parts.getOrNull(1)?.toLongOrNull()
+            val b = parts.getOrNull(2)?.toLongOrNull()
+            if (parts.size == 3 && a != null && b != null && b > a) ModePeriod(parts[0], a, b) else null
+        }
+        val currentSince = (p[Keys.modeSince] ?: 0L).takeIf { it > 0 } ?: since
+        val periods = (closed + ModePeriod(AttentionMode.fromName(p[Keys.mode]).name, currentSince, now)).sortedBy { it.start }
+        return ModeHistory(minOf(since, periods.minOf { it.start }), periods)
     }
 
     suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }

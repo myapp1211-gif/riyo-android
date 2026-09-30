@@ -28,6 +28,7 @@ import com.riyo.app.ui.components.SectionLabel
 fun DiagnosticsScreen(nav: Nav) {
     val vm: DiagnosticsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val r by vm.report.collectAsStateWithLifecycle()
+    val b by vm.behaviour.collectAsStateWithLifecycle()
 
     RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
         val report = r ?: return@RiyoScaffold
@@ -91,6 +92,25 @@ fun DiagnosticsScreen(nav: Nav) {
         if (report.eventsByType.isNotEmpty()) {
             item { SectionLabel("Events by type", Modifier.padding(start = 4.dp)) }
             item { Metrics(*report.eventsByType.entries.sortedByDescending { it.value }.map { it.key.label to it.value }.toTypedArray()) }
+        }
+        b?.let { (day, roll) ->
+            item { SectionLabel("Behaviour · ${day.day}", Modifier.padding(start = 4.dp)) }
+            item {
+                Metrics(
+                    "Screen attention (min)" to (day.screenTimeMs / 60_000).toInt(),
+                    "App sessions" to day.sessions,
+                    "Unlocks" to day.unlocks,
+                    *(roll?.let { r -> listOfNotNull(
+                        r.checks?.let { "Estimated checks" to it },
+                        r.linked?.let { "Notification-linked interactions" to it },
+                        r.bursts?.let { "Notification bursts (thread-first)" to it },
+                        "Context switches" to r.switches,
+                        "Runs of repeated short sessions" to r.repeatedRuns,
+                        r.focusChecks?.let { "Checks during Focus / Work mode" to it },
+                        "Longest single-app stretch (min)" to (r.longestMs / 60_000).toInt(),
+                    ) } ?: emptyList()).toTypedArray(),
+                )
+            }
         }
         candidates("False-positive candidates", report.falsePositives, nav)
         candidates("False-negative candidates", report.falseNegatives, nav)

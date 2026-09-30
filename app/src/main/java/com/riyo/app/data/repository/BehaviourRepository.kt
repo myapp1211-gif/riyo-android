@@ -1,17 +1,25 @@
 package com.riyo.app.data.repository
 
+import com.riyo.app.data.local.BehaviourDayEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.UsageAppDayEntity
 import com.riyo.app.data.local.UsageDayEntity
 import com.riyo.app.data.local.UsageSessionEntity
 import com.riyo.app.data.prefs.BehaviourPrefs
+import com.riyo.app.data.prefs.BehaviourSettings
 import com.riyo.app.domain.behaviour.AppUsage
+import com.riyo.app.domain.behaviour.BehaviourThresholds
 import com.riyo.app.domain.behaviour.DailyAggregator
+import com.riyo.app.domain.behaviour.DayRollup
 import com.riyo.app.domain.behaviour.DayUsage
+import com.riyo.app.domain.behaviour.ModeHistory
+import com.riyo.app.domain.behaviour.NotificationMark
 import com.riyo.app.domain.behaviour.RawUsageEvent
+import com.riyo.app.domain.behaviour.Rollups
 import com.riyo.app.domain.behaviour.ScreenPeriod
 import com.riyo.app.domain.behaviour.SessionBuilder
 import com.riyo.app.domain.behaviour.UsageSession
+import com.riyo.app.domain.engine.ThreadResolver
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -32,11 +40,12 @@ interface UsageSource {
 enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED }
 
 /**
- * Phase 3A measurement: Android usage events → app sessions → day summaries, stored locally.
+ * Phase 3A/3B measurement: Android usage events → app sessions → day summaries → daily behaviour
+ * rollups, stored locally.
  *
  * Reads only events Android already recorded, from a cursor, in one batch: no polling, no wake-ups.
  * Idempotent: re-reading from the cursor replaces what was stored from that point on. Package
- * names and timestamps only.
+ * names and timestamps only; notifications are read as (app, thread, time), never their content.
  */
 class BehaviourRepository(
     private val db: RiyoDatabase,
@@ -44,6 +53,7 @@ class BehaviourRepository(
     private val source: UsageSource,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val thresholds: BehaviourThresholds = BehaviourThresholds(),
 ) {
     private val dao = db.usage()
     private val lock = Mutex()
@@ -62,8 +72,9 @@ class BehaviourRepository(
          * Bump when the measurement rules change: stored sessions and days are rebuilt.
          * 2: a screen of an app stopping late no longer ends the app's session (real-device fix).
          * 3: screen-on periods are stored too (quick checks, returns, switching).
+         * 4: daily behaviour rollups (Phase 3B), built for every day whose sessions are still kept.
          */
-        const val MEASUREMENT_VERSION = 3
+        const val MEASUREMENT_VERSION = 4
         const val KIND_APP = "APP"
         const val KIND_UNLOCK = "UNLOCK"
         const val KIND_SCREEN = "SCREEN"
@@ -72,26 +83,27 @@ class BehaviourRepository(
     fun hasAccess(): Boolean = runCatching { source.hasAccess() }.getOrDefault(false)
 
     /** Throttled collection for background callers (the notification listener). */
-    suspend fun collectIfDue(): CollectResult =
-        if (clock() - lastRun < THROTTLE_MS) CollectResult.SKIPPED else collect()
+    suspend fun collectIfDue(minIntervalMs: Long = THROTTLE_MS): CollectResult =
+        if (clock() - lastRun < minIntervalMs) CollectResult.SKIPPED else collect()
 
     suspend fun collect(): CollectResult = lock.withLock {
         var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
         if (!hasAccess()) return CollectResult.NO_ACCESS
+        val before = settings.measurementVersion
         // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
         // Android keeps them), so a corrected rule never leaves wrong numbers behind.
-        if (settings.measurementVersion < 2) {
-            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays()
+        if (before < 2) {
+            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays(); dao.deleteAllBehaviourDays()
             prefs.resetProgress()
-        } else if (settings.measurementVersion < 3 && settings.cursor != null) {
+        } else if (before < 3 && settings.cursor != null) {
             // v3 only adds screen-on periods: read them back as far as Android keeps its records, up to
             // where measurement had got; app sessions and stored days are left exactly as they were.
             val until = settings.cursor
             val back = SessionBuilder.build(source.events(clock() - BACKFILL_MS, until), windowEnd = until, excluded = source.excludedPackages())
             dao.insertSessions(back.screens.filter { it.end <= until }.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) })
         }
-        if (settings.measurementVersion < MEASUREMENT_VERSION) {
+        if (before < MEASUREMENT_VERSION) {
             prefs.saveMeasurementVersion(MEASUREMENT_VERSION)
             settings = prefs.behaviour()
         }
@@ -117,11 +129,14 @@ class BehaviourRepository(
         prefs.saveProgress(cursor, firstMeasured, now)
 
         if (firstMeasured != null) {
-            // Recompute every day touched by this run (from the old cursor's day to today).
-            var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
+            val modes = prefs.modeHistory(now)
+            // Recompute every day touched by this run (from the old cursor's day to today); after an
+            // upgrade to rollups, every day whose sessions are still kept.
             val today = DailyAggregator.dayOf(now, zone)
+            var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
+            if (before in 2 until 4) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
             while (!day.isAfter(today)) {
-                saveDay(day, zone, firstMeasured, now, build.open, settings.perAppDetail)
+                saveDay(day, zone, firstMeasured, now, build.open, settings, modes)
                 day = day.plusDays(1)
             }
         }
@@ -129,7 +144,23 @@ class BehaviourRepository(
         CollectResult.COLLECTED
     }
 
-    private suspend fun saveDay(day: LocalDate, zone: ZoneId, firstMeasured: Long, now: Long, open: List<UsageSession>, perApp: Boolean) {
+    /** Rebuild the rollups of every day whose sessions are kept (e.g. after notification analysis is switched). */
+    suspend fun rebuildRollups() = lock.withLock {
+        val settings = prefs.behaviour()
+        if (settings.firstMeasuredAt == null || !settings.enabled) return@withLock
+        val now = clock()
+        val zone = zone()
+        val today = DailyAggregator.dayOf(now, zone)
+        val modes = prefs.modeHistory(now)
+        val stored = dao.getDays().map { it.day }.toSet()
+        var day = today.minusDays(SESSIONS_KEPT_DAYS - 1)
+        while (!day.isAfter(today)) {
+            if (day.toString() in stored) saveRollup(day, zone, emptyList(), settings, modes)
+            day = day.plusDays(1)
+        }
+    }
+
+    private suspend fun saveDay(day: LocalDate, zone: ZoneId, firstMeasured: Long, now: Long, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?) {
         val from = DailyAggregator.dayStart(day, zone)
         val to = DailyAggregator.dayStart(day.plusDays(1), zone)
         val stored = dao.sessionsBetween(from, to)
@@ -141,7 +172,32 @@ class BehaviourRepository(
         val key = day.toString()
         dao.upsertDay(UsageDayEntity(key, d.screenTimeMs, d.sessions, d.unlocks, d.measuredFrom, d.complete, now))
         dao.deleteAppDays(key)
-        if (perApp) dao.upsertAppDays(d.apps.map { UsageAppDayEntity(key, it.packageName, it.foregroundMs, it.sessions) })
+        if (s.perAppDetail) dao.upsertAppDays(d.apps.map { UsageAppDayEntity(key, it.packageName, it.foregroundMs, it.sessions) })
+        saveRollup(day, zone, open, s, modes)
+    }
+
+    /** Phase 3B: the day's behaviour, rolled up once so Srio never re-scans raw data. */
+    private suspend fun saveRollup(day: LocalDate, zone: ZoneId, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?) {
+        val from = DailyAggregator.dayStart(day, zone)
+        val to = DailyAggregator.dayStart(day.plusDays(1), zone)
+        val stored = dao.sessionsBetween(from, to)
+        val sessions = stored.filter { it.kind == KIND_APP }.map { UsageSession(it.packageName, it.start, it.end) } +
+            open.filter { it.end > from && it.start < to }
+        val marks = if (s.notificationAnalysis) {
+            db.notifications().getSince(from).filter { it.postedAt < to }.map { e ->
+                val n = e.toDomain()
+                NotificationMark(n.packageName, ThreadResolver.threadId(n), n.postedAt)
+            }
+        } else null
+        val r = Rollups.compute(
+            day, zone, sessions,
+            stored.filter { it.kind == KIND_UNLOCK }.map { it.start },
+            stored.filter { it.kind == KIND_SCREEN }.map { ScreenPeriod(it.start, it.end) },
+            marks,
+            modes?.takeIf { it.coveredFrom < to }?.periods,
+            thresholds,
+        )
+        dao.upsertBehaviourDay(r.toEntity(clock()))
     }
 
     private suspend fun prune(now: Long, zone: ZoneId, keepHistory: Boolean, perApp: Boolean) {
@@ -150,14 +206,16 @@ class BehaviourRepository(
         val oldest = DailyAggregator.dayOf(now, zone).minusDays(keep - 1).toString()
         dao.deleteDaysBefore(oldest)
         dao.deleteAppDaysBefore(oldest)
+        dao.deleteBehaviourDaysBefore(oldest)
         if (!perApp) dao.deleteAllAppDays()
     }
 
-    /** Clear Behaviour history: every measured session and day, and where measurement had got to. */
+    /** Clear Behaviour history: every measured session, day and rollup, and where measurement had got to. */
     suspend fun clearHistory() = lock.withLock {
         dao.deleteAllSessions()
         dao.deleteAllDays()
         dao.deleteAllAppDays()
+        dao.deleteAllBehaviourDays()
         prefs.resetProgress()
     }
 
@@ -165,9 +223,18 @@ class BehaviourRepository(
         rows.map { DayUsage(LocalDate.parse(it.day), it.screenTimeMs, it.sessions, it.unlocks, emptyList(), it.measuredFrom, it.complete) }
     }
 
+    /** Daily behaviour rollups, newest first. */
+    fun observeRollups(limit: Int = 60): Flow<List<DayRollup>> = dao.observeBehaviourDays(limit).map { rows -> rows.map { it.toRollup() } }
+
+    suspend fun rollups(): List<DayRollup> = dao.getBehaviourDays().map { it.toRollup() }
+
     fun observeApps(day: LocalDate): Flow<List<AppUsage>> = dao.observeAppDays(day.toString()).map { rows ->
         rows.map { AppUsage(it.packageName, it.foregroundMs, it.sessions) }
     }
+
+    /** Per-app day totals since [from] (for app baselines and category shares). */
+    suspend fun appDaysSince(from: LocalDate): Map<LocalDate, List<AppUsage>> =
+        dao.appDaysSince(from.toString()).groupBy({ LocalDate.parse(it.day) }, { AppUsage(it.packageName, it.foregroundMs, it.sessions) })
 
     /** Stored app sessions in [from, to) (for same-time-of-day comparisons). */
     suspend fun sessions(from: Long, to: Long): List<UsageSession> =
@@ -185,3 +252,28 @@ class BehaviourRepository(
     /** From when sessions are kept (older days have only their daily totals). */
     fun sessionsKeptFrom(today: LocalDate): LocalDate = today.minusDays(SESSIONS_KEPT_DAYS - 1)
 }
+
+private fun List<Int>.enc(): String = joinToString(",")
+private fun String.dec(): List<Int> = if (isBlank()) List(24) { 0 } else split(',').map { it.toIntOrNull() ?: 0 }
+
+internal fun DayRollup.toEntity(now: Long) = BehaviourDayEntity(
+    day = day.toString(), unlocks = unlocks, checks = checks, quickChecks = quickChecks, returnedSoon = returnedSoon,
+    switches = switches, backAndForth = backAndForth, highSwitchHours = highSwitchHours, longestMs = longestMs, longestHour = longestHour,
+    repeatedRuns = repeatedRuns, repeatedSessions = repeatedSessions,
+    repeatedApps = repeatedApps.entries.joinToString(";") { "${it.key}=${it.value}" },
+    bursts = bursts, burstNotifications = burstNotifications, linked = linked, respondedBursts = respondedBursts,
+    lateNightMs = lateNightMs, focusMs = focusMs, focusChecks = focusChecks, focusSwitches = focusSwitches, focusLinked = focusLinked,
+    hourScreenMin = hourScreenMin.enc(), hourUnlocks = hourUnlocks.enc(), hourChecks = hourChecks.enc(), hourShort = hourShort.enc(),
+    hourSwitches = hourSwitches.enc(), hourLinked = hourLinked?.enc(), hourBursts = hourBursts?.enc(), updatedAt = now,
+)
+
+internal fun BehaviourDayEntity.toRollup() = DayRollup(
+    day = LocalDate.parse(day), unlocks = unlocks, checks = checks, quickChecks = quickChecks, returnedSoon = returnedSoon,
+    switches = switches, backAndForth = backAndForth, highSwitchHours = highSwitchHours, longestMs = longestMs, longestHour = longestHour,
+    repeatedRuns = repeatedRuns, repeatedSessions = repeatedSessions,
+    repeatedApps = repeatedApps.split(';').mapNotNull { e -> e.lastIndexOf('=').takeIf { it > 0 }?.let { e.substring(0, it) to (e.substring(it + 1).toIntOrNull() ?: 0) } }.toMap(),
+    bursts = bursts, burstNotifications = burstNotifications, linked = linked, respondedBursts = respondedBursts,
+    lateNightMs = lateNightMs, focusMs = focusMs, focusChecks = focusChecks, focusSwitches = focusSwitches, focusLinked = focusLinked,
+    hourScreenMin = hourScreenMin.dec(), hourUnlocks = hourUnlocks.dec(), hourChecks = hourChecks.dec(), hourShort = hourShort.dec(),
+    hourSwitches = hourSwitches.dec(), hourLinked = hourLinked?.dec(), hourBursts = hourBursts?.dec(),
+)

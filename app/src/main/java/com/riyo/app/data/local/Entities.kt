@@ -256,3 +256,42 @@ data class UsageAppDayEntity(
     val foregroundMs: Long,
     val sessions: Int,
 )
+
+/**
+ * Phase 3B: one measured day's behaviour, rolled up once (numbers and 24-slot hour vectors as
+ * comma-separated integers). No notification content; `repeatedApps` ("pkg=runs;…") is the only
+ * per-app field. Kept like `usage_days`. Nullable = not measured that day (never a fake zero).
+ */
+@Entity(tableName = "behaviour_days")
+data class BehaviourDayEntity(
+    @PrimaryKey val day: String,
+    val unlocks: Int,
+    val checks: Int?,
+    val quickChecks: Int?,
+    val returnedSoon: Int?,
+    val switches: Int,
+    val backAndForth: Int,
+    val highSwitchHours: Int,
+    val longestMs: Long,
+    val longestHour: Int?,
+    val repeatedRuns: Int,
+    val repeatedSessions: Int,
+    val repeatedApps: String,
+    val bursts: Int?,
+    val burstNotifications: Int?,
+    val linked: Int?,
+    val respondedBursts: Int?,
+    val lateNightMs: Long,
+    val focusMs: Long?,
+    val focusChecks: Int?,
+    val focusSwitches: Int?,
+    val focusLinked: Int?,
+    val hourScreenMin: String,
+    val hourUnlocks: String,
+    val hourChecks: String,
+    val hourShort: String,
+    val hourSwitches: String,
+    val hourLinked: String?,
+    val hourBursts: String?,
+    val updatedAt: Long,
+)

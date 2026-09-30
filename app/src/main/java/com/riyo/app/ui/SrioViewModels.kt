@@ -4,23 +4,32 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
 import com.riyo.app.data.prefs.BehaviourSettings
+import com.riyo.app.domain.behaviour.AppCategories
 import com.riyo.app.domain.behaviour.AppEvidence
 import com.riyo.app.domain.behaviour.AttentionCategory
 import com.riyo.app.domain.behaviour.Baseline
 import com.riyo.app.domain.behaviour.BaselineStatus
+import com.riyo.app.domain.behaviour.BehaviourHistory
 import com.riyo.app.domain.behaviour.BehaviourMetrics
-import com.riyo.app.domain.behaviour.CheckingPattern
+import com.riyo.app.domain.behaviour.BehaviourPattern
+import com.riyo.app.domain.behaviour.BehaviourProfile
 import com.riyo.app.domain.behaviour.DailyAggregator
-import com.riyo.app.domain.behaviour.DayDetail
-import com.riyo.app.domain.behaviour.DayType
+import com.riyo.app.domain.behaviour.DayRollup
+import com.riyo.app.domain.behaviour.DayTypes
 import com.riyo.app.domain.behaviour.DayUsage
-import com.riyo.app.domain.behaviour.PatternResult
-import com.riyo.app.domain.behaviour.Patterns
-import com.riyo.app.domain.behaviour.ProgressDay
+import com.riyo.app.domain.behaviour.Insight
+import com.riyo.app.domain.behaviour.InsightEngine
+import com.riyo.app.domain.behaviour.ModePeriod
+import com.riyo.app.domain.behaviour.PatternEngine
+import com.riyo.app.domain.behaviour.ProfileDimension
+import com.riyo.app.domain.behaviour.RhythmLane
+import com.riyo.app.domain.behaviour.RhythmLanes
 import com.riyo.app.domain.behaviour.SrioBuilder
 import com.riyo.app.domain.behaviour.SrioDayModel
 import com.riyo.app.domain.behaviour.SrioText
+import com.riyo.app.domain.behaviour.TodayBehaviour
 import com.riyo.app.domain.behaviour.TodayVsUsual
+import com.riyo.app.domain.behaviour.TypeSummary
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.RiyoNotification
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -40,7 +50,10 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class SrioTab(val label: String) { TODAY("Today"), PATTERNS("Patterns"), PROGRESS("Progress") }
+enum class SrioTab(val label: String) { TODAY("Today"), PATTERNS("Patterns"), PROFILE("Profile"), HISTORY("History") }
+
+/** One past day in History: its totals, and its rollup when there is one. */
+data class HistoryDay(val day: LocalDate, val screenMs: Long, val sessions: Int, val complete: Boolean, val rollup: DayRollup?)
 
 /** What Srio shows. Only measured values; anything not measured is absent, never zero. */
 data class SrioState(
@@ -50,20 +63,31 @@ data class SrioState(
     /** Days that can be explored in detail (sessions kept), newest first. */
     val selectable: List<LocalDate> = emptyList(),
     val day: SrioDayModel? = null,
-    val patterns: PatternResult? = null,
-    /** The previous days (up to 7), newest first. */
-    val progress: List<ProgressDay> = emptyList(),
-    /** Up to 30 previous days, only once more than 7 are measured. */
-    val longer: List<DayUsage> = emptyList(),
+    /** The selected day's behaviour rollup. */
+    val rollup: DayRollup? = null,
+    val lanes: List<RhythmLane> = emptyList(),
+    /** Focus / Work mode periods on the selected day (null = mode history didn't cover it). */
+    val focusPeriods: List<ModePeriod>? = null,
+    /** The one observation Today shows (MEDIUM confidence or better), if any. */
+    val headline: Insight? = null,
+    val todayInsights: List<Insight> = emptyList(),
+    /** Active patterns with their explanation. */
+    val patterns: List<Pair<BehaviourPattern, Insight>> = emptyList(),
+    /** Comparable days so far / needed, when patterns can't be looked for yet. */
+    val patternsForming: Pair<Int, Int>? = null,
+    val profile: List<ProfileDimension> = emptyList(),
+    val types: List<TypeSummary> = emptyList(),
+    /** The previous days, newest first (up to 30). */
+    val history: List<HistoryDay> = emptyList(),
     val now: Long = System.currentTimeMillis(),
 ) {
     val ready: Boolean get() = settings.enabled && access
 }
 
 /**
- * Srio (Phase 3A V2): "What did you do with your attention?" Reads what the Behaviour pipeline stored
- * (never raw Android events, never notification content) and turns it into defined measurements.
- * A mirror, not a judge.
+ * Srio (Phase 3B): "What did you do with your attention, and what patterns are emerging?"
+ * Reads precomputed daily rollups (never raw Android events, never notification content); only the
+ * selected day's own sessions are read, for its lanes and apps. A mirror, not a judge.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SrioViewModel(private val c: AppContainer) : ViewModel() {
@@ -72,11 +96,18 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     private val ticker = flow { while (true) { emit(System.currentTimeMillis()); delay(60_000) } }
     val tab = MutableStateFlow(SrioTab.TODAY)
 
-    private data class Input(val s: BehaviourSettings, val days: List<DayUsage>, val sel: LocalDate?, val access: Boolean, val now: Long)
+    /** Riyo's evidence about apps: recomputed only when notifications change, not on every render. */
+    private val evidence = c.repository.observeAll().map { evidence(it) }.distinctUntilChanged()
+
+    private data class Input(
+        val s: BehaviourSettings, val days: List<DayUsage>, val rollups: List<DayRollup>,
+        val sel: LocalDate?, val access: Boolean, val now: Long, val evidence: Map<String, AppEvidence>,
+    )
 
     val state: StateFlow<SrioState> = combine(
-        c.settings.settings, c.behaviour.observeDays(60), selected, access, ticker,
-    ) { prefs, days, sel, hasAccess, now -> Input(prefs.behaviour, days, sel, hasAccess, now) }
+        combine(c.settings.settings, c.behaviour.observeDays(60), c.behaviour.observeRollups(60)) { p, d, r -> Triple(p.behaviour, d, r) },
+        selected, access, ticker, evidence,
+    ) { (s, days, rollups), sel, hasAccess, now, ev -> Input(s, days, rollups, sel, hasAccess, now, ev) }
         .mapLatest { build(it) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SrioState())
@@ -87,12 +118,22 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         val zone = ZoneId.systemDefault()
         val today = DailyAggregator.dayOf(i.now, zone)
         val keptFrom = c.behaviour.sessionsKeptFrom(today)
-        val from = DailyAggregator.dayStart(keptFrom, zone)
-        val sessions = c.behaviour.sessions(from, i.now)
-        val (unlocks, screens) = c.behaviour.checks(from, i.now)
         val selectable = i.days.map { it.day }.filter { it >= keptFrom }
         val date = i.sel?.takeIf { it in selectable } ?: today
-        val notes = c.repository.observeAll().first()
+        val isToday = date == today
+        val dayFrom = DailyAggregator.dayStart(date, zone)
+        val dayTo = DailyAggregator.dayStart(date.plusDays(1), zone)
+        val complete = i.days.filter { it.complete }.map { it.day }.toSet()
+        val rollupOf = i.rollups.associateBy { it.day }
+        val categoryOf: (String) -> AttentionCategory = { pkg ->
+            AppCategories.resolve(AttentionCategory.fromName(i.s.appCategories[pkg]), i.evidence[pkg], c.apps.declaredCategory(pkg)).first
+        }
+
+        // Only the selected day's raw rows (lanes, apps); everything else comes from rollups.
+        val sessions = c.behaviour.sessions(dayFrom, minOf(dayTo, i.now))
+        val (unlocks, screens) = c.behaviour.checks(dayFrom, minOf(dayTo, i.now))
+        val modes = c.settings.modeHistory(i.now)?.takeIf { it.coveredFrom < dayTo }?.periods
+        val rollup = rollupOf[date]
 
         val day = i.days.firstOrNull { it.day == date }?.let { usage ->
             var comparison: String? = null
@@ -100,59 +141,72 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
             var available: Long? = null
             when (val status = Baseline.status(i.days, date)) {
                 is BaselineStatus.Forming -> forming = SrioText.forming(status)
-                is BaselineStatus.Ready -> if (date == today) {
-                    val vs = Baseline.todayVsUsual(i.days, sessions, today, i.now, zone, usage.screenTimeMs, keptFrom)
-                    if (vs != null) { comparison = SrioText.comparison(vs); available = BehaviourMetrics.available(vs) }
-                    else forming = SrioText.forming(BaselineStatus.Forming(status.type, 0, Baseline.need(status.type)))
-                } else if (usage.complete) {
-                    val vs = TodayVsUsual(usage.screenTimeMs, status.usualMs, status.days, status.type)
-                    comparison = SrioText.dayComparison(vs)
-                    available = BehaviourMetrics.available(vs)
+                is BaselineStatus.Ready -> {
+                    val vs = if (isToday) usualByNow(i.days, rollupOf, today, i.now, zone, usage.screenTimeMs)
+                    else if (usage.complete) TodayVsUsual(usage.screenTimeMs, status.usualMs, status.days, status.type) else null
+                    if (vs != null) {
+                        comparison = if (isToday) SrioText.comparison(vs) else SrioText.dayComparison(vs)
+                        available = BehaviourMetrics.available(vs)
+                    } else if (isToday) forming = SrioText.forming(com.riyo.app.domain.behaviour.BaselineStatus.Forming(status.type, 0, Baseline.need(status.type)))
                 }
             }
-            val dayFrom = DailyAggregator.dayStart(date, zone)
-            val dayTo = DailyAggregator.dayStart(date.plusDays(1), zone)
             SrioBuilder.day(
-                usage = usage,
-                apps = c.behaviour.observeApps(date).first(),
-                sessions = sessions.filter { it.end > dayFrom && it.start < dayTo },
-                unlocks = unlocks,
-                screens = screens,
-                notifications = if (i.s.notificationAnalysis) {
-                    notes.filter { it.postedAt in dayFrom until dayTo }.map { it.packageName to it.postedAt }
-                } else null,
-                isToday = date == today,
-                zone = zone,
-                label = c.apps::label,
-                declaredCategory = c.apps::declaredCategory,
-                userCategories = i.s.appCategories,
-                evidence = evidence(notes),
-                ownPackage = c.apps.ownPackage,
-                perApp = i.s.perAppDetail,
-                comparison = comparison,
-                forming = forming,
-                availableMs = available,
-            )
+                usage = usage, apps = c.behaviour.observeApps(date).first(), sessions = sessions, unlocks = unlocks, screens = screens,
+                notifications = null, isToday = isToday, zone = zone, label = c.apps::label, declaredCategory = c.apps::declaredCategory,
+                userCategories = i.s.appCategories, evidence = i.evidence, ownPackage = c.apps.ownPackage, perApp = i.s.perAppDetail,
+                comparison = comparison, forming = forming, availableMs = available,
+            ).copy(afterNotifications = rollup?.linked)
         }
 
-        // Patterns: complete days before today whose sessions are still kept.
-        val details = i.days.filter { it.complete && it.day < today && it.day >= keptFrom }.map { d ->
-            val a = DailyAggregator.dayStart(d.day, zone)
-            val b = DailyAggregator.dayStart(d.day.plusDays(1), zone)
-            DayDetail(d.day, sessions.filter { it.start in a until b }, unlocks.filter { it in a until b })
+        // Patterns, insights and the profile: from rollups of complete, comparable days.
+        val history = BehaviourHistory.of(i.rollups, complete, today)
+        val patterns = PatternEngine.detect(history).filter { (i.s.patternsHidden[it.key] ?: 0L) <= i.now }
+        val appDays = c.behaviour.appDaysSince(today.minusDays(BehaviourHistory.WINDOW_DAYS))
+        val appUsual = history.days.map { d -> appDays[d.day].orEmpty().associate { it.packageName to it.sessions.toLong() } }.let { perDay ->
+            perDay.flatMap { it.keys }.toSet().associateWith { pkg -> perDay.map { it[pkg] ?: 0L } }
         }
-        val patterns = when (val r = Patterns.detect(details, DayType.of(today), zone)) {
-            is PatternResult.Found -> r.copy(patterns = r.patterns.filter { (i.s.patternsHidden[it.key] ?: 0L) <= i.now })
-            else -> r
+        val todayApps = (appDays[date] ?: emptyList()).filter { it.sessions >= 5 && it.packageName != c.apps.ownPackage }
+            .associate { it.packageName to it.sessions }
+        val todayInsights = rollup?.let {
+            InsightEngine.todayVsUsual(TodayBehaviour(it, java.time.Instant.ofEpochMilli(i.now).atZone(zone).hour, isToday),
+                if (isToday) history else BehaviourHistory.of(i.rollups, complete, date), todayApps, appUsual, c.apps::label)
+        }.orEmpty()
+        val patternInsights = patterns.map { it to InsightEngine.fromPattern(it, c.apps::label) }
+        val profileDays = history.all.sortedByDescending { it.day }
+        val shares = listOf(AttentionCategory.COMMUNICATION, AttentionCategory.ENTERTAINMENT).associateWith { cat ->
+            profileDays.mapNotNull { d ->
+                val apps = appDays[d.day].orEmpty().filter { it.packageName != c.apps.ownPackage }
+                val total = apps.sumOf { it.foregroundMs }
+                if (total <= 0) null else apps.filter { categoryOf(it.packageName) == cat }.sumOf { it.foregroundMs }.toDouble() / total
+            }
         }
-        val past = i.days.filter { it.day < today }
+
         return base.copy(
             selectable = selectable,
             day = day,
-            patterns = patterns,
-            progress = SrioBuilder.progress(past.take(7), sessions, unlocks, screens, keptFrom, zone, allDays = i.days),
-            longer = if (past.size > 7) past.take(30) else emptyList(),
+            rollup = rollup,
+            lanes = RhythmLanes.build(date, zone, sessions, categoryOf, c.apps.ownPackage, rollup, modes),
+            focusPeriods = modes?.filter { it.mode in setOf("FOCUS", "WORK") && it.end > dayFrom && it.start < dayTo },
+            headline = InsightEngine.headline(todayInsights, patternInsights.map { it.second }),
+            todayInsights = todayInsights,
+            patterns = patternInsights,
+            patternsForming = if (history.enough) null else history.days.size to history.need,
+            profile = BehaviourProfile.build(profileDays, shares),
+            types = DayTypes.summarize(i.rollups, complete),
+            history = i.days.filter { it.day < today }.take(30).map { HistoryDay(it.day, it.screenTimeMs, it.sessions, it.complete, rollupOf[it.day]) },
         )
+    }
+
+    /** Your usual by this time of day, from rollups' hourly minutes (no raw sessions re-read). */
+    private fun usualByNow(days: List<DayUsage>, rollups: Map<LocalDate, DayRollup>, today: LocalDate, now: Long, zone: ZoneId, todayMs: Long): TodayVsUsual? {
+        val type = com.riyo.app.domain.behaviour.DayType.of(today)
+        val usable = Baseline.eligible(days, today).mapNotNull { rollups[it.day] }
+        if (usable.size < Baseline.need(type)) return null
+        val t = java.time.Instant.ofEpochMilli(now).atZone(zone)
+        val h = t.hour
+        val frac = (t.minute * 60 + t.second) / 3600.0
+        val byNow = usable.map { r -> ((r.hourScreenMin.take(h).sum() + r.hourScreenMin[h] * frac) * 60_000L).toLong() }
+        return TodayVsUsual(todayMs, Baseline.median(byNow), usable.size, type)
     }
 
     private fun evidence(notes: List<RiyoNotification>): Map<String, AppEvidence> = SrioBuilder.evidence(notes.map { n ->
@@ -173,20 +227,21 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     /** On screen resume: re-check Usage access (it's granted in system Settings) and catch up. */
     fun refresh() = viewModelScope.launch {
         access.value = c.behaviour.hasAccess()
-        if (access.value) c.behaviour.collect()
+        if (access.value) c.behaviour.collectIfDue(minIntervalMs = 60_000L)   // incremental; at most once a minute
     }
 
     /** The last step of setup: the user chose to turn Behaviour measurement on. */
     fun enable() = viewModelScope.launch {
         c.settings.setBehaviourEnabled(true)
-        refresh()
+        access.value = c.behaviour.hasAccess()
+        if (access.value) c.behaviour.collect()
     }
 
     /** You say what an app is for (null = let Riyo decide again). */
     fun setCategory(pkg: String, category: AttentionCategory?) = viewModelScope.launch { c.settings.setAppCategory(pkg, category?.name) }
 
     /** "Not now" on a pattern: not offered again for a week. */
-    fun notNow(p: CheckingPattern) = viewModelScope.launch { c.settings.hidePattern(p.key, System.currentTimeMillis() + 7 * 86_400_000L) }
+    fun notNow(p: BehaviourPattern) = viewModelScope.launch { c.settings.hidePattern(p.key, System.currentTimeMillis() + 7 * 86_400_000L) }
 }
 
 /** Settings → Behaviour & privacy. */
@@ -199,7 +254,7 @@ class BehaviourSettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setEnabled(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourEnabled(v); if (v) c.behaviour.collect() }
     fun setPerApp(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourPerApp(v); c.behaviour.collect() }
     fun setHistory(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourHistory(v); c.behaviour.collect() }
-    fun setNotifications(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourNotifications(v) }
+    fun setNotifications(v: Boolean) = viewModelScope.launch { c.settings.setBehaviourNotifications(v); c.behaviour.rebuildRollups() }
     fun clearHistory(onDone: () -> Unit) = viewModelScope.launch { c.behaviour.clearHistory(); onDone() }
 }
 

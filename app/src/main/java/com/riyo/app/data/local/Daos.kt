@@ -326,6 +326,25 @@ interface UsageDao {
     @Query("DELETE FROM usage_app_days")
     suspend fun deleteAllAppDays()
 
+    @Query("SELECT * FROM usage_app_days WHERE day >= :from")
+    suspend fun appDaysSince(from: String): List<UsageAppDayEntity>
+
+    @Upsert
+    suspend fun upsertBehaviourDay(day: BehaviourDayEntity)
+
+    @Query("SELECT * FROM behaviour_days ORDER BY day DESC LIMIT :limit")
+    fun observeBehaviourDays(limit: Int): Flow<List<BehaviourDayEntity>>
+
+    @Query("SELECT * FROM behaviour_days ORDER BY day DESC")
+    suspend fun getBehaviourDays(): List<BehaviourDayEntity>
+
+    @Query("DELETE FROM behaviour_days WHERE day < :before")
+    suspend fun deleteBehaviourDaysBefore(before: String)
+
+    @Query("DELETE FROM behaviour_days")
+    suspend fun deleteAllBehaviourDays()
+
+
     @Query("SELECT COUNT(*) FROM usage_sessions")
     suspend fun sessionCount(): Int
 

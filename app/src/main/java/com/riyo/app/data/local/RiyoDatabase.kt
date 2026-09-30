@@ -14,8 +14,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
-        UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class],
-    version = 8,
+        UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class],
+    version = 9,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -193,7 +193,26 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        /**
+         * v8 (0.10) → v9 (Phase 3B): one new table of daily behaviour rollups. Additive: nothing
+         * existing is touched.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS behaviour_days (day TEXT NOT NULL, unlocks INTEGER NOT NULL, checks INTEGER,
+                       quickChecks INTEGER, returnedSoon INTEGER, switches INTEGER NOT NULL, backAndForth INTEGER NOT NULL,
+                       highSwitchHours INTEGER NOT NULL, longestMs INTEGER NOT NULL, longestHour INTEGER, repeatedRuns INTEGER NOT NULL,
+                       repeatedSessions INTEGER NOT NULL, repeatedApps TEXT NOT NULL, bursts INTEGER, burstNotifications INTEGER,
+                       linked INTEGER, respondedBursts INTEGER, lateNightMs INTEGER NOT NULL, focusMs INTEGER, focusChecks INTEGER,
+                       focusSwitches INTEGER, focusLinked INTEGER, hourScreenMin TEXT NOT NULL, hourUnlocks TEXT NOT NULL,
+                       hourChecks TEXT NOT NULL, hourShort TEXT NOT NULL, hourSwitches TEXT NOT NULL, hourLinked TEXT, hourBursts TEXT,
+                       updatedAt INTEGER NOT NULL, PRIMARY KEY(day))"""
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 
         const val NAME = "riyo.db"
 

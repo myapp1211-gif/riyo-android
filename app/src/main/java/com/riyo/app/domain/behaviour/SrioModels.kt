@@ -160,3 +160,46 @@ object SrioBuilder {
             )
         }
 }
+
+enum class LaneKind { CATEGORY, REPEATED, SWITCHING, FOCUS }
+
+/** One row of the attention rhythm: a value per clock hour (minutes, or a count). */
+data class RhythmLane(val label: String, val kind: LaneKind, val values: List<Int>) {
+    val total: Int get() = values.sum()
+}
+
+/** The day as lanes: where attention went (by category), repeated checking, switching and focus-mode time. */
+object RhythmLanes {
+    fun build(
+        day: LocalDate,
+        zone: ZoneId,
+        sessions: List<UsageSession>,
+        category: (String) -> AttentionCategory,
+        ownPackage: String,
+        rollup: DayRollup?,
+        modes: List<ModePeriod>?,
+        t: BehaviourThresholds = BehaviourThresholds(),
+        maxCategories: Int = 3,
+    ): List<RhythmLane> {
+        val start = day.atStartOfDay(zone)
+        val bounds = (0..24).map { start.plusHours(it.toLong()).toInstant().toEpochMilli() }
+        fun minutes(intervals: List<Pair<Long, Long>>): List<Int> = (0 until 24).map { h ->
+            (DailyAggregator.unionMs(intervals.mapNotNull { (a, b) -> val x = maxOf(a, bounds[h]); val y = minOf(b, bounds[h + 1]); if (y > x) x to y else null }) / 60_000L).toInt()
+        }
+        val used = sessions.filter { it.packageName != ownPackage && it.end > bounds[0] && it.start < bounds[24] }
+        val byCat = used.groupBy { category(it.packageName) }.mapValues { (_, l) -> minutes(l.map { it.start to it.end }) }
+        val ranked = byCat.entries.filter { it.key != AttentionCategory.UNCATEGORISED }.sortedByDescending { it.value.sum() }
+        val shown = ranked.take(maxCategories)
+        val rest = byCat.entries.filter { it !in shown }
+        val lanes = shown.map { RhythmLane(it.key.label, LaneKind.CATEGORY, it.value) }.toMutableList()
+        if (rest.isNotEmpty()) lanes += RhythmLane("Everything else", LaneKind.CATEGORY, (0 until 24).map { h -> rest.sumOf { it.value[h] }.coerceAtMost(60) })
+        val daySessions = sessions.filter { it.start in bounds[0] until bounds[24] }
+        val runStarts = Rollups.repeatedRuns(daySessions, t).flatten().map { s -> (0 until 24).first { s.start < bounds[it + 1] } }
+        lanes += RhythmLane("Repeated checking", LaneKind.REPEATED, (0 until 24).map { h -> runStarts.count { it == h } })
+        rollup?.let { lanes += RhythmLane("App switching", LaneKind.SWITCHING, it.hourSwitches) }
+        modes?.filter { it.mode in t.focusModes }?.takeIf { it.isNotEmpty() }?.let { f ->
+            lanes += RhythmLane("Focus or Work mode", LaneKind.FOCUS, minutes(f.map { it.start to it.end }))
+        }
+        return lanes.filter { it.total > 0 || it.kind == LaneKind.SWITCHING }
+    }
+}

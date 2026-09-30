@@ -230,6 +230,9 @@ interface BehaviorDao {
     @Query("SELECT * FROM behavior ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<BehaviorEntity>>
 
+    @Query("UPDATE behavior SET suggestion = :answer WHERE packageName = :pkg AND sender = :sender")
+    suspend fun setSuggestion(pkg: String, sender: String, answer: Int)
+
     @Query("DELETE FROM behavior")
     suspend fun deleteAll()
 }

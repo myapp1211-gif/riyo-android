@@ -48,6 +48,8 @@ object AttentionPlanner {
             type in ALWAYS_NOW && age <= DAY -> AttentionBucket.NOW
             due != null && due <= now + 6 * HOUR -> AttentionBucket.NOW          // due within hours, or overdue
             type in PLAN_CHANGES && age <= 12 * HOUR -> AttentionBucket.NOW
+            // "Your driver is 2 minutes away" matters now, and only for a little while.
+            com.riyo.app.domain.model.Reason.RIDE_ARRIVING in n.reasonCodes && age <= 30 * 60_000L -> AttentionBucket.NOW
             n.level == PriorityLevel.CRITICAL && age <= 6 * HOUR -> AttentionBucket.NOW
             due != null && due <= endOfTomorrow -> AttentionBucket.TODAY          // "due tomorrow" → deal with it today
             due != null -> AttentionBucket.LATER

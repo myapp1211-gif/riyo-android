@@ -158,7 +158,7 @@ private fun AppRuleSheet(
                         ) { Text(a.label) }
                     }
                 }
-                if (attention == AppAttention.MUTE && collect) {
+                if (attention == AppAttention.IGNORE && collect) {
                     Text("Possible fraud, failed payments and security alerts still come through.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp))

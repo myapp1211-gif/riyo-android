@@ -37,7 +37,7 @@ class ExplainerTest {
     @Test fun cardPaymentDueTomorrow() {
         val w = why(n("com.snapwork.hdfc", "HDFC Bank", "HDFC Bank", "Your credit card payment of ₹12,480 is due tomorrow."))
         assertTrue(w.surfaced)
-        assertEquals("Why this is here", w.heading)
+        assertEquals("Why Riyo surfaced this", w.heading)
         assertEquals("Payment due tomorrow", w.title)
         assertEquals("Financial event", w.because[0])
         assertTrue(w.because.toString(), "Deadline approaching" in w.because)

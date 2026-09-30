@@ -34,11 +34,16 @@ object RuleText {
                 when (rule.scope) {
                     RuleScope.CATEGORY -> "Keep the $space Space quiet"
                     RuleScope.APP_CATEGORY -> "Keep $who quiet"
-                    else -> "Keep $who quiet"
+                    else -> "Ignore $who"
                 },
                 "Possible fraud, failed payments and security alerts still come through",
             )
-            RuleAction.PRIORITIZE -> RuleLine(RuleGroup.ATTENTION, "Always surface $who", null)
+            RuleAction.PRIORITIZE -> RuleLine(
+                RuleGroup.ATTENTION, "Prioritize $who",
+                if (rule.origin == RuleOrigin.LEARNED) "Learned from your choices, with your OK" else null,
+            )
+            RuleAction.QUIET -> RuleLine(RuleGroup.ATTENTION, "$who: Quiet", "Routine notifications stay low; real events still come through")
+            RuleAction.NORMAL -> RuleLine(RuleGroup.ATTENTION, "$who: Normal", "Riyo reads each message on its own")
             RuleAction.EXCLUDE -> RuleLine(RuleGroup.PRIVACY, "Don't collect $who", "Riyo stores nothing from this app")
         }
     }

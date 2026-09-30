@@ -21,13 +21,13 @@ data class Explanation(
     /** Two or three plain reasons, most important first. */
     val because: List<String>,
 ) {
-    val heading: String get() = if (surfaced) "Why this is here" else "Why Riyo kept this quiet"
+    val heading: String get() = if (surfaced) "Why Riyo surfaced this" else "Why Riyo kept this quiet"
     /** One line for list cards: "Deadline approaching · Requires action". */
     val oneLine: String get() = because.take(2).joinToString(" · ")
 }
 
 object Explainer {
-    const val MAX_REASONS = 3
+    const val MAX_REASONS = 4
 
     fun explain(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): Explanation {
         // "Surfaced" = Riyo judged it attention-worthy, whatever its lifecycle state is now.
@@ -57,8 +57,18 @@ object Explainer {
         val e = n.event
         val codes = n.reasonCodes
 
+        // 0. Where it came from, when that is what makes it matter.
+        if (Reason.WORK_CONVERSATION in codes) add("Work conversation")
+
         // 1. What kind of thing it is (the event first, then the strongest signal).
         when (e?.type) {
+            EventType.RIDE -> add(
+                when {
+                    Reason.RIDE_ARRIVING in codes -> "Your driver is arriving"
+                    Reason.RIDE_ASSIGNED in codes -> "Your driver has been assigned"
+                    else -> "Update on your ride"
+                }
+            )
             EventType.SUSPICIOUS -> add("Possible security problem with your money")
             EventType.PAYMENT_FAILED -> add("A payment didn't go through")
             EventType.UPI_REQUEST -> add("Someone is asking you for money")
@@ -70,7 +80,7 @@ object Explainer {
             EventType.WORK_REQUEST -> add("Someone at work needs something from you")
             EventType.MESSAGE -> add("Direct message from ${e.counterparty ?: "a person"}")
             EventType.APPOINTMENT -> add("Upcoming event on your calendar")
-            EventType.DELIVERY, EventType.RIDE -> add("Update on something you're expecting")
+            EventType.DELIVERY -> add("Update on something you're expecting")
             else -> when {
                 Reason.SECURITY_ALERT in codes -> add("Possible security or account alert")
                 Reason.PLANS_CHANGED in codes -> add("Plans changed")
@@ -84,6 +94,9 @@ object Explainer {
 
         // Shown despite the user's mute or learning: say so right away, it must never be cut off.
         if (Reason.SAFETY_FLOOR in codes) add("Kept visible because it may affect your money or account")
+        // The user's own say comes early too: it is usually the main reason, and must not be cut off.
+        if (Reason.RULE_PRIORITIZE in codes) add(ruleLine(codes))
+        if (Reason.THROUGH_QUIET in codes) add("Came through your Quiet setting because it needs you")
 
         // 2. When it matters.
         val due = e?.dueAt
@@ -102,16 +115,26 @@ object Explainer {
 
         // 4. The user's own say, when it is what put it here.
         if (n.isPinned) add("You kept this in Attention")
-        if (Reason.RULE_PRIORITIZE in codes) add("You asked Riyo to always surface this")
         if (Reason.LEARNED_UP in codes) add("You usually act on these")
 
         if (isEmpty()) add("Riyo rated this as important")
+    }
+
+    private fun ruleLine(codes: Set<Reason>): String = when {
+        Reason.PRIORITY_CONVERSATION in codes -> "You prioritize this conversation"
+        Reason.PRIORITY_SENDER in codes -> "You asked Riyo to prioritize this person"
+        Reason.PRIORITY_APP in codes -> "You prioritize this app"
+        else -> "You asked Riyo to always surface this"
     }
 
     private fun whyQuiet(n: RiyoNotification): List<String> = buildList {
         val codes = n.reasonCodes
         if (n.event?.type == EventType.OTP || Reason.OTP_CAP in codes) add("One-time codes are only useful for a few minutes")
         if (Reason.RULE_MUTE in codes) add("You muted this")
+        if (Reason.RULE_QUIET in codes) add("You set this to Quiet, and nothing here needs you")
+        if (Reason.SMALL_TALK in codes) add("Just a greeting or a quick reply; nothing to act on")
+        if (Reason.ROUTINE_INFO in codes) add("A routine update; nothing to act on")
+        if (Reason.RULE_PRIORITIZE in codes) add("${ruleLine(codes)}, but this message doesn't need you")
         if (Reason.PROMOTIONAL in codes) add("Looks like a promotion")
         if (Reason.SOCIAL_ACTIVITY in codes) add("Social activity, not a message to you")
         if (Reason.LEARNED_DOWN in codes) add("You usually swipe these away")

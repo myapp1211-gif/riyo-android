@@ -50,8 +50,9 @@ object ModePolicy {
         if (Reason.RULE_PRIORITIZE in n.reasonCodes) {
             return ModeDecision(if (ctx.mode == AttentionMode.SLEEP) ModeTreatment.DEFER else ModeTreatment.SURFACE, ModeWhy.YOUR_RULE)
         }
-        val space = ctx.settings.treatmentFor(ctx.mode, n.spaceId)
-        if (ctx.mode == AttentionMode.WORK && space == SpaceTreatment.LET_THROUGH && n.category == Category.WORK && isWorkForward(n)) {
+        val space = ctx.settings.treatmentFor(ctx.mode, modeColumn(n))
+        val workLike = n.category == Category.WORK || Reason.WORK_CONVERSATION in n.reasonCodes
+        if (ctx.mode == AttentionMode.WORK && space == SpaceTreatment.LET_THROUGH && workLike && isWorkForward(n)) {
             return ModeDecision(ModeTreatment.BRING_FORWARD, ModeWhy.WORK_FORWARD)
         }
         return ModeDecision(
@@ -62,6 +63,18 @@ object ModePolicy {
             },
             ModeWhy.SPACE_IN_MODE,
         )
+    }
+
+    /**
+     * Which Space's setting applies. Chats in the Personal Space are read by conversation: a work
+     * group follows the mode's Work setting, other group chatter its Social setting. Items the user
+     * filed elsewhere (another Space, a custom Space) follow that Space.
+     */
+    fun modeColumn(n: RiyoNotification): String = when {
+        n.spaceId != Category.PERSONAL.name -> n.spaceId
+        Reason.WORK_CONVERSATION in n.reasonCodes -> Category.WORK.name
+        Reason.GROUP_CHAT in n.reasonCodes -> Category.SOCIAL.name
+        else -> n.spaceId
     }
 
     /** Genuinely time-sensitive: the same triggers that put something in NOW in any mode. */

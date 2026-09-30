@@ -1,5 +1,8 @@
 package com.riyo.app.domain.engine
 
+/** A ride's progress, read from the notification text (never from the ride app's private data). */
+enum class RideStage { NONE, BOOKED, ASSIGNED, ARRIVING, COMPLETED }
+
 /**
  * Lightweight, explainable text features extracted from a notification.
  *
@@ -33,6 +36,14 @@ data class TextSignals(
      * "Sensitive notification content hidden". Riyo must not guess what was behind it.
      */
     val contentHidden: Boolean = false,
+    /** 2C V2: the message is only a greeting, thanks, "ok", an emoji or a media placeholder. */
+    val smallTalk: Boolean = false,
+    /** 2C V2: a routine notice (balance, statement ready) that asks nothing of the user. */
+    val routineInfo: Boolean = false,
+    /** 2C V2: where a ride is (booked → driver assigned → arriving → completed), when it is a ride. */
+    val rideStage: RideStage = RideStage.NONE,
+    /** 2C V2: names a meeting or an occasion that matters when it moves (exam, interview, doctor…). */
+    val occasion: Boolean = false,
 ) {
     val hasMoney: Boolean get() = amount != null
     val amountValue: Double? get() = amount?.replace(",", "")?.toDoubleOrNull()
@@ -68,13 +79,46 @@ data class TextSignals(
 
         private val HIDDEN = Regex("""\b(sensitive notification content hidden|(notification )?contents? hidden|hidden for your privacy)\b""", opts)
 
+        // ---- 2C V2: message meaning
+        private val SMALL_TALK = Regex(
+            """^(good ?(morning|mrng|night|evening|afternoon|day)|gm|gn|hi+|hello+|hey+|hola|namaste|thanks?|thank you( so much)?|thx|ty|""" +
+                """ok+|okay|k+|done|sure|cool|nice|great|awesome|lol+|ha(ha)+|hehe+|congrats|congratulations|happy birthday|hbd|""" +
+                """welcome|good one|see you|see ya|bye|good luck|all the best|photo|image|sticker|gif|video|audio|voice message|document)""" +
+                """( (all|everyone|team|guys|folks|bro|sir|mam|maam|dear|friends|ji|buddy|to you|you too))*$""",
+            opts,
+        )
+        private val ROUTINE = Regex("""\b(available balance|avl\.? bal|balance is|your balance|statement (is )?(ready|generated|available)|e-?statement|mini statement|account summary)\b""", opts)
+        private val OCCASION = Regex("""\b(meeting|call|sync|standup|interview|appointment|exam|exams|test|quiz|viva|class|classes|lecture|doctor|hospital|surgery|results?|admit card|submission|wedding|ceremony)\b""", opts)
+        private val RIDE_CONTEXT = Regex("""\b(driver|captain|cab|ride|trip|pick-?up|uber|ola|rapido)\b""", opts)
+        private val RIDE_COMPLETED = Regex("""\b((trip|ride) (is )?(completed|complete|ended|finished)|thanks for (riding|travelling|traveling)|arrived at your destination|rate your (trip|ride|driver))\b""", opts)
+        private val RIDE_ARRIVING = Regex("""\b(\d+ ?(min|mins|minutes?) away|arriving (now|shortly|soon|in)|is arriving|has arrived|is here|(arrived|reached|waiting) at (your |the )?pick-?up|at (your|the) pick-?up)\b""", opts)
+        private val RIDE_ASSIGNED = Regex("""\b((driver|captain) (has been |is )?(assigned|allotted|allocated|confirmed)|assigned (a|your) (driver|captain)|(driver|captain) (is )?on (the|their|his|her) way)\b""", opts)
+        private val RIDE_BOOKED = Regex("""\b(is booked|booking (is )?confirmed|(ride|trip) (is )?(booked|confirmed|requested)|finding (you a|your|a) (driver|ride|captain)|looking for (a |your )?(driver|captain))\b""", opts)
+
+        /** "Good morning team 🙏" → true. Anything with a question, request or event in it → false. */
+        private fun isSmallTalk(body: String): Boolean {
+            if (body.isBlank()) return false
+            val words = body.lowercase().replace(Regex("""[^\p{L}\p{Nd}\s']"""), " ").replace("'", "").trim().replace(Regex("""\s+"""), " ")
+            if (words.isEmpty()) return true                      // emoji / symbols only
+            return words.split(' ').size <= 6 && SMALL_TALK.matches(words)
+        }
+
+        private fun rideStage(all: String): RideStage = when {
+            !RIDE_CONTEXT.containsMatchIn(all) -> RideStage.NONE
+            RIDE_COMPLETED.containsMatchIn(all) -> RideStage.COMPLETED
+            RIDE_ARRIVING.containsMatchIn(all) -> RideStage.ARRIVING
+            RIDE_ASSIGNED.containsMatchIn(all) -> RideStage.ASSIGNED
+            RIDE_BOOKED.containsMatchIn(all) -> RideStage.BOOKED
+            else -> RideStage.NONE
+        }
+
         fun extract(title: String, text: String): TextSignals {
             val all = "$title\n$text"
             // Redacted: only the sender/title is real. Read nothing into the placeholder.
             if (HIDDEN.containsMatchIn(text) || (HIDDEN.containsMatchIn(title) && text.isBlank())) {
                 return TextSignals(bankMentioned = BANK.containsMatchIn(title), contentHidden = true)
             }
-            return TextSignals(
+            val base = TextSignals(
                 amount = AMOUNT.find(all)?.groupValues?.get(1),
                 isDebit = DEBIT.containsMatchIn(all),
                 isCredit = CREDIT.containsMatchIn(all),
@@ -91,6 +135,15 @@ data class TextSignals(
                 bankMentioned = BANK.containsMatchIn(all),
                 workContext = WORK_CONTEXT.containsMatchIn(all),
                 disputePrompt = DISPUTE.containsMatchIn(all),
+                occasion = OCCASION.containsMatchIn(all),
+                rideStage = rideStage(all),
+            )
+            val actionable = base.urgent || base.securityAlert || base.isOtp || base.scheduleChange || base.hasMoney ||
+                base.isBillOrDue || base.workAction
+            return base.copy(
+                // The message body decides; for chats the title is just a name.
+                smallTalk = !actionable && isSmallTalk(text.ifBlank { title }),
+                routineInfo = ROUTINE.containsMatchIn(all) && !base.isDebit && !base.urgent && !base.securityAlert && !base.isBillOrDue,
             )
         }
     }

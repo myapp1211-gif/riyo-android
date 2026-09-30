@@ -50,7 +50,13 @@ import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
 import com.riyo.app.domain.model.RuleScope
+import com.riyo.app.domain.engine.LearningRow
+import com.riyo.app.domain.engine.PriorityLearning
+import com.riyo.app.domain.engine.PrioritySuggestion
+import com.riyo.app.domain.model.Conversation
+import com.riyo.app.domain.model.conversation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
@@ -102,7 +108,11 @@ class NotificationRepository(
             LearnedPreference(
                 packageName = it.packageName,
                 sender = it.sender.ifEmpty { null },
-                displayName = if (it.sender.isEmpty()) it.appName else "${it.sender} · ${it.appName}",
+                displayName = when {
+                    it.sender.isEmpty() -> it.appName
+                    it.sender.startsWith(Conversation.BEHAVIOR_PREFIX) -> "${PriorityLearning.nameOf(it.sender)} (group) · ${it.appName}"
+                    else -> "${it.sender} · ${it.appName}"
+                },
                 snapshot = snap,
                 adjustment = com.riyo.app.domain.engine.RuleBasedPriorityEngine.behaviorAdjustment(snap),
             )
@@ -188,7 +198,7 @@ class NotificationRepository(
                 }
             }
         }
-        if (!raw.isDemo) bumpBehavior(raw.packageName, raw.sender, raw.appName) { copy(posted = posted + 1) }
+        if (!raw.isDemo) bumpBehavior(raw.packageName, raw.sender, raw.appName, raw.conversation?.takeIf { it.isGroup }?.behaviorKey) { copy(posted = posted + 1) }
         count(raw) { incCaptured(it) }
         return IngestResult(id, processed.priority.level)
     }
@@ -238,7 +248,7 @@ class NotificationRepository(
         val entity = dao.latestByKey(key) ?: return
         val reaction = if (wasOpened) ShadeReaction.OPENED else ShadeReaction.DISMISSED
         dao.markShadeReaction(key, reaction.ordinal, System.currentTimeMillis())
-        bumpBehavior(entity.packageName, entity.sender, entity.appName) {
+        bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
             if (wasOpened) copy(opened = opened + 1) else copy(dismissed = dismissed + 1)
         }
     }
@@ -249,7 +259,7 @@ class NotificationRepository(
         val e = dao.getById(id) ?: return
         if (e.isRead) return
         dao.markRead(id)
-        if (!e.isDemo) bumpBehavior(e.packageName, e.sender, e.appName) { copy(opened = opened + 1) }
+        if (!e.isDemo) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(opened = opened + 1) }
     }
 
     /**
@@ -265,7 +275,7 @@ class NotificationRepository(
         if (value == 1) countOverrideIfHeld(e)
         val dUseful = (if (value == 1) 1 else 0) - (if (old == 1) 1 else 0)
         val dNot = (if (value == -1) 1 else 0) - (if (old == -1) 1 else 0)
-        bumpBehavior(e.packageName, e.sender, e.appName) {
+        bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) {
             copy(useful = (useful + dUseful).coerceAtLeast(0), notUseful = (notUseful + dNot).coerceAtLeast(0))
         }
         when {
@@ -298,7 +308,7 @@ class NotificationRepository(
     suspend fun markHandled(id: Long) {
         val e = dao.getById(id) ?: return
         if (applyAction(e, AttentionAction.HANDLE) && !e.isDemo) {
-            bumpBehavior(e.packageName, e.sender, e.appName) { copy(handled = handled + 1) }
+            bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = handled + 1) }
             rescore(dao.getByPackageSince(e.packageName, 0))
         }
     }
@@ -308,7 +318,7 @@ class NotificationRepository(
         val e = dao.getById(id) ?: return
         val wasHandled = AttentionState.fromStored(e.attentionState) == AttentionState.HANDLED
         if (applyAction(e, AttentionAction.REOPEN) && wasHandled && !e.isDemo) {
-            bumpBehavior(e.packageName, e.sender, e.appName) { copy(handled = (handled - 1).coerceAtLeast(0)) }
+            bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
             rescore(dao.getByPackageSince(e.packageName, 0))
         }
     }
@@ -477,7 +487,7 @@ class NotificationRepository(
             attention == AppAttention.NORMAL ->
                 if (before.attention != AppAttention.NORMAL || !before.collect) clearRulesFor(RuleScope.APP, packageName = packageName)
             attention != before.attention || !before.collect -> addRule(
-                RuleScope.APP, if (attention == AppAttention.MUTE) RuleAction.MUTE else RuleAction.PRIORITIZE, appName, packageName = packageName,
+                RuleScope.APP, attention.action!!, appName, packageName = packageName,
             )
         }
     }
@@ -498,17 +508,19 @@ class NotificationRepository(
         action: RuleAction,
         label: String,
         packageName: String? = null,
+        /** A person's name, or for CONVERSATION rules the conversation name. */
         sender: String? = null,
         category: Category? = null,
         /** For Space-scoped rules on any Space (default name or custom id); overrides [category]. */
         spaceId: String? = null,
+        origin: RuleOrigin = RuleOrigin.USER,
     ) {
         val key = spaceId ?: category?.name
         ruleDao.deleteForTarget(scope.name, packageName, sender, key)
         ruleDao.insert(
             RuleEntity(
                 scope = scope.name, action = action.name, packageName = packageName, sender = sender,
-                category = key, label = label, createdAt = System.currentTimeMillis(),
+                category = key, label = label, createdAt = System.currentTimeMillis(), origin = origin.name,
             )
         )
         // "Don't collect" is a privacy promise: also erase what was already stored about that app.
@@ -518,6 +530,41 @@ class NotificationRepository(
         }
         rescoreAll()
     }
+
+    // ---------------------------------------------------------------- people & conversations (2C V2)
+
+    /**
+     * "Treat <person / conversation> as important?", from repeated ✓ and 👍. Suggestions only:
+     * nothing becomes a rule until the user says yes.
+     */
+    fun observePrioritySuggestions(): Flow<List<PrioritySuggestion>> =
+        combine(behaviorDao.observeAll(), ruleDao.observeAll()) { rows, rules ->
+            PriorityLearning.suggestions(rows.map { it.toLearningRow() }, rules.map { it.toDomain() })
+        }
+
+    /** Every learning row with its answer, for Diagnostics counts. */
+    fun observeLearningRows(): Flow<List<LearningRow>> = behaviorDao.observeAll().map { rows -> rows.map { it.toLearningRow() } }
+
+    suspend fun acceptPrioritySuggestion(s: PrioritySuggestion) {
+        behaviorDao.setSuggestion(s.packageName, s.key, PriorityLearning.ANSWER_ACCEPTED)
+        addRule(s.scope, RuleAction.PRIORITIZE, label = "${s.name} (${s.appName})", packageName = s.packageName, sender = s.name,
+            origin = RuleOrigin.LEARNED)
+    }
+
+    suspend fun declinePrioritySuggestion(s: PrioritySuggestion) =
+        behaviorDao.setSuggestion(s.packageName, s.key, PriorityLearning.ANSWER_DECLINED)
+
+    /**
+     * Set how Riyo treats one person or one conversation in one app: PRIORITIZE, NORMAL, QUIET or
+     * MUTE (Ignore); null removes the setting so broader rules and Riyo's reading apply again.
+     */
+    suspend fun setAttentionFor(scope: RuleScope, packageName: String, appName: String, who: String, action: RuleAction?) {
+        require(scope == RuleScope.SENDER || scope == RuleScope.CONVERSATION)
+        if (action == null) clearRulesFor(scope, packageName = packageName, sender = who)
+        else addRule(scope, action, label = "$who ($appName)", packageName = packageName, sender = who)
+    }
+
+    private fun BehaviorEntity.toLearningRow() = LearningRow(packageName, appName, sender, toSnapshot(), suggestion)
 
     suspend fun clearRulesFor(scope: RuleScope, packageName: String? = null, sender: String? = null, category: Category? = null, spaceId: String? = null) {
         ruleDao.deleteForTarget(scope.name, packageName, sender, spaceId ?: category?.name)
@@ -591,6 +638,7 @@ class NotificationRepository(
                 rules = rules,
                 appBehavior = behavior[original.packageName to ""]?.toSnapshot(),
                 senderBehavior = original.sender?.let { behavior[original.packageName to it]?.toSnapshot() },
+                conversationBehavior = original.convKey()?.let { behavior[original.packageName to it]?.toSnapshot() },
                 recentFromSameApp = original.recentFromSameApp,
                 hourOfDay = hourOf(original.postedAt),
                 activeCustomSpaces = catalog.activeCustomIds,
@@ -618,16 +666,23 @@ class NotificationRepository(
         rules = rules,
         appBehavior = behaviorDao.get(raw.packageName, "")?.toSnapshot(),
         senderBehavior = raw.sender?.let { behaviorDao.get(raw.packageName, it)?.toSnapshot() },
+        conversationBehavior = raw.conversation?.takeIf { it.isGroup }?.let { behaviorDao.get(raw.packageName, it.behaviorKey)?.toSnapshot() },
         recentFromSameApp = recent,
         hourOfDay = hourOf(raw.postedAt),
         activeCustomSpaces = activeCustom(),
     )
 
-    /** Updates both the app-level and (if known) the sender-level learning rows. */
-    private suspend fun bumpBehavior(pkg: String, sender: String?, appName: String, change: BehaviorEntity.() -> BehaviorEntity) {
+    /** The group conversation's learning key, or null for direct chats and non-chats. */
+    private fun NotificationEntity.convKey(): String? =
+        Conversation.of(isGroupConversation, title, sender)?.takeIf { it.isGroup }?.behaviorKey
+
+    /** Updates the app-level, (if known) the sender-level and (for groups) the conversation-level learning rows. */
+    private suspend fun bumpBehavior(
+        pkg: String, sender: String?, appName: String, conversationKey: String? = null, change: BehaviorEntity.() -> BehaviorEntity,
+    ) {
         db.withTransaction {
             val now = System.currentTimeMillis()
-            listOfNotNull("", sender?.takeIf { it.isNotBlank() }).forEach { s ->
+            listOfNotNull("", sender?.takeIf { it.isNotBlank() }, conversationKey).forEach { s ->
                 val current = behaviorDao.get(pkg, s) ?: BehaviorEntity(packageName = pkg, sender = s, appName = appName)
                 behaviorDao.upsert(current.change().copy(updatedAt = now, appName = appName))
             }
@@ -706,6 +761,7 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     customSpaceId = category.takeIf { SpaceIds.isCustom(it) },
     modeAtArrival = AttentionMode.fromName(modeAtArrival),
     heldByMode = heldByMode,
+    isGroupConversation = isGroupConversation,
 )
 
 /** Default Spaces are stored by name; custom Spaces by "custom:<uuid>" in the same TEXT columns. */

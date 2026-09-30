@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
         SpaceEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -136,7 +136,18 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        /**
+         * v5 (0.5) → v6 (Phase 2C V2): remember the answer to a "treat as important?" suggestion.
+         * One additive column. Conversations, conversation rules and conversation learning reuse
+         * existing columns and need no schema change.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE behavior ADD COLUMN suggestion INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         fun create(context: Context): RiyoDatabase =
             Room.databaseBuilder(context, RiyoDatabase::class.java, "riyo.db")

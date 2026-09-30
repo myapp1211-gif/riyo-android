@@ -5,6 +5,7 @@ import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.ExtractedEvent
 import com.riyo.app.domain.model.RawNotification
 import com.riyo.app.domain.model.SuggestedAction
+import com.riyo.app.domain.model.conversation
 import java.time.ZoneId
 
 /**
@@ -44,6 +45,18 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
                 EventType.MEETING_CHANGE, clip(title.ifBlank { "Meeting changed" }), dueAt = DateReader.find(text, notification.postedAt, zone),
                 counterparty = notification.sender, action = SuggestedAction.CHECK_PLANS,
             )
+            space == Category.TRAVEL_DELIVERY && signals.rideStage != RideStage.NONE -> ExtractedEvent(
+                EventType.RIDE,
+                when (signals.rideStage) {
+                    RideStage.BOOKED -> "Ride booked"
+                    RideStage.ASSIGNED -> "Driver assigned"
+                    RideStage.ARRIVING -> "Driver arriving"
+                    else -> "Ride completed"
+                },
+                amount = if (signals.rideStage == RideStage.COMPLETED) signals.amountValue else null,
+                counterparty = notification.appName,
+                action = if (signals.rideStage == RideStage.COMPLETED) SuggestedAction.NONE else SuggestedAction.TRACK,
+            )
             signals.deliveryUpdate && RIDE.containsMatchIn(all) && space == Category.TRAVEL_DELIVERY && !FOOD.containsMatchIn(all) -> ExtractedEvent(
                 EventType.RIDE, "Ride update", counterparty = notification.appName, action = SuggestedAction.TRACK,
             )
@@ -55,7 +68,7 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
                 EventType.APPOINTMENT, clip(title.ifBlank { "Upcoming event" }),
                 dueAt = DateReader.find(text.ifBlank { title }, notification.postedAt, zone), action = SuggestedAction.PREPARE,
             )
-            space == Category.WORK && signals.workAction -> ExtractedEvent(
+            (space == Category.WORK || notification.conversation?.isWork == true) && signals.workAction -> ExtractedEvent(
                 EventType.WORK_REQUEST, clip(title.ifBlank { "Work request" }), counterparty = notification.sender ?: title.takeIf { it.isNotBlank() },
                 dueAt = if (signals.deadlineSoon) DateReader.find(text, notification.postedAt, zone) else null,
                 action = SuggestedAction.REPLY,
@@ -72,7 +85,8 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
     companion object {
         /** Bump when extraction improves; stored rows with an older version are re-extracted. */
         /** 2: OTPs from any sender; nothing extracted from hidden (redacted) content. */
-        const val VERSION = 2
+        /** 3: ride stages; work requests in work group chats. */
+        const val VERSION = 3
 
         private val opts = setOf(RegexOption.IGNORE_CASE)
         private val TRAVEL = Regex("""\b(flight|train|bus|pnr|boarding|gate|platform|departure|arrival|check-?in|trip|booking)\b""", opts)

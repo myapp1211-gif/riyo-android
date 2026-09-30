@@ -9,6 +9,8 @@ import com.riyo.app.domain.model.RawNotification
 import com.riyo.app.domain.model.Reason
 import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleScope
+import com.riyo.app.domain.model.conversation
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -17,6 +19,8 @@ data class ScoringContext(
     val rules: List<Rule> = emptyList(),
     val appBehavior: BehaviorSnapshot? = null,
     val senderBehavior: BehaviorSnapshot? = null,
+    /** How the user treats this group conversation (2C V2); null for direct chats and non-chats. */
+    val conversationBehavior: BehaviorSnapshot? = null,
     /** Notifications from the same app in the last hour (burst detection). */
     val recentFromSameApp: Int = 0,
     /** Local hour of day 0..23 when the notification arrived. */
@@ -111,10 +115,13 @@ class RuleBasedPriorityEngine(
         score = score.coerceIn(0, 100)
         var level = PriorityLevel.fromScore(score)
 
-        // User rules have the final word.
+        // User rules have the final word. The most specific one applies:
+        // conversation > sender > app+Space > app > Space. A rule sets the *default*; the message's
+        // meaning still counts inside it (see the table in docs/PHASE_2C_V2_PLAN.md).
         val n = input.notification
+        val sig = input.signals
         val rule = input.context.rules
-            .filter { it.action.affectsPriority && it.matches(n.packageName, n.sender, input.space, input.spaceId) }
+            .filter { it.action.affectsPriority && it.matches(n.packageName, n.sender, input.space, input.spaceId, n.conversation?.name) }
             .maxWithOrNull(compareBy<Rule> { it.specificity }.thenBy { it.createdAt })
         when (rule?.action) {
             RuleAction.MUTE -> {
@@ -123,13 +130,36 @@ class RuleBasedPriorityEngine(
                 reasons += "Muted by your rule: ${rule.label}"
                 codes += Reason.RULE_MUTE
             }
-            RuleAction.PRIORITIZE -> {
-                if (score < 65) score = 65
-                level = PriorityLevel.fromScore(score)
-                reasons += "Prioritized by your rule: ${rule.label}"
-                codes += Reason.RULE_PRIORITIZE
+            RuleAction.PRIORITIZE -> when {
+                // A prioritized app's marketing is still marketing.
+                sig.isPromotional && !isSafetyCritical(input) -> reasons += "Not lifted by your rule (${rule.label}): promotion"
+                // "Good morning team" from a prioritized group (or app) is useful to see, not something to
+                // act on. A prioritized *person* is different: even "hi" from Mom is surfaced.
+                (sig.smallTalk || sig.routineInfo) && rule.scope != RuleScope.SENDER -> {
+                    score = score.coerceAtLeast(40)
+                    level = PriorityLevel.fromScore(score)
+                    reasons += "Your rule (${rule.label}), but nothing here to act on"
+                    codes += Reason.RULE_PRIORITIZE
+                    codes += priorityScopeCode(rule)
+                }
+                else -> {
+                    if (score < 65) score = 65
+                    level = PriorityLevel.fromScore(score)
+                    reasons += "Prioritized by your rule: ${rule.label}"
+                    codes += Reason.RULE_PRIORITIZE
+                    codes += priorityScopeCode(rule)
+                }
             }
-            else -> Unit
+            RuleAction.QUIET -> if (isMeaningful(input)) {
+                reasons += "Came through your Quiet setting (${rule.label}): it carries a real event"
+                codes += Reason.THROUGH_QUIET
+            } else {
+                score = min(score, 30)
+                level = PriorityLevel.fromScore(score)
+                reasons += "Kept low by your Quiet setting: ${rule.label}"
+                codes += Reason.RULE_QUIET
+            }
+            else -> Unit   // NORMAL (or none): Riyo's own reading stands
         }
 
         // Safety floor: learning, modes, app mutes and Space mutes must never bury a possible fraud,
@@ -149,6 +179,27 @@ class RuleBasedPriorityEngine(
     private fun isSafetyCritical(i: ScoringInput): Boolean =
         i.event?.type == EventType.SUSPICIOUS || i.event?.type == EventType.PAYMENT_FAILED ||
             (i.signals.securityAlert && !i.signals.isPromotional)
+
+    private fun priorityScopeCode(rule: Rule): Reason? = when (rule.scope) {
+        RuleScope.CONVERSATION -> Reason.PRIORITY_CONVERSATION
+        RuleScope.SENDER -> Reason.PRIORITY_SENDER
+        RuleScope.APP -> Reason.PRIORITY_APP
+        else -> null
+    }
+
+    private operator fun MutableSet<Reason>.plusAssign(r: Reason?) { if (r != null) add(r) }
+
+    /**
+     * Carries something real enough to get past a Quiet default: an event (not a plain chat
+     * message or a one-time code), urgency, a plan change, a deadline, or a driver on the way.
+     */
+    private fun isMeaningful(i: ScoringInput): Boolean {
+        val s = i.signals
+        if (s.isPromotional || s.smallTalk || s.contentHidden) return false
+        val eventType = i.event?.type
+        return (eventType != null && eventType != EventType.MESSAGE && eventType != EventType.OTP) || s.urgent || s.scheduleChange || s.securityAlert ||
+            s.deadlineSoon || s.rideStage != RideStage.NONE
+    }
 
     companion object {
         val BASE: Map<Category, Int> = mapOf(
@@ -206,21 +257,50 @@ class RuleBasedPriorityEngine(
             }
         }
 
+        /** A group chat whose name reads as work, outside the Work Space (WhatsApp "Sales Team"). */
+        private fun workConversation(i: ScoringInput): Boolean =
+            i.space != Category.WORK && i.notification.conversation?.isWork == true
+
         val TimeSensitivity = ScoringFactor { i, s ->
             val sig = i.signals
             if (sig.deadlineSoon && !sig.isPromotional) s.add(12, "Time-sensitive (today/tomorrow/expiring)", Reason.TIME_SENSITIVE)
+            // A moved flight, meeting or exam matters; a moved cricket match matters less.
             if (sig.scheduleChange) s.add(
-                if (i.space == Category.TRAVEL_DELIVERY || i.space == Category.CALENDAR || i.space == Category.WORK) 30 else 10,
+                if (i.space == Category.TRAVEL_DELIVERY || i.space == Category.CALENDAR || i.space == Category.WORK ||
+                    workConversation(i) || sig.occasion) 30 else 10,
                 "Plans changed (moved, delayed or cancelled)", Reason.PLANS_CHANGED,
             )
             if (sig.deliveryUpdate && !sig.isPromotional) s.add(15, "Delivery or ride update", Reason.DELIVERY)
         }
 
-        val WorkAndPeople = ScoringFactor { i, s ->
-            if (i.signals.workAction && i.space == Category.WORK) s.add(15, "Someone needs something from you at work", Reason.WORK_REQUEST)
-            if (i.space == Category.PERSONAL && i.notification.sender != null) {
-                if (i.notification.isGroupConversation) s.add(-8, "Group chat", Reason.GROUP_CHAT) else s.add(12, "Direct message from a person", Reason.DIRECT_MESSAGE)
+        /** Where a ride is: booked (useful) → driver assigned (important) → arriving (now) → completed (useful). */
+        val Rides = ScoringFactor { i, s ->
+            if (i.space != Category.TRAVEL_DELIVERY || i.signals.isPromotional) return@ScoringFactor
+            when (i.signals.rideStage) {
+                RideStage.BOOKED -> s.add(10, "Ride booked", Reason.RIDE_UPDATE)
+                RideStage.ASSIGNED -> s.add(15, "Your driver has been assigned", Reason.RIDE_ASSIGNED)
+                RideStage.ARRIVING -> s.add(20, "Your driver is arriving", Reason.RIDE_ARRIVING)
+                RideStage.COMPLETED -> s.add(8, "Ride completed", Reason.RIDE_UPDATE)
+                RideStage.NONE -> Unit
             }
+        }
+
+        val WorkAndPeople = ScoringFactor { i, s ->
+            val work = workConversation(i)
+            if (i.signals.workAction && (i.space == Category.WORK || work)) s.add(15, "Someone needs something from you at work", Reason.WORK_REQUEST)
+            if (i.space == Category.PERSONAL && i.notification.sender != null) {
+                when {
+                    // Groups are not low priority by default: a work group reads as work.
+                    work -> s.add(10, "Work conversation", Reason.WORK_CONVERSATION)
+                    i.notification.isGroupConversation -> s.add(-8, "Group chat", Reason.GROUP_CHAT)
+                    else -> s.add(12, "Direct message from a person", Reason.DIRECT_MESSAGE)
+                }
+            } else if (work) {
+                s.add(10, "Work conversation", Reason.WORK_CONVERSATION)
+            }
+            // Recorded for the explanation only (no points): the rule step reads the signals.
+            if (i.signals.smallTalk) s.codes += Reason.SMALL_TALK
+            if (i.signals.routineInfo) s.codes += Reason.ROUTINE_INFO
         }
 
         val Noise = ScoringFactor { i, s ->
@@ -246,10 +326,12 @@ class RuleBasedPriorityEngine(
             i.context.appBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, i.notification.appName), learnedCode(it)) }
             val sender = i.notification.sender
             if (sender != null) i.context.senderBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, sender), learnedCode(it)) }
+            val conv = i.notification.conversation?.takeIf { it.isGroup }
+            if (conv != null) i.context.conversationBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, conv.name), learnedCode(it)) }
         }
 
         val DEFAULT_FACTORS: List<ScoringFactor> = listOf(
-            Safety, Financial, Events, TimeSensitivity, WorkAndPeople, Noise, Frequency, TimeOfDay, LearnedBehavior,
+            Safety, Financial, Events, TimeSensitivity, Rides, WorkAndPeople, Noise, Frequency, TimeOfDay, LearnedBehavior,
         )
 
         /**

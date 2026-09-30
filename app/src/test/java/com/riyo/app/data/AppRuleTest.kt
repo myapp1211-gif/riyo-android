@@ -35,25 +35,25 @@ class AppRuleTest {
 
     @Test fun spaceAndAttentionAreIndependentLanes() = runBlocking {
         val deals = f.repo.createSpace("Deals").second!!
-        f.repo.applyAppRule(amazon, "Amazon", deals.id, AppAttention.PRIORITIZE, collect = true)
+        f.repo.applyAppRule(amazon, "Amazon", deals.id, AppAttention.PRIORITY, collect = true)
         val s = state(amazon)
         assertEquals(deals.id, s.spaceId)
-        assertEquals(AppAttention.PRIORITIZE, s.attention)
+        assertEquals(AppAttention.PRIORITY, s.attention)
         assertTrue(s.collect)
         assertEquals(2, f.rules().size)                                   // one Space rule + one priority rule
-        assertEquals("Always in Deals · Prioritized", AppRules.summary(s) { f.runCatchingLabel(it, deals.name) })
+        assertEquals("Always in Deals · Priority", AppRules.summary(s) { f.runCatchingLabel(it, deals.name) })
 
         // Changing attention keeps the Space rule, and vice versa.
-        f.repo.applyAppRule(amazon, "Amazon", deals.id, AppAttention.MUTE, collect = true)
+        f.repo.applyAppRule(amazon, "Amazon", deals.id, AppAttention.IGNORE, collect = true)
         assertEquals(deals.id, state(amazon).spaceId)
-        assertEquals(AppAttention.MUTE, state(amazon).attention)
-        f.repo.applyAppRule(amazon, "Amazon", Category.SHOPPING.name, AppAttention.MUTE, collect = true)
+        assertEquals(AppAttention.IGNORE, state(amazon).attention)
+        f.repo.applyAppRule(amazon, "Amazon", Category.SHOPPING.name, AppAttention.IGNORE, collect = true)
         assertEquals(Category.SHOPPING.name, state(amazon).spaceId)
         assertEquals(2, f.rules().size)
     }
 
     @Test fun appRuleRoutesAndRanksNewNotifications() = runBlocking {
-        f.repo.applyAppRule(youtube, "YouTube", null, AppAttention.MUTE, collect = true)
+        f.repo.applyAppRule(youtube, "YouTube", null, AppAttention.IGNORE, collect = true)
         val id = f.ingest(youtube, "YouTube", "New video", "A channel you follow posted")
         assertEquals(PriorityLevel.NOISE, f.get(id).level)
         f.repo.applyAppRule(youtube, "YouTube", null, AppAttention.NORMAL, collect = true)
@@ -73,7 +73,7 @@ class AppRuleTest {
     }
 
     @Test fun removeRuleClearsEverythingForTheApp() = runBlocking {
-        f.repo.applyAppRule(amazon, "Amazon", Category.FINANCE.name, AppAttention.PRIORITIZE, collect = true)
+        f.repo.applyAppRule(amazon, "Amazon", Category.FINANCE.name, AppAttention.PRIORITY, collect = true)
         val id = f.ingest(amazon, "Amazon", "Refund", "Refund initiated")
         assertEquals(Category.FINANCE.name, f.get(id).spaceId)
         f.repo.removeAppRules(amazon)
@@ -84,7 +84,7 @@ class AppRuleTest {
     @Test fun muteFromTheAppRuleSheetNeverHidesSafetyEvents() = runBlocking {
         val sms = "com.google.android.apps.messaging"
         val vault = f.repo.createSpace("Vault").second!!
-        f.repo.applyAppRule(sms, "Messages", vault.id, AppAttention.MUTE, collect = true)
+        f.repo.applyAppRule(sms, "Messages", vault.id, AppAttention.IGNORE, collect = true)
         val fraud = f.ingest(sms, "Messages", "AX-SBIINB", "Suspicious transaction of Rs 9,999 on your card XX1234. If not done by you, call the bank.")
         val failed = f.ingest(sms, "Messages", "AX-ICICIB", "Your payment of Rs 1,200 has failed.")
         val login = f.ingest(sms, "Messages", "SECURITY", "New login to your account from an unknown device.")

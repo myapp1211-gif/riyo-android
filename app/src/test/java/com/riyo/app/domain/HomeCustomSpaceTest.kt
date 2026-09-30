@@ -81,7 +81,7 @@ class HomeCustomSpaceTest {
         assertEquals(RuleGroup.WHERE, RuleText.describe(move, catalog).group)
         assertEquals("Amazon → Shopping", RuleText.describe(learned, catalog).text)
         assertTrue(RuleText.describe(learned, catalog).note!!.startsWith("Learned"))
-        assertEquals("Keep Instagram quiet", RuleText.describe(mute, catalog).text)
+        assertEquals("Ignore Instagram", RuleText.describe(mute, catalog).text)
         assertEquals("Keep the Family Space quiet", RuleText.describe(muteSpace, catalog).text)
         assertTrue(RuleText.describe(mute, catalog).note!!.contains("fraud"))              // safety floor stated
     }

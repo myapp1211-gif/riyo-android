@@ -107,7 +107,8 @@ Only the most specific rule applies (3 > 4 > 5 > 6 > 7). Rules set the **default
 
 | Rule | Substantive / event | Small talk / routine | Promotion |
 |---|---|---|---|
-| Priority | ≥ IMPORTANT | NORMAL | natural (not lifted) |
+| Priority (conversation, app, Space) | ≥ IMPORTANT | NORMAL | natural (not lifted) |
+| Priority (a person) | ≥ IMPORTANT | ≥ IMPORTANT (even "hi" from Mom) | natural (not lifted) |
 | Normal | natural | natural | natural |
 | Quiet | natural (meaningful events come through) | ≤ LOW | ≤ LOW |
 | Ignore | NOISE | NOISE | NOISE |

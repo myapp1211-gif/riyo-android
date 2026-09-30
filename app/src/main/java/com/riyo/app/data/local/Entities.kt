@@ -155,7 +155,10 @@ data class CorrectionEntity(
     val updatedAt: Long = 0,
 )
 
-/** Local learning memory: how the user treats an app (sender = "") or a specific sender. */
+/**
+ * Local learning memory: how the user treats an app (sender = ""), a specific sender, or (2C V2) a
+ * group conversation (sender = "conv:<name>", see `Conversation.behaviorKey`). Counts only.
+ */
 @Entity(tableName = "behavior", primaryKeys = ["packageName", "sender"])
 data class BehaviorEntity(
     val packageName: String,
@@ -169,4 +172,9 @@ data class BehaviorEntity(
     val updatedAt: Long = 0,
     /** v3: items the user marked ✓ Handled (acting on something = it mattered). */
     @ColumnInfo(defaultValue = "0") val handled: Int = 0,
+    /**
+     * v6: the answer to "Treat <person/conversation> as important?". 0 = not asked, 1 = yes (a
+     * LEARNED Prioritize rule was created), 2 = no (don't ask again). Only a yes creates a rule.
+     */
+    @ColumnInfo(defaultValue = "0") val suggestion: Int = 0,
 )

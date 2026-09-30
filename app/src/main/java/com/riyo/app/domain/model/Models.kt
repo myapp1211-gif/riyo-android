@@ -163,6 +163,8 @@ data class RiyoNotification(
     val modeAtArrival: AttentionMode = AttentionMode.NORMAL,
     /** That mode kept it quiet or for later when it arrived (it is still stored and in History). */
     val heldByMode: Boolean = false,
+    /** Android marked it as a group conversation (MessagingStyle). */
+    val isGroupConversation: Boolean = false,
 ) {
     val space: Space get() = category
 
@@ -171,6 +173,9 @@ data class RiyoNotification(
 
     /** Pinned items always count as needing attention, regardless of score. */
     val needsAttention: Boolean get() = isPinned || level.needsAttention
+
+    /** The chat this came from, when Android exposed one (see [Conversation]). */
+    val conversation: Conversation? get() = Conversation.of(isGroupConversation, title, sender)
 }
 
 /** Which layer decided a notification's effective Space (see `SpaceResolver`). */
@@ -178,7 +183,11 @@ enum class CategorySource { SYSTEM, RULE, OVERRIDE;
     companion object { fun fromName(name: String?) = entries.firstOrNull { it.name == name } ?: SYSTEM }
 }
 
-enum class RuleScope { APP, SENDER, CATEGORY, APP_CATEGORY }
+/**
+ * CONVERSATION (2C V2): one chat in one app ("Sales Team" in WhatsApp). Stored in the rules table
+ * with the conversation name in the `sender` column; the scope says how to read it.
+ */
+enum class RuleScope { APP, SENDER, CATEGORY, APP_CATEGORY, CONVERSATION }
 
 /** USER: made directly. LEARNED: the user accepted Riyo's "you keep doing this" suggestion. */
 enum class RuleOrigin { USER, LEARNED;
@@ -196,10 +205,17 @@ enum class RuleAction {
      * Personal Space: always show this app's (or sender's) notifications in [Rule.targetSpace].
      * Orthogonal to priority: it never replaces or hides a Mute/Prioritize rule for the same app.
      */
-    MOVE_TO_SPACE;
+    MOVE_TO_SPACE,
+    /**
+     * 2C V2, soft default: routine items stay Low, but anything carrying a real event (a driver
+     * arriving, a meeting change, a deadline) still comes through on its own merit.
+     */
+    QUIET,
+    /** 2C V2, neutral: "treat as usual". Lets a narrower scope cancel a broader rule. */
+    NORMAL;
 
     /** Rules that change ranking, as opposed to where things live or whether they are stored. */
-    val affectsPriority: Boolean get() = this == PRIORITIZE || this == MUTE
+    val affectsPriority: Boolean get() = this == PRIORITIZE || this == MUTE || this == QUIET || this == NORMAL
 }
 
 data class Rule(
@@ -233,9 +249,13 @@ data class Rule(
         else -> false
     }
 
+    /** For CONVERSATION rules: the conversation name. */
+    val conversation: String? get() = if (scope == RuleScope.CONVERSATION) sender else null
+
     /** More specific rules win over broader ones. */
     val specificity: Int
         get() = when (scope) {
+            RuleScope.CONVERSATION -> 5
             RuleScope.SENDER -> 4
             RuleScope.APP_CATEGORY -> 3
             RuleScope.APP -> 2
@@ -246,12 +266,16 @@ data class Rule(
      * Space-scoped rules match the item's **effective** Space ([spaceId]): "Mute Shopping" does not
      * touch an Amazon item the user moved into a custom "Deals" Space.
      */
-    fun matches(packageName: String, sender: String?, category: Category, spaceId: String = category.name): Boolean = when (scope) {
+    fun matches(
+        packageName: String, sender: String?, category: Category, spaceId: String = category.name, conversation: String? = null,
+    ): Boolean = when (scope) {
         RuleScope.APP -> this.packageName == packageName
         RuleScope.SENDER -> this.packageName == packageName && sender != null &&
             this.sender.equals(sender, ignoreCase = true)
         RuleScope.CATEGORY -> spaceKey == spaceId
         RuleScope.APP_CATEGORY -> this.packageName == packageName && spaceKey == spaceId
+        RuleScope.CONVERSATION -> this.packageName == packageName && conversation != null &&
+            this.sender.equals(conversation, ignoreCase = true)
     }
 }
 

@@ -33,7 +33,27 @@ enum class Reason {
     OTP_CAP,
     RULE_MUTE,
     RULE_PRIORITIZE,
-    SAFETY_FLOOR;
+    SAFETY_FLOOR,
+
+    // 2C V2: people, conversations and message meaning.
+    /** A group chat whose name reads as work ("Sales Team"). */
+    WORK_CONVERSATION,
+    /** Only a greeting, thanks, "ok" or a media placeholder: nothing to act on. */
+    SMALL_TALK,
+    /** A routine notice (balance, statement ready) with no action in it. */
+    ROUTINE_INFO,
+    /** A ride was booked or finished. */
+    RIDE_UPDATE,
+    RIDE_ASSIGNED,
+    RIDE_ARRIVING,
+    /** The item's app, person or conversation is set to Quiet and nothing in it needed more. */
+    RULE_QUIET,
+    /** Set to Quiet, but this one carried a real event, so it was not held down. */
+    THROUGH_QUIET,
+    /** Which of your rules prioritized it (alongside RULE_PRIORITIZE). */
+    PRIORITY_SENDER,
+    PRIORITY_CONVERSATION,
+    PRIORITY_APP;
 
     companion object {
         fun parse(stored: String?): Set<Reason> =

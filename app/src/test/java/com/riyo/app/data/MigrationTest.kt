@@ -127,14 +127,11 @@ class MigrationTest {
             val src = java.io.File(path + suffix)
             if (src.exists()) src.copyTo(java.io.File(target.path + suffix), overwrite = true)
         }
-        fun counts(db: SupportSQLiteDatabase) = listOf("notifications", "rules", "behavior").associateWith { db.count(it) }
-        val before = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
-            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context).name(target.name)
-                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(2) {
-                    override fun onCreate(db: SupportSQLiteDatabase) = Unit
-                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-                }).build()
-        ).readableDatabase.let { db -> counts(db).also { db.close() } }
+        val tables = listOf("notifications", "rules", "behavior")
+        fun counts(db: SupportSQLiteDatabase) = tables.associateWith { db.count(it) }
+        // Plain read-only open, whatever version the pulled file is (v2 from 0.2, v3 from 0.3…).
+        val before = android.database.sqlite.SQLiteDatabase.openDatabase(target.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+            .use { db -> tables.associateWith { t -> db.rawQuery("SELECT COUNT(*) FROM $t", null).use { c -> c.moveToFirst(); c.getInt(0) } } }
 
         val room = Room.databaseBuilder(context, RiyoDatabase::class.java, target.name)
             .addMigrations(*RiyoDatabase.ALL_MIGRATIONS).allowMainThreadQueries().build()

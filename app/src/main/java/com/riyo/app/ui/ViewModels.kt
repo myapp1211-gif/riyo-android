@@ -87,6 +87,8 @@ object RiyoViewModels {
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
         initializer { ProfileViewModel(container()) }
+        initializer { SrioViewModel(container()) }
+        initializer { BehaviourSettingsViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { LearningViewModel(container()) }

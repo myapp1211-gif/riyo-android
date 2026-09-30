@@ -218,3 +218,41 @@ data class BehaviorEntity(
      */
     @ColumnInfo(defaultValue = "0") val suggestion: Int = 0,
 )
+
+// ---- v8 (Phase 3A, Behaviour): measured phone use. Package names and timestamps only, never content.
+
+/**
+ * A normalized usage record: an app session (kind APP) or an unlock marker (kind UNLOCK, start = end).
+ * Kept 14 days (for same-time-of-day baselines and Phase 3B correlation), then deleted.
+ */
+@Entity(tableName = "usage_sessions", indices = [Index("start")])
+data class UsageSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    val start: Long,
+    val end: Long,
+    val kind: String,
+)
+
+/** One measured day (local date, yyyy-MM-dd). Kept 180 days. */
+@Entity(tableName = "usage_days")
+data class UsageDayEntity(
+    @PrimaryKey val day: String,
+    val screenTimeMs: Long,
+    val sessions: Int,
+    val unlocks: Int,
+    /** When measurement of this day actually begins (after midnight = a partial day). */
+    val measuredFrom: Long,
+    /** Measured from midnight to midnight: may be used in "your usual". */
+    val complete: Boolean,
+    val updatedAt: Long,
+)
+
+/** Per app, per day: time in the foreground and sessions started. Kept 180 days. */
+@Entity(tableName = "usage_app_days", primaryKeys = ["day", "packageName"])
+data class UsageAppDayEntity(
+    val day: String,
+    val packageName: String,
+    val foregroundMs: Long,
+    val sessions: Int,
+)

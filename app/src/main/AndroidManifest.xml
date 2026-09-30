@@ -11,6 +11,11 @@
         A future cloud-AI feature would have to add this permission explicitly (and opt-in UI).
     -->
 
+    <!-- Phase 3A (Srio): Android's usage records (which app was in the foreground, and when). Special access
+         the user grants in system Settings during Srio setup; read locally, never sent anywhere. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- Optional, off by default: only to tell whether a sender is a saved contact (Settings →
          "Recognise saved contacts"). Requested at runtime when the user turns it on; never read otherwise. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />

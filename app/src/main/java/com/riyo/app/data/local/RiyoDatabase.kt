@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
-        SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class],
-    version = 7,
+        SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
+        UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class],
+    version = 8,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun spaces(): SpaceDao
     abstract fun reminders(): ReminderDao
     abstract fun ruleLog(): RuleLogDao
+    abstract fun usage(): UsageDao
 
     companion object {
         /**
@@ -169,7 +171,29 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        /**
+         * v7 (0.8) → v8 (Phase 3A, Behaviour): three new tables for measured phone use. Additive:
+         * nothing existing is touched.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS usage_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, packageName TEXT NOT NULL,
+                       start INTEGER NOT NULL, `end` INTEGER NOT NULL, kind TEXT NOT NULL)"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_usage_sessions_start ON usage_sessions (start)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS usage_days (day TEXT NOT NULL, screenTimeMs INTEGER NOT NULL, sessions INTEGER NOT NULL,
+                       unlocks INTEGER NOT NULL, measuredFrom INTEGER NOT NULL, complete INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(day))"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS usage_app_days (day TEXT NOT NULL, packageName TEXT NOT NULL, foregroundMs INTEGER NOT NULL,
+                       sessions INTEGER NOT NULL, PRIMARY KEY(day, packageName))"""
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         const val NAME = "riyo.db"
 

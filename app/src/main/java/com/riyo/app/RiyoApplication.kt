@@ -5,6 +5,8 @@ import android.content.Context
 import com.riyo.app.data.local.DatabaseStorage
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.repository.AndroidContactLookup
+import com.riyo.app.data.repository.AndroidUsageSource
+import com.riyo.app.data.repository.BehaviourRepository
 import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.data.repository.NotificationRepository
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,8 @@ class AppContainer(context: Context) {
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     val repository = NotificationRepository(database, settings, contacts = contacts)
+    /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
+    val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
@@ -38,11 +42,13 @@ class RiyoApplication : Application() {
             container.repository.pruneOld(container.settings.current().retentionDays)
             // v0.1 → v0.2 upgrade: read events for notifications stored before events existed.
             container.repository.backfillEvents()
+            // Behaviour: catch up on usage Android recorded since last time (does nothing if it's off).
+            runCatching { container.behaviour.collect() }
         }
     }
 }
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.8.0"
+    const val VERSION = "0.9.0"
 }

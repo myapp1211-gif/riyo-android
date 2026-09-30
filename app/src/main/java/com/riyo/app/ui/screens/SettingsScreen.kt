@@ -91,6 +91,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         // Learning & preferences; custom Spaces are created and managed from the Spaces tab.
         item { SectionLabel("Riyo", Modifier.padding(start = 4.dp)) }
         item { NavRow("Your attention profile", "Who and what matters to you, and what you've told Riyo") { nav.to(Routes.PROFILE) } }
+        item { NavRow("Behaviour & privacy", "What Srio measures about your phone use, and every switch for it") { nav.to(Routes.BEHAVIOUR) } }
         item { NavRow("Privacy Center", "What Riyo stores, retention, delete everything") { nav.to(Routes.PRIVACY) } }
         item { NavRow("Attention & modes", "What each mode does, and how it treats your Spaces") { nav.to(Routes.MODES) } }
         item { NavRow("Apps & notifications", "Each app's default attention, Space and collection") { nav.to(Routes.APPS) } }

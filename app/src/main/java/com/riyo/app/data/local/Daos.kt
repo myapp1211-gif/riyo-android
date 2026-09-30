@@ -283,3 +283,55 @@ interface RuleLogDao {
     @Query("DELETE FROM rule_log")
     suspend fun deleteAll()
 }
+
+@Dao
+interface UsageDao {
+    @Insert
+    suspend fun insertSessions(entries: List<UsageSessionEntity>)
+
+    /** Re-reading from a cursor replaces what was stored from that point on (no duplicates). */
+    @Query("DELETE FROM usage_sessions WHERE start >= :from")
+    suspend fun deleteSessionsFrom(from: Long)
+
+    @Query("SELECT * FROM usage_sessions WHERE `end` >= :from AND start < :to ORDER BY start")
+    suspend fun sessionsBetween(from: Long, to: Long): List<UsageSessionEntity>
+
+    @Query("DELETE FROM usage_sessions WHERE `end` < :before")
+    suspend fun deleteSessionsBefore(before: Long)
+
+    @Upsert
+    suspend fun upsertDay(day: UsageDayEntity)
+
+    @Query("DELETE FROM usage_app_days WHERE day = :day")
+    suspend fun deleteAppDays(day: String)
+
+    @Upsert
+    suspend fun upsertAppDays(entries: List<UsageAppDayEntity>)
+
+    @Query("SELECT * FROM usage_days ORDER BY day DESC LIMIT :limit")
+    fun observeDays(limit: Int): Flow<List<UsageDayEntity>>
+
+    @Query("SELECT * FROM usage_days ORDER BY day DESC")
+    suspend fun getDays(): List<UsageDayEntity>
+
+    @Query("SELECT * FROM usage_app_days WHERE day = :day ORDER BY foregroundMs DESC")
+    fun observeAppDays(day: String): Flow<List<UsageAppDayEntity>>
+
+    @Query("DELETE FROM usage_days WHERE day < :before")
+    suspend fun deleteDaysBefore(before: String)
+
+    @Query("DELETE FROM usage_app_days WHERE day < :before")
+    suspend fun deleteAppDaysBefore(before: String)
+
+    @Query("DELETE FROM usage_app_days")
+    suspend fun deleteAllAppDays()
+
+    @Query("SELECT COUNT(*) FROM usage_sessions")
+    suspend fun sessionCount(): Int
+
+    @Query("DELETE FROM usage_sessions")
+    suspend fun deleteAllSessions()
+
+    @Query("DELETE FROM usage_days")
+    suspend fun deleteAllDays()
+}

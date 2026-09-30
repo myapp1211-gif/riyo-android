@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timelapse
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -40,6 +41,8 @@ import com.riyo.app.ui.screens.AccessScreen
 import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.ModesScreen
 import com.riyo.app.ui.screens.ProfileScreen
+import com.riyo.app.ui.screens.SrioScreen
+import com.riyo.app.ui.screens.BehaviourSettingsScreen
 import com.riyo.app.ui.screens.DiagnosticsScreen
 import com.riyo.app.ui.screens.HistoryScreen
 import com.riyo.app.ui.screens.HomeScreen
@@ -68,6 +71,8 @@ object Routes {
     const val INSIGHTS = "insights"
     const val MODES = "modes"
     const val PROFILE = "profile"
+    const val SRIO = "srio"
+    const val BEHAVIOUR = "behaviour"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -78,6 +83,7 @@ private data class TopLevel(val route: String, val label: String, val icon: Imag
 private val topLevel = listOf(
     TopLevel(Routes.HOME, "Home", Icons.Outlined.Home),
     TopLevel(Routes.SPACES, "Spaces", Icons.Outlined.GridView),
+    TopLevel(Routes.SRIO, "Srio", Icons.Outlined.Timelapse),
     TopLevel(Routes.SETTINGS, "Settings", Icons.Outlined.Settings),
 )
 
@@ -177,6 +183,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.INSIGHTS) { InsightsScreen(nav) }
             composable(Routes.MODES) { ModesScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }
+            composable(Routes.SRIO) { SrioScreen(nav) }
+            composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
         }
     }
 }

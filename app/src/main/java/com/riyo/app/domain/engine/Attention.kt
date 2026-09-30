@@ -54,16 +54,54 @@ object AttentionPlanner {
 
     /** Open items grouped NOW → TODAY → LATER, most urgent first inside each group. */
     fun plan(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Map<AttentionBucket, List<RiyoNotification>> =
-        items.filter { isOpen(it, now) }
-            .groupBy { bucket(it, now, zone) }
-            .mapValues { (_, list) ->
-                list.sortedWith(
-                    compareBy<RiyoNotification> { it.event?.dueAt ?: Long.MAX_VALUE }
-                        .thenBy { if (it.isPinned) -1 else it.level.ordinal }
-                        .thenByDescending { it.postedAt }
-                )
-            }
-            .toSortedMap(compareBy { it.ordinal })
+        planWithGuard(items, now, zone).buckets
+
+    /**
+     * NOW flood guard. NOW must stay a short list of things where waiting could matter, never
+     * an inbox. The bucket rules above decide what *qualifies* for NOW; this decides what *fits*:
+     *
+     * 1. Every safety-critical item stays in NOW, however many there are ([isSafetyCritical]).
+     * 2. Other items fill NOW, most urgent first, until NOW holds [NOW_LIMIT] items in total.
+     * 3. The rest move to the top of TODAY. Nothing is hidden; [AttentionPlan.movedToToday] says how many.
+     */
+    fun planWithGuard(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): AttentionPlan {
+        val grouped = items.filter { isOpen(it, now) }.groupBy { bucket(it, now, zone) }
+        val (safety, others) = grouped[AttentionBucket.NOW].orEmpty().partition { isSafetyCritical(it) }
+            .let { (s, o) -> s.sortedWith(defaultOrder) to o.sortedWith(defaultOrder) }
+        val room = (NOW_LIMIT - safety.size).coerceAtLeast(0)
+        val keptNow = safety + others.take(room)
+        val moved = others.drop(room)
+
+        val buckets = linkedMapOf<AttentionBucket, List<RiyoNotification>>()
+        if (keptNow.isNotEmpty()) buckets[AttentionBucket.NOW] = keptNow
+        val today = moved + grouped[AttentionBucket.TODAY].orEmpty().sortedWith(defaultOrder)
+        if (today.isNotEmpty()) buckets[AttentionBucket.TODAY] = today
+        grouped[AttentionBucket.LATER]?.let { buckets[AttentionBucket.LATER] = it.sortedWith(defaultOrder) }
+        return AttentionPlan(buckets, movedToToday = moved.size)
+    }
+
+    /** At most this many items in NOW, unless more of them are safety-critical. */
+    const val NOW_LIMIT = 3
+
+    private val SAFETY_EVENTS = setOf(EventType.SUSPICIOUS, EventType.PAYMENT_FAILED)
+
+    /** Suspicious transaction, failed payment, or a security/account alert. Never demoted from NOW. */
+    fun isSafetyCritical(n: RiyoNotification): Boolean =
+        n.event?.type in SAFETY_EVENTS || TextSignals.extract(n.title, n.text).securityAlert
+
+    /** Nearest deadline first, then pinned/severity, then newest. In NOW, safety items come before all of these. */
+    private val defaultOrder = compareBy<RiyoNotification> { it.event?.dueAt ?: Long.MAX_VALUE }
+        .thenBy { if (it.isPinned) -1 else it.level.ordinal }
+        .thenByDescending { it.postedAt }
+}
+
+/** The Attention plan plus how many items the NOW flood guard moved to TODAY. */
+data class AttentionPlan(
+    val buckets: Map<AttentionBucket, List<RiyoNotification>>,
+    val movedToToday: Int,
+) {
+    val all: List<RiyoNotification> get() = buckets.values.flatten()
+    operator fun get(b: AttentionBucket): List<RiyoNotification> = buckets[b].orEmpty()
 }
 
 data class SpaceSummary(
@@ -84,6 +122,7 @@ data class DashboardSnapshot(
     val openAttention: List<RiyoNotification>,
     val nowItems: List<RiyoNotification>,
     val spaces: List<SpaceSummary>,
+    val plan: AttentionPlan = AttentionPlan(emptyMap(), 0),
 ) {
     val headline: String
         get() = when (openAttention.size) {
@@ -99,14 +138,15 @@ object Dashboard {
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         // Handled items still happened today: counts describe what arrived, not what is open.
         val todays = items.filter { it.postedAt >= start }
-        val plan = AttentionPlanner.plan(items, now, zone)
+        val plan = AttentionPlanner.planWithGuard(items, now, zone)
         return DashboardSnapshot(
             receivedToday = todays.size,
             importantToday = todays.count { it.needsAttention },
             usefulToday = todays.count { !it.needsAttention && it.level == PriorityLevel.NORMAL },
             filteredToday = todays.count { !it.needsAttention && it.level.isFiltered },
-            openAttention = plan.values.flatten(),
-            nowItems = plan[AttentionBucket.NOW].orEmpty(),
+            openAttention = plan.all,
+            nowItems = plan[AttentionBucket.NOW],
+            plan = plan,
             spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now),
         )
     }

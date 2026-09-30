@@ -118,7 +118,7 @@ class RuleBasedClassifier : NotificationClassifier {
 
     companion object {
         private val BANK_TITLE = Regex(
-            """\b(sbi|hdfc|icici|axis bank|kotak|yes bank|pnb|bank of baroda|canara|idfc|indusind|federal bank|au bank|rbl|hsbc|citi|amex)\b|\bbank\b""",
+            """\b(sbi|hdfc|icici|axis bank|kotak|yes bank|pnb|bank of baroda|canara|idfc|indusind|federal bank|au bank|rbl|hsbc|citi|amex|${TextSignals.BANK_SENDER_CODES})\b|\bbank\b""",
             RegexOption.IGNORE_CASE,
         )
         private val TRAVEL_WORDS = Regex(

@@ -34,6 +34,18 @@ class FinancialEventTest {
 
     private fun dateOf(ms: Long?): LocalDate? = ms?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 
+    @Test fun bankSmsSenderCodesAreRecognised() {
+        // Found while testing the NOW flood guard: "\bicici\b" does not match the sender "AX-ICICIB",
+        // so a failed payment with no other bank word was filed as a personal message.
+        val failed = sms("AX-ICICIB", "Your payment of Rs 1,200 has failed.")
+        assertEquals(Category.FINANCE, failed.classification.category)
+        assertEquals(EventType.PAYMENT_FAILED, failed.event?.type)
+        assertEquals(Category.FINANCE, sms("VM-HDFCBK", "Rs 800 spent on your card at FAKE CAFE").classification.category)
+        assertEquals(Category.FINANCE, sms("JD-KOTAKB", "Rs 2,000 credited to your account").classification.category)
+        // Ordinary words that merely contain the letters are not banks.
+        assertEquals(Category.PERSONAL, sms("Ravi", "see you at the sbiinbox cafe").classification.category)
+    }
+
     @Test fun debitIsDetectedWithAmountAccountAndPayee() {
         val r = sms("AX-SBIINB", "Rs.45,000.00 debited from A/c XX4521 to VPA shop@okaxis on 30-Sep. Not you? Call 1800-11-2211")
         val e = r.event!!

@@ -40,6 +40,15 @@ data class TextSignals(
     companion object {
         private val opts = setOf(RegexOption.IGNORE_CASE)
 
+        /**
+         * Registered SMS sender codes of Indian banks, as they appear after the operator prefix
+         * ("AX-ICICIB", "VM-HDFCBK", "JD-SBIINB"). "\bicici\b" alone misses them because the code
+         * continues with a letter, so a failed-payment SMS from ICICI was not read as financial.
+         */
+        const val BANK_SENDER_CODES =
+            "icicib|icicit|hdfcbk|hdfcbn|sbiinb|sbibnk|sbicrd|atmsbi|axisbk|axisbn|kotakb|kotakm|idfcfb|yesbnk|pnbsms|" +
+                "canbnk|boiind|unionb|indbnk|iobchn|ubiofc|cbssbi|federl|fedbnk|rblbnk|aubank|indusb|citibk|hsbcin|scbank|amexin|bobtxn|barodab"
+
         private val AMOUNT = Regex("""(?:₹|\bRs\.?|\bINR)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", opts)
         private val DEBIT = Regex("""\b(debited|spent|withdrawn|deducted|paid|sent to|purchase of|txn of|transaction of)\b""", opts)
         private val CREDIT = Regex("""\b(credited|received|refund(ed)?|deposited)\b""", opts)
@@ -53,7 +62,7 @@ data class TextSignals(
         private val DELIVERY = Regex("""\b(out for delivery|arriving|arrives|delivered|shipped|dispatched|on the way|on its way|picked up|driver|rider|reached|order (is )?(ready|confirmed|placed)|eta)\b""", opts)
         private val WORK_ACTION = Regex("""\b(replied|mentioned you|@you|assigned|review (requested|your)|approve|approval|invited you|meeting|invoice|proposal|deadline|client|shared (a|the) (doc|file)|pull request|pr #|ticket)\b""", opts)
         private val SOCIAL_LOW = Regex("""\b(liked|reacted|started following|new followers?|is live|went live|posted (a|new)|new (post|story|reel|video)|suggested for you|people you may know|you have \d+ new|see what|memories)\b""", opts)
-        private val BANK = Regex("""\b(sbi|hdfc|icici|axis|kotak|yes bank|pnb|bank of baroda|canara|idfc|indusind|federal bank|au bank|rbl|citi|hsbc|amex|a/c|acct|account no|upi|neft|imps|rtgs|credit card|debit card|bank)\b""", opts)
+        private val BANK = Regex("""\b(sbi|hdfc|icici|axis|kotak|yes bank|pnb|bank of baroda|canara|idfc|indusind|federal bank|au bank|rbl|citi|hsbc|amex|a/c|acct|account no|upi|neft|imps|rtgs|credit card|debit card|bank|$BANK_SENDER_CODES)\b""", opts)
         private val DISPUTE = Regex("""\b(not you|not done by you|not initiated by you|if not (done|initiated|made) by you|report (it|fraud|unauthori[sz]ed))\b""", opts)
         private val WORK_CONTEXT = Regex("""\b(meeting|invoice|proposal|client|deadline|project|standup|sprint|review|report|contract|interview|office|team|manager|quarterly|q[1-4])\b""", opts)
 

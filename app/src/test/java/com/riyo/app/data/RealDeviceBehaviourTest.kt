@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.repository.BehaviourRepository
+import com.riyo.app.data.repository.toDomain
 import com.riyo.app.domain.behaviour.BehaviourMetrics
 import com.riyo.app.domain.behaviour.DailyAggregator
 import com.riyo.app.domain.behaviour.DayDetail
@@ -67,6 +68,27 @@ class RealDeviceBehaviourTest {
                         r.patterns.joinToString { "${it.startHour}-${it.endHour}h seen ${it.daysSeen}/${it.daysConsidered} typical ${it.typicalUnlocks} unlocks" }
                 }
             }}")
+
+            // Phase 3B: rollups for every measured day (counts only), with notification timing, thread-first.
+            val marks = room.notifications().getSince(0).map { it.toDomain() }.map {
+                com.riyo.app.domain.behaviour.NotificationMark(it.packageName, com.riyo.app.domain.engine.ThreadResolver.threadId(it), it.postedAt)
+            }
+            val rollups = days.map { LocalDate.parse(it.day) }.map { d ->
+                com.riyo.app.domain.behaviour.Rollups.compute(d, zone, apps, unlocks, screens, marks, null)
+            }
+            rollups.sortedBy { it.day }.forEach { r ->
+                println("Real device rollup ${r.day}: unlocks=${r.unlocks} checks=${r.checks} quick=${r.quickChecks} switches=${r.switches} " +
+                    "backForth=${r.backAndForth} highSwitchHours=${r.highSwitchHours} longestMin=${r.longestMs / 60_000} runs=${r.repeatedRuns} " +
+                    "runApps=${r.repeatedApps.size} bursts=${r.bursts} notifs=${r.burstNotifications} linked=${r.linked} responded=${r.respondedBursts} " +
+                    "lateNightMin=${r.lateNightMs / 60_000} screenMin=${r.screenMin}")
+            }
+            val completeSet = days.filter { it.complete }.map { LocalDate.parse(it.day) }.toSet()
+            val h = com.riyo.app.domain.behaviour.BehaviourHistory.of(rollups, completeSet, today)
+            val patterns = com.riyo.app.domain.behaviour.PatternEngine.detect(h)
+            println("Real device 3B history: type=${h.type} days=${h.days.size} need=${h.need} patterns=${patterns.size} " +
+                patterns.joinToString { "${it.type}(${it.startHour ?: ""}) ${it.evidence.observedDays}/${it.evidence.consideredDays} ${it.confidence}" })
+            val profile = com.riyo.app.domain.behaviour.BehaviourProfile.build(h.all.sortedByDescending { it.day })
+            println("Real device 3B profile: " + profile.joinToString(" | ") { "${it.name}: ${it.confidence}" })
         } finally {
             room.close()
         }

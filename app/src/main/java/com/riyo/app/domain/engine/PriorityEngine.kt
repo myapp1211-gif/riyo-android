@@ -27,6 +27,14 @@ data class ScoringContext(
     val hourOfDay: Int = 12,
     /** Custom Space ids that may receive items (enabled, not deleted). */
     val activeCustomSpaces: Set<String> = emptySet(),
+    /** ISO day of week 1 (Mon)..7 (Sun) when it arrived; null = unknown (time-of-day treatment off). */
+    val dayOfWeek: Int? = null,
+    /** Earlier notifications from this app with the same wording pattern in the last 14 days. */
+    val templateRepeats: Int = 0,
+    /** Whether the user ever acted on that pattern (opened, ✓, 👍, pinned). */
+    val templateEngaged: Boolean = false,
+    /** The sender is a saved contact; null = unknown (contacts setting off, or no sender). */
+    val senderIsContact: Boolean? = null,
 )
 
 /** One notification, fully understood, ready to be ranked. */
@@ -280,6 +288,7 @@ class RuleBasedPriorityEngine(
                 RideStage.BOOKED -> s.add(10, "Ride booked", Reason.RIDE_UPDATE)
                 RideStage.ASSIGNED -> s.add(15, "Your driver has been assigned", Reason.RIDE_ASSIGNED)
                 RideStage.ARRIVING -> s.add(20, "Your driver is arriving", Reason.RIDE_ARRIVING)
+                RideStage.STARTED -> s.add(5, "Trip in progress", Reason.RIDE_UPDATE)
                 RideStage.COMPLETED -> s.add(8, "Ride completed", Reason.RIDE_UPDATE)
                 RideStage.NONE -> Unit
             }
@@ -330,8 +339,47 @@ class RuleBasedPriorityEngine(
             if (conv != null) i.context.conversationBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, conv.name), learnedCode(it)) }
         }
 
+        /**
+         * A light sense of the working day. Only when the day is known, never stronger than a rule
+         * (rules apply after factors), and never for anything urgent or time-sensitive.
+         */
+        val WorkHours = ScoringFactor { i, s ->
+            val day = i.context.dayOfWeek ?: return@ScoringFactor
+            val work = i.space == Category.WORK || workConversation(i)
+            if (!work) return@ScoringFactor
+            val h = i.context.hourOfDay
+            val workHours = day in 1..5 && h in 9..18
+            val sig = i.signals
+            when {
+                workHours -> s.add(5, "During work hours", Reason.WORK_HOURS)
+                !sig.urgent && !sig.deadlineSoon && !sig.scheduleChange && !sig.securityAlert ->
+                    s.add(-5, "Routine work outside work hours", Reason.OFF_HOURS)
+            }
+        }
+
+        /**
+         * Noise fingerprinting: the same wording keeps arriving from one app ("Your daily summary is
+         * ready") and the user never acts on it. Only that pattern is lowered, never the whole app,
+         * and never anything carrying an event, urgency or a safety signal.
+         */
+        val RepeatedTemplate = ScoringFactor { i, s ->
+            val c = i.context
+            val sig = i.signals
+            if (c.templateRepeats >= NoiseFingerprint.REPEATS && !c.templateEngaged && i.event == null &&
+                !sig.urgent && !sig.securityAlert && !sig.deadlineSoon && !sig.scheduleChange
+            ) s.add(-10, "Repeats ${c.templateRepeats} times and you never act on it", Reason.REPEATED_TEMPLATE)
+        }
+
+        /** Optional (contacts setting on): a direct message from a saved contact matters a little more. */
+        val Contacts = ScoringFactor { i, s ->
+            if (i.context.senderIsContact == true && i.notification.conversation?.isGroup != true) {
+                s.add(8, "From a saved contact", Reason.KNOWN_CONTACT)
+            }
+        }
+
         val DEFAULT_FACTORS: List<ScoringFactor> = listOf(
-            Safety, Financial, Events, TimeSensitivity, Rides, WorkAndPeople, Noise, Frequency, TimeOfDay, LearnedBehavior,
+            Safety, Financial, Events, TimeSensitivity, Rides, WorkAndPeople, Noise, Frequency, TimeOfDay, WorkHours,
+            RepeatedTemplate, Contacts, LearnedBehavior,
         )
 
         /**

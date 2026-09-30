@@ -29,9 +29,14 @@ data class Explanation(
 object Explainer {
     const val MAX_REASONS = 4
 
-    fun explain(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): Explanation {
+    /**
+     * @param thread the real-world event this item belongs to (when it has several updates): the
+     *   explanation then starts from the event ("Active ride", "Driver assigned → Driver arriving").
+     */
+    fun explain(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault(), thread: EventThread? = null): Explanation {
         // "Surfaced" = Riyo judged it attention-worthy, whatever its lifecycle state is now.
-        val lines = if (n.needsAttention) whyImportant(n, now, zone) else whyQuiet(n)
+        val event = thread?.takeIf { it.updates > 1 }?.let { listOfNotNull(it.context, it.progress) }.orEmpty()
+        val lines = event + if (n.needsAttention) whyImportant(n, now, zone) else whyQuiet(n)
         return Explanation(title(n, now, zone), surfaced = n.needsAttention, because = lines.distinct().take(MAX_REASONS))
     }
 
@@ -115,6 +120,7 @@ object Explainer {
 
         // 4. The user's own say, when it is what put it here.
         if (n.isPinned) add("You kept this in Attention")
+        if (Reason.KNOWN_CONTACT in codes) add("From a saved contact")
         if (Reason.LEARNED_UP in codes) add("You usually act on these")
 
         if (isEmpty()) add("Riyo rated this as important")
@@ -135,6 +141,8 @@ object Explainer {
         if (Reason.SMALL_TALK in codes) add("Just a greeting or a quick reply; nothing to act on")
         if (Reason.ROUTINE_INFO in codes) add("A routine update; nothing to act on")
         if (Reason.RULE_PRIORITIZE in codes) add("${ruleLine(codes)}, but this message doesn't need you")
+        if (Reason.REPEATED_TEMPLATE in codes) add("It keeps repeating and you never act on it")
+        if (Reason.OFF_HOURS in codes) add("Routine work, outside work hours")
         if (Reason.PROMOTIONAL in codes) add("Looks like a promotion")
         if (Reason.SOCIAL_ACTIVITY in codes) add("Social activity, not a message to you")
         if (Reason.LEARNED_DOWN in codes) add("You usually swipe these away")

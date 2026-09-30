@@ -51,6 +51,7 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
                     RideStage.BOOKED -> "Ride booked"
                     RideStage.ASSIGNED -> "Driver assigned"
                     RideStage.ARRIVING -> "Driver arriving"
+                    RideStage.STARTED -> "Trip started"
                     else -> "Ride completed"
                 },
                 amount = if (signals.rideStage == RideStage.COMPLETED) signals.amountValue else null,

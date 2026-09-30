@@ -1,7 +1,7 @@
 package com.riyo.app.domain.engine
 
 /** A ride's progress, read from the notification text (never from the ride app's private data). */
-enum class RideStage { NONE, BOOKED, ASSIGNED, ARRIVING, COMPLETED }
+enum class RideStage { NONE, BOOKED, ASSIGNED, ARRIVING, STARTED, COMPLETED }
 
 /**
  * Lightweight, explainable text features extracted from a notification.
@@ -61,11 +61,12 @@ data class TextSignals(
                 "canbnk|boiind|unionb|indbnk|iobchn|ubiofc|cbssbi|federl|fedbnk|rblbnk|aubank|indusb|citibk|hsbcin|scbank|amexin|bobtxn|barodab"
 
         private val AMOUNT = Regex("""(?:₹|\bRs\.?|\bINR)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", opts)
-        private val DEBIT = Regex("""\b(debited|spent|withdrawn|deducted|paid|sent to|purchase of|txn of|transaction of)\b""", opts)
-        private val CREDIT = Regex("""\b(credited|received|refund(ed)?|deposited)\b""", opts)
+        // Includes Hinglish: "paise kat gaye" (debited), "refund aa gaya" (credited).
+        private val DEBIT = Regex("""\b(debited|spent|withdrawn|deducted|paid|sent to|purchase of|txn of|transaction of|kat (gaye|gaya|gya|gye|gayi|gyi)|kaat liya)\b""", opts)
+        private val CREDIT = Regex("""\b(credited|received|refund(ed)?|deposited|(paise|paisa|payment|refund|salary|amount) aa (gaye|gaya|gya|gye|gayi|gyi))\b""", opts)
         private val DUE = Regex("""\b(due|overdue|pay by|last date|bill (is )?(generated|ready)|emi|minimum amount|outstanding)\b""", opts)
         private val DEADLINE = Regex("""\b(today|tonight|tomorrow|eod|end of day|within \d+ ?(hours?|hrs?|mins?|minutes?)|expir(es|ing|y)|ends? (soon|today|tonight)|by \d{1,2}(:\d{2})? ?(am|pm)?|in \d+ ?(mins?|minutes|hours?))\b""", opts)
-        private val URGENT = Regex("""\b(urgent|asap|immediately|action required|important|critical|final (notice|reminder)|declined|failed|blocked|overdrawn|insufficient)\b""", opts)
+        private val URGENT = Regex("""\b(urgent|asap|immediately|action required|important|critical|final (notice|reminder)|declined|failed|fail ho (gaya|gayi|gya|gyi)|blocked|overdrawn|insufficient)\b""", opts)
         private val SECURITY = Regex("""\b(suspicious|unauthori[sz]ed (transaction|access|login|activity)|fraudulent|fraud (alert|detected|warning)|new (device|login|sign[- ]?in)|sign[- ]?in attempt|login attempt|password (changed|reset)|security alert|account (locked|compromised))\b""", opts)
         private val OTP = Regex("""\b(otp|one[- ]time (password|pin|code)|verification code|security code|\d{4,8} is your)\b""", opts)
         private val PROMO = Regex("""(\b(offer|sale|discount|cashback|coupon|deal|deals|limited[- ]time|hurry|shop now|exclusive|flat \d+|buy \d+|free delivery|lowest price|grab|don't miss|last chance|win|reward points|recommended for you|trending)\b|\d+\s?% ?off)""", opts)
@@ -91,6 +92,7 @@ data class TextSignals(
         private val OCCASION = Regex("""\b(meeting|call|sync|standup|interview|appointment|exam|exams|test|quiz|viva|class|classes|lecture|doctor|hospital|surgery|results?|admit card|submission|wedding|ceremony)\b""", opts)
         private val RIDE_CONTEXT = Regex("""\b(driver|captain|cab|ride|trip|pick-?up|uber|ola|rapido)\b""", opts)
         private val RIDE_COMPLETED = Regex("""\b((trip|ride) (is )?(completed|complete|ended|finished)|thanks for (riding|travelling|traveling)|arrived at your destination|rate your (trip|ride|driver))\b""", opts)
+        private val RIDE_STARTED = Regex("""\b((trip|ride) (has )?(started|begun)|you('re| are) on (your|the) (way|trip)|enjoy your (ride|trip)|on trip)\b""", opts)
         private val RIDE_ARRIVING = Regex("""\b(\d+ ?(min|mins|minutes?) away|arriving (now|shortly|soon|in)|is arriving|has arrived|is here|(arrived|reached|waiting) at (your |the )?pick-?up|at (your|the) pick-?up)\b""", opts)
         private val RIDE_ASSIGNED = Regex("""\b((driver|captain) (has been |is )?(assigned|allotted|allocated|confirmed)|assigned (a|your) (driver|captain)|(driver|captain) (is )?on (the|their|his|her) way)\b""", opts)
         private val RIDE_BOOKED = Regex("""\b(is booked|booking (is )?confirmed|(ride|trip) (is )?(booked|confirmed|requested)|finding (you a|your|a) (driver|ride|captain)|looking for (a |your )?(driver|captain))\b""", opts)
@@ -115,6 +117,7 @@ data class TextSignals(
         private fun rideStage(all: String): RideStage = when {
             !RIDE_CONTEXT.containsMatchIn(all) -> RideStage.NONE
             RIDE_COMPLETED.containsMatchIn(all) -> RideStage.COMPLETED
+            RIDE_STARTED.containsMatchIn(all) -> RideStage.STARTED
             RIDE_ARRIVING.containsMatchIn(all) -> RideStage.ARRIVING
             RIDE_ASSIGNED.containsMatchIn(all) -> RideStage.ASSIGNED
             RIDE_BOOKED.containsMatchIn(all) -> RideStage.BOOKED

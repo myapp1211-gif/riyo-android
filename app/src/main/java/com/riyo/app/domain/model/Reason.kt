@@ -53,7 +53,17 @@ enum class Reason {
     /** Which of your rules prioritized it (alongside RULE_PRIORITIZE). */
     PRIORITY_SENDER,
     PRIORITY_CONVERSATION,
-    PRIORITY_APP;
+    PRIORITY_APP,
+
+    // Pre-Phase-3.
+    /** Work item during work hours (Mon–Fri, 9–19). */
+    WORK_HOURS,
+    /** Routine work item outside work hours. */
+    OFF_HOURS,
+    /** The same kind of notification keeps repeating and you never act on it. */
+    REPEATED_TEMPLATE,
+    /** The sender is a saved contact (only with the optional contacts setting). */
+    KNOWN_CONTACT;
 
     companion object {
         fun parse(stored: String?): Set<Reason> =

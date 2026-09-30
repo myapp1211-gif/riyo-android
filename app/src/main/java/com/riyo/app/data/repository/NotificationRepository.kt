@@ -51,6 +51,7 @@ import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
 import com.riyo.app.domain.model.RuleScope
 import com.riyo.app.domain.engine.LearningRow
+import com.riyo.app.domain.engine.NoiseFingerprint
 import com.riyo.app.domain.engine.PriorityLearning
 import com.riyo.app.domain.engine.PrioritySuggestion
 import com.riyo.app.domain.model.Conversation
@@ -81,6 +82,8 @@ class NotificationRepository(
     private val db: RiyoDatabase,
     private val settings: SettingsSource,
     private val processor: NotificationProcessor = NotificationProcessor(),
+    /** Optional contacts lookup (off unless the user turns it on and grants the permission). */
+    private val contacts: ContactLookup = ContactLookup { null },
 ) {
     private val dao = db.notifications()
     private val ruleDao = db.rules()
@@ -287,10 +290,18 @@ class NotificationRepository(
 
     /** "Keep in Attention". Pinning something already handled or dismissed brings it back. */
     suspend fun setPinned(id: Long, pinned: Boolean) {
+        val before = dao.getById(id) ?: return
         dao.setPinned(id, pinned)
         if (pinned) dao.getById(id)?.let {
             applyAction(it, AttentionAction.REOPEN)
             countOverrideIfHeld(it)
+        }
+        // Learning: keeping something in Attention says it mattered (and un-keeping takes that back).
+        if (before.isPinned != pinned && !before.isDemo) {
+            bumpBehavior(before.packageName, before.sender, before.appName, before.convKey()) {
+                copy(useful = (useful + if (pinned) 1 else -1).coerceAtLeast(0))
+            }
+            rescore(dao.getByPackageSince(before.packageName, 0))
         }
     }
 
@@ -632,6 +643,9 @@ class NotificationRepository(
         val rules = ruleDao.getAll().map { it.toDomain() }
         val behavior = behaviorDao.getAll().associateBy { it.packageName to it.sender }
         val catalog = spaceCatalog()
+        // Each app's recent history, for noise fingerprinting (in memory only).
+        val since = (entities.minOf { it.postedAt }) - NoiseFingerprint.WINDOW_MS
+        val history = entities.map { it.packageName }.distinct().associateWith { pkg -> dao.getByPackageSince(pkg, since).map { it.toDomain() } }
         val changed = entities.mapNotNull { original ->
             val raw = original.toRaw()
             val ctx = ScoringContext(
@@ -642,7 +656,9 @@ class NotificationRepository(
                 recentFromSameApp = original.recentFromSameApp,
                 hourOfDay = hourOf(original.postedAt),
                 activeCustomSpaces = catalog.activeCustomIds,
-            )
+                dayOfWeek = dayOf(original.postedAt),
+            ).withPattern(original.title, original.text, original.postedAt, history.getValue(original.packageName), original.id)
+                .withContact(original.sender, original.isGroupConversation)
             // Personal Space layer, derived every time: the user's per-item choice (kept in
             // overrideSpace), then Space rules, then the classifier. Invalid targets are skipped.
             val system = Category.fromName(original.systemCategory.ifEmpty { original.scoringCategory().name })
@@ -670,7 +686,20 @@ class NotificationRepository(
         recentFromSameApp = recent,
         hourOfDay = hourOf(raw.postedAt),
         activeCustomSpaces = activeCustom(),
-    )
+        dayOfWeek = dayOf(raw.postedAt),
+    ).withPattern(raw.title, raw.text, raw.postedAt,
+        dao.getByPackageSince(raw.packageName, raw.postedAt - NoiseFingerprint.WINDOW_MS).map { it.toDomain() })
+        .withContact(raw.sender, raw.isGroupConversation)
+
+    private fun ScoringContext.withPattern(title: String, text: String, postedAt: Long, history: List<RiyoNotification>, selfId: Long = -1): ScoringContext {
+        val (repeats, engaged) = NoiseFingerprint.repeatsOf(title, text, postedAt, history, selfId)
+        return copy(templateRepeats = repeats, templateEngaged = engaged)
+    }
+
+    private fun ScoringContext.withContact(sender: String?, group: Boolean): ScoringContext =
+        if (sender.isNullOrBlank() || group) this else copy(senderIsContact = runCatching { contacts.isContact(sender) }.getOrNull())
+
+    private fun dayOf(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).dayOfWeek.value
 
     /** The group conversation's learning key, or null for direct chats and non-chats. */
     private fun NotificationEntity.convKey(): String? =

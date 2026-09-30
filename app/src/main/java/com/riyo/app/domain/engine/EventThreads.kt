@@ -18,7 +18,14 @@ enum class EventKind(val label: String, val windowMs: Long) {
     DELIVERY("Package delivery", 4 * DAY),
     TRAVEL("Trip", 3 * DAY),
     PAYMENT("Payment", 10 * DAY),
-    MEETING("Meeting", 1 * DAY);
+    MEETING("Meeting", 1 * DAY),
+    /**
+     * One money movement reported by several apps (bank SMS, bank app, UPI app, email). The only
+     * kind linked *across* apps, and only for the same amount and direction within 30 minutes.
+     */
+    TRANSACTION("Transaction", 30 * 60_000L);
+
+    val crossApp: Boolean get() = this == TRANSACTION
 }
 
 private const val HOUR = 3_600_000L
@@ -29,6 +36,7 @@ enum class EventStage(val kind: EventKind, val label: String, val terminal: Bool
     RIDE_BOOKED(EventKind.RIDE, "Ride booked"),
     RIDE_ASSIGNED(EventKind.RIDE, "Driver assigned"),
     RIDE_ARRIVING(EventKind.RIDE, "Driver arriving"),
+    RIDE_STARTED(EventKind.RIDE, "Trip started"),
     RIDE_COMPLETED(EventKind.RIDE, "Trip completed", terminal = true),
 
     ORDER_PLACED(EventKind.DELIVERY, "Order placed"),
@@ -51,6 +59,9 @@ enum class EventStage(val kind: EventKind, val label: String, val terminal: Bool
     MEETING_SCHEDULED(EventKind.MEETING, "Scheduled"),
     MEETING_CHANGED(EventKind.MEETING, "Changed"),
     MEETING_CANCELLED(EventKind.MEETING, "Cancelled", terminal = true),
+
+    TXN_DEBITED(EventKind.TRANSACTION, "Money debited"),
+    TXN_CREDITED(EventKind.TRANSACTION, "Money credited"),
 }
 
 /** One real-world event and every notification that updated it, oldest first. */
@@ -69,6 +80,21 @@ data class EventThread(
 
     /** "Package delivery · Out for delivery · 3 updates". */
     val summary: String get() = "${kind.label} · ${stage.label}" + if (updates > 1) " · $updates updates" else ""
+
+    /** The event in context, for "Why Riyo surfaced this": "Active ride", "Same payment reported by 2 apps". */
+    val context: String
+        get() = when (kind) {
+            EventKind.RIDE -> if (isComplete) "Ride finished" else "Active ride"
+            EventKind.DELIVERY -> if (isComplete) "Parcel delivered" else "Parcel on its way"
+            EventKind.TRAVEL -> if (isComplete) "Trip cancelled" else "Upcoming trip"
+            EventKind.PAYMENT -> "A payment being sorted out"
+            EventKind.MEETING -> "Meeting updated"
+            EventKind.TRANSACTION -> "Same payment reported by ${items.map { it.packageName }.toSet().size} apps"
+        }
+
+    /** "Driver assigned → Driver arriving (3 updates)". */
+    val progress: String?
+        get() = if (updates < 2) null else "${stages[stages.size - 2].label} → ${stage.label} ($updates updates)"
 }
 
 object EventThreads {
@@ -116,6 +142,7 @@ object EventThreads {
             RideStage.BOOKED -> EventStage.RIDE_BOOKED
             RideStage.ASSIGNED -> EventStage.RIDE_ASSIGNED
             RideStage.ARRIVING -> EventStage.RIDE_ARRIVING
+            RideStage.STARTED -> EventStage.RIDE_STARTED
             else -> EventStage.RIDE_COMPLETED
         }
         if (type == EventType.PAYMENT_FAILED || type == EventType.REFUND || (n.category == Category.FINANCE && s.hasMoney)) {
@@ -125,6 +152,9 @@ object EventThreads {
                 type == EventType.PAYMENT_FAILED && P_FAILED.containsMatchIn(all) -> return EventStage.PAYMENT_FAILED
             }
         }
+        // A plain debit or credit: linked only to the same transaction reported by another app.
+        if (type == EventType.DEBIT && s.hasMoney) return EventStage.TXN_DEBITED
+        if (type == EventType.CREDIT && s.hasMoney) return EventStage.TXN_CREDITED
         if (TRAVEL_WORDS.containsMatchIn(all) && (n.category == Category.TRAVEL_DELIVERY || type == EventType.TRAVEL_CHANGE)) {
             when {
                 T_CANCELLED.containsMatchIn(all) -> return EventStage.TRAVEL_CANCELLED
@@ -172,10 +202,19 @@ object EventThreads {
             )
             // A meeting lives in its conversation (group chat) or under its calendar title.
             EventKind.MEETING -> setOfNotNull((n.conversation?.takeIf { it.isGroup }?.name ?: n.title).trim().lowercase().ifEmpty { null })
+            // Same amount, same direction (the stage says which).
+            EventKind.TRANSACTION -> setOfNotNull(TextSignals.extract(n.title, n.text).amountValue?.let { "AMT:$it" })
         }
     }
 
-    private class Open(val kind: EventKind, val pkg: String, val ids: MutableSet<String>, val items: MutableList<RiyoNotification>, val stages: MutableList<EventStage>)
+    private class Open(val kind: EventKind, val pkg: String, val ids: MutableSet<String>, val items: MutableList<RiyoNotification>, val stages: MutableList<EventStage>) {
+        val packages: Set<String> get() = items.map { it.packageName }.toSet()
+    }
+
+    /** Whether [n] may join [t] by app: the same app, or for cross-app kinds a *different* app with a shared id. */
+    private fun sameSource(t: Open, n: RiyoNotification, stage: EventStage, ids: Set<String>): Boolean =
+        if (t.kind.crossApp) n.packageName !in t.packages && ids.isNotEmpty() && t.ids.any { it in ids } && t.stages.last() == stage
+        else t.pkg == n.packageName
 
     /**
      * Links [items] into threads. Returns every thread, keyed by each member's notification id.
@@ -189,7 +228,7 @@ object EventThreads {
             val kind = stage.kind
             val ids = identifiersOf(n, kind)
             val candidates = open.filter { t ->
-                t.kind == kind && t.pkg == n.packageName && n.postedAt - t.items.last().postedAt <= kind.windowMs &&
+                t.kind == kind && sameSource(t, n, stage, ids) && n.postedAt - t.items.last().postedAt <= kind.windowMs &&
                     (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids })
             }
             // Prefer a thread with a shared identifier; without one, join only if there is no ambiguity.

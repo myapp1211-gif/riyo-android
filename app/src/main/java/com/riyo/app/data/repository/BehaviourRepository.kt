@@ -57,6 +57,11 @@ class BehaviourRepository(
         const val DAYS_KEPT_WITHOUT_HISTORY = 2L
         /** From the notification listener: at most this often. */
         const val THROTTLE_MS = 30 * 60 * 1000L
+        /**
+         * Bump when the measurement rules change: stored sessions and days are rebuilt.
+         * 2: a screen of an app stopping late no longer ends the app's session (real-device fix).
+         */
+        const val MEASUREMENT_VERSION = 2
         const val KIND_APP = "APP"
         const val KIND_UNLOCK = "UNLOCK"
     }
@@ -68,9 +73,17 @@ class BehaviourRepository(
         if (clock() - lastRun < THROTTLE_MS) CollectResult.SKIPPED else collect()
 
     suspend fun collect(): CollectResult = lock.withLock {
-        val settings = prefs.behaviour()
+        var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
         if (!hasAccess()) return CollectResult.NO_ACCESS
+        // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
+        // Android keeps them), so a corrected rule never leaves wrong numbers behind.
+        if (settings.measurementVersion < MEASUREMENT_VERSION) {
+            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays()
+            prefs.resetProgress()
+            prefs.saveMeasurementVersion(MEASUREMENT_VERSION)
+            settings = prefs.behaviour()
+        }
         val now = clock()
         lastRun = now
         val zone = zone()

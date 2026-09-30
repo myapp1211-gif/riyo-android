@@ -59,6 +59,8 @@ data class BehaviourSettings(
     val firstMeasuredAt: Long? = null,
     /** When measurement last ran. */
     val lastCollectedAt: Long? = null,
+    /** Which version of the measurement rules built the stored data (older = rebuilt from Android's records). */
+    val measurementVersion: Int = 0,
 )
 
 /** What Behaviour measurement needs from settings (lets tests run without DataStore). */
@@ -66,6 +68,7 @@ interface BehaviourPrefs {
     suspend fun behaviour(): BehaviourSettings
     suspend fun saveProgress(cursor: Long, firstMeasuredAt: Long?, lastCollectedAt: Long)
     suspend fun resetProgress()
+    suspend fun saveMeasurementVersion(v: Int)
 }
 
 /** What the notification pipeline needs from settings (lets tests run without DataStore). */
@@ -93,6 +96,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val usageCursor = longPreferencesKey("usage_cursor")
         val usageFirst = longPreferencesKey("usage_first_measured")
         val usageLast = longPreferencesKey("usage_last_collected")
+        val usageVersion = intPreferencesKey("usage_measurement_version")
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
@@ -117,6 +121,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 cursor = p[Keys.usageCursor],
                 firstMeasuredAt = p[Keys.usageFirst],
                 lastCollectedAt = p[Keys.usageLast],
+                measurementVersion = p[Keys.usageVersion] ?: 0,
             ),
         )
     }
@@ -154,6 +159,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         if (firstMeasuredAt != null) it[Keys.usageFirst] = firstMeasuredAt else it.remove(Keys.usageFirst)
         it[Keys.usageLast] = lastCollectedAt
     }.let { }
+
+    override suspend fun saveMeasurementVersion(v: Int) = store.edit { it[Keys.usageVersion] = v }.let { }
 
     /** Clear Behaviour history also forgets how far measurement had got (it starts fresh). */
     override suspend fun resetProgress() = store.edit {

@@ -63,12 +63,11 @@ object SessionBuilder {
                     start.putIfAbsent(e.packageName, e.ts)
                 }
                 UsageKind.PAUSED, UsageKind.STOPPED -> {
+                    // Only the activity that paused/stopped leaves. Moving between screens of one app,
+                    // Android reports "A stopped" *after* "B resumed": that must not end B's session
+                    // (measured on a real phone: a fallback that did so undercounted WhatsApp by 59 %).
                     val set = resumed[e.packageName]
-                    if (set != null) {
-                        // Some OEMs report a different activity name on pause: with one activity open, it's that one.
-                        if (!set.remove(e.className.orEmpty()) && set.size == 1) set.clear()
-                        if (set.isEmpty()) close(e.packageName, e.ts)
-                    }
+                    if (set != null && set.remove(e.className.orEmpty()) && set.isEmpty()) close(e.packageName, e.ts)
                 }
                 UsageKind.SCREEN_OFF, UsageKind.SHUTDOWN -> closeAll(e.ts)
                 // A restart without a shutdown event: nothing was in use while the phone was off.

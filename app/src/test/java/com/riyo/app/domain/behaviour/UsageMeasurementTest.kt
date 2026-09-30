@@ -69,9 +69,20 @@ class UsageMeasurementTest {
         assertTrue(r.closed.isEmpty())
     }
 
-    @Test fun pauseWithADifferentActivityNameStillEndsASingleActivityApp() {
-        val r = SessionBuilder.build(listOf(ev(at(9), "bank", RESUMED, "Splash"), ev(at(9, 3), "bank", PAUSED, "Home")), windowEnd = at(10))
-        assertEquals(at(9, 3), r.closed.single().end)
+    @Test fun movingBetweenScreensOfOneAppIsOneSession() {
+        // Real Android order: A paused → B resumed → A stopped (late). The late stop must not end the session.
+        val r = SessionBuilder.build(listOf(
+            ev(at(9), "wa", RESUMED, "Chats"),
+            ev(at(9, 1), "wa", PAUSED, "Chats"), ev(at(9, 1) + 200, "wa", RESUMED, "Conversation"), ev(at(9, 1) + 900, "wa", STOPPED, "Chats"),
+            ev(at(9, 20), "wa", PAUSED, "Conversation"), ev(at(9, 20) + 500, "wa", STOPPED, "Conversation"),
+        ), windowEnd = at(10))
+        assertEquals(listOf(UsageSession("wa", at(9), at(9, 20))), r.closed)
+    }
+
+    @Test fun anUnknownActivityStoppingDoesNotEndTheSession() {
+        val r = SessionBuilder.build(listOf(ev(at(9), "bank", RESUMED, "Home"), ev(at(9, 3), "bank", STOPPED, "Splash"), ev(at(9, 10), "bank", PAUSED, "Home")),
+            windowEnd = at(10))
+        assertEquals(at(9, 10), r.closed.single().end)
     }
 
     @Test fun unlocksAndFirstEventAreRecorded() {

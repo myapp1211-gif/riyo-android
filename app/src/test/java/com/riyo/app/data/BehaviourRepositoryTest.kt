@@ -43,6 +43,7 @@ class BehaviourRepositoryTest {
             s = s.copy(cursor = cursor, firstMeasuredAt = firstMeasuredAt, lastCollectedAt = lastCollectedAt)
         }
         override suspend fun resetProgress() { s = s.copy(cursor = null, firstMeasuredAt = null, lastCollectedAt = null) }
+        override suspend fun saveMeasurementVersion(v: Int) { s = s.copy(measurementVersion = v) }
     }
 
     private class FakeSource(var access: Boolean = true, val events: MutableList<RawUsageEvent> = mutableListOf()) : UsageSource {
@@ -142,6 +143,16 @@ class BehaviourRepositoryTest {
         assertEquals(0, repo.storedSessionCount())
         assertNull(prefs.s.cursor)
         assertNull(prefs.s.firstMeasuredAt)
+    }
+
+    @Test fun olderMeasurementRulesAreRebuiltFromAndroidRecords() = runBlocking {
+        use("wa", 9, 0, 9, 30)
+        prefs.s = prefs.s.copy(measurementVersion = 1, cursor = at(11), firstMeasuredAt = at(8))    // data from older rules
+        db.usage().insertSessions(listOf(com.riyo.app.data.local.UsageSessionEntity(packageName = "wa", start = at(9), end = at(9, 5), kind = "APP")))
+        repo.collect()
+        assertEquals(BehaviourRepository.MEASUREMENT_VERSION, prefs.s.measurementVersion)
+        assertEquals(30 * 60_000L, repo.observeDays().first().single { it.day == today }.screenTimeMs)   // rebuilt, not 5 min
+        assertEquals(1, repo.storedSessionCount())
     }
 
     @Test fun permissionRevokedThenRestoredCatchesUp() = runBlocking {

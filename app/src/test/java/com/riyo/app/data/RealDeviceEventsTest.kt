@@ -43,6 +43,10 @@ class RealDeviceEventsTest {
                 "byKind=${threads.groupingBy { it.kind }.eachCount()} byStage=${staged.groupingBy { it }.eachCount()} " +
                 "attention=${plan.all.size} openBeforeThreads=$withoutThreads superseded=${plan.superseded} now=${plan[com.riyo.app.domain.engine.AttentionBucket.NOW].size}")
             assertTrue(plan.all.size <= withoutThreads)
+            // What the Space cards would show: counts only (Space names are Riyo's own labels).
+            com.riyo.app.domain.engine.Dashboard.summarizeSpaces(items.filter { now - it.postedAt <= 24 * 3_600_000L }, now).forEach { s ->
+                println("Real device Space: ${s.label} | ${s.attentionLine} | ${s.notificationsLine} | ${s.stats.joinToString { it.text }}")
+            }
         } finally {
             room.close()
         }

@@ -7,8 +7,8 @@ Scope: see `HOME_V3_AUDIT.md`. No database changes, no new permissions, no netwo
   Attention Center → urgent threads → collapsible "Waiting, not urgent" → Held quietly → Attention impact → Quick actions.
 - The "Spaces · last 24 hours" grid is removed from Home (Spaces tab unchanged).
 - Typed `HomeUiState` built by the pure `HomeUiModel.build` from the existing planner snapshot (`ui/HomeUiState.kt`).
-- Attention Center uses new `command*` tokens: a deep teal surface in light mode and a near-black (OLED-friendly) surface in dark mode.
-  The accent is aqua when quiet and a warm sun dot when active. No red badges.
+- Attention Center sits on the brand sunrise landscape (RiyoLandscape; restored after owner feedback that the flat dark card lost the sunrise feel).
+  A teal dot when quiet, a warm sun dot when active. No red badges. The `command*` tokens remain but are unused on Home.
 - Held card appears only when real open Low/Noise items (plus mode-held items) exist, and says "held quietly".
 - Impact card appears only with real facts: "N low-priority items stayed out of your attention today", and
   "Nm below your usual <day type> by this time" only when the Phase 3 baseline exists (shared `Baseline.byNowFromRollups`, also used by Srio).

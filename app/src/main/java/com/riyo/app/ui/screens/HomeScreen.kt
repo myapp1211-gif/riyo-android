@@ -261,32 +261,27 @@ private fun HomeHeader(
 private fun AttentionCenter(ui: HomeUiState) {
     val c = RiyoTheme.colors
     val active = ui.mood == AttentionMood.ACTIVE
-    val accent by androidx.compose.animation.animateColorAsState(if (active) c.sun else c.aqua,
+    val accent by androidx.compose.animation.animateColorAsState(if (active) c.sun else c.teal,
         androidx.compose.animation.core.tween(com.riyo.app.ui.theme.RiyoMotion.LONG), label = "accent")
-    val shape = RoundedCornerShape(RiyoRadius.hero)
+    // The sunrise landscape from the brand board: warm and calm, never a badge.
     Box(
-        Modifier.fillMaxWidth().clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.command, c.commandEnd)))
-            .border(1.dp, accent.copy(alpha = 0.18f), shape)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.hero)).background(c.backgroundSecondary)
             .semantics(mergeDescendants = true) {},
     ) {
-        // Ambient light, never a badge.
-        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
-            listOf(accent.copy(alpha = if (active) 0.28f else 0.16f), androidx.compose.ui.graphics.Color.Transparent),
-            center = androidx.compose.ui.geometry.Offset(900f, -60f), radius = 700f)))
-        Column(Modifier.padding(horizontal = RiyoSpacing.xl, vertical = RiyoSpacing.xxl)) {
+        RiyoLandscape(Modifier.matchParentSize(), sunX = 0.84f, sunY = 0.22f)
+        Column(Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.l, bottom = RiyoSpacing.huge * 2 + RiyoSpacing.s)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
                 Spacer(Modifier.width(RiyoSpacing.xs))
-                Text(if (active) "Needs your attention" else "All clear", style = MaterialTheme.typography.labelMedium, color = c.onCommandMuted)
+                Text(if (active) "Needs your attention" else "All clear", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            Spacer(Modifier.height(RiyoSpacing.s))
+            Spacer(Modifier.height(RiyoSpacing.xs))
             Crossfade(ui.headline, label = "headline") { h ->
-                Text(h, style = MaterialTheme.typography.headlineMedium, color = c.onCommand)
+                Text(h, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.padding(end = RiyoSpacing.huge * 2))
             }
             ui.subline?.let {
-                Spacer(Modifier.height(RiyoSpacing.xs))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = c.onCommandMuted)
+                Spacer(Modifier.height(RiyoSpacing.xxs))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
         }
     }

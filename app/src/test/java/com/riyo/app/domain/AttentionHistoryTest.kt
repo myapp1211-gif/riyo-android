@@ -1,0 +1,53 @@
+package com.riyo.app.domain
+
+import com.riyo.app.domain.Fixtures.event
+import com.riyo.app.domain.Fixtures.note
+import com.riyo.app.domain.Fixtures.now
+import com.riyo.app.domain.Fixtures.zone
+import com.riyo.app.domain.engine.AttentionPlanner
+import com.riyo.app.domain.engine.History
+import com.riyo.app.domain.engine.HistoryFilter
+import com.riyo.app.domain.model.AttentionState
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.PriorityLevel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Attention = what needs you now. History = what happened. Handling moves between them, never deletes. */
+class AttentionHistoryTest {
+    private val open = note(title = "Card due", event = event(EventType.CARD_DUE, dueAt = now + 3_600_000L * 20), minutesAgo = 30)
+    private val handled = open.copy(id = 99, state = AttentionState.HANDLED)
+    private val dismissed = note(title = "Promo-ish", state = AttentionState.DISMISSED, minutesAgo = 40)
+    private val expired = note(title = "Old", minutesAgo = 3 * 24 * 60)
+    private val quiet = note(title = "Liked your photo", level = PriorityLevel.NOISE, minutesAgo = 5)
+    private val all = listOf(open, handled, dismissed, expired, quiet)
+
+    @Test fun handledLeavesAttentionButStaysInHistory() {
+        val attention = AttentionPlanner.plan(all, now, zone).values.flatten()
+        assertTrue(open in attention)
+        assertFalse(handled in attention)
+        assertTrue(handled in History.select(all, HistoryFilter.ALL, "", now))
+        assertEquals(listOf(handled), History.select(all, HistoryFilter.HANDLED, "", now))
+    }
+
+    @Test fun everyStateHasItsHistoryFilter() {
+        assertEquals(listOf(dismissed), History.select(all, HistoryFilter.NOT_IMPORTANT, "", now))
+        assertEquals(listOf(expired), History.select(all, HistoryFilter.EXPIRED, "", now))
+        assertEquals(listOf(quiet), History.select(all, HistoryFilter.KEPT_QUIET, "", now))
+        assertEquals(all.size, History.select(all, HistoryFilter.ALL, "", now).size)
+    }
+
+    @Test fun historyIsNewestFirstAndSearchable() {
+        val list = History.select(all, HistoryFilter.ALL, "", now)
+        assertEquals(list.sortedByDescending { it.postedAt }, list)
+        assertEquals(listOf(quiet), History.select(all, HistoryFilter.ALL, "photo", now))
+    }
+
+    @Test fun expiredOtpIsSearchedMaskedNotByItsCode() {
+        val otp = note(text = "482913 is your OTP", event = event(EventType.OTP), level = PriorityLevel.NORMAL, minutesAgo = 60)
+        assertTrue(History.select(listOf(otp), HistoryFilter.ALL, "482913", now).isEmpty())
+        assertEquals(1, History.select(listOf(otp), HistoryFilter.ALL, "OTP", now).size)
+    }
+}

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -100,6 +101,11 @@ fun SpacesScreen(nav: Nav) {
         item {
             ShortcutRow(FilteredIcon, colors.low, "Low priority & filtered", "${state.filteredCount} held back") {
                 nav.space(VirtualCategory.FILTERED)
+            }
+        }
+        item {
+            ShortcutRow(Icons.Outlined.History, colors.low, "History", "Everything Riyo kept, including handled") {
+                nav.to(Routes.HISTORY)
             }
         }
     }

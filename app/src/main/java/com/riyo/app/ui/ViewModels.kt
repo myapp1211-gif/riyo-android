@@ -19,6 +19,8 @@ import com.riyo.app.domain.engine.Dashboard
 import com.riyo.app.domain.engine.DashboardSnapshot
 import com.riyo.app.domain.engine.Digest
 import com.riyo.app.domain.engine.DigestGenerator
+import com.riyo.app.domain.engine.History
+import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.SpaceSummary
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.ShadeReaction
@@ -47,6 +49,7 @@ object RiyoViewModels {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer { HomeViewModel(container()) }
         initializer { SpacesViewModel(container()) }
+        initializer { HistoryViewModel(container()) }
         initializer { SpaceDetailViewModel(container(), createSavedStateHandle()) }
         initializer { NotificationDetailViewModel(container(), createSavedStateHandle()) }
         initializer { DigestViewModel(container()) }
@@ -129,6 +132,20 @@ class SpacesViewModel(c: AppContainer) : ViewModel() {
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
             filteredCount = live.count { !it.needsAttention && it.level.isFiltered },
         )
+    }.stateIn(viewModelScope, WhileSubscribed, State())
+}
+
+// ============================================================== History
+
+/** Secondary screen: everything Riyo kept, in any state. The primary product stays Attention on Home. */
+class HistoryViewModel(c: AppContainer) : ViewModel() {
+    val query = MutableStateFlow("")
+    val filter = MutableStateFlow(HistoryFilter.ALL)
+
+    data class State(val items: List<RiyoNotification>? = null, val retentionDays: Int = 7, val now: Long = 0)
+
+    val state: StateFlow<State> = combine(c.repository.observeAll(), c.settings.settings, query, filter, minuteTicker) { all, prefs, q, f, now ->
+        State(History.select(all, f, q, now), prefs.retentionDays, now)
     }.stateIn(viewModelScope, WhileSubscribed, State())
 }
 

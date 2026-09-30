@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Shield
@@ -114,6 +115,7 @@ fun HomeScreen(nav: Nav) {
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
+                        IconButton(onClick = { nav.to(Routes.HISTORY) }) { Icon(Icons.Outlined.History, "History") }
                         IconButton(onClick = { nav.to(Routes.INSIGHTS) }) { Icon(Icons.Outlined.Insights, "Insights") }
                         IconButton(onClick = { nav.to(Routes.PRIVACY) }) { Icon(Icons.Outlined.Shield, "Privacy Center") }
                     }

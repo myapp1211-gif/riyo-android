@@ -40,6 +40,7 @@ import androidx.navigation.navArgument
 import com.riyo.app.ui.screens.AccessScreen
 import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.DigestScreen
+import com.riyo.app.ui.screens.HistoryScreen
 import com.riyo.app.ui.screens.HomeScreen
 import com.riyo.app.ui.screens.InsightsScreen
 import com.riyo.app.ui.screens.LearningScreen
@@ -55,6 +56,7 @@ object Routes {
     const val ACCESS = "access"
     const val HOME = "home"
     const val SPACES = "spaces"
+    const val HISTORY = "history"
     const val SPACE = "space/{key}"
     const val NOTIFICATION = "notification/{id}"
     const val DIGEST = "digest"
@@ -158,6 +160,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.ACCESS) { AccessScreen(onBack = nav::back) }
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.SPACES) { SpacesScreen(nav) }
+            composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)
             }

@@ -109,7 +109,7 @@ class RuleBasedPriorityEngine(
         // User rules have the final word.
         val n = input.notification
         val rule = input.context.rules
-            .filter { it.action != RuleAction.EXCLUDE && it.matches(n.packageName, n.sender, input.space) }
+            .filter { it.action.affectsPriority && it.matches(n.packageName, n.sender, input.space) }
             .maxWithOrNull(compareBy<Rule> { it.specificity }.thenBy { it.createdAt })
         when (rule?.action) {
             RuleAction.MUTE -> {

@@ -58,6 +58,11 @@ class MigrationTest {
             assertEquals(9, db.int("SELECT opened FROM behavior WHERE sender = 'Amma'"))
             assertEquals("MUTE", db.string("SELECT action FROM rules WHERE id = 1"))
             assertEquals("Amma", db.string("SELECT sender FROM rules WHERE id = 2"))
+            // Two-layer Space: the stored Space was the system's opinion; nothing is an override yet.
+            assertEquals(0, db.int("SELECT COUNT(*) FROM notifications WHERE systemCategory != category"))
+            assertEquals(4, db.int("SELECT COUNT(*) FROM notifications WHERE categorySource = 'SYSTEM'"))
+            assertEquals(0, db.int("SELECT COUNT(*) FROM rules WHERE targetSpace IS NOT NULL"))
+            assertEquals("", db.string("SELECT reasonCodes FROM notifications WHERE id = 1"))
         }
     }
 

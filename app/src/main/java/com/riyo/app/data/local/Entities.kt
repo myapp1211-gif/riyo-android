@@ -66,6 +66,11 @@ data class NotificationEntity(
 
     // ---- v3: structured Reason codes behind the score (comma-separated names) ----
     @ColumnInfo(defaultValue = "") val reasonCodes: String = "",
+
+    // ---- v3: two-layer Space. `category` is the effective Space; this is what the classifier said. ----
+    @ColumnInfo(defaultValue = "") val systemCategory: String = "",
+    /** CategorySource name: SYSTEM, RULE (a Move-to-Space rule) or OVERRIDE (moved by hand). */
+    @ColumnInfo(defaultValue = "SYSTEM") val categorySource: String = "SYSTEM",
 )
 
 @Entity(tableName = "rules")
@@ -78,6 +83,8 @@ data class RuleEntity(
     val category: String?,
     val label: String,
     val createdAt: Long,
+    /** v3: destination Space for MOVE_TO_SPACE rules. */
+    val targetSpace: String? = null,
 )
 
 /** Local learning memory: how the user treats an app (sender = "") or a specific sender. */

@@ -46,6 +46,9 @@ interface NotificationDao {
     @Query("UPDATE notifications SET attentionState = :state, stateChangedAt = :at WHERE id = :id")
     suspend fun setState(id: Long, state: String, at: Long)
 
+    @Query("SELECT * FROM notifications WHERE packageName = :pkg")
+    suspend fun getByPackage(pkg: String): List<NotificationEntity>
+
     @Query("UPDATE notifications SET isPinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)
 
@@ -92,14 +95,24 @@ interface RuleDao {
     @Query("DELETE FROM rules WHERE id = :id")
     suspend fun delete(id: Long)
 
-    /** Removes rules for the same target before a new one is added (one rule per target). */
+    /**
+     * Removes priority/privacy rules for the same target before a new one is added (one such rule
+     * per target). Space rules (MOVE_TO_SPACE) live in their own lane and are never touched here.
+     */
     @Query(
-        "DELETE FROM rules WHERE scope = :scope " +
+        "DELETE FROM rules WHERE scope = :scope AND action != 'MOVE_TO_SPACE' " +
             "AND IFNULL(packageName, '') = IFNULL(:pkg, '') " +
             "AND IFNULL(sender, '') = IFNULL(:sender, '') " +
             "AND IFNULL(category, '') = IFNULL(:category, '')"
     )
     suspend fun deleteForTarget(scope: String, pkg: String?, sender: String?, category: String?)
+
+    /** One Space rule per app or sender. */
+    @Query(
+        "DELETE FROM rules WHERE scope = :scope AND action = 'MOVE_TO_SPACE' " +
+            "AND IFNULL(packageName, '') = IFNULL(:pkg, '') AND IFNULL(sender, '') = IFNULL(:sender, '')"
+    )
+    suspend fun deleteSpaceRule(scope: String, pkg: String?, sender: String?)
 
     @Query("DELETE FROM rules")
     suspend fun deleteAll()

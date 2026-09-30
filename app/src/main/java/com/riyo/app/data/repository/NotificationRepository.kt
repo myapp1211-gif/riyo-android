@@ -9,6 +9,9 @@ import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.domain.engine.AttentionAction
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.DemoData
+import com.riyo.app.domain.engine.SpaceResolution
+import com.riyo.app.domain.engine.SpaceResolver
+import com.riyo.app.domain.model.CategorySource
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.engine.IngestPolicy
 import com.riyo.app.domain.engine.RetentionPolicy
@@ -122,11 +125,13 @@ class NotificationRepository(
                 androidCategory = raw.androidCategory,
                 appCategoryHint = raw.appCategoryHint,
                 postedAt = raw.postedAt,
-                category = processed.classification.category.name,
+                category = processed.space.space.name,
+                systemCategory = processed.classification.category.name,
+                categorySource = processed.space.source.name,
                 categoryConfidence = processed.classification.confidence,
                 priorityScore = processed.priority.score,
                 priorityLevel = processed.priority.level.name,
-                scoreReasons = (listOf("Category: ${processed.classification.reason}") + processed.priority.reasons).joinToString("\n"),
+                scoreReasons = (listOf(categoryLine(processed.space, processed.classification.reason)) + processed.priority.reasons).joinToString("\n"),
                 reasonCodes = Reason.store(processed.priority.codes),
                 contentHash = hash,
                 recentFromSameApp = recent,
@@ -206,6 +211,45 @@ class NotificationRepository(
 
     suspend fun delete(id: Long) = dao.delete(id)
 
+    /**
+     * Move to Space. Stores a personal override for this notification (the global classifier is
+     * never touched). With [always], also adds a Space rule so future notifications from this app
+     * (or, with [forSender], this sender) land there too, and re-files the app's other items.
+     */
+    suspend fun moveToSpace(id: Long, target: Category, always: Boolean = false, forSender: Boolean = false) {
+        val e = dao.getById(id) ?: return
+        if (always) {
+            val sender = e.sender?.takeIf { forSender && it.isNotBlank() }
+            setSpaceRule(e.packageName, e.appName, sender, target)      // re-files the app's rows via rescore
+        }
+        val fresh = dao.getById(id) ?: return
+        val rules = ruleDao.getAll().map { it.toDomain() }
+        val system = Category.fromName(fresh.systemCategory.ifEmpty { fresh.category })
+        val res = SpaceResolver.resolve(system, fresh.packageName, fresh.sender, rules, override = if (always) null else target)
+        val moved = fresh.copy(category = res.space.name, categorySource = res.source.name)
+        dao.update(if (moved.category == fresh.category) moved else moved.withEvent(processor.extractEvent(fresh.toRaw(), res.space)))
+        rescore(listOfNotNull(dao.getById(id)))
+    }
+
+    /** "Always put <app/sender> in <Space>". One Space rule per app or sender; replaces the previous one. */
+    suspend fun setSpaceRule(packageName: String, appName: String, sender: String?, target: Category) {
+        val scope = if (sender != null) RuleScope.SENDER else RuleScope.APP
+        ruleDao.deleteSpaceRule(scope.name, packageName, sender)
+        ruleDao.insert(
+            RuleEntity(
+                scope = scope.name, action = RuleAction.MOVE_TO_SPACE.name, packageName = packageName, sender = sender,
+                category = null, label = sender?.let { "$it ($appName)" } ?: appName,
+                createdAt = System.currentTimeMillis(), targetSpace = target.name,
+            )
+        )
+        rescore(dao.getByPackage(packageName))
+    }
+
+    suspend fun clearSpaceRule(packageName: String, sender: String?) {
+        ruleDao.deleteSpaceRule(if (sender != null) RuleScope.SENDER.name else RuleScope.APP.name, packageName, sender)
+        rescore(dao.getByPackage(packageName))
+    }
+
     suspend fun addRule(
         scope: RuleScope,
         action: RuleAction,
@@ -284,22 +328,29 @@ class NotificationRepository(
         if (entities.isEmpty()) return
         val rules = ruleDao.getAll().map { it.toDomain() }
         val behavior = behaviorDao.getAll().associateBy { it.packageName to it.sender }
-        val changed = entities.mapNotNull { e ->
-            val raw = e.toRaw()
+        val changed = entities.mapNotNull { original ->
+            val raw = original.toRaw()
             val ctx = ScoringContext(
                 rules = rules,
-                appBehavior = behavior[e.packageName to ""]?.toSnapshot(),
-                senderBehavior = e.sender?.let { behavior[e.packageName to it]?.toSnapshot() },
-                recentFromSameApp = e.recentFromSameApp,
-                hourOfDay = hourOf(e.postedAt),
+                appBehavior = behavior[original.packageName to ""]?.toSnapshot(),
+                senderBehavior = original.sender?.let { behavior[original.packageName to it]?.toSnapshot() },
+                recentFromSameApp = original.recentFromSameApp,
+                hourOfDay = hourOf(original.postedAt),
             )
-            val category = Category.fromName(e.category)
-            val result = processor.rescore(raw, category, ctx)
-            val categoryLine = e.scoreReasons.lineSequence().firstOrNull { it.startsWith("Category:") }
+            // Personal Space layer: rules may have changed. Manual overrides are kept as they are.
+            val system = Category.fromName(original.systemCategory.ifEmpty { original.category })
+            val override = if (original.categorySource == CategorySource.OVERRIDE.name) Category.fromName(original.category) else null
+            val space = SpaceResolver.resolve(system, original.packageName, original.sender, rules, override)
+            var e = original.copy(category = space.space.name, categorySource = space.source.name)
+            if (e.category != original.category) e = e.withEvent(processor.extractEvent(raw, space.space))   // money parsing depends on Space
+
+            val result = processor.rescore(raw, space.space, ctx)
+            val oldCategoryLine = original.scoreReasons.lineSequence().firstOrNull { it.startsWith("Category:") }
+            val categoryLine = if (space.source == CategorySource.SYSTEM) oldCategoryLine else categoryLine(space, "")
             val reasons = (listOfNotNull(categoryLine) + result.reasons).joinToString("\n")
             val codes = Reason.store(result.codes)
-            if (result.score == e.priorityScore && result.level.name == e.priorityLevel && reasons == e.scoreReasons &&
-                codes == e.reasonCodes) null
+            if (e == original && result.score == e.priorityScore && result.level.name == e.priorityLevel &&
+                reasons == e.scoreReasons && codes == e.reasonCodes) null
             else e.copy(priorityScore = result.score, priorityLevel = result.level.name, scoreReasons = reasons, reasonCodes = codes)
         }
         if (changed.isNotEmpty()) dao.updateAll(changed)
@@ -325,6 +376,13 @@ class NotificationRepository(
     }
 
     private fun hourOf(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).hour
+
+    /** First line of the technical Details: who decided the Space. */
+    private fun categoryLine(space: SpaceResolution, systemReason: String): String = when (space.source) {
+        CategorySource.SYSTEM -> "Category: $systemReason"
+        CategorySource.RULE -> "Category: ${space.space.label}, by your rule for ${space.rule?.label ?: "this app"}"
+        CategorySource.OVERRIDE -> "Category: ${space.space.label}, moved by you"
+    }
 
     companion object {
         const val HOUR = 60 * 60 * 1000L
@@ -371,6 +429,8 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     state = AttentionState.fromStored(attentionState),
     stateChangedAt = stateChangedAt,
     reasonCodes = Reason.parse(reasonCodes),
+    systemCategory = Category.fromName(systemCategory.ifEmpty { category }),
+    categorySource = CategorySource.fromName(categorySource),
 )
 
 fun RuleEntity.toDomain() = Rule(
@@ -380,4 +440,5 @@ fun RuleEntity.toDomain() = Rule(
     packageName = packageName, sender = sender,
     category = category?.let { Category.fromName(it) },
     label = label, createdAt = createdAt,
+    targetSpace = targetSpace?.let { Category.fromName(it) },
 )

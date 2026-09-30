@@ -150,11 +150,20 @@ data class RiyoNotification(
     val stateChangedAt: Long? = null,
     /** Structured reasons behind [score]; the user-facing "why" is generated from these. */
     val reasonCodes: Set<Reason> = emptySet(),
+    /** What the global classifier said. Never changed by the user; [category] is the effective Space. */
+    val systemCategory: Category = category,
+    /** Which layer decided [category]: the system, a personal rule, or a manual move. */
+    val categorySource: CategorySource = CategorySource.SYSTEM,
 ) {
     val space: Space get() = category
 
     /** Pinned items always count as needing attention, regardless of score. */
     val needsAttention: Boolean get() = isPinned || level.needsAttention
+}
+
+/** Which layer decided a notification's effective Space (see `SpaceResolver`). */
+enum class CategorySource { SYSTEM, RULE, OVERRIDE;
+    companion object { fun fromName(name: String?) = entries.firstOrNull { it.name == name } ?: SYSTEM }
 }
 
 enum class RuleScope { APP, SENDER, CATEGORY, APP_CATEGORY }
@@ -166,6 +175,14 @@ enum class RuleAction {
     MUTE,
     /** Privacy control: never store notifications from this app at all. */
     EXCLUDE,
+    /**
+     * Personal Space: always show this app's (or sender's) notifications in [Rule.targetSpace].
+     * Orthogonal to priority: it never replaces or hides a Mute/Prioritize rule for the same app.
+     */
+    MOVE_TO_SPACE;
+
+    /** Rules that change ranking, as opposed to where things live or whether they are stored. */
+    val affectsPriority: Boolean get() = this == PRIORITIZE || this == MUTE
 }
 
 data class Rule(
@@ -177,7 +194,16 @@ data class Rule(
     val category: Category? = null,
     val label: String = "",
     val createdAt: Long = 0,
+    /** Destination for MOVE_TO_SPACE rules. */
+    val targetSpace: Category? = null,
 ) {
+    /** For Space rules: matches by where the notification came from (app, or app + sender). */
+    fun matchesSource(packageName: String, sender: String?): Boolean = when (scope) {
+        RuleScope.APP -> this.packageName == packageName
+        RuleScope.SENDER -> this.packageName == packageName && sender != null && this.sender.equals(sender, ignoreCase = true)
+        else -> false
+    }
+
     /** More specific rules win over broader ones. */
     val specificity: Int
         get() = when (scope) {

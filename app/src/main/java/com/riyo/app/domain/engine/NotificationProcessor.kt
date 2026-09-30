@@ -7,14 +7,17 @@ import com.riyo.app.domain.model.RawNotification
 data class ProcessedNotification(
     val raw: RawNotification,
     val signals: TextSignals,
+    /** What the global classifier said (the system layer). */
     val classification: Classification,
     val event: ExtractedEvent?,
     val priority: PriorityResult,
+    /** The effective Space after the user's personal Space rules (see [SpaceResolver]). */
+    val space: SpaceResolution = SpaceResolution(classification.category, com.riyo.app.domain.model.CategorySource.SYSTEM),
 )
 
 /**
- * Notification → Understand (signals) → Categorize (Space) → Identify event → Prioritize.
- * Later roadmap stages (extract task → schedule → remind) plug in after this.
+ * Notification → Understand (signals) → Categorize (system Space) → Personal Space → Identify event
+ * → Prioritize. The classifier is never changed by the user; personal rules are applied on top.
  */
 class NotificationProcessor(
     private val classifier: NotificationClassifier = RuleBasedClassifier(),
@@ -24,9 +27,10 @@ class NotificationProcessor(
     fun process(raw: RawNotification, context: ScoringContext): ProcessedNotification {
         val signals = TextSignals.extract(raw.title, raw.text)
         val classification = classifier.classify(raw, signals)
-        val event = extractor.extract(raw, classification.category, signals)
-        val priority = engine.score(ScoringInput(raw, classification.category, signals, event, context))
-        return ProcessedNotification(raw, signals, classification, event, priority)
+        val space = SpaceResolver.resolve(classification.category, raw.packageName, raw.sender, context.rules)
+        val event = extractor.extract(raw, space.space, signals)
+        val priority = engine.score(ScoringInput(raw, space.space, signals, event, context))
+        return ProcessedNotification(raw, signals, classification, event, priority, space)
     }
 
     /** Re-read the event for an already-classified notification (used for backfill). */

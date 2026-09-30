@@ -70,6 +70,12 @@ abstract class RiyoDatabase : RoomDatabase() {
                            ELSE NULL END"""
                 )
                 db.execSQL("UPDATE notifications SET isArchived = 0")
+
+                // Two-layer Space: until now the stored Space *was* the system's classification.
+                db.execSQL("ALTER TABLE notifications ADD COLUMN systemCategory TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN categorySource TEXT NOT NULL DEFAULT 'SYSTEM'")
+                db.execSQL("UPDATE notifications SET systemCategory = category")
+                db.execSQL("ALTER TABLE rules ADD COLUMN targetSpace TEXT")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_attentionState ON notifications(attentionState)")
             }
         }

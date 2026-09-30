@@ -214,6 +214,7 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         if (handled) c.repository.markHandled(id) else c.repository.reopen(id)
     }
     fun delete(id: Long) = viewModelScope.launch { c.repository.delete(id) }
+    fun moveToSpace(id: Long, target: Category, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, target, always) }
 
     fun muteApp(n: RiyoNotification) = viewModelScope.launch {
         c.repository.addRule(RuleScope.APP, RuleAction.MUTE, label = n.appName, packageName = n.packageName)
@@ -275,6 +276,18 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
         if (handled) c.repository.markHandled(id) else c.repository.reopen(id)
     }
     fun delete() = viewModelScope.launch { c.repository.delete(id) }
+
+    /** Move to Space: this item only, or "always" for its app. The classifier itself never changes. */
+    fun moveToSpace(target: Category, always: Boolean) = viewModelScope.launch { c.repository.moveToSpace(id, target, always) }
+
+    /** The app's current "always put in" Space rule, if any. */
+    val spaceRule: StateFlow<Rule?> = combine(notification, c.repository.observeRules()) { n, rules ->
+        if (n == null) null else rules.firstOrNull { it.action == RuleAction.MOVE_TO_SPACE && it.scope == RuleScope.APP && it.packageName == n.packageName }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun clearSpaceRule() = viewModelScope.launch {
+        notification.value?.let { c.repository.clearSpaceRule(it.packageName, null) }
+    }
 
     fun toggleApp(action: RuleAction) = viewModelScope.launch {
         val n = notification.value ?: return@launch
@@ -340,7 +353,9 @@ data class AppRow(val packageName: String, val appName: String, val count: Int, 
 
 class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
     val apps: StateFlow<List<AppRow>?> = combine(c.repository.observeAll(), c.repository.observeRules()) { all, rules ->
-        val appRules = rules.filter { it.scope == RuleScope.APP && it.packageName != null }.associateBy { it.packageName!! }
+        // App mode is about priority/privacy; Space rules (MOVE_TO_SPACE) are shown on the Learning screen.
+        val appRules = rules.filter { it.scope == RuleScope.APP && it.packageName != null && it.action != RuleAction.MOVE_TO_SPACE }
+            .associateBy { it.packageName!! }
         val byPkg = all.groupBy { it.packageName }
         val pkgs = (byPkg.keys + appRules.keys)
         pkgs.map { pkg ->
@@ -355,7 +370,7 @@ class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
                     RuleAction.PRIORITIZE -> AppMode.PRIORITIZE
                     RuleAction.MUTE -> AppMode.MUTE
                     RuleAction.EXCLUDE -> AppMode.EXCLUDE
-                    null -> AppMode.NORMAL
+                    RuleAction.MOVE_TO_SPACE, null -> AppMode.NORMAL
                 },
             )
         }.sortedByDescending { it.count }

@@ -127,7 +127,12 @@ fun LearningScreen(nav: Nav) {
 
 @Composable
 private fun RuleRow(rule: Rule, onRemove: () -> Unit) {
-    val verb = if (rule.action == RuleAction.MUTE) "Mute" else "Prioritize"
+    val verb = when (rule.action) {
+        RuleAction.MUTE -> "Mute"
+        RuleAction.PRIORITIZE -> "Prioritize"
+        RuleAction.MOVE_TO_SPACE -> "Always in ${rule.targetSpace?.label ?: "a Space"}"
+        RuleAction.EXCLUDE -> "Don't collect"
+    }
     val what = when (rule.scope) {
         RuleScope.APP -> "app"
         RuleScope.SENDER -> "sender"

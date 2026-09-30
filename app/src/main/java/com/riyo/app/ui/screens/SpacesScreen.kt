@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -220,9 +221,16 @@ fun SpaceDetailScreen(nav: Nav) {
 @Composable
 private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: SnackbarHostState, scope: CoroutineScope) {
     var open by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     fun done(message: String) {
         open = false
         scope.launch { snackbar.showSnackbar(message) }
+    }
+    if (moving) {
+        MoveToSpaceDialog(n, onDismiss = { moving = false }) { target, always ->
+            vm.moveToSpace(n.id, target, always)
+            done(if (always) "${n.appName} will go to ${target.label} from now on" else "Moved to ${target.label}")
+        }
     }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, "Actions") }
@@ -241,6 +249,10 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             DropdownMenuItem(
                 text = { Text("Mark not important") }, leadingIcon = { Icon(Icons.Outlined.ThumbDown, null) },
                 onClick = { vm.notImportant(n.id); done("Got it. Riyo will rank ${n.sender ?: n.appName} lower over time") },
+            )
+            DropdownMenuItem(
+                text = { Text("Move to Space…") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
+                onClick = { open = false; moving = true },
             )
             HorizontalDivider()
             DropdownMenuItem(

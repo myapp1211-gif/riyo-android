@@ -86,6 +86,7 @@ fun NotificationDetailScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
+    var showMove by remember { mutableStateOf(false) }
 
     RiyoScaffold(
         title = n?.appName ?: "",
@@ -258,7 +259,13 @@ fun NotificationDetailScreen(nav: Nav) {
                         Text(r, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(spaceSourceLine(note), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showMove = true }) { Text("Move to Space") }
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "Riyo uses simple rules and what it learns from you on this phone. It can be wrong. Your rules always win.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -282,6 +289,18 @@ fun NotificationDetailScreen(nav: Nav) {
                 }
             }
         } }
+    }
+
+    val moving = n
+    if (showMove && moving != null) {
+        MoveToSpaceDialog(moving, onDismiss = { showMove = false }) { target, always ->
+            vm.moveToSpace(target, always)
+            scope.launch {
+                snackbar.showSnackbar(
+                    if (always) "${moving.appName} will go to ${target.label} from now on" else "Moved to ${target.label}"
+                )
+            }
+        }
     }
 
     if (confirmDelete) {

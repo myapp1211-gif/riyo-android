@@ -32,6 +32,40 @@ class MigrationTest {
         }
     }
 
+    @Test fun v2ToV3KeepsEveryRowAndMapsArchivedToOneClearState() {
+        helper.createDatabase(dbName, 2).use { seedV2(it) }
+        helper.runMigrationsAndValidate(dbName, 3, true, RiyoDatabase.MIGRATION_2_3).use { db ->
+            // Nothing lost
+            assertEquals(4, db.count("notifications"))
+            assertEquals(2, db.count("rules"))
+            assertEquals(2, db.count("behavior"))
+            // State mapping
+            assertEquals("OPEN", db.string("SELECT attentionState FROM notifications WHERE id = 1"))       // untouched
+            assertEquals("HANDLED", db.string("SELECT attentionState FROM notifications WHERE id = 2"))    // ✓ handled
+            assertEquals("DISMISSED", db.string("SELECT attentionState FROM notifications WHERE id = 3"))  // not important
+            assertEquals("OPEN", db.string("SELECT attentionState FROM notifications WHERE id = 4"))       // pin wins
+            // No contradictory legacy flag left behind
+            assertEquals(0, db.int("SELECT COUNT(*) FROM notifications WHERE isArchived = 1"))
+            assertEquals(0, db.int("SELECT COUNT(*) FROM notifications WHERE stateChangedAt IS NULL AND attentionState != 'OPEN'"))
+            // Events, reactions, learning and rules survive exactly
+            assertEquals("CARD_DUE", db.string("SELECT eventType FROM notifications WHERE id = 1"))
+            assertEquals(12480.0, db.double("SELECT eventAmount FROM notifications WHERE id = 1"), 0.0)
+            assertEquals(99_000L, db.long("SELECT eventDueAt FROM notifications WHERE id = 1"))
+            assertEquals(2, db.int("SELECT shadeReaction FROM notifications WHERE id = 3"))
+            assertEquals(1, db.int("SELECT isPinned FROM notifications WHERE id = 4"))
+            assertEquals(-1, db.int("SELECT feedback FROM notifications WHERE id = 3"))
+            assertEquals(20, db.int("SELECT dismissed FROM behavior WHERE packageName = 'com.instagram.android'"))
+            assertEquals(9, db.int("SELECT opened FROM behavior WHERE sender = 'Amma'"))
+            assertEquals("MUTE", db.string("SELECT action FROM rules WHERE id = 1"))
+            assertEquals("Amma", db.string("SELECT sender FROM rules WHERE id = 2"))
+        }
+    }
+
+    private fun SupportSQLiteDatabase.string(sql: String): String? = query(sql).use { it.moveToFirst(); it.getString(0) }
+    private fun SupportSQLiteDatabase.int(sql: String): Int = query(sql).use { it.moveToFirst(); it.getInt(0) }
+    private fun SupportSQLiteDatabase.long(sql: String): Long = query(sql).use { it.moveToFirst(); it.getLong(0) }
+    private fun SupportSQLiteDatabase.double(sql: String): Double = query(sql).use { it.moveToFirst(); it.getDouble(0) }
+
     companion object {
         /** A v0.2 database as a real user would have it: handled, dismissed, pinned, events, reactions, rules, learning. */
         fun seedV2(db: SupportSQLiteDatabase) {

@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -41,9 +41,42 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v2 (0.2) → v3 (Phase 2 MVP): attention lifecycle.
+         *
+         * v0.2 wrote isArchived = 1 for "✓ handled", for "Not important" (together with 👎) and for
+         * "Archive". It is mapped once, then cleared so no row can hold two contradictory answers:
+         *   archived + 👎            → DISMISSED
+         *   archived                 → HANDLED
+         *   not archived + 👎, unpinned → DISMISSED  (v0.2 "Mark not important" from a Space)
+         *   everything else          → OPEN        (a pin always wins: the user asked to keep it)
+         * No row is deleted; rules, learning, events and shade reactions are untouched.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN attentionState TEXT NOT NULL DEFAULT 'OPEN'")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN stateChangedAt INTEGER")
+                db.execSQL(
+                    """UPDATE notifications SET
+                         attentionState = CASE
+                           WHEN isArchived = 1 AND feedback = -1 THEN 'DISMISSED'
+                           WHEN isArchived = 1 THEN 'HANDLED'
+                           WHEN feedback = -1 AND isPinned = 0 THEN 'DISMISSED'
+                           ELSE 'OPEN' END,
+                         stateChangedAt = CASE
+                           WHEN isArchived = 1 OR (feedback = -1 AND isPinned = 0) THEN COALESCE(reactedAt, postedAt)
+                           ELSE NULL END"""
+                )
+                db.execSQL("UPDATE notifications SET isArchived = 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_attentionState ON notifications(attentionState)")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
         fun create(context: Context): RiyoDatabase =
             Room.databaseBuilder(context, RiyoDatabase::class.java, "riyo.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(*ALL_MIGRATIONS)
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a
                 // normal user can't do, falls back to recreating the database.
                 .fallbackToDestructiveMigrationOnDowngrade()

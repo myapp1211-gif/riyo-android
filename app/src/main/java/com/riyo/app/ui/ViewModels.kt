@@ -20,6 +20,7 @@ import com.riyo.app.domain.engine.DashboardSnapshot
 import com.riyo.app.domain.engine.Digest
 import com.riyo.app.domain.engine.DigestGenerator
 import com.riyo.app.domain.engine.SpaceSummary
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.ShadeReaction
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.PriorityLevel
@@ -82,7 +83,7 @@ data class HomeState(
 
 class HomeViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<HomeState> = combine(c.repository.observeAll(), c.settings.settings, minuteTicker) { all, prefs, now ->
-        val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) && !it.isArchived }
+        val away = all.filter { it.postedAt >= maxOf(prefs.lastDigestSeenAt, now - DAY) }
         HomeState(
             loaded = true,
             greeting = greeting(),
@@ -109,13 +110,10 @@ class AttentionViewModel(private val c: AppContainer) : ViewModel() {
         combine(c.repository.observeAll(), minuteTicker) { all, now -> AttentionPlanner.plan(all, now) }
             .stateIn(viewModelScope, WhileSubscribed, null)
 
-    fun done(id: Long) = viewModelScope.launch { c.repository.setArchived(id, true) }
-    fun undo(id: Long) = viewModelScope.launch { c.repository.setArchived(id, false) }
-    /** "Not important": teach Riyo and take it off the Attention list. */
-    fun notImportant(id: Long) = viewModelScope.launch {
-        c.repository.markNotImportant(id)
-        c.repository.setArchived(id, true)
-    }
+    fun done(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }
+    fun undo(id: Long) = viewModelScope.launch { c.repository.reopen(id) }
+    /** "Not important": teach Riyo and take it off the Attention list (state DISMISSED). */
+    fun notImportant(id: Long) = viewModelScope.launch { c.repository.markNotImportant(id) }
 }
 
 // ============================================================== Spaces
@@ -128,7 +126,7 @@ class SpacesViewModel(c: AppContainer) : ViewModel() {
     )
 
     val state: StateFlow<State> = combine(c.repository.observeAll(), minuteTicker) { all, now ->
-        val live = all.filter { !it.isArchived }
+        val live = all
         State(
             spaces = Dashboard.summarizeSpaces(live, now),
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
@@ -139,7 +137,7 @@ class SpacesViewModel(c: AppContainer) : ViewModel() {
 
 // ============================================================== Space detail
 
-enum class ListFilter(val label: String) { ALL("All"), IMPORTANT("Important"), UNREAD("Unread"), FILTERED("Filtered"), ARCHIVED("Archived") }
+enum class ListFilter(val label: String) { ALL("All"), IMPORTANT("Important"), UNREAD("Unread"), FILTERED("Filtered"), HANDLED("Handled") }
 
 /** Route key: a Category name, or one of the virtual views below. */
 object VirtualCategory {
@@ -166,9 +164,9 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         combine(c.repository.observeAll(), query, filter) { all, q, f ->
             all.asSequence()
                 .filter { inScope(it) }
-                .filter { if (f == ListFilter.ARCHIVED) it.isArchived else !it.isArchived }
                 .filter {
                     when (f) {
+                        ListFilter.HANDLED -> it.state == AttentionState.HANDLED || it.state == AttentionState.DISMISSED
                         ListFilter.IMPORTANT -> it.needsAttention
                         ListFilter.UNREAD -> !it.isRead
                         ListFilter.FILTERED -> it.level.isFiltered && !it.isPinned
@@ -198,7 +196,9 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
 
     fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
     fun notImportant(id: Long) = viewModelScope.launch { c.repository.markNotImportant(id) }
-    fun setArchived(id: Long, archived: Boolean) = viewModelScope.launch { c.repository.setArchived(id, archived) }
+    fun setHandled(id: Long, handled: Boolean) = viewModelScope.launch {
+        if (handled) c.repository.markHandled(id) else c.repository.reopen(id)
+    }
     fun delete(id: Long) = viewModelScope.launch { c.repository.delete(id) }
 
     fun muteApp(n: RiyoNotification) = viewModelScope.launch {
@@ -257,7 +257,9 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
 
     fun setPinned(pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
     fun notImportant() = viewModelScope.launch { c.repository.markNotImportant(id) }
-    fun setArchived(archived: Boolean) = viewModelScope.launch { c.repository.setArchived(id, archived) }
+    fun setHandled(handled: Boolean) = viewModelScope.launch {
+        if (handled) c.repository.markHandled(id) else c.repository.reopen(id)
+    }
     fun delete() = viewModelScope.launch { c.repository.delete(id) }
 
     fun toggleApp(action: RuleAction) = viewModelScope.launch {

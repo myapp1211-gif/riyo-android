@@ -46,6 +46,35 @@ typealias Space = Category
 /** How the user reacted to the original notification in the system shade. */
 enum class ShadeReaction { NONE, OPENED, DISMISSED }
 
+/**
+ * Where an item is in its attention life. Every stored notification has exactly one state.
+ *
+ * - [OPEN]: unresolved. It is *in Attention* only while Riyo also rates it as needing attention
+ *   (see `AttentionPlanner.isOpen`); a low-value OPEN item simply lives in History.
+ * - [HANDLED]: the user dealt with it (✓). Leaves Attention, stays in History and Digest.
+ * - [DISMISSED]: the user said it doesn't deserve attention ("Not important" / 👎). Teaches Riyo.
+ * - [EXPIRED]: its useful time window passed (e.g. a one-time code, a long-gone deadline).
+ *   **Computed from time, never stored**, so it can't contradict a user decision and needs no
+ *   background job. See `AttentionLifecycle`.
+ *
+ * No state deletes anything. Only retention or an explicit delete removes a notification.
+ */
+enum class AttentionState(val label: String) {
+    OPEN("Open"),
+    HANDLED("Handled"),
+    DISMISSED("Not important"),
+    EXPIRED("Expired");
+
+    companion object {
+        /** Stored values are OPEN, HANDLED or DISMISSED; anything else reads as OPEN. */
+        fun fromStored(name: String?): AttentionState = when (name) {
+            HANDLED.name -> HANDLED
+            DISMISSED.name -> DISMISSED
+            else -> OPEN
+        }
+    }
+}
+
 /** Ordered from most to least urgent. `ordinal` is used for sorting. */
 enum class PriorityLevel(val label: String) {
     CRITICAL("Critical"),
@@ -108,7 +137,6 @@ data class RiyoNotification(
     val level: PriorityLevel,
     val reasons: List<String>,
     val isRead: Boolean,
-    val isArchived: Boolean,
     val isPinned: Boolean,
     /** 1 = useful, -1 = not useful, 0 = no feedback. */
     val feedback: Int,
@@ -117,6 +145,9 @@ data class RiyoNotification(
     val event: ExtractedEvent? = null,
     val reaction: ShadeReaction = ShadeReaction.NONE,
     val reactedAt: Long? = null,
+    /** Stored lifecycle state: OPEN, HANDLED or DISMISSED. EXPIRED is derived from time. */
+    val state: AttentionState = AttentionState.OPEN,
+    val stateChangedAt: Long? = null,
 ) {
     val space: Space get() = category
 

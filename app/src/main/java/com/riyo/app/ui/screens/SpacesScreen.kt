@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
@@ -24,8 +24,8 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.ui.ListFilter
 import com.riyo.app.ui.Nav
@@ -247,10 +248,11 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
                 )
             }
             HorizontalDivider()
+            val resolved = n.state == AttentionState.HANDLED || n.state == AttentionState.DISMISSED
             DropdownMenuItem(
-                text = { Text(if (n.isArchived) "Unarchive" else "Archive") },
-                leadingIcon = { Icon(if (n.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null) },
-                onClick = { vm.setArchived(n.id, !n.isArchived); done(if (n.isArchived) "Unarchived" else "Archived") },
+                text = { Text(if (resolved) "Reopen" else "Mark handled") },
+                leadingIcon = { Icon(if (resolved) Icons.Outlined.Restore else Icons.Outlined.Check, null) },
+                onClick = { vm.setHandled(n.id, !resolved); done(if (resolved) "Reopened" else "Marked handled. It stays in History") },
             )
             DropdownMenuItem(
                 text = { Text("Delete from Riyo") },

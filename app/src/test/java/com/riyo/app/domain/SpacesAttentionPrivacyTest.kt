@@ -11,6 +11,7 @@ import com.riyo.app.domain.engine.RuleBasedEventExtractor
 import com.riyo.app.domain.engine.RuleBasedPriorityEngine
 import com.riyo.app.domain.engine.ScoringContext
 import com.riyo.app.domain.engine.TemplateSummarizer
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.BehaviorSnapshot
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.EventType
@@ -45,7 +46,7 @@ class SpacesAttentionPrivacyTest {
         return RiyoNotification(
             id = nextId++, key = raw.key, packageName = pkg, appName = app, title = title, text = text, sender = sender,
             postedAt = raw.postedAt, category = p.classification.category, score = p.priority.score, level = p.priority.level,
-            reasons = p.priority.reasons, isRead = false, isArchived = false, isPinned = false, feedback = 0, isDemo = false,
+            reasons = p.priority.reasons, isRead = false, isPinned = false, feedback = 0, isDemo = false,
             event = p.event,
         )
     }
@@ -116,7 +117,7 @@ class SpacesAttentionPrivacyTest {
             .copy(level = PriorityLevel.IMPORTANT)
         assertEquals(AttentionBucket.LATER, AttentionPlanner.bucket(bill, now, zone))
         assertTrue(AttentionPlanner.isOpen(bill, now))
-        assertTrue(!AttentionPlanner.isOpen(bill.copy(isArchived = true), now))
+        assertTrue(!AttentionPlanner.isOpen(bill.copy(state = AttentionState.HANDLED), now))
         // A day-old important item without a deadline drops out after 48 h.
         assertTrue(!AttentionPlanner.isOpen(bill.copy(event = null, postedAt = now - 50 * hour), now))
     }

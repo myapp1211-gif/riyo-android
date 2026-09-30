@@ -1,5 +1,6 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.PriorityLevel
@@ -24,12 +25,12 @@ object AttentionPlanner {
     private val PLAN_CHANGES = setOf(EventType.TRAVEL_CHANGE, EventType.MEETING_CHANGE)
     private val ALWAYS_NOW = setOf(EventType.SUSPICIOUS, EventType.PAYMENT_FAILED, EventType.UPI_REQUEST)
 
-    /** Still needs the user: important, not handled, and either recent or with a live deadline. */
-    fun isOpen(n: RiyoNotification, now: Long): Boolean {
-        if (!n.needsAttention || n.isArchived) return false
-        val due = n.event?.dueAt
-        return now - n.postedAt <= 2 * DAY || (due != null && due >= now - DAY)
-    }
+    /**
+     * In Attention right now: Riyo rates it as needing attention, and its lifecycle state is OPEN
+     * (not handled, not dismissed, not expired). See [AttentionLifecycle] for the time windows.
+     */
+    fun isOpen(n: RiyoNotification, now: Long): Boolean =
+        n.needsAttention && AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN
 
     fun bucket(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): AttentionBucket {
         val age = now - n.postedAt
@@ -96,7 +97,8 @@ object Dashboard {
     fun build(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): DashboardSnapshot {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val todays = items.filter { it.postedAt >= start && !it.isArchived }
+        // Handled items still happened today: counts describe what arrived, not what is open.
+        val todays = items.filter { it.postedAt >= start }
         val plan = AttentionPlanner.plan(items, now, zone)
         return DashboardSnapshot(
             receivedToday = todays.size,
@@ -105,7 +107,7 @@ object Dashboard {
             filteredToday = todays.count { !it.needsAttention && it.level.isFiltered },
             openAttention = plan.values.flatten(),
             nowItems = plan[AttentionBucket.NOW].orEmpty(),
-            spaces = summarizeSpaces(items.filter { !it.isArchived && now - it.postedAt <= DAY_MS }, now),
+            spaces = summarizeSpaces(items.filter { now - it.postedAt <= DAY_MS }, now),
         )
     }
 

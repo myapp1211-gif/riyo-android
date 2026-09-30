@@ -42,6 +42,10 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Room writes the schema JSON during KSP; the migration tests read it as a debug asset, so assets
+// must be merged after KSP has run (otherwise a brand-new schema version is missing on first build).
+tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn("kspDebugKotlin") }
+
 // Privacy guard: Riyo must never be able to reach the network. Libraries can add permissions
 // through manifest merging, so check the *merged* manifest and fail the build if INTERNET appears.
 androidComponents {

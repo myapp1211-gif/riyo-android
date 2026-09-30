@@ -11,7 +11,7 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "notifications",
-    indices = [Index("postedAt"), Index("category"), Index("packageName"), Index("sbnKey")],
+    indices = [Index("postedAt"), Index("category"), Index("packageName"), Index("sbnKey"), Index("attentionState")],
 )
 data class NotificationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -35,6 +35,11 @@ data class NotificationEntity(
     val contentHash: Int,
     val recentFromSameApp: Int,
     val isRead: Boolean = false,
+    /**
+     * Legacy (v0.1–v0.2). It meant "handled", "not important" and "archived" at once.
+     * MIGRATION_2_3 turns it into [attentionState] and clears it; nothing reads or writes it since.
+     * Kept only because dropping a column in SQLite means rebuilding the table.
+     */
     val isArchived: Boolean = false,
     val isPinned: Boolean = false,
     val feedback: Int = 0,
@@ -54,6 +59,10 @@ data class NotificationEntity(
     // ---- v2: how the user reacted in the system shade (0 none, 1 opened, 2 dismissed) ----
     @ColumnInfo(defaultValue = "0") val shadeReaction: Int = 0,
     val reactedAt: Long? = null,
+
+    // ---- v3: attention lifecycle (AttentionState name; EXPIRED is never stored) ----
+    @ColumnInfo(defaultValue = "OPEN") val attentionState: String = "OPEN",
+    val stateChangedAt: Long? = null,
 )
 
 @Entity(tableName = "rules")

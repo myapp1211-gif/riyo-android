@@ -6,7 +6,10 @@ import com.riyo.app.data.local.NotificationEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.RuleEntity
 import com.riyo.app.data.prefs.SettingsRepository
+import com.riyo.app.domain.engine.AttentionAction
+import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.DemoData
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.engine.IngestPolicy
 import com.riyo.app.domain.engine.RetentionPolicy
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
@@ -151,7 +154,11 @@ class NotificationRepository(
         if (!e.isDemo) bumpBehavior(e.packageName, e.sender, e.appName) { copy(opened = opened + 1) }
     }
 
-    /** 👍 / 👎. Updates learning memory and immediately re-ranks that app's notifications. */
+    /**
+     * 👍 / 👎. Updates learning memory and immediately re-ranks that app's notifications.
+     * 👎 also dismisses the item (the user said it doesn't deserve attention); taking the 👎
+     * back, or switching to 👍, reopens it.
+     */
     suspend fun setFeedback(id: Long, value: Int) {
         val e = dao.getById(id) ?: return
         val old = e.feedback
@@ -162,17 +169,39 @@ class NotificationRepository(
         bumpBehavior(e.packageName, e.sender, e.appName) {
             copy(useful = (useful + dUseful).coerceAtLeast(0), notUseful = (notUseful + dNot).coerceAtLeast(0))
         }
+        when {
+            value == -1 -> applyAction(e, AttentionAction.DISMISS)
+            old == -1 && AttentionState.fromStored(e.attentionState) == AttentionState.DISMISSED -> applyAction(e, AttentionAction.REOPEN)
+        }
         rescore(dao.getByPackageSince(e.packageName, 0))
     }
 
-    suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
-
-    /** "Mark not important": un-pin and teach Riyo (counts as 👎 for this app/sender). */
-    suspend fun markNotImportant(id: Long) {
-        dao.setPinned(id, false)
-        setFeedback(id, -1)
+    /** "Keep in Attention". Pinning something already handled or dismissed brings it back. */
+    suspend fun setPinned(id: Long, pinned: Boolean) {
+        dao.setPinned(id, pinned)
+        if (pinned) dao.getById(id)?.let { applyAction(it, AttentionAction.REOPEN) }
     }
-    suspend fun setArchived(id: Long, archived: Boolean) = dao.setArchived(id, archived)
+
+    /** "Mark not important": un-pin, dismiss, and teach Riyo (counts as 👎 for this app/sender). */
+    suspend fun markNotImportant(id: Long) {
+        val e = dao.getById(id) ?: return
+        dao.setPinned(id, false)
+        if (e.feedback == -1) applyAction(e, AttentionAction.DISMISS) else setFeedback(id, -1)
+    }
+
+    /** ✓ The user dealt with it. It leaves Attention and stays in History. */
+    suspend fun markHandled(id: Long) { dao.getById(id)?.let { applyAction(it, AttentionAction.HANDLE) } }
+
+    /** Undo ✓ or "Not important". */
+    suspend fun reopen(id: Long) { dao.getById(id)?.let { applyAction(it, AttentionAction.REOPEN) } }
+
+    /** Applies a lifecycle action only if [AttentionLifecycle] allows it from the current state. */
+    private suspend fun applyAction(e: NotificationEntity, action: AttentionAction): Boolean {
+        val next = AttentionLifecycle.transition(AttentionState.fromStored(e.attentionState), action) ?: return false
+        dao.setState(e.id, next.name, System.currentTimeMillis())
+        return true
+    }
+
     suspend fun delete(id: Long) = dao.delete(id)
 
     suspend fun addRule(
@@ -331,10 +360,12 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     id = id, key = sbnKey, packageName = packageName, appName = appName, title = title, text = text,
     sender = sender, postedAt = postedAt, category = Category.fromName(category), score = priorityScore,
     level = PriorityLevel.fromName(priorityLevel), reasons = scoreReasons.lines().filter { it.isNotBlank() },
-    isRead = isRead, isArchived = isArchived, isPinned = isPinned, feedback = feedback, isDemo = isDemo,
+    isRead = isRead, isPinned = isPinned, feedback = feedback, isDemo = isDemo,
     event = toEvent(),
     reaction = ShadeReaction.entries.getOrElse(shadeReaction) { ShadeReaction.NONE },
     reactedAt = reactedAt,
+    state = AttentionState.fromStored(attentionState),
+    stateChangedAt = stateChangedAt,
 )
 
 fun RuleEntity.toDomain() = Rule(

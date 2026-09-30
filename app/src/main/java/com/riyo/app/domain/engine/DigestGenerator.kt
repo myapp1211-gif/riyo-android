@@ -110,7 +110,8 @@ class TemplateSummarizer(
 class DigestGenerator(private val summarizer: DigestSummarizer = TemplateSummarizer()) {
 
     fun build(items: List<RiyoNotification>, windowStart: Long): Digest {
-        val inWindow = items.filter { it.postedAt >= windowStart && !it.isArchived }
+        // Handled items stay in the digest: it describes what happened, not what is still open.
+        val inWindow = items.filter { it.postedAt >= windowStart }
         val important = inWindow.filter { it.needsAttention }
         val useful = inWindow.filter { !it.needsAttention && it.level == PriorityLevel.NORMAL && it.event?.type != EventType.OTP }
         val filtered = inWindow.filter { !it.needsAttention && it.level.isFiltered }

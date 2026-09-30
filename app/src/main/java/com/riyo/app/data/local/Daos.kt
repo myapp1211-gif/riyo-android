@@ -43,8 +43,8 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications")
     fun observeCount(): Flow<Int>
 
-    @Query("UPDATE notifications SET isArchived = :archived WHERE id = :id")
-    suspend fun setArchived(id: Long, archived: Boolean)
+    @Query("UPDATE notifications SET attentionState = :state, stateChangedAt = :at WHERE id = :id")
+    suspend fun setState(id: Long, state: String, at: Long)
 
     @Query("UPDATE notifications SET isPinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)

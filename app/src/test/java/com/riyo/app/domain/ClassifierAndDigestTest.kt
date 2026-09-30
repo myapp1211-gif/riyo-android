@@ -54,7 +54,7 @@ class ClassifierAndDigestTest {
     @Test fun digestSummarizesAndCounts() {
         fun rn(id: Long, level: PriorityLevel, cat: Category, title: String, text: String, sender: String? = null) =
             RiyoNotification(id, "k$id", "p$id", "App$id", title, text, sender, 100L + id, cat, 50, level,
-                emptyList(), false, false, false, 0, false)
+                emptyList(), isRead = false, isPinned = false, feedback = 0, isDemo = false)
         val d = DigestGenerator().build(listOf(
             rn(1, PriorityLevel.CRITICAL, Category.FINANCE, "SBI", "Rs.45,000 debited from your account"),
             rn(2, PriorityLevel.IMPORTANT, Category.PERSONAL, "Amma", "Call me", sender = "Amma"),

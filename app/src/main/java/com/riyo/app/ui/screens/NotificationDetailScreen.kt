@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.Money
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.RuleAction
 import com.riyo.app.domain.model.SuggestedAction
@@ -94,8 +95,9 @@ fun NotificationDetailScreen(nav: Nav) {
                     Icon(Icons.Outlined.PushPin, if (current.isPinned) "Unmark important" else "Mark important",
                         tint = if (current.isPinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                 }
-                IconButton(onClick = { vm.setArchived(!current.isArchived); if (!current.isArchived) nav.back() }) {
-                    Icon(if (current.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, "Archive")
+                val resolved = current.state == AttentionState.HANDLED || current.state == AttentionState.DISMISSED
+                IconButton(onClick = { vm.setHandled(!resolved); if (!resolved) nav.back() }) {
+                    Icon(if (resolved) Icons.Outlined.Restore else Icons.Outlined.Check, if (resolved) "Reopen" else "Mark handled")
                 }
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete") }
             }

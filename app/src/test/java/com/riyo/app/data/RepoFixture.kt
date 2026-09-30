@@ -7,6 +7,7 @@ import com.riyo.app.data.prefs.RiyoSettings
 import com.riyo.app.data.repository.NotificationRepository
 import com.riyo.app.domain.engine.NotificationProcessor
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
+import com.riyo.app.domain.model.ModeContext
 import com.riyo.app.domain.model.RawNotification
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.data.repository.toDomain
@@ -17,9 +18,11 @@ class RepoFixture {
     val db: RiyoDatabase = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RiyoDatabase::class.java)
         .allowMainThreadQueries()
         .build()
+    /** The attention mode new notifications arrive in. */
+    var mode: ModeContext = ModeContext.NORMAL
     val repo = NotificationRepository(
         db,
-        settings = { RiyoSettings(processingEnabled = true) },
+        settings = { RiyoSettings(processingEnabled = true, mode = mode) },
         processor = NotificationProcessor(extractor = RuleBasedEventExtractor(ZoneId.of("Asia/Kolkata"))),
     )
     private var n = 0

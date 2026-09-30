@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.AttentionLifecycle
+import com.riyo.app.domain.engine.Explainer
 import com.riyo.app.domain.engine.Money
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.EventType
@@ -84,6 +85,7 @@ fun NotificationDetailScreen(nav: Nav) {
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
 
     RiyoScaffold(
         title = n?.appName ?: "",
@@ -233,37 +235,51 @@ fun NotificationDetailScreen(nav: Nav) {
             }
         } }
 
-        // Explainability
+        // Explainability: plain language first; the technical breakdown only on request.
         item { Column {
-            SectionLabel("Why Riyo ranked it this way", Modifier.padding(start = 4.dp))
+            val why = Explainer.explain(note, System.currentTimeMillis())
+            SectionLabel(why.heading, Modifier.padding(start = 4.dp))
             RiyoCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CategoryBadge(note.category, 32.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(note.category.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text("${note.score}/100", style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.weight(1f)) {
+                        Text(why.title, style = MaterialTheme.typography.titleMedium)
+                        Text("${note.category.label} · ${AttentionLifecycle.effectiveState(note, System.currentTimeMillis()).label}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = { note.score / 100f },
-                    color = note.level.color(),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                )
-                Spacer(Modifier.height(12.dp))
-                note.reasons.forEach { r ->
+                why.because.forEach { r ->
                     Row(Modifier.padding(vertical = 3.dp)) {
-                        Box(Modifier.padding(top = 7.dp).width(4.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.outline))
+                        Box(Modifier.padding(top = 8.dp).width(5.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
+                            .background(note.level.color()))
                         Spacer(Modifier.width(10.dp))
-                        Text(r, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(r, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Riyo uses simple, explainable rules and what it learns from you on this phone. It can be wrong. Your rules always win.",
+                    "Riyo uses simple rules and what it learns from you on this phone. It can be wrong. Your rules always win.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = { showDetails = !showDetails }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text(if (showDetails) "Hide details" else "Details")
+                }
+                if (showDetails) {
+                    LinearProgressIndicator(
+                        progress = { note.score / 100f },
+                        color = note.level.color(),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Score ${note.score}/100 · ${note.level.label}", style = MaterialTheme.typography.labelMedium)
+                    note.reasons.forEach { r ->
+                        Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
             }
         } }
     }

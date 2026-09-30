@@ -148,6 +148,8 @@ data class RiyoNotification(
     /** Stored lifecycle state: OPEN, HANDLED or DISMISSED. EXPIRED is derived from time. */
     val state: AttentionState = AttentionState.OPEN,
     val stateChangedAt: Long? = null,
+    /** Structured reasons behind [score]; the user-facing "why" is generated from these. */
+    val reasonCodes: Set<Reason> = emptySet(),
 ) {
     val space: Space get() = category
 

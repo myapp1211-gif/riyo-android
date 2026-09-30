@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "67b9922f50cbd9d98f03a025adb8c4c5",
+    "identityHash": "db058d96fd99428c3b4c878234d058eb",
     "entities": [
       {
         "tableName": "notifications",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sbnKey` TEXT NOT NULL, `packageName` TEXT NOT NULL, `appName` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, `subText` TEXT, `sender` TEXT, `isGroupConversation` INTEGER NOT NULL, `androidCategory` TEXT, `appCategoryHint` INTEGER NOT NULL, `postedAt` INTEGER NOT NULL, `category` TEXT NOT NULL, `categoryConfidence` REAL NOT NULL, `priorityScore` INTEGER NOT NULL, `priorityLevel` TEXT NOT NULL, `scoreReasons` TEXT NOT NULL, `contentHash` INTEGER NOT NULL, `recentFromSameApp` INTEGER NOT NULL, `isRead` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `isPinned` INTEGER NOT NULL, `feedback` INTEGER NOT NULL, `removedFromShade` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `eventType` TEXT, `eventTitle` TEXT, `eventAmount` REAL, `eventDueAt` INTEGER, `eventCounterparty` TEXT, `eventAction` TEXT, `eventVersion` INTEGER NOT NULL DEFAULT 0, `shadeReaction` INTEGER NOT NULL DEFAULT 0, `reactedAt` INTEGER, `attentionState` TEXT NOT NULL DEFAULT 'OPEN', `stateChangedAt` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sbnKey` TEXT NOT NULL, `packageName` TEXT NOT NULL, `appName` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, `subText` TEXT, `sender` TEXT, `isGroupConversation` INTEGER NOT NULL, `androidCategory` TEXT, `appCategoryHint` INTEGER NOT NULL, `postedAt` INTEGER NOT NULL, `category` TEXT NOT NULL, `categoryConfidence` REAL NOT NULL, `priorityScore` INTEGER NOT NULL, `priorityLevel` TEXT NOT NULL, `scoreReasons` TEXT NOT NULL, `contentHash` INTEGER NOT NULL, `recentFromSameApp` INTEGER NOT NULL, `isRead` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `isPinned` INTEGER NOT NULL, `feedback` INTEGER NOT NULL, `removedFromShade` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `eventType` TEXT, `eventTitle` TEXT, `eventAmount` REAL, `eventDueAt` INTEGER, `eventCounterparty` TEXT, `eventAction` TEXT, `eventVersion` INTEGER NOT NULL DEFAULT 0, `shadeReaction` INTEGER NOT NULL DEFAULT 0, `reactedAt` INTEGER, `attentionState` TEXT NOT NULL DEFAULT 'OPEN', `stateChangedAt` INTEGER, `reasonCodes` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -226,6 +226,13 @@
             "columnName": "stateChangedAt",
             "affinity": "INTEGER",
             "notNull": false
+          },
+          {
+            "fieldPath": "reasonCodes",
+            "columnName": "reasonCodes",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -418,7 +425,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '67b9922f50cbd9d98f03a025adb8c4c5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'db058d96fd99428c3b4c878234d058eb')"
     ]
   }
 }

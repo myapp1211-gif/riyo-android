@@ -1,0 +1,149 @@
+package com.riyo.app.domain.engine
+
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.Reason
+import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.SuggestedAction
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+/**
+ * "Why this is here", in the user's language.
+ *
+ * Built only from structured data: the extracted event (type, deadline, suggested action) and the
+ * [Reason] codes the priority engine recorded. It never shows scores, points or factor names.
+ * For items Riyo kept quiet, it says why they were kept quiet instead.
+ */
+data class Explanation(
+    /** Short statement of what this is: "Payment due tomorrow", "Flight changed". */
+    val title: String,
+    /** True when Riyo judged it worth attention; false when Riyo kept it quiet. */
+    val surfaced: Boolean,
+    /** Two or three plain reasons, most important first. */
+    val because: List<String>,
+) {
+    val heading: String get() = if (surfaced) "Why this is here" else "Why Riyo kept this quiet"
+    /** One line for list cards: "Deadline approaching · Requires action". */
+    val oneLine: String get() = because.take(2).joinToString(" · ")
+}
+
+object Explainer {
+    const val MAX_REASONS = 3
+
+    fun explain(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): Explanation {
+        // "Surfaced" = Riyo judged it attention-worthy, whatever its lifecycle state is now.
+        val lines = if (n.needsAttention) whyImportant(n, now, zone) else whyQuiet(n)
+        return Explanation(title(n, now, zone), surfaced = n.needsAttention, because = lines.distinct().take(MAX_REASONS))
+    }
+
+    /** What it is, in a few words, preferring Riyo's reading of the event. */
+    fun title(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val e = n.event ?: return n.title.ifBlank { n.appName }
+        val due = e.dueAt?.let { dayPhrase(it, now, zone) }
+        return when (e.type) {
+            EventType.CARD_DUE, EventType.BILL_DUE, EventType.EMI_DUE ->
+                if (due != null) "Payment due $due" else "Payment due"
+            EventType.AUTOPAY -> if (due != null) "Auto-debit $due" else "Auto-debit scheduled"
+            EventType.TRAVEL_CHANGE -> "Travel plan changed"
+            EventType.MEETING_CHANGE -> "Meeting changed"
+            EventType.SUSPICIOUS -> "Possible unauthorised activity"
+            EventType.PAYMENT_FAILED -> "Payment failed"
+            EventType.UPI_REQUEST -> "Money requested" + (e.counterparty?.let { " by $it" } ?: "")
+            EventType.OTP -> "One-time code"
+            else -> e.title
+        }
+    }
+
+    private fun whyImportant(n: RiyoNotification, now: Long, zone: ZoneId): List<String> = buildList {
+        val e = n.event
+        val codes = n.reasonCodes
+
+        // 1. What kind of thing it is (the event first, then the strongest signal).
+        when (e?.type) {
+            EventType.SUSPICIOUS -> add("Possible security problem with your money")
+            EventType.PAYMENT_FAILED -> add("A payment didn't go through")
+            EventType.UPI_REQUEST -> add("Someone is asking you for money")
+            EventType.DEBIT -> add(if (Reason.LARGE_AMOUNT in codes) "Large amount left your account" else "Money left your account")
+            EventType.CARD_DUE, EventType.BILL_DUE, EventType.EMI_DUE, EventType.AUTOPAY -> add("Financial event")
+            EventType.CREDIT, EventType.REFUND -> add("Money came in")
+            EventType.TRAVEL_CHANGE -> add("Travel plan changed")
+            EventType.MEETING_CHANGE -> add("Meeting time or plan changed")
+            EventType.WORK_REQUEST -> add("Someone at work needs something from you")
+            EventType.MESSAGE -> add("Direct message from ${e.counterparty ?: "a person"}")
+            EventType.APPOINTMENT -> add("Upcoming event on your calendar")
+            EventType.DELIVERY, EventType.RIDE -> add("Update on something you're expecting")
+            else -> when {
+                Reason.SECURITY_ALERT in codes -> add("Possible security or account alert")
+                Reason.PLANS_CHANGED in codes -> add("Plans changed")
+                Reason.WORK_REQUEST in codes -> add("Someone at work needs something from you")
+                Reason.DIRECT_MESSAGE in codes -> add("Direct message from a person")
+                Reason.MONEY_OUT in codes -> add("Money left your account")
+                Reason.BILL_DUE in codes -> add("Financial event")
+                else -> Unit
+            }
+        }
+
+        // 2. When it matters.
+        val due = e?.dueAt
+        when {
+            due != null && due < now -> add("Deadline has passed")
+            due != null && due - now <= 6 * HOUR -> add("Due within hours")
+            due != null && ChronoUnit.DAYS.between(day(now, zone), day(due, zone)) <= 1 -> add("Deadline approaching")
+            e?.type == EventType.TRAVEL_CHANGE && due != null -> add("Affects ${dayPhrase(due, now, zone)}")
+            Reason.OVERDUE in codes -> add("Deadline has passed")
+            Reason.DUE_SOON in codes || Reason.TIME_SENSITIVE in codes -> add("Time-sensitive")
+            Reason.URGENT_WORDING in codes -> add("Marked urgent")
+        }
+
+        // 3. Whether the user needs to do something.
+        e?.action?.takeIf { it != SuggestedAction.NONE }?.let { add(actionPhrase(it)) }
+
+        // 4. The user's own say, when it is what put it here.
+        if (n.isPinned) add("You kept this in Attention")
+        if (Reason.SAFETY_FLOOR in codes) add("Kept visible because it may affect your money or account")
+        if (Reason.RULE_PRIORITIZE in codes) add("You asked Riyo to always surface this")
+        if (Reason.LEARNED_UP in codes) add("You usually act on these")
+
+        if (isEmpty()) add("Riyo rated this as important")
+    }
+
+    private fun whyQuiet(n: RiyoNotification): List<String> = buildList {
+        val codes = n.reasonCodes
+        if (n.event?.type == EventType.OTP || Reason.OTP_CAP in codes) add("One-time codes are only useful for a few minutes")
+        if (Reason.RULE_MUTE in codes) add("You muted this")
+        if (Reason.PROMOTIONAL in codes) add("Looks like a promotion")
+        if (Reason.SOCIAL_ACTIVITY in codes) add("Social activity, not a message to you")
+        if (Reason.LEARNED_DOWN in codes) add("You usually swipe these away")
+        if (Reason.BURST in codes) add("This app is sending a lot right now")
+        if (Reason.GROUP_CHAT in codes) add("Group chat")
+        if (Reason.LATE_NIGHT in codes) add("Low-value and late at night")
+        if (isEmpty()) add("Nothing here needs you to act")
+    }
+
+    private fun actionPhrase(a: SuggestedAction): String = when (a) {
+        SuggestedAction.PAY -> "Requires action: pay in your bank or UPI app"
+        SuggestedAction.VERIFY -> "Requires action: check it was you"
+        SuggestedAction.REVIEW -> "Requires action: review it"
+        SuggestedAction.CHECK_PLANS -> "Check the new details"
+        SuggestedAction.REPLY -> "Waiting for your reply"
+        SuggestedAction.PREPARE -> "Worth planning for"
+        SuggestedAction.TRACK -> "You can track it"
+        SuggestedAction.NONE -> ""
+    }
+
+    private const val HOUR = 3_600_000L
+    private val DATE = DateTimeFormatter.ofPattern("d MMM")
+
+    private fun day(ts: Long, zone: ZoneId) = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+
+    /** "today", "tomorrow", "on 3 Oct". */
+    private fun dayPhrase(ts: Long, now: Long, zone: ZoneId): String =
+        when (ChronoUnit.DAYS.between(day(now, zone), day(ts, zone))) {
+            0L -> "today"
+            1L -> "tomorrow"
+            -1L -> "yesterday"
+            else -> "on " + Instant.ofEpochMilli(ts).atZone(zone).format(DATE)
+        }
+}

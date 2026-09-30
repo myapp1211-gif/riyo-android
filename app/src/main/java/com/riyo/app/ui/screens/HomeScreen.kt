@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.AttentionBucket
 import com.riyo.app.domain.engine.AttentionPlanner
+import com.riyo.app.domain.engine.Explainer
 import com.riyo.app.domain.engine.SpaceSummary
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.service.NotificationAccess
@@ -278,6 +279,10 @@ private fun AttentionCard(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                // Why it is here, in two short phrases (full explanation on the detail screen).
+                Text(Explainer.explain(n, now).oneLine, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${n.appName} · ${formatTime(n.postedAt)}", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }

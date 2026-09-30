@@ -6,6 +6,7 @@ import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.ExtractedEvent
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RawNotification
+import com.riyo.app.domain.model.Reason
 import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
 import kotlin.math.min
@@ -34,8 +35,10 @@ data class ScoringInput(
 data class PriorityResult(
     val score: Int,
     val level: PriorityLevel,
-    /** Human-readable, signed contributions, e.g. "+28 Money left your account". */
+    /** Human-readable, signed contributions, e.g. "+28 Money left your account" (Details view only). */
     val reasons: List<String>,
+    /** Structured codes behind the score; the user-facing explanation is built from these. */
+    val codes: Set<Reason> = emptySet(),
 )
 
 /**
@@ -55,11 +58,13 @@ class ScoreSheet(initial: Int, initialReason: String) {
     var score: Int = initial
         internal set
     val reasons: MutableList<String> = mutableListOf(initialReason)
+    val codes: MutableSet<Reason> = mutableSetOf()
 
-    fun add(points: Int, why: String) {
+    fun add(points: Int, why: String, code: Reason? = null) {
         if (points == 0) return
         score += points
         reasons += (if (points > 0) "+$points " else "$points ") + why
+        code?.let { codes += it }
     }
 }
 
@@ -89,10 +94,12 @@ class RuleBasedPriorityEngine(
 
         var score = sheet.score
         val reasons = sheet.reasons
+        val codes = sheet.codes
 
         // OTPs matter for a minute, then never again: keep them visible but out of Attention.
         if (input.signals.isOtp && !input.signals.securityAlert && score > 55) {
             reasons += "Capped: one-time codes expire quickly"
+            codes += Reason.OTP_CAP
             score = 55
         }
 
@@ -109,15 +116,17 @@ class RuleBasedPriorityEngine(
                 score = min(score, 10)
                 level = PriorityLevel.NOISE
                 reasons += "Muted by your rule: ${rule.label}"
+                codes += Reason.RULE_MUTE
             }
             RuleAction.PRIORITIZE -> {
                 if (score < 65) score = 65
                 level = PriorityLevel.fromScore(score)
                 reasons += "Prioritized by your rule: ${rule.label}"
+                codes += Reason.RULE_PRIORITIZE
             }
             else -> Unit
         }
-        return PriorityResult(score, level, reasons)
+        return PriorityResult(score, level, reasons, codes.toSet())
     }
 
     companion object {
@@ -140,80 +149,80 @@ class RuleBasedPriorityEngine(
         // ------------------------------------------------------------ factors
 
         val Safety = ScoringFactor { i, s ->
-            if (i.signals.securityAlert) s.add(40, "Possible security or account alert")
-            if (i.signals.urgent && !i.signals.isPromotional) s.add(15, "Urgent wording")
+            if (i.signals.securityAlert) s.add(40, "Possible security or account alert", Reason.SECURITY_ALERT)
+            if (i.signals.urgent && !i.signals.isPromotional) s.add(15, "Urgent wording", Reason.URGENT_WORDING)
         }
 
         val Financial = ScoringFactor { i, s ->
             val sig = i.signals
             if (sig.hasMoney && sig.isDebit) {
-                s.add(28, "Money left your account (₹${sig.amount})")
-                if ((sig.amountValue ?: 0.0) >= LARGE_AMOUNT) s.add(12, "Large amount")
+                s.add(28, "Money left your account (₹${sig.amount})", Reason.MONEY_OUT)
+                if ((sig.amountValue ?: 0.0) >= LARGE_AMOUNT) s.add(12, "Large amount", Reason.LARGE_AMOUNT)
             } else if (sig.hasMoney && sig.isCredit) {
-                s.add(10, "Money received (₹${sig.amount})")
+                s.add(10, "Money received (₹${sig.amount})", Reason.MONEY_IN)
             }
-            if (sig.isBillOrDue && !sig.isPromotional) s.add(18, "Bill or payment due")
+            if (sig.isBillOrDue && !sig.isPromotional) s.add(18, "Bill or payment due", Reason.BILL_DUE)
         }
 
         /** v0.2: uses what the EventExtractor understood, not just words. */
         val Events = ScoringFactor { i, s ->
             val e = i.event ?: return@ScoringFactor
             when (e.type) {
-                EventType.UPI_REQUEST -> s.add(22, "Someone is requesting money. Approve only if you expected it")
-                EventType.PAYMENT_FAILED -> s.add(15, "A payment failed")
-                EventType.AUTOPAY -> s.add(8, "Money will be auto-debited")
+                EventType.UPI_REQUEST -> s.add(22, "Someone is requesting money. Approve only if you expected it", Reason.UPI_REQUEST)
+                EventType.PAYMENT_FAILED -> s.add(15, "A payment failed", Reason.PAYMENT_FAILED)
+                EventType.AUTOPAY -> s.add(8, "Money will be auto-debited", Reason.AUTOPAY)
                 else -> Unit
             }
             val due = e.dueAt
             if (e.type.isDue && due != null && !i.signals.deadlineSoon) {
                 val days = (due - i.notification.postedAt) / DAY_MS
                 when {
-                    due < i.notification.postedAt -> s.add(15, "Overdue")
-                    days <= 3 -> s.add(12, "Due within $days day${if (days == 1L) "" else "s"}")
+                    due < i.notification.postedAt -> s.add(15, "Overdue", Reason.OVERDUE)
+                    days <= 3 -> s.add(12, "Due within $days day${if (days == 1L) "" else "s"}", Reason.DUE_SOON)
                 }
             }
         }
 
         val TimeSensitivity = ScoringFactor { i, s ->
             val sig = i.signals
-            if (sig.deadlineSoon && !sig.isPromotional) s.add(12, "Time-sensitive (today/tomorrow/expiring)")
+            if (sig.deadlineSoon && !sig.isPromotional) s.add(12, "Time-sensitive (today/tomorrow/expiring)", Reason.TIME_SENSITIVE)
             if (sig.scheduleChange) s.add(
                 if (i.space == Category.TRAVEL_DELIVERY || i.space == Category.CALENDAR || i.space == Category.WORK) 30 else 10,
-                "Plans changed (moved, delayed or cancelled)",
+                "Plans changed (moved, delayed or cancelled)", Reason.PLANS_CHANGED,
             )
-            if (sig.deliveryUpdate && !sig.isPromotional) s.add(15, "Delivery or ride update")
+            if (sig.deliveryUpdate && !sig.isPromotional) s.add(15, "Delivery or ride update", Reason.DELIVERY)
         }
 
         val WorkAndPeople = ScoringFactor { i, s ->
-            if (i.signals.workAction && i.space == Category.WORK) s.add(15, "Someone needs something from you at work")
+            if (i.signals.workAction && i.space == Category.WORK) s.add(15, "Someone needs something from you at work", Reason.WORK_REQUEST)
             if (i.space == Category.PERSONAL && i.notification.sender != null) {
-                if (i.notification.isGroupConversation) s.add(-8, "Group chat") else s.add(12, "Direct message from a person")
+                if (i.notification.isGroupConversation) s.add(-8, "Group chat", Reason.GROUP_CHAT) else s.add(12, "Direct message from a person", Reason.DIRECT_MESSAGE)
             }
         }
 
         val Noise = ScoringFactor { i, s ->
-            if (i.signals.isPromotional) s.add(-25, "Promotional")
-            if (i.signals.socialLowValue) s.add(-12, "Social activity (likes, follows, posts)")
+            if (i.signals.isPromotional) s.add(-25, "Promotional", Reason.PROMOTIONAL)
+            if (i.signals.socialLowValue) s.add(-12, "Social activity (likes, follows, posts)", Reason.SOCIAL_ACTIVITY)
         }
 
         val Frequency = ScoringFactor { i, s ->
             val n = i.context.recentFromSameApp
             when {
-                n >= 10 -> s.add(-12, "App sent $n notifications in the last hour")
-                n >= 5 -> s.add(-6, "App is sending many notifications")
+                n >= 10 -> s.add(-12, "App sent $n notifications in the last hour", Reason.BURST)
+                n >= 5 -> s.add(-6, "App is sending many notifications", Reason.BURST)
             }
         }
 
         val TimeOfDay = ScoringFactor { i, s ->
             val h = i.context.hourOfDay
-            if ((h >= 23 || h < 6) && i.space in LOW_VALUE_SPACES) s.add(-5, "Late-night low-value notification")
+            if ((h >= 23 || h < 6) && i.space in LOW_VALUE_SPACES) s.add(-5, "Late-night low-value notification", Reason.LATE_NIGHT)
         }
 
         /** Explicit feedback weighs more than implicit opens/dismissals. */
         val LearnedBehavior = ScoringFactor { i, s ->
-            i.context.appBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, i.notification.appName)) }
+            i.context.appBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, i.notification.appName), learnedCode(it)) }
             val sender = i.notification.sender
-            if (sender != null) i.context.senderBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, sender)) }
+            if (sender != null) i.context.senderBehavior?.let { s.add(behaviorAdjustment(it), behaviorReason(it, sender), learnedCode(it)) }
         }
 
         val DEFAULT_FACTORS: List<ScoringFactor> = listOf(
@@ -234,6 +243,8 @@ class RuleBasedPriorityEngine(
             val confidence = min(1f, total / 20f)
             return (ratio * 15f * confidence).roundToInt()
         }
+
+        private fun learnedCode(b: BehaviorSnapshot) = if (behaviorAdjustment(b) >= 0) Reason.LEARNED_UP else Reason.LEARNED_DOWN
 
         private fun behaviorReason(b: BehaviorSnapshot, who: String): String {
             val adj = behaviorAdjustment(b)

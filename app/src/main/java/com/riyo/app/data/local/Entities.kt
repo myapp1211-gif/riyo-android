@@ -63,6 +63,9 @@ data class NotificationEntity(
     // ---- v3: attention lifecycle (AttentionState name; EXPIRED is never stored) ----
     @ColumnInfo(defaultValue = "OPEN") val attentionState: String = "OPEN",
     val stateChangedAt: Long? = null,
+
+    // ---- v3: structured Reason codes behind the score (comma-separated names) ----
+    @ColumnInfo(defaultValue = "") val reasonCodes: String = "",
 )
 
 @Entity(tableName = "rules")

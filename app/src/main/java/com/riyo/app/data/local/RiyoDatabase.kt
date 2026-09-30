@@ -56,6 +56,8 @@ abstract class RiyoDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notifications ADD COLUMN attentionState TEXT NOT NULL DEFAULT 'OPEN'")
                 db.execSQL("ALTER TABLE notifications ADD COLUMN stateChangedAt INTEGER")
+                // Filled on first start: the extractor version bump re-reads and re-scores every row.
+                db.execSQL("ALTER TABLE notifications ADD COLUMN reasonCodes TEXT NOT NULL DEFAULT ''")
                 db.execSQL(
                     """UPDATE notifications SET
                          attentionState = CASE

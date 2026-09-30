@@ -23,6 +23,7 @@ import com.riyo.app.domain.model.BehaviorSnapshot
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RawNotification
+import com.riyo.app.domain.model.Reason
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
@@ -126,6 +127,7 @@ class NotificationRepository(
                 priorityScore = processed.priority.score,
                 priorityLevel = processed.priority.level.name,
                 scoreReasons = (listOf("Category: ${processed.classification.reason}") + processed.priority.reasons).joinToString("\n"),
+                reasonCodes = Reason.store(processed.priority.codes),
                 contentHash = hash,
                 recentFromSameApp = recent,
                 isDemo = raw.isDemo,
@@ -295,8 +297,10 @@ class NotificationRepository(
             val result = processor.rescore(raw, category, ctx)
             val categoryLine = e.scoreReasons.lineSequence().firstOrNull { it.startsWith("Category:") }
             val reasons = (listOfNotNull(categoryLine) + result.reasons).joinToString("\n")
-            if (result.score == e.priorityScore && result.level.name == e.priorityLevel && reasons == e.scoreReasons) null
-            else e.copy(priorityScore = result.score, priorityLevel = result.level.name, scoreReasons = reasons)
+            val codes = Reason.store(result.codes)
+            if (result.score == e.priorityScore && result.level.name == e.priorityLevel && reasons == e.scoreReasons &&
+                codes == e.reasonCodes) null
+            else e.copy(priorityScore = result.score, priorityLevel = result.level.name, scoreReasons = reasons, reasonCodes = codes)
         }
         if (changed.isNotEmpty()) dao.updateAll(changed)
     }
@@ -366,6 +370,7 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     reactedAt = reactedAt,
     state = AttentionState.fromStored(attentionState),
     stateChangedAt = stateChangedAt,
+    reasonCodes = Reason.parse(reasonCodes),
 )
 
 fun RuleEntity.toDomain() = Rule(

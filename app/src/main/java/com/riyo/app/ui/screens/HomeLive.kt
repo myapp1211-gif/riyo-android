@@ -351,3 +351,35 @@ internal fun DigestOfferCard(hours: List<Int>, onTurnOn: () -> Unit, onNotNow: (
         }
     }
 }
+
+/** "2 people asked you for something": who, where, how long ago. Never the words; tap to open the chat. */
+@Composable
+internal fun OpenAsksCard(asks: List<com.riyo.app.domain.engine.Ask>, now: Long, onOpen: (com.riyo.app.domain.engine.Ask) -> Unit,
+                          onDone: (com.riyo.app.domain.engine.Ask) -> Unit) {
+    val c = RiyoTheme.colors
+    RiyoSurface(padding = PaddingValues(vertical = RiyoSpacing.s)) {
+        Column {
+            Text("Open asks", style = MaterialTheme.typography.titleMedium, color = c.textPrimary,
+                modifier = Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.xs))
+            com.riyo.app.domain.engine.OpenAsks.headline(asks, now)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(horizontal = RiyoSpacing.l))
+            }
+            asks.forEach { a ->
+                Row(Modifier.fillMaxWidth().clickable { onOpen(a) }.padding(start = RiyoSpacing.l, end = RiyoSpacing.s, top = RiyoSpacing.xs, bottom = RiyoSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(c.sandContainer), contentAlignment = Alignment.Center) {
+                        Text(a.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•", style = MaterialTheme.typography.titleSmall,
+                            color = if (c.isDark) c.cream else c.brown)
+                    }
+                    Spacer(Modifier.width(RiyoSpacing.s))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${a.appName} · asked ${com.riyo.app.domain.engine.OpenAsks.age(now - a.askedAt)} ago" + if (a.count > 1) " · ${a.count} asks" else "",
+                            style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1)
+                    }
+                    TextButton(onClick = { onDone(a) }) { Text("Done") }
+                }
+            }
+        }
+    }
+}

@@ -106,6 +106,11 @@ fun SpacesScreen(nav: Nav) {
             }
         }
         item {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Pattern, colors.low, "Worth it", "Which people, chats and apps actually matter to you") {
+                nav.to(Routes.WORTH)
+            }
+        }
+        item {
             ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.History, colors.low, "History", "Everything Riyo kept, including handled") {
                 nav.to(Routes.HISTORY)
             }

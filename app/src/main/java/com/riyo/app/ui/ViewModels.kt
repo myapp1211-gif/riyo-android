@@ -101,6 +101,7 @@ object RiyoViewModels {
         initializer { AppRulesViewModel(container()) }
         initializer { SettingsViewModel(container()) }
         initializer { InsightsViewModel(container()) }
+        initializer { WorthItViewModel(container()) }
     }
 
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =
@@ -250,6 +251,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Thread actions: every active notification in the thread, through the normal lifecycle. */
     fun doneThread(t: AttentionThread) = viewModelScope.launch { c.repository.markThreadHandled(t.ids) }
+    /** Phase 5B: an open ask is done (handled, through the normal lifecycle; undo reopens). */
+    fun doneIds(ids: List<Long>) = viewModelScope.launch { c.repository.markThreadHandled(ids) }
+    fun reopenIds(ids: List<Long>) = viewModelScope.launch { c.repository.reopenThread(ids) }
     fun undoThread(t: AttentionThread) = viewModelScope.launch { c.repository.reopenThread(t.ids) }
     fun notImportantThread(t: AttentionThread) = viewModelScope.launch { c.repository.markThreadNotImportant(t.lead.id, t.ids) }
     fun done(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }

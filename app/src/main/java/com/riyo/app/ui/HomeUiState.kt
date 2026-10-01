@@ -111,12 +111,15 @@ data class HomeUiState(
     val people: List<com.riyo.app.domain.engine.PersonWaiting> = emptyList(),
     /** Once-a-day morning / evening moment. */
     val ritual: com.riyo.app.domain.engine.Ritual? = null,
+    /** Phase 5B: people who asked the user for something (direct conversations, content-free). */
+    val asks: List<com.riyo.app.domain.engine.Ask> = emptyList(),
 ) {
     val catchUp: List<HomeThread> get() = urgent + waiting
     /** Every string Home may render from notification data (for privacy tests). */
     val strings: List<String> get() = (urgent + waiting).flatMap {
         listOfNotNull(it.summary.title, it.summary.appName, it.summary.countLine, it.summary.timeLine, it.summary.levelLabel, it.summary.why)
     } + listOfNotNull(headline, subline, since, noticed?.line, selfCheck) +
+        asks.flatMap { listOf(it.name, it.appName) } +
         people.flatMap { listOf(it.name, it.initial) } + marks.map { it.label } + listOfNotNull(clearUntil, ritual?.line) +
         live.flatMap { listOf(it.title, it.stage.label, it.appName) } + upcoming.flatMap { listOf(it.label, it.whenLine, it.appName) }
 }
@@ -217,6 +220,7 @@ object HomeUiModel {
             learnedToWait = learnedWait.size,
             tide = com.riyo.app.domain.engine.HomeMoments.tide(urgent.size, waiting.size), lanterns = held?.count ?: 0, marks = marks,
             clearUntil = clearUntil, ritual = ritual,
+            asks = com.riyo.app.domain.engine.OpenAsks.of(all, now),
             people = com.riyo.app.domain.engine.HomeMoments.peopleWaiting((urgent + waiting).map { it.thread }, model, now),
         )
     }

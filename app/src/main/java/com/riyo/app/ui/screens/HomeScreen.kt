@@ -221,7 +221,7 @@ fun HomeScreen(nav: Nav) {
             if (ui.live.isNotEmpty()) item(key = "live") { HappeningNow(ui.live) { nav.notification(it.leadId) } }
             items(ui.urgent, key = { "u${it.lead.id}" }) { h -> Thread(h) }
             // 3. Waiting, not urgent: what's coming up (always visible), then the waiting threads (folded).
-            if (ui.waiting.isNotEmpty() || ui.upcoming.isNotEmpty()) {
+            if (ui.waiting.isNotEmpty() || ui.upcoming.isNotEmpty() || ui.asks.isNotEmpty()) {
                 item(key = "waiting-header") {
                     val canFold = ui.waiting.isNotEmpty()
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.medium))
@@ -232,6 +232,7 @@ fun HomeScreen(nav: Nav) {
                             Text(listOfNotNull(
                                 if (canFold) "${ui.waiting.size} ${if (ui.waiting.size == 1) "item" else "items"} for today or later" else null,
                                 if (ui.upcoming.isNotEmpty()) "${ui.upcoming.size} coming up" else null,
+                                if (ui.asks.isNotEmpty()) "${ui.asks.size} open ask${if (ui.asks.size == 1) "" else "s"}" else null,
                                 if (ui.learnedToWait > 0) "${ui.learnedToWait} you usually let wait" else null,
                             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary)
                         }
@@ -240,6 +241,12 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
                 if (ui.upcoming.isNotEmpty()) item(key = "upcoming") { ComingUpCard(ui.upcoming) { nav.notification(it.leadId) } }
+                if (ui.asks.isNotEmpty()) item(key = "asks") {
+                    OpenAsksCard(ui.asks, state.now, onOpen = { a -> nav.thread(a.threadId) }, onDone = { a ->
+                        vm.doneIds(a.memberIds)
+                        say("Done. It stays in History") { vm.reopenIds(a.memberIds) }
+                    })
+                }
                 if (waitingOpen) items(ui.waiting, key = { "w${it.lead.id}" }) { h -> Thread(h) }
             }
             // 4. Quietly held (only with real held items).

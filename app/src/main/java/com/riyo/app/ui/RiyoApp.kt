@@ -74,6 +74,7 @@ object Routes {
     const val SRIO = "srio"
     const val BEHAVIOUR = "behaviour"
     const val CATCH_UP = "catchup"
+    const val WORTH = "worth"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -160,6 +161,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SPACES) { SpacesScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.CATCH_UP) { CatchUpScreen(nav) }
+            composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)

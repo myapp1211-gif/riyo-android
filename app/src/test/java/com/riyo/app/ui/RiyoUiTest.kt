@@ -43,6 +43,7 @@ class RiyoUiTest {
         if (on) "${app.packageName}/com.riyo.app.service.RiyoNotificationListener" else "")
 
     private fun start(dark: Boolean = false, demo: Boolean = true, access: Boolean = true) {
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
         grantAccess(access)
         runBlocking {
             app.container.settings.setOnboardingDone(true)

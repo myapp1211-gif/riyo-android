@@ -78,6 +78,7 @@ class ScreenshotTest {
 
     private fun setUp(onboarded: Boolean) {
         Assume.assumeTrue(System.getProperty("riyo.screens") == "true")
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
         val app = ApplicationProvider.getApplicationContext<RiyoApplication>()
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
             "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")

@@ -35,6 +35,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.riyo.app.ui.screens.AccessScreen
+import com.riyo.app.ui.screens.CatchUpScreen
 import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.ModesScreen
 import com.riyo.app.ui.screens.ProfileScreen
@@ -72,6 +73,7 @@ object Routes {
     const val PROFILE = "profile"
     const val SRIO = "srio"
     const val BEHAVIOUR = "behaviour"
+    const val CATCH_UP = "catchup"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -157,6 +159,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.SPACES) { SpacesScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
+            composable(Routes.CATCH_UP) { CatchUpScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)

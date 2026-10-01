@@ -5,6 +5,18 @@ import com.riyo.app.domain.behaviour.DayType
 import com.riyo.app.domain.behaviour.SrioText
 import com.riyo.app.domain.behaviour.TodayVsUsual
 import com.riyo.app.domain.engine.AttentionBucket
+import com.riyo.app.domain.engine.AttentionModel
+import com.riyo.app.domain.engine.AttentionScore
+import com.riyo.app.domain.engine.AttentionValue
+import com.riyo.app.domain.engine.ComingUp
+import com.riyo.app.domain.engine.LiveEvent
+import com.riyo.app.domain.engine.LiveEvents
+import com.riyo.app.domain.engine.Moment
+import com.riyo.app.domain.engine.Noticed
+import com.riyo.app.domain.engine.Noticing
+import com.riyo.app.domain.engine.SelfCheck
+import com.riyo.app.domain.engine.Upcoming
+import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.AttentionThread
 import com.riyo.app.domain.engine.DashboardSnapshot
@@ -32,7 +44,11 @@ enum class Protection(val label: String) {
 }
 
 /** One thread on Home: its lead notification (for actions), the thread, and its SAFE summary. */
-data class HomeThread(val lead: RiyoNotification, val thread: AttentionThread, val summary: ThreadSummary, val bucket: AttentionBucket)
+data class HomeThread(
+    val lead: RiyoNotification, val thread: AttentionThread, val summary: ThreadSummary, val bucket: AttentionBucket,
+    /** Phase 4B: its attention value right now (order, reason, demotion). */
+    val score: AttentionScore? = null,
+)
 
 /** Lower-priority activity Riyo is keeping out of attention right now (open items). Only when > 0. */
 data class HeldActivity(val count: Int, val heldByMode: Int)
@@ -67,11 +83,27 @@ data class HomeUiState(
     val actions: List<QuickAction> = emptyList(),
     val protection: Protection = Protection.ON,
     val mode: AttentionMode = AttentionMode.NORMAL,
+    /** Phase 4C: real-world events in progress (ride, parcel, trip). */
+    val live: List<LiveEvent> = emptyList(),
+    /** Phase 4C: dues and appointments in the next 7 days. */
+    val upcoming: List<Upcoming> = emptyList(),
+    /** "2 new since 3:40 PM · 1 needs you", or null the first time. */
+    val since: String? = null,
+    /** Local time as a fraction of the day, for the living sky. */
+    val hour: Float = 12f,
+    /** One proposal from what the user did, accepted with one tap. */
+    val noticed: Noticed? = null,
+    /** Riyo's honest weekly check on itself. */
+    val selfCheck: String? = null,
+    /** Sources that usually wait, moved out of Now by what the user does (count). */
+    val learnedToWait: Int = 0,
 ) {
+    val catchUp: List<HomeThread> get() = urgent + waiting
     /** Every string Home may render from notification data (for privacy tests). */
     val strings: List<String> get() = (urgent + waiting).flatMap {
         listOfNotNull(it.summary.title, it.summary.appName, it.summary.countLine, it.summary.timeLine, it.summary.levelLabel, it.summary.why)
-    } + listOfNotNull(headline, subline)
+    } + listOfNotNull(headline, subline, since, noticed?.line, selfCheck) +
+        live.flatMap { listOf(it.title, it.stage.label, it.appName) } + upcoming.flatMap { listOf(it.label, it.whenLine, it.appName) }
 }
 
 object HomeUiModel {
@@ -87,14 +119,30 @@ object HomeUiModel {
         mode: AttentionMode,
         protection: Protection,
         behaviourVsUsual: TodayVsUsual? = null,
+        /** Phase 4B: what Riyo learned from what the user did (relevance, reply pace). */
+        model: AttentionModel = AttentionModel.EMPTY,
+        moment: Moment = Moment(mode),
+        lastSeenAt: Long = 0L,
+        rules: List<Rule> = emptyList(),
+        declined: Set<String> = emptySet(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     ): HomeUiState {
         val plan = snap.plan
         fun threads(b: AttentionBucket) = plan[b].map { n ->
             val t = plan.attentionThread(n)
-            HomeThread(n, t, ThreadSummary.of(t, now, time, plan.threadOf(n)), b)
+            val event = plan.threads[n.id]
+            val score = AttentionValue.score(n, now, model, moment, event)
+            val summary = ThreadSummary.of(t, now, time, plan.threadOf(n))
+            HomeThread(n, t, summary.copy(why = com.riyo.app.domain.engine.PrivacyPresentationPolicy.reason(score.reason)), b, score)
         }
-        val urgent = threads(AttentionBucket.NOW)
-        val waiting = threads(AttentionBucket.TODAY) + threads(AttentionBucket.LATER)
+        // Now keeps what the planner put there, except sources the user reliably lets wait (learned,
+        // confident); never safety, never a reminder the user set. Most valuable first.
+        val (keptNow, learnedWait) = threads(AttentionBucket.NOW).partition { h ->
+            val s = h.score!!
+            s.safety || h.lead.id in plan.reminded || !s.relevance.low
+        }
+        val urgent = keptNow.sortedByDescending { it.score!!.value }
+        val waiting = (learnedWait + threads(AttentionBucket.TODAY) + threads(AttentionBucket.LATER)).sortedByDescending { it.score!!.value }
 
         // Held quietly: open items rated Low/Noise (kept out of attention), plus what a mode is holding back.
         val filteredOpen = all.count {
@@ -111,7 +159,22 @@ object HomeUiModel {
             urgent.size == 1 -> "1 thing needs you now."
             else -> "${urgent.size} things need you now."
         }
+        val local = java.time.Instant.ofEpochMilli(now).atZone(zone)
+        val hour = local.hour + local.minute / 60f
+        val upcoming = ComingUp.of(all, now, zone)
+        val dueToday = upcoming.count { it.whenLine == "Today" || it.overdue }
+        // The day has a shape: a morning brief and an evening close, only with real numbers.
+        val brief = when {
+            mood == AttentionMood.ACTIVE -> null
+            local.hour in 5..10 && (held != null || dueToday > 0) -> listOfNotNull(
+                held?.let { "Overnight: ${things(it.count)} held quietly" },
+                if (dueToday > 0) "$dueToday due today" else null,
+            ).joinToString(" · ") + "."
+            local.hour in 19..23 && waiting.isNotEmpty() -> "${things(waiting.size)} can wait till tomorrow."
+            else -> null
+        }
         val subline = when {
+            brief != null -> brief
             mood == AttentionMood.QUIET && waiting.isNotEmpty() -> "${things(waiting.size)} ${if (waiting.size == 1) "is" else "are"} waiting, nothing urgent."
             mood == AttentionMood.QUIET -> "You can put your phone down. If something important arrives, it will be here."
             waiting.isNotEmpty() -> "${things(waiting.size)} can wait."
@@ -128,7 +191,22 @@ object HomeUiModel {
         return HomeUiState(
             loaded = true, greeting = greeting, userName = userName, mood = mood, headline = headline, subline = subline,
             urgent = urgent, waiting = waiting, held = held, impact = impact, actions = actions, protection = protection, mode = mode,
+            live = LiveEvents.of(all, now), upcoming = upcoming, since = sinceLine(urgent, waiting, lastSeenAt, now, time), hour = hour,
+            noticed = Noticing.of(all, model, rules, declined, now), selfCheck = SelfCheck.of(all, now).line,
+            learnedToWait = learnedWait.size,
         )
+    }
+
+    /** "2 new since 3:40 PM · 1 needs you" (only within a day of the last look; nothing on first run). */
+    fun sinceLine(urgent: List<HomeThread>, waiting: List<HomeThread>, lastSeenAt: Long, now: Long, time: (Long) -> String): String? {
+        if (lastSeenAt <= 0 || now - lastSeenAt > 24 * 3_600_000L || now - lastSeenAt < 60_000L) return null
+        val fresh = (urgent + waiting).count { it.thread.latestAt > lastSeenAt }
+        val needs = urgent.count { it.thread.latestAt > lastSeenAt }
+        return when {
+            fresh == 0 -> "Nothing new since ${time(lastSeenAt)}"
+            needs > 0 -> "$fresh new since ${time(lastSeenAt)} · $needs ${if (needs == 1) "needs" else "need"} you"
+            else -> "$fresh new since ${time(lastSeenAt)}, nothing urgent"
+        }
     }
 
     fun protection(processingEnabled: Boolean, granted: Boolean, health: ListenerHealth): Protection = when {

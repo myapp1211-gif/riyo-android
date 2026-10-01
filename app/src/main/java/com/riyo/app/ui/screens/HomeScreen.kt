@@ -144,6 +144,34 @@ fun HomeScreen(nav: Nav) {
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {
         vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
     }
+    fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        val r = snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null)
+        if (r == SnackbarResult.ActionPerformed) undo?.invoke()
+    }
+    fun handled(at: AttentionThread) {
+        vm.doneThread(at)
+        say(if (at.count > 1) "Handled ${at.count} notifications. They stay in History" else "Handled. It stays in History") { vm.undoThread(at) }
+    }
+    fun notImportant(at: AttentionThread) {
+        vm.notImportantThread(at)
+        say("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(at.lead.sender ?: at.lead.appName)} lower over time") { vm.undoThread(at) }
+    }
+    // "Since you last looked" counts from when you leave Home.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) vm.markSeen() }
+        lifecycle.lifecycle.addObserver(obs)
+        onDispose { lifecycle.lifecycle.removeObserver(obs); vm.markSeen() }
+    }
+
+    @Composable
+    fun Thread(h: com.riyo.app.ui.HomeThread) {
+        SwipeThread(onHandled = { handled(h.thread) }, onNotImportant = { notImportant(h.thread) }) {
+            AttentionCard(h.lead, state.now, nav, vm, snackbar, scope, plan?.threadOf(h.lead), state.reminders[h.lead.id], h.thread, h.summary,
+                onHandled = { handled(h.thread) }, onNotImportant = { notImportant(h.thread) })
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -171,9 +199,6 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
             }
-            if (state.showProfilePrompt) item(key = "profile-prompt") {
-                ProfilePromptCard(onOpen = { vm.dismissProfilePrompt(); nav.to(Routes.PROFILE) }, onDismiss = vm::dismissProfilePrompt)
-            }
             experiment?.let { e ->
                 item(key = "experiment") {
                     Text("Experiment: ${e.title} · day ${e.dayNumber(java.time.LocalDate.now())} of ${e.durationDays}",
@@ -183,37 +208,49 @@ fun HomeScreen(nav: Nav) {
             }
 
             if (!ui.loaded) {
-                item(key = "loading") { RiyoSkeleton(height = 180.dp) }
+                item(key = "loading") { RiyoSkeleton(height = 220.dp) }
                 return@LazyColumn
             }
 
-            // 2. The Attention Center: "Do I need to do anything right now?"
-            item(key = "center") { AttentionCenter(ui) }
-            items(ui.urgent, key = { "u${it.lead.id}" }) { h ->
-                AttentionCard(h.lead, state.now, nav, vm, snackbar, scope, plan?.threadOf(h.lead), state.reminders[h.lead.id], h.thread)
-            }
+            // 2. The Attention Center on the living sky.
+            item(key = "center") { SkyCenter(ui) { nav.to(Routes.CATCH_UP) } }
+            // 3. Life in progress: rides, parcels, trips.
+            if (ui.live.isNotEmpty()) item(key = "live") { HappeningNow(ui.live) { nav.notification(it.leadId) } }
+            // 4. What needs you now.
+            items(ui.urgent, key = { "u${it.lead.id}" }) { h -> Thread(h) }
+            // 5. What's coming up.
+            if (ui.upcoming.isNotEmpty()) item(key = "upcoming") { ComingUpCard(ui.upcoming) { nav.notification(it.leadId) } }
+            // 6. Waiting, not urgent (folded).
             if (ui.waiting.isNotEmpty()) {
                 item(key = "waiting-header") {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.medium)).clickable { waitingOpen = !waitingOpen }
                         .padding(vertical = RiyoSpacing.xs, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Waiting, not urgent", style = MaterialTheme.typography.titleMedium, color = RiyoTheme.colors.textPrimary)
-                            Text("${ui.waiting.size} ${if (ui.waiting.size == 1) "item" else "items"} for today or later",
+                            Text("${ui.waiting.size} ${if (ui.waiting.size == 1) "item" else "items"} for today or later" +
+                                if (ui.learnedToWait > 0) " · ${ui.learnedToWait} you usually let wait" else "",
                                 style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary)
                         }
                         Icon(if (waitingOpen) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, if (waitingOpen) "Hide" else "Show",
                             tint = RiyoTheme.colors.textMuted)
                     }
                 }
-                if (waitingOpen) items(ui.waiting, key = { "w${it.lead.id}" }) { h ->
-                    AttentionCard(h.lead, state.now, nav, vm, snackbar, scope, plan?.threadOf(h.lead), state.reminders[h.lead.id], h.thread)
+                if (waitingOpen) items(ui.waiting, key = { "w${it.lead.id}" }) { h -> Thread(h) }
+            }
+            // 7. Riyo noticed: one proposal, one tap.
+            ui.noticed?.let { n ->
+                item(key = "noticed-${n.key}") {
+                    NoticedCard(n, onAccept = {
+                        vm.acceptNoticed(n)
+                        say(if (n.kind == com.riyo.app.domain.engine.NoticedKind.ALWAYS_THROUGH) "Done. They'll always reach you" else "Done. ${n.appName} will be held quietly") { vm.undoNoticed(n) }
+                    }, onDecline = { vm.declineNoticed(n) })
                 }
             }
-            // 3. Held quietly (only with real held items).
+            // 8. Held quietly (only with real held items).
             ui.held?.let { h -> item(key = "held") { HeldCard(h) { nav.space(VirtualCategory.FILTERED) } } }
-            // 4. Attention impact (only real, non-zero facts).
-            ui.impact?.let { i -> item(key = "impact") { ImpactCard(i) } }
-            // 5. Quick actions (only modes that exist).
+            // 9. Attention impact (only real, non-zero facts), and Riyo checking itself.
+            if (ui.impact != null || ui.selfCheck != null) item(key = "impact") { ImpactCard(ui.impact, ui.selfCheck) }
+            // 10. Quick actions (only modes that exist).
             if (ui.actions.isNotEmpty()) item(key = "actions") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = RiyoSpacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
@@ -253,40 +290,6 @@ private fun HomeHeader(
     }
 }
 
-/**
- * The Attention Center. Quiet: a calm dark surface that makes it easy to put the phone down.
- * Active: the same surface, with a warm accent and the count of what needs you now.
- */
-@Composable
-private fun AttentionCenter(ui: HomeUiState) {
-    val c = RiyoTheme.colors
-    val active = ui.mood == AttentionMood.ACTIVE
-    val accent by androidx.compose.animation.animateColorAsState(if (active) c.sun else c.teal,
-        androidx.compose.animation.core.tween(com.riyo.app.ui.theme.RiyoMotion.LONG), label = "accent")
-    // The sunrise landscape from the brand board: warm and calm, never a badge.
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.hero)).background(c.backgroundSecondary)
-            .semantics(mergeDescendants = true) {},
-    ) {
-        RiyoLandscape(Modifier.matchParentSize(), sunX = 0.84f, sunY = 0.22f)
-        Column(Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.l, bottom = RiyoSpacing.huge * 2 + RiyoSpacing.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                Spacer(Modifier.width(RiyoSpacing.xs))
-                Text(if (active) "Needs your attention" else "All clear", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
-            Spacer(Modifier.height(RiyoSpacing.xs))
-            Crossfade(ui.headline, label = "headline") { h ->
-                Text(h, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.padding(end = RiyoSpacing.huge * 2))
-            }
-            ui.subline?.let {
-                Spacer(Modifier.height(RiyoSpacing.xxs))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-            }
-        }
-    }
-}
-
 /** Lower-priority activity Riyo is keeping out of attention. Never "blocked": Android still delivered it. */
 @Composable
 private fun HeldCard(h: HeldActivity, onPeek: () -> Unit) {
@@ -307,7 +310,7 @@ private fun HeldCard(h: HeldActivity, onPeek: () -> Unit) {
 
 /** Today's facts. "Stayed out of your attention", never "saved"; time only from the behaviour baseline. */
 @Composable
-private fun ImpactCard(i: AttentionImpact) {
+private fun ImpactCard(i: AttentionImpact?, selfCheck: String?) {
     val c = RiyoTheme.colors
     RiyoSurface {
         Row(verticalAlignment = Alignment.Top) {
@@ -315,8 +318,9 @@ private fun ImpactCard(i: AttentionImpact) {
             Spacer(Modifier.width(RiyoSpacing.s))
             Column(Modifier.weight(1f)) {
                 Text("Today", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
-                if (i.keptOutToday > 0) Text(HomeUiModel.keptOutLine(i.keptOutToday), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                i.belowUsualMs?.let { Text(HomeUiModel.belowUsualLine(it, i.dayType), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
+                if (i != null && i.keptOutToday > 0) Text(HomeUiModel.keptOutLine(i.keptOutToday), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                i?.belowUsualMs?.let { Text(HomeUiModel.belowUsualLine(it, i.dayType), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
+                selfCheck?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.xxs)) }
             }
         }
     }
@@ -364,8 +368,12 @@ private fun AttentionCard(
     reminder: Reminder? = null,
     /** The attention thread [n] leads (its active notifications). */
     at: AttentionThread = AttentionThread(ThreadResolver.threadId(n), n, listOf(n)),
+    /** Home's summary (with the attention-value reason); null = build it here. */
+    summaryOverride: ThreadSummary? = null,
+    onHandled: () -> Unit,
+    onNotImportant: () -> Unit,
 ) {
-    val summary = ThreadSummary.of(at, now, ::formatTime, thread)
+    val summary = summaryOverride ?: ThreadSummary.of(at, now, ::formatTime, thread)
     RiyoThreadCard(
         summary = summary,
         packageName = n.packageName,
@@ -380,18 +388,8 @@ private fun AttentionCard(
             }
         },
         menu = { CardMenu(n, now, vm, nav, snackbar, scope, reminder) },
-        onNotImportant = {
-            vm.notImportantThread(at)
-            scope.launch { snackbar.showSnackbar("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") }
-        },
-        onHandled = {
-            vm.doneThread(at)
-            scope.launch {
-                val r = snackbar.showSnackbar(if (at.count > 1) "Handled ${at.count} notifications. They stay in History" else "Handled. It stays in History",
-                    actionLabel = "Undo", withDismissAction = true)
-                if (r == SnackbarResult.ActionPerformed) vm.undoThread(at)
-            }
-        },
+        onNotImportant = onNotImportant,
+        onHandled = onHandled,
     )
 }
 
@@ -513,17 +511,3 @@ private fun HealthCard(health: ListenerHealth, onReconnect: () -> Unit) {
     }
 }
 
-/** A one-time nudge: personalisation starts with a few people and apps you choose. */
-@Composable
-private fun ProfilePromptCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
-    RiyoCard(onClick = onOpen) {
-        Text("Tell Riyo who matters", style = MaterialTheme.typography.titleMedium)
-        Text("Pick the people and apps that should always reach you. Riyo still reads each message.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row {
-            TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text("Choose") }
-            Spacer(Modifier.width(12.dp))
-            TextButton(onClick = onDismiss, contentPadding = PaddingValues(0.dp)) { Text("Not now") }
-        }
-    }
-}

@@ -293,7 +293,7 @@ object Suggestions {
                 MetricSpec(MetricKind.LINKED_IN_WINDOW, 20, 22), Intervention.entries, p.confidence)
             else -> null
         }
-    }.filter { s ->
+    }.sortedByDescending { it.confidence }.distinctBy { it.type to it.metric }.filter { s ->
         memory.allows(s.type) && (memory.hidden[s.key] ?: 0L) <= now &&
             active.none { it.status == ExperimentStatus.ACTIVE && (it.type == s.type && it.metric == s.metric) }
     }.sortedByDescending { memory.score(it.type) }.take(3)

@@ -45,6 +45,10 @@ data class RiyoSettings(
     val behaviour: BehaviourSettings = BehaviourSettings(),
     /** Phase 3D: SYSTEM (follow the phone), LIGHT or DARK. */
     val themeMode: String = "SYSTEM",
+    /** Phase 4: when the user last left Home ("since you last looked"). 0 = never. */
+    val lastSeenAt: Long = 0L,
+    /** Phase 4: "Riyo noticed" suggestions the user said "Not now" to (by key). */
+    val noticedDeclined: Set<String> = emptySet(),
 )
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
@@ -132,6 +136,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val focusWindow = stringPreferencesKey("behaviour_focus_window")
         val homeInsights = booleanPreferencesKey("behaviour_home_insights")
         val suggestionMemory = stringSetPreferencesKey("behaviour_suggestion_memory")
+        val lastSeenAt = longPreferencesKey("home_last_seen_at")
+        val noticedDeclined = stringSetPreferencesKey("noticed_declined")
     }
 
     private companion object {
@@ -153,6 +159,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             useContacts = p[Keys.useContacts] ?: false,
             profilePromptDone = p[Keys.profilePromptDone] ?: false,
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
+            lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
+            noticedDeclined = p[Keys.noticedDeclined] ?: emptySet(),
             behaviour = BehaviourSettings(
                 enabled = p[Keys.behaviourEnabled] ?: false,
                 perAppDetail = p[Keys.behaviourPerApp] ?: true,
@@ -222,6 +230,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }
     suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }
+    suspend fun setLastSeen(at: Long) = store.edit { it[Keys.lastSeenAt] = at }
+    suspend fun declineNoticed(key: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
 
     suspend fun setBehaviourEnabled(v: Boolean) = store.edit { it[Keys.behaviourEnabled] = v }
     suspend fun setBehaviourPerApp(v: Boolean) = store.edit { it[Keys.behaviourPerApp] = v }

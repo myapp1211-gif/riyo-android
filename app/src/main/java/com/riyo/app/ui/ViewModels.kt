@@ -179,7 +179,10 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         val vs = if (!prefs.behaviour.enabled) null else days.firstOrNull { it.day == today }?.let { usage ->
             com.riyo.app.domain.behaviour.Baseline.byNowFromRollups(days, rollups.associateBy { it.day }, today, s.now, zone, usage.screenTimeMs)
         }
-        HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs)
+        HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs,
+            model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now),
+            moment = com.riyo.app.domain.engine.Moment(s.mode),
+            lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone)
     }.stateIn(viewModelScope, WhileSubscribed, HomeUiState())
 
     /** "Remind me" / "Snooze" from a card. Reports whether it was set (false = time passed or resolved). */
@@ -190,6 +193,27 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun cancelReminder(id: Long) = viewModelScope.launch { c.repository.cancelReminder(id) }
     fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(id, pinned) }
     fun dismissProfilePrompt() = viewModelScope.launch { c.settings.setProfilePromptDone() }
+
+    /** Home was left: "since you last looked" counts from now. */
+    fun markSeen() = viewModelScope.launch { c.settings.setLastSeen(System.currentTimeMillis()) }
+
+    /** "Riyo noticed": one tap does it (undo = [undoNoticed]); "Not now" means not asked again. */
+    fun acceptNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch {
+        when (n.kind) {
+            com.riyo.app.domain.engine.NoticedKind.ALWAYS_THROUGH -> c.repository.setAttentionFor(
+                if (n.isConversation) RuleScope.CONVERSATION else RuleScope.SENDER, n.packageName, n.appName, n.who ?: return@launch, RuleAction.PRIORITIZE)
+            com.riyo.app.domain.engine.NoticedKind.HOLD_QUIETLY ->
+                c.repository.addRule(RuleScope.APP, RuleAction.QUIET, label = n.appName, packageName = n.packageName, origin = com.riyo.app.domain.model.RuleOrigin.LEARNED)
+        }
+    }
+    fun undoNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch {
+        when (n.kind) {
+            com.riyo.app.domain.engine.NoticedKind.ALWAYS_THROUGH ->
+                c.repository.clearRulesFor(if (n.isConversation) RuleScope.CONVERSATION else RuleScope.SENDER, packageName = n.packageName, sender = n.who)
+            com.riyo.app.domain.engine.NoticedKind.HOLD_QUIETLY -> c.repository.clearRulesFor(RuleScope.APP, packageName = n.packageName)
+        }
+    }
+    fun declineNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch { c.settings.declineNoticed(n.key) }
 
     /** Prioritize (or stop prioritizing) this item's person, or its group conversation. */
     fun togglePriority(n: RiyoNotification, conversation: Boolean) = viewModelScope.launch {

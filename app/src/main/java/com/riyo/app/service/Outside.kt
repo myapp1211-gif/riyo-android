@@ -150,3 +150,72 @@ class DigestReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * Phase 5A: "Remind me at 6 PM" now reaches the user. One alarm for the next due reminder; when it
+ * fires, each due reminder becomes one Riyo notification that names the source (masked) and the kind
+ * of thing, never the message text. Snoozes stay quiet: they only bring the item back into Riyo.
+ */
+object ReminderAlerts {
+    const val CHANNEL = "riyo_reminders"
+    private const val REQUEST = 4403
+    private const val LATE_LIMIT = 6 * 3_600_000L
+
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, ReminderReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun schedule(context: Context, reminders: Collection<com.riyo.app.domain.model.Reminder>, now: Long = System.currentTimeMillis()) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(intent(context))
+        val next = reminders.filter { it.kind == com.riyo.app.domain.model.ReminderKind.REMIND && it.remindAt > now }.minOfOrNull { it.remindAt } ?: return
+        am.setWindow(AlarmManager.RTC_WAKEUP, next, 5 * 60_000L, intent(context))
+    }
+
+    /** What the reminder says: who or what, from where. Never the message. */
+    fun line(n: com.riyo.app.domain.model.RiyoNotification): String = when {
+        n.conversation != null && n.event?.type?.isFinancial != true -> "${com.riyo.app.domain.engine.PrivacyPresentationPolicy.identity(n)} · ${n.appName}"
+        n.event != null -> "${n.event.type.label} · ${n.appName}"
+        else -> n.appName
+    }
+
+    suspend fun fire(context: Context) {
+        val c = (context.applicationContext as RiyoApplication).container
+        val now = System.currentTimeMillis()
+        val reminders = c.repository.observeReminders().first().values
+        val seen = c.settings.current().noticedDeclined
+        val due = reminders.filter {
+            it.kind == com.riyo.app.domain.model.ReminderKind.REMIND && it.remindAt <= now && now - it.remindAt <= LATE_LIMIT && "rem:${it.id}" !in seen
+        }
+        if (due.isNotEmpty() && Digest.canPost(context)) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders you set", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Only the reminders you asked for. Names the source, never the message."
+            })
+            due.forEach { r ->
+                val n = c.repository.get(r.notificationId) ?: return@forEach
+                val open = PendingIntent.getActivity(context, r.id.toInt(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                nm?.notify(5000 + (r.id % 1000).toInt(), NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_tile_mode)
+                    .setContentTitle("You asked to be reminded")
+                    .setContentText(line(n))
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_tile_mode)
+                        .setContentTitle("Riyo reminder").build())
+                    .build())
+            }
+        }
+        due.forEach { c.settings.declineNoticed("rem:${it.id}") }
+        schedule(context, reminders, now)
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext as RiyoApplication
+        app.container.appScope.launch { try { ReminderAlerts.fire(context) } finally { pending.finish() } }
+    }
+}

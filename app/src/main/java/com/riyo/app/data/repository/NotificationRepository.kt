@@ -403,7 +403,7 @@ class NotificationRepository(
     /**
      * "Remind me at …" (REMIND) or "Snooze until …" (SNOOZE). Replaces any earlier one for the item.
      * Returns false when the time has passed or the item is already resolved. Shown inside Riyo when
-     * due; a phone notification for it is Phase 3.
+     * due, and (Phase 5A) a REMIND also becomes one Riyo notification at its time (see ReminderAlerts).
      */
     suspend fun setReminder(id: Long, at: Long, kind: ReminderKind): Boolean {
         val e = dao.getById(id) ?: return false
@@ -780,6 +780,9 @@ class NotificationRepository(
     suspend fun deleteAllHistory() {
         dao.deleteAll()
         reminderDao.deleteAll()
+        // What notifications meant goes with them: the ledger is history too.
+        db.ledger().clearEvents()
+        db.ledger().clearSourceDays()
     }
 
     suspend fun resetLearning() {
@@ -798,6 +801,8 @@ class NotificationRepository(
             spaceDao.deleteAll()
             reminderDao.deleteAll()
             ruleLogDao.deleteAll()
+            db.ledger().clearEvents()
+            db.ledger().clearSourceDays()
         }
     }
 

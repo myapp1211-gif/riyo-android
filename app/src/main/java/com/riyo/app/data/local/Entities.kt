@@ -352,3 +352,35 @@ data class BehaviourExperimentEntity(
     val createdAt: Long,
     val updatedAt: Long,
 )
+
+/**
+ * Phase 5A: one real-world event (parcel, ride, trip, payment, meeting) that outlives notification
+ * retention. Content-free: kind, stage, app and times only; [memberIds] are notification ids.
+ */
+@Entity(tableName = "event_ledger", indices = [Index("updatedAt")])
+data class LedgerEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: String,
+    val stage: String,
+    val packageName: String,
+    val appName: String,
+    val startedAt: Long,
+    val updatedAt: Long,
+    val updates: Int,
+    val done: Boolean,
+    val memberIds: String,
+)
+
+/** Phase 5A: per source per day, how many notifications came and how many mattered. Counts only. */
+@Entity(tableName = "source_days", primaryKeys = ["day", "source"])
+data class SourceDayEntity(
+    val day: String,
+    val source: String,
+    val packageName: String,
+    val appName: String,
+    val label: String,
+    val isPerson: Boolean,
+    val received: Int,
+    val mattered: Int,
+    val updatedAt: Long,
+)

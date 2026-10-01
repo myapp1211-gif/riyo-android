@@ -32,8 +32,13 @@ class AppContainer(context: Context) {
     val apps: com.riyo.app.data.repository.AppInfoSource = com.riyo.app.data.repository.AndroidAppInfo(context)
     /** Phase 3C: goals and experiments the user chose (nothing here changes the phone by itself). */
     val change = com.riyo.app.data.repository.ChangeRepository(database, settings)
+    /** Phase 5A: the content-free ledger (events and per-source days) that outlives retention. */
+    val ledger = com.riyo.app.data.repository.LedgerRepository(database)
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Background upkeep (ledger, widget, alarms) must never crash the app: failures are logged and contained.
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        android.util.Log.w("Riyo", "Background task failed", e)
+    })
 }
 
 class RiyoApplication : Application() {
@@ -49,7 +54,14 @@ class RiyoApplication : Application() {
         // Phase 4F: keep the home-screen widget current (only when one exists), and keep the calm summary scheduled.
         container.appScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
-            container.repository.observeAll().debounce(1_500).collect { runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) } }
+            container.repository.observeAll().debounce(1_500).collect { items ->
+                runCatching { container.ledger.sync(items.filter { !it.isDemo }) }
+                runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
+            }
+        }
+        // Phase 5A: reminders you set reach you at their time.
+        container.appScope.launch {
+            container.repository.observeReminders().collect { r -> runCatching { com.riyo.app.service.ReminderAlerts.schedule(this@RiyoApplication, r.values) } }
         }
         container.appScope.launch {
             container.settings.settings.map { it.digestEnabled to it.digestHours }.distinctUntilChanged().collect { (on, hours) ->

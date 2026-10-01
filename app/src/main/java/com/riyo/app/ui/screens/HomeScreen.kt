@@ -468,6 +468,8 @@ private fun CardMenu(
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun say(msg: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) }
+    // A reminder reaches you as a notification, so ask for that permission when you set one (Android 13+).
+    val askPost = rememberNotifyPermission { }
     Box {
         IconButton(onClick = { open = true }) { Icon(RiyoIcons.More, "More actions") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -478,6 +480,7 @@ private fun CardMenu(
             Reminders.quickTimes(now).forEach { (label, at) ->
                 DropdownMenuItem(text = { Text("Remind me: ${label.lowercase()}") }, onClick = {
                     open = false
+                    askPost()
                     vm.remind(n.id, at, ReminderKind.REMIND) { ok ->
                         say(if (ok) "Riyo will bring this to the top of Now at ${formatTime(at)}" else "That time has passed")
                     }

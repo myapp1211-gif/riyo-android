@@ -15,8 +15,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
-        BehaviourGoalEntity::class, BehaviourExperimentEntity::class],
-    version = 10,
+        BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class],
+    version = 11,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -30,6 +30,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun ruleLog(): RuleLogDao
     abstract fun usage(): UsageDao
     abstract fun change(): ChangeDao
+    abstract fun ledger(): LedgerDao
 
     companion object {
         /**
@@ -238,7 +239,24 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+        /** v10 → v11 (Phase 5A): the content-free ledger. Two new tables; nothing existing changes. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS event_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kind TEXT NOT NULL,
+                       stage TEXT NOT NULL, packageName TEXT NOT NULL, appName TEXT NOT NULL, startedAt INTEGER NOT NULL,
+                       updatedAt INTEGER NOT NULL, updates INTEGER NOT NULL, done INTEGER NOT NULL, memberIds TEXT NOT NULL)"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_event_ledger_updatedAt ON event_ledger (updatedAt)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS source_days (day TEXT NOT NULL, source TEXT NOT NULL, packageName TEXT NOT NULL,
+                       appName TEXT NOT NULL, label TEXT NOT NULL, isPerson INTEGER NOT NULL, received INTEGER NOT NULL,
+                       mattered INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(day, source))"""
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
 
         const val NAME = "riyo.db"
 

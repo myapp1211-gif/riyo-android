@@ -394,3 +394,34 @@ interface ChangeDao {
     @Query("DELETE FROM behaviour_experiments")
     suspend fun deleteAllExperiments()
 }
+
+/** Phase 5A: the content-free ledger (events and per-source days). */
+@Dao
+interface LedgerDao {
+    @Query("SELECT * FROM event_ledger WHERE updatedAt >= :since ORDER BY updatedAt DESC")
+    suspend fun eventsSince(since: Long): List<LedgerEventEntity>
+
+    @Query("SELECT * FROM event_ledger WHERE updatedAt >= :since ORDER BY updatedAt DESC")
+    fun observeEventsSince(since: Long): Flow<List<LedgerEventEntity>>
+
+    @Insert
+    suspend fun insertEvent(e: LedgerEventEntity): Long
+
+    @Update
+    suspend fun updateEvent(e: LedgerEventEntity)
+
+    @Query("SELECT * FROM source_days WHERE day >= :since")
+    suspend fun sourceDaysSince(since: String): List<SourceDayEntity>
+
+    @Query("SELECT * FROM source_days WHERE day >= :since")
+    fun observeSourceDaysSince(since: String): Flow<List<SourceDayEntity>>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertSourceDays(rows: List<SourceDayEntity>)
+
+    @Query("DELETE FROM event_ledger")
+    suspend fun clearEvents()
+
+    @Query("DELETE FROM source_days")
+    suspend fun clearSourceDays()
+}

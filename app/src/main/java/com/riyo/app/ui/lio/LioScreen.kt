@@ -98,6 +98,7 @@ fun LioScreen(nav: Nav) {
     var open by remember { mutableStateOf<Long?>(null) }
     var rateFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var confirmForget by remember { mutableStateOf(false) }
+    var capturing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
@@ -117,6 +118,8 @@ fun LioScreen(nav: Nav) {
                 }
             }
             if (!ui.loaded) return@LazyColumn
+            // Log a moment: works whether or not Lio's questions are on. Only what you choose is kept.
+            item(key = "log") { LogMomentInvite(firstTime = ui.memories.isEmpty()) { capturing = true } }
             if (!ui.enabled) item(key = "intro") {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(LioGreen.copy(alpha = 0.12f)).padding(18.dp)) {
                     Text("Riyo does the remembering. You give it meaning.", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
@@ -144,9 +147,10 @@ fun LioScreen(nav: Nav) {
             } else if (ui.enabled) item(key = "none") {
                 Text("Nothing to ask about right now. Lio looks again whenever Riyo opens.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
-            if (ui.memories.isNotEmpty()) {
-                item(key = "remembered") { RiyoSectionHeader("Remembered", count = ui.memories.size) }
-                items(ui.memories, key = { "m${it.id}" }) { m -> MemoryRow(m) { open = m.id } }
+            if (ui.memories.isNotEmpty()) item(key = "moments") { MomentConstellation(ui.memories) { m -> open = m.id } }
+            item(key = "privacy") {
+                Text("Your privacy controls", style = MaterialTheme.typography.labelLarge, color = c.textMuted,
+                    modifier = Modifier.padding(start = 4.dp, top = RiyoSpacing.l).semantics { heading() })
             }
             item(key = "signals") {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) {
@@ -170,6 +174,7 @@ fun LioScreen(nav: Nav) {
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        if (capturing) MomentCapture(onBack = { capturing = false }, onRemember = { m, words, again -> vm.log(m, words, again) })
     }
 
     why?.let { cand ->
@@ -199,21 +204,6 @@ private fun SignalLine(title: String, body: String, on: Boolean, enabled: Boolea
     }
 }
 
-@Composable
-private fun MemoryRow(m: LioMemory, onClick: () -> Unit) {
-    val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(LioGreen.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) { Text(m.experienceType.emoji, fontSize = 17.sp) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(listOfNotNull(m.experienceType.label, m.placeLabel).joinToString(" · "), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text(Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt) + (m.durationMin?.let { " · " + Words.duration(it * 60_000L) } ?: ""),
-                style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-        }
-        m.rating?.let { Text(it.emoji, fontSize = 16.sp) }
-    }
-}
-
 /** "Why am I seeing this?": the observed evidence and the named reasons, with their weight. No fake percentages. */
 @Composable
 private fun WhySheet(cand: MomentCandidate) {
@@ -238,20 +228,35 @@ private fun WhySheet(cand: MomentCandidate) {
 private fun MemorySheet(m: LioMemory, vm: LioViewModel, onForget: () -> Unit) {
     val c = RiyoTheme.colors
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
-        Text("${m.experienceType.emoji} ${m.experienceType.label}", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.riyo.app.ui.design.RiyoIcon(m.glyph(), LioGreen, size = 26.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(m.title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+        }
         Text(listOfNotNull(m.placeLabel, Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt)).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        m.notes?.let { Spacer(Modifier.height(8.dp)); Text("“$it”", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary) }
         Presence.sentence(m)?.let { Spacer(Modifier.height(6.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
-        Section("WHAT IT WAS")
-        Chips(ExperienceType.entries, { it == m.experienceType }, { "${it.emoji} ${it.label}" }) { vm.setType(m.id, it) }
-        Section("HOW WAS IT?")
-        Chips(Rating.entries, { it == m.rating }, { "${it.emoji} ${it.label}" }) { vm.rate(m.id, if (it == m.rating) null else it) }
-        Section("WOULD YOU DO IT AGAIN?")
-        Chips(RepeatIntent.entries, { it == m.repeatIntent }, { it.label }) { vm.setRepeat(m.id, if (it == m.repeatIntent) null else it) }
-        Section("WHAT MADE IT GOOD? (OPTIONAL)")
-        Chips(ValueTag.entries, { it in m.valueTags }, { it.label }) { t -> vm.setTags(m.id, if (t in m.valueTags) m.valueTags - t else m.valueTags + t) }
-        Spacer(Modifier.height(14.dp))
-        Text("Remembered because you confirmed it. Noticed from: ${m.evidenceSummary.ifBlank { "your answer" }}.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        if (m.meaning != null) {
+            // A moment you logged: what it meant, and whether you'd do it again. No ratings, no tags: a moment, not a review.
+            Section("WHAT IT WAS")
+            Chips(com.riyo.app.domain.lio.MomentMeaning.entries, { it == m.meaning }, { it.label }) { vm.setMeaning(m.id, it) }
+            Section("WOULD YOU DO IT AGAIN?")
+            Chips(againLabels.map { it.first }, { it == m.repeatIntent }, { r -> againLabels.first { it.first == r }.second }) { vm.setRepeat(m.id, if (it == m.repeatIntent) null else it) }
+            Spacer(Modifier.height(14.dp))
+            Text("You logged this yourself: confirmed by you, the highest trust Riyo has. It glows on Trio.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        } else {
+            Section("WHAT IT WAS")
+            Chips(ExperienceType.entries, { it == m.experienceType }, { "${it.emoji} ${it.label}" }) { vm.setType(m.id, it) }
+            Section("HOW WAS IT?")
+            Chips(Rating.entries, { it == m.rating }, { "${it.emoji} ${it.label}" }) { vm.rate(m.id, if (it == m.rating) null else it) }
+            Section("WOULD YOU DO IT AGAIN?")
+            Chips(RepeatIntent.entries, { it == m.repeatIntent }, { it.label }) { vm.setRepeat(m.id, if (it == m.repeatIntent) null else it) }
+            Section("WHAT MADE IT GOOD? (OPTIONAL)")
+            Chips(ValueTag.entries, { it in m.valueTags }, { it.label }) { t -> vm.setTags(m.id, if (t in m.valueTags) m.valueTags - t else m.valueTags + t) }
+            Spacer(Modifier.height(14.dp))
+            Text("Remembered because you confirmed it. Noticed from: ${m.evidenceSummary.ifBlank { "your answer" }}.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
         RiyoTertiaryButton("Forget this moment", onForget)
     }
 }

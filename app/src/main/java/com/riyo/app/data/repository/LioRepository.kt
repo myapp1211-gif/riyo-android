@@ -22,6 +22,7 @@ import com.riyo.app.domain.lio.LioPrefs
 import com.riyo.app.domain.lio.LioSignals
 import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.MomentEvidence
+import com.riyo.app.domain.lio.MomentMeaning
 import com.riyo.app.domain.lio.PaymentSignal
 import com.riyo.app.domain.lio.PlaceCategory
 import com.riyo.app.domain.lio.Rating
@@ -151,6 +152,19 @@ class LioRepository(
         return c
     }
 
+    /**
+     * "Log a moment": something you chose to remember, in a few seconds. Only its meaning is needed;
+     * your words and "would you do it again" are optional. No place, no photo, nothing inferred: it is
+     * USER_CONFIRMED and timed now. Works whether or not Lio's questions are on.
+     */
+    suspend fun log(meaning: MomentMeaning, words: String? = null, again: RepeatIntent? = null, now: Long = System.currentTimeMillis()): Long =
+        dao.insertMemory(LioMemory(start = now, end = now, placeKey = null, placeLabel = null, experienceType = ExperienceType.OTHER, category = null,
+            repeatIntent = again, notes = words?.trim()?.take(MAX_WORDS)?.ifBlank { null }, evidenceSummary = "",
+            confirmationSource = ConfirmationSource.MANUAL, createdAt = now, updatedAt = now, meaning = meaning).toEntity())
+
+    suspend fun setMeaning(memoryId: Long, m: MomentMeaning) = editMemory(memoryId) { it.copy(meaning = m) }
+    suspend fun setWords(memoryId: Long, words: String?) = editMemory(memoryId) { it.copy(notes = words?.trim()?.take(MAX_WORDS)?.ifBlank { null }) }
+
     // ---------------------------------------------------------------- value loop + forgetting
 
     suspend fun rate(memoryId: Long, rating: Rating?) = editMemory(memoryId) { it.copy(rating = rating) }
@@ -190,12 +204,15 @@ class LioRepository(
     private fun LioMemoryEntity.toDomain() = LioMemory(id, start, end, placeKey, placeLabel, enumOr(experienceType, ExperienceType.OTHER),
         category?.let { enumOr(it, PlaceCategory.OTHER) }, valueTags.split(',').filter { it.isNotBlank() }.mapNotNull { runCatching { ValueTag.valueOf(it) }.getOrNull() }.toSet(),
         rating?.let { enumOr(it, Rating.OKAY) }, repeatIntent?.let { enumOr(it, RepeatIntent.MAYBE) }, notes, evidenceSummary,
-        enumOr(confirmationSource, ConfirmationSource.MANUAL), phoneActiveMin, unlocks, createdAt, updatedAt)
+        enumOr(confirmationSource, ConfirmationSource.MANUAL), phoneActiveMin, unlocks, createdAt, updatedAt,
+        meaning?.let { runCatching { MomentMeaning.valueOf(it) }.getOrNull() })
 
     private fun LioMemory.toEntity() = LioMemoryEntity(id, start, end, placeKey, placeLabel, experienceType.name, category?.name,
-        valueTags.joinToString(",") { it.name }, rating?.name, repeatIntent?.name, notes, evidenceSummary, confirmationSource.name, phoneActiveMin, unlocks, createdAt, updatedAt)
+        valueTags.joinToString(",") { it.name }, rating?.name, repeatIntent?.name, notes, evidenceSummary, confirmationSource.name, phoneActiveMin, unlocks, createdAt, updatedAt, meaning?.name)
 
     companion object {
+        /** A moment, not a journal entry. */
+        const val MAX_WORDS = 280
         private const val HOUR = 3_600_000L
         private const val DAY = 24 * HOUR
         private const val F = "\u001F"

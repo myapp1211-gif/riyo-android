@@ -132,8 +132,41 @@ data class LioMemory(
     val unlocks: Int? = null,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    /** What the moment meant, when you logged it yourself ("Log a moment"). Null for answered questions. */
+    val meaning: MomentMeaning? = null,
 ) {
     val durationMin: Int? get() = ((end - start) / 60_000L).toInt().takeIf { it >= 5 }
+    /** You logged it yourself, not in answer to a question Lio asked. */
+    val createdFromManualLog: Boolean get() = confirmationSource == ConfirmationSource.MANUAL
+    /** Every memory is something you said happened: the highest trust Riyo has. */
+    val evidence: Evidence get() = Evidence.USER_CONFIRMED
+    /** The name it goes by: its meaning when you logged it, otherwise what it was. */
+    val title: String get() = meaning?.label ?: experienceType.label
+}
+
+/**
+ * How Riyo knows something. Three levels that never mix: a guess never silently becomes a memory.
+ * OBSERVED "Paid at a café at 7:42 PM" · INFERRED "may have been a coffee break" · USER_CONFIRMED "Coffee reset".
+ */
+enum class Evidence { OBSERVED, INFERRED, USER_CONFIRMED }
+
+/**
+ * What a moment you logged meant. A small, deliberate set (not thirty categories); add to the end
+ * to extend it. Each one lights its own branch on Trio.
+ */
+enum class MomentMeaning(val label: String, val hint: String) {
+    PAUSE("Pause", "a pause in the day"),
+    CONNECTION("Connection", "time with someone"),
+    FAMILY("Family", "time with family"),
+    JOY("Joy", "something that felt good"),
+    HEALTH("Health", "looking after your body"),
+    LEARNING("Learning", "something you learned"),
+    ACHIEVEMENT("Achievement", "something you did"),
+    EXPLORE("Explore", "somewhere new"),
+    CREATE("Create", "something you made"),
+    WORK("Work", "work that mattered"),
+    PEACE("Peace", "a quiet, settled moment"),
+    OTHER("Something else", "a moment of your own"),
 }
 
 /** User choices about what Lio may use. */

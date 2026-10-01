@@ -78,9 +78,10 @@ class AccessUiTest {
         start()
         compose.onAllNodes(hasText("Trio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
-        runCatching { compose.waitUntil(10_000) { allText().any { it.startsWith("See what changed") } } }
-        assertTrue(allText().any { it.startsWith("See what changed") })
-        assertTrue(allText().any { it.startsWith("Replay today") })
+        runCatching { compose.waitUntil(10_000) { allText().contains("Grow your Trio") } }
+        val t = allText()
+        assertTrue(t.contains("Grow your Trio")); assertTrue(t.contains("Read your tree"))
+        assertFalse("one action under the tree", t.any { it.startsWith("See what changed") || it.startsWith("Replay today") })
         compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         assertTrue(allText().any { it.startsWith("Use my location") })

@@ -68,7 +68,7 @@ class TrioPalette private constructor(
     val skyTop: Color, val skyMid: Color, val skyLow: Color, val horizon: Color, val horizonLow: Color, val deep: Color,
     val star: Color, val orbGlow: Color, val orb: Color,
     val ridges: List<Color>, val groundTop: Color, val groundMid: Color,
-    /** Glow and energy (trunk, roots, pond light). */
+    /** Glow and energy (trunk, roots, the light of rest). */
     val cyan: Color, val teal: Color, val violet: Color, val magenta: Color, val gold: Color,
     val bark: Color, val barkMid: Color, val barkHi: Color, val limb: Color, val rootWood: Color,
     val pondDeep: Color, val pondMid: Color,
@@ -136,7 +136,6 @@ class TreeArt internal constructor(
     val stars: List<Triple<Offset, Float, Float>>,
     val ridges: List<Pair<Path, Color>>, val pillars: List<Path>, val falls: List<Pair<Offset, Float>>,
     val plants: List<Triple<Offset, Color, Float>>,
-    val pond: Offset, val pondRx: Float, val pondRy: Float,
     val motes: List<Triple<Offset, Color, Float>>,
     val crownGlows: List<Triple<Offset, Color, Float>> = emptyList(),
 )
@@ -277,9 +276,12 @@ fun buildTree(scene: TrioScene, w: Float, h: Float, seed: Long, pal: TrioPalette
         val n = scene.crystals.size
         val t = if (under.isEmpty()) Offset(crown.x + (i - n / 2f) * w * 0.08f, crown.y + cry * 0.8f)
             else under[((i + 0.5f) * under.size / n).toInt().coerceIn(0, under.size - 1)].first
-        val anchor = Offset(t.x, t.y)
-        val drop = h * (0.035f + 0.10f * Random(c.id.hashCode().toLong() * 7919L).nextFloat())
-        val s = w * 0.019f
+        // Before the tree has branches, a moment is a small light hovering beside the sprout.
+        val sprout = limbs.isEmpty()
+        val anchor = if (sprout) Offset(base.x + (i - (n - 1) / 2f) * w * 0.07f, base.y - h * 0.11f) else Offset(t.x, t.y)
+        val drop = if (sprout) h * 0.02f * Random(c.id.hashCode().toLong() * 7919L).nextFloat()
+            else h * (0.035f + 0.10f * Random(c.id.hashCode().toLong() * 7919L).nextFloat())
+        val s = w * (if (sprout) 0.014f else 0.019f)
         val center = Offset(anchor.x, anchor.y + drop)
         val gem = Path().apply {
             moveTo(center.x, center.y - s * 1.5f); lineTo(center.x + s * 0.62f, center.y - s * 0.45f); lineTo(center.x + s * 0.55f, center.y + s * 0.7f)
@@ -335,7 +337,7 @@ fun buildTree(scene: TrioScene, w: Float, h: Float, seed: Long, pal: TrioPalette
     }
     return TreeArt(w, h, ground, base, trunkTop, tw, crown, crx, cry, trunk, energy, bark, limbs, limbEnergy, tips,
         foliagePaths.zip(foliageColors), clusters, crystals, roots, trails, stars, ridges, emptyList(), falls, plants,
-        Offset(w * 0.77f, ground + h * 0.085f), w * 0.16f, h * 0.022f, motes, crownGlows)
+        motes, crownGlows)
 }
 
 // ---------------------------------------------------------------- taps
@@ -344,7 +346,6 @@ sealed class TrioHit {
     data class Cluster(val cluster: LeafCluster) : TrioHit()
     data class Moment(val crystal: Crystal) : TrioHit()
     data class Part(val part: TreePart) : TrioHit()
-    object Pond : TrioHit()
 }
 
 fun hitTree(a: TreeArt, x: Float, y: Float): TrioHit {
@@ -352,7 +353,6 @@ fun hitTree(a: TreeArt, x: Float, y: Float): TrioHit {
         ?.let { return TrioHit.Moment(it.crystal) }
     a.clusters.minByOrNull { hypot(it.anchor.x - x, it.anchor.y - y) }?.takeIf { hypot(it.anchor.x - x, it.anchor.y - y) <= it.radius + 22f }
         ?.let { return TrioHit.Cluster(it.cluster) }
-    if (((x - a.pond.x) / a.pondRx).let { it * it } + ((y - a.pond.y) / (a.pondRy * 2.2f)).let { it * it } <= 1f) return TrioHit.Pond
     if (y > a.ground) return TrioHit.Part(TreePart.ROOTS)
     if (abs(x - a.base.x) < a.trunkWidth * 1.1f && y in a.trunkTop.y..a.ground) return TrioHit.Part(TreePart.TRUNK)
     return TrioHit.Part(TreePart.SKY)
@@ -440,31 +440,21 @@ private fun DrawScope.drawWorld(a: TreeArt, scene: TrioScene, t: Float, glow: Fl
         drawCircle(c.copy(alpha = 0.85f * pulse), radius = r, center = p)
     }
 
-    // Roots: dark wood with light in it; steadier rhythm, steadier glow. Light travels along a few.
+    // Roots: dark wood with light in it. Steadier rhythm, steadier glow; rest is the light that travels
+    // along them (more rest against your usual, brighter and slower). The ground stays one continuous
+    // landscape: no pond, platform or patch.
     val rootGlow = (scene.roots ?: 0.35f).coerceIn(0.2f, 1f)
+    val restLight = (scene.rest ?: 0.35f).coerceIn(0.15f, 1f)
     a.roots.forEach { (p, wd) ->
         drawPath(p, pal.cyan.copy(alpha = 0.16f * rootGlow * glow), style = Stroke(width = wd * 3.2f, cap = StrokeCap.Round), blendMode = pal.glow)
         drawPath(p, pal.rootWood, style = Stroke(width = wd, cap = StrokeCap.Round))
         drawPath(p, pal.cyan.copy(alpha = 0.55f * rootGlow), style = Stroke(width = wd * 0.35f, cap = StrokeCap.Round))
     }
     a.rootTrails.forEachIndexed { i, pts ->
-        val f = ((t / 6.28f) * 0.8f + i * 0.33f) % 1f
+        val f = ((t / 6.28f) * (1f - 0.4f * restLight) + i * 0.33f) % 1f
         val p = pts[(f * (pts.size - 1)).toInt()]
-        drawCircle(pal.cyan.copy(alpha = 0.5f * rootGlow), radius = 8f, center = p, blendMode = pal.glow)
-        drawCircle(Color.White.copy(alpha = 0.8f * rootGlow), radius = 2f, center = p)
-    }
-
-    // The pond (rest): larger and brighter when the estimated rest window is near or above usual.
-    val rest = scene.rest ?: 0.35f
-    val prx = a.pondRx * (0.75f + 0.4f * rest); val pry = a.pondRy * (0.85f + 0.35f * rest)
-    drawOval(pal.pondDeep, topLeft = Offset(a.pond.x - prx, a.pond.y - pry), size = Size(prx * 2, pry * 2))
-    drawOval(Brush.radialGradient(listOf(pal.cyan.copy(alpha = 0.6f + 0.25f * rest), pal.pondMid.copy(alpha = 0.5f), pal.pondDeep.copy(alpha = 0.6f)), center = a.pond, radius = prx),
-        topLeft = Offset(a.pond.x - prx, a.pond.y - pry), size = Size(prx * 2, pry * 2))
-    drawOval(Brush.radialGradient(listOf(pal.cyan.copy(alpha = 0.3f * glow), Color.Transparent), center = a.pond, radius = prx * 1.5f),
-        topLeft = Offset(a.pond.x - prx * 1.5f, a.pond.y - pry * 2.5f), size = Size(prx * 3, pry * 5), blendMode = pal.glow)
-    repeat(2) { k ->
-        val f = ((t / 6.28f) + k * 0.5f) % 1f
-        drawOval(Color.White.copy(alpha = 0.35f * (1 - f)), topLeft = Offset(a.pond.x - prx * f, a.pond.y - pry * f), size = Size(prx * 2 * f, pry * 2 * f), style = Stroke(1.4f))
+        drawCircle(pal.cyan.copy(alpha = 0.55f * restLight), radius = 6f + 5f * restLight, center = p, blendMode = pal.glow)
+        drawCircle(Color.White.copy(alpha = 0.85f * restLight), radius = 2f, center = p)
     }
 
     // Day one: only roots and a sprout. The tree grows from here as Riyo comes to know your days.
@@ -481,6 +471,15 @@ private fun DrawScope.drawWorld(a: TreeArt, scene: TrioScene, t: Float, glow: Fl
                 quadraticTo(tip.x + s * w * 0.04f, tip.y + h * 0.006f, tip.x, tip.y); close()
             }
             drawPath(leaf, pal.teal.copy(alpha = 0.9f))
+        }
+        // Moments you remembered: small lights by the sprout, gently breathing. Not growth: light.
+        a.crystals.forEach { c ->
+            val p = Offset(c.center.x, c.center.y + sin(t * 0.8f + c.phase) * c.size * 0.4f)
+            val hollow = c.crystal.provenance == Provenance.INFERRED
+            drawCircle(Brush.radialGradient(listOf(c.color.copy(alpha = (if (hollow) 0.18f else 0.5f) * glow), Color.Transparent), center = p, radius = c.size * 2.8f),
+                radius = c.size * 2.8f, center = p)
+            if (hollow) drawCircle(c.color.copy(alpha = 0.7f), radius = c.size * 0.55f, center = p, style = Stroke(1.2f))
+            else { drawCircle(c.color, radius = c.size * 0.55f, center = p); drawCircle(Color.White.copy(alpha = 0.8f), radius = c.size * 0.22f, center = p) }
         }
         return
     }
@@ -555,8 +554,10 @@ private fun DrawScope.drawFocus(a: TreeArt, area: com.riyo.app.domain.life.LifeA
     val ring = pal.gold.copy(alpha = 0.45f + 0.4f * glow)
     fun around(c: Offset, r: Float) = drawCircle(ring, radius = r, center = c, style = Stroke(width = 3f))
     when (area) {
-        com.riyo.app.domain.life.LifeArea.REST -> drawOval(ring, topLeft = Offset(a.pond.x - a.pondRx * 1.25f, a.pond.y - a.pondRy * 1.9f),
-            size = Size(a.pondRx * 2.5f, a.pondRy * 3.8f), style = Stroke(width = 3f))
+        // Rest is the light travelling along the roots: trace those paths.
+        com.riyo.app.domain.life.LifeArea.REST -> a.rootTrails.forEach { pts ->
+            pts.forEachIndexed { i, p -> if (i % 4 == 0) drawCircle(ring, radius = 3.5f, center = p) }
+        }
         com.riyo.app.domain.life.LifeArea.RHYTHM -> {
             a.roots.forEach { (p, wd) -> drawPath(p, ring, style = Stroke(width = wd * 0.9f, cap = StrokeCap.Round)) }
             drawPath(a.trunk, ring, style = Stroke(width = 3f))

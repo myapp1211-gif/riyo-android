@@ -69,6 +69,9 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     fun setRepeat(memoryId: Long, r: RepeatIntent?) = viewModelScope.launch { c.lio.setRepeat(memoryId, r) }
     fun setTags(memoryId: Long, t: Set<ValueTag>) = viewModelScope.launch { c.lio.setTags(memoryId, t) }
     fun setType(memoryId: Long, t: ExperienceType) = viewModelScope.launch { c.lio.setType(memoryId, t) }
+    fun setMeaning(memoryId: Long, m: com.riyo.app.domain.lio.MomentMeaning) = viewModelScope.launch { c.lio.setMeaning(memoryId, m) }
+    /** Log a moment: USER_CONFIRMED, timed now, kept on this phone. Trio picks it up on its next look. */
+    fun log(m: com.riyo.app.domain.lio.MomentMeaning, words: String?, again: RepeatIntent?) = viewModelScope.launch { c.lio.log(m, words, again) }
     fun forget(m: LioMemory, onDone: (undo: () -> Unit) -> Unit) = viewModelScope.launch {
         c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { c.lio.restore(gone) } } }
     }

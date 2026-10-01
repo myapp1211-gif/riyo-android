@@ -31,7 +31,7 @@ class HealthRationaleActivity : ComponentActivity() {
                     Text("How Riyo uses Health Connect", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
                     listOf(
                         "Riyo reads only three things, and only if you allow each one: your sleep, your steps and your exercise sessions.",
-                        "It reads daily totals to shape Trio: the pond and roots (rest and rhythm) and the body branch (movement). It compares you only with your own usual.",
+                        "It reads daily totals to shape Trio: the roots and the light along them (rhythm and rest) and the body branch (movement). It compares you only with your own usual.",
                         "It never writes to Health Connect, never reads heart rate or other health data, and never diagnoses anything.",
                         "Everything stays on this phone. Riyo has no internet permission, so this data cannot leave it.",
                         "It's kept with Trio's history and removed when you clear Trio history or turn this off in Health Connect.",

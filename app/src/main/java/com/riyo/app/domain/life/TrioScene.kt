@@ -51,7 +51,7 @@ data class TrioScene(
     val crystals: List<Crystal>,
     /** 0..1 steadiness of your rhythm (roots), null = not measured yet. */
     val roots: Float?,
-    /** 0..1 rest window against your usual (pond), null = not measured yet. */
+    /** 0..1 rest window against your usual (the light along the roots), null = not measured yet. */
     val rest: Float?,
     val mood: TreeMood,
     /** 0..1 how far the tree has grown: days Riyo has known you (full at about [TrioScenes.FULL_DAYS]). Never shrinks for a hard week. */

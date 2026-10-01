@@ -93,7 +93,6 @@ class LivingTreeTest {
         assertEquals(TrioHit.Moment(gem.crystal), hitTree(a, gem.center.x, gem.center.y))
         val cl = a.clusters.first { it.cluster.current }
         assertEquals(TrioHit.Cluster(cl.cluster), hitTree(a, cl.anchor.x, cl.anchor.y))
-        assertEquals(TrioHit.Pond, hitTree(a, a.pond.x, a.pond.y))
         assertEquals(TrioHit.Part(TreePart.SKY), hitTree(a, 20f, 20f))
         assertEquals(TrioHit.Part(TreePart.ROOTS), hitTree(a, a.base.x - 300f, a.ground + 120f))
         // Every cluster sits in the crown, never on the screen's edge.

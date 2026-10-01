@@ -208,6 +208,43 @@ object RiyoGlyphs {
     val Hide = g("hide", L(EYE), L("M4 4L20 20"))
 }
 
+/**
+ * Lio's moment icons: one continuous line each, soft and organic, drawn in one colour. Not emoji and
+ * not reactions: a quiet silhouette that lights up when chosen.
+ */
+object MomentGlyphs {
+    /** A cup with a breath of steam. */
+    val Pause = g("m_pause", L("M5 9.5H15.5V13.5C15.5 16.3 13.3 18.5 10.5 18.5H10C7.2 18.5 5 16.3 5 13.5Z"),
+        L("M15.5 10.5H16.8C18.3 10.5 19.3 11.5 19.3 12.8S18.3 15 16.8 15H15.5"), L("M8.6 3.8C7.9 4.9 9.3 5.5 8.6 6.6"), L("M11.8 3.8C11.1 4.9 12.5 5.5 11.8 6.6"))
+    /** Two lives overlapping. */
+    val Connection = g("m_connection", L(circle(9.2f, 12f, 5.2f)), L(circle(14.8f, 12f, 5.2f)))
+    /** A home with a heart for a door. */
+    val Family = g("m_family", L("M4 11L12 4.5L20 11"), L("M6.5 9.3V18.5C6.5 19.1 6.9 19.5 7.5 19.5H16.5C17.1 19.5 17.5 19.1 17.5 18.5V9.3"),
+        L("M12 17C12 17 9.5 15.5 9.5 13.8C9.5 13 10.1 12.4 10.9 12.4C11.4 12.4 11.8 12.7 12 13.1C12.2 12.7 12.6 12.4 13.1 12.4C13.9 12.4 14.5 13 14.5 13.8C14.5 15.5 12 17 12 17Z", 1.5f))
+    /** A small sun opening. */
+    val Joy = g("m_joy", L(circle(12f, 12f, 3.6f)), L("M12 3.5V5.5"), L("M12 18.5V20.5"), L("M3.5 12H5.5"), L("M18.5 12H20.5"),
+        L("M6 6L7.4 7.4"), L("M16.6 16.6L18 18"), L("M6 18L7.4 16.6"), L("M16.6 7.4L18 6"))
+    /** A heart carrying a pulse. */
+    val Health = g("m_health", L("M12 19.5C12 19.5 4 14.9 4 9.4C4 6.9 5.9 5 8.4 5C9.9 5 11.2 5.8 12 7C12.8 5.8 14.1 5 15.6 5C18.1 5 20 6.9 20 9.4C20 14.9 12 19.5 12 19.5Z"),
+        L("M7.5 11.5H9.6L10.8 9.3L12.8 13.6L14 11.5H16.5", 1.5f))
+    /** An open book. */
+    val Learning = g("m_learning", L("M12 7C10.4 5.7 8 5 4.5 5V17.5C8 17.5 10.4 18.2 12 19.5"), L("M12 7C13.6 5.7 16 5 19.5 5V17.5C16 17.5 13.6 18.2 12 19.5"), L("M12 7V19.5"))
+    /** A summit and its flag. */
+    val Achievement = g("m_achievement", L("M3.5 19.5L9.3 10L12.6 15L15 11.5L20.5 19.5Z"), L("M15 11.5V4.5"), L("M15 4.8L18.6 6.3L15 7.8"))
+    /** A compass. */
+    val Explore = g("m_explore", L(circle(12f, 12f, 8.2f)), L("M14.9 9.1L13.3 13.3L9.1 14.9L10.7 10.7Z"))
+    /** A brush and its stroke. */
+    val Create = g("m_create", L("M9.4 14.6L17.9 6.1C18.6 5.4 19.6 5.4 20.2 6S20.8 7.6 20.1 8.3L11.6 16.8"),
+        L("M9.4 14.6C7.6 14.6 6.4 15.8 6.2 17.6C6.1 18.6 5.2 19.3 4 19.4C5.2 20.4 7.4 20.6 9 19.8C10.4 19.1 11.6 17.9 11.6 16.8C11.6 15.6 10.6 14.6 9.4 14.6Z"))
+    /** A satchel. */
+    val Work = g("m_work", L("M4.5 9.5C4.5 8.4 5.4 7.5 6.5 7.5H17.5C18.6 7.5 19.5 8.4 19.5 9.5V17.5C19.5 18.6 18.6 19.5 17.5 19.5H6.5C5.4 19.5 4.5 18.6 4.5 17.5Z"),
+        L("M9 7.5V6.3C9 5.3 9.8 4.5 10.8 4.5H13.2C14.2 4.5 15 5.3 15 6.3V7.5"), L("M4.5 12.5C9.3 14.3 14.7 14.3 19.5 12.5"))
+    /** A single leaf. */
+    val Peace = g("m_peace", L("M5 19C5 11.2 10.2 5.4 19 5C19 13.6 13.6 19 5 19Z"), L("M5 19L13.2 10.8"))
+    /** A four-point light. */
+    val Other = g("m_other", L("M12 4C12.6 8.6 15.4 11.4 20 12C15.4 12.6 12.6 15.4 12 20C11.4 15.4 8.6 12.6 4 12C8.6 11.4 11.4 8.6 12 4Z"))
+}
+
 /** Inline duotone vectors for Material's Icon(): `Icon(RiyoIcons.Check, …)`. */
 object RiyoIcons {
     val Home get() = RiyoGlyphs.Home.vector

@@ -61,7 +61,7 @@ open class TrioScreenShots {
         compose.onAllNodes(hasText("A restorative week")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(3_000)
         runCatching { compose.waitUntil(5_000) { compose.onAllNodes(hasText("Back to my tree")).fetchSemanticsNodes().isNotEmpty() } }
-        runCatching { compose.waitUntil(8_000) { compose.onAllNodes(hasText("Something changed recently.")).fetchSemanticsNodes().isNotEmpty() } }
+        runCatching { compose.waitUntil(8_000) { compose.onAllNodes(hasText("Grow your Trio")).fetchSemanticsNodes().isNotEmpty() } }
         compose.mainClock.advanceTimeBy(1_500)
         shot("trio_demo_month_" + if (dark) "dark" else "light")
         compose.onAllNodes(hasContentDescription("How Trio works")).onFirst().performClick()

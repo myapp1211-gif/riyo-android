@@ -527,4 +527,6 @@ data class LioMemoryEntity(
     val unlocks: Int?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** v16: what a moment you logged meant (MomentMeaning name); null for answered questions. */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val meaning: String? = null,
 )

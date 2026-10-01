@@ -49,7 +49,7 @@ enum class AccessKind(
         "Your sleep and movement", "Let Trio see real sleep, steps and exercise",
         what = "From Health Connect, only what you allow: sleep sessions, steps and exercise sessions, as daily totals.",
         why = "So Trio's rest, rhythm and movement are measured, not estimated from your phone.",
-        where = "Trio (pond, roots, body branch) and \"Your tree, in words\".",
+        where = "Trio (roots, the light along them, body branch) and \"Your tree, in words\".",
         privacy = "Read on this phone, never written, never sent anywhere. No heart rate. Riyo never diagnoses.",
         permission = null,
     ),

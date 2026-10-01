@@ -4,6 +4,7 @@ import com.riyo.app.domain.behaviour.SrioText
 import com.riyo.app.domain.lio.CandidateState
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.LioMemory
+import com.riyo.app.domain.lio.MomentMeaning
 import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.ValueTag
 import com.riyo.app.domain.people.LifeMoment
@@ -24,8 +25,8 @@ import java.time.ZoneId
  * it says so (TRIO DATA GAP, see docs/TRIO_VISUAL_REFINEMENT_REPORT.md).
  */
 
-enum class LifeZoom(val label: String, val days: Long?) {
-    DAY("Day", 1), WEEK("Week", 7), MONTH("Month", 30), YEAR("Year", 365), LIFE("Life", null)
+enum class LifeZoom(val label: String, val days: Long?, val span: String) {
+    DAY("Day", 1, "today"), WEEK("Week", 7, "this week"), MONTH("Month", 30, "this month"), YEAR("Year", 365, "this year"), LIFE("Life", null, "so far")
 }
 
 /** Where something Trio shows comes from. Shown, so an estimate never reads as a fact. */
@@ -107,12 +108,27 @@ object TrioView {
     // ------------------------------------------------------------------ lights (life events)
 
     private fun kindOf(m: LioMemory): LightKind = when {
+        m.meaning != null -> kindOf(m.meaning)
         ValueTag.PEOPLE in m.valueTags -> LightKind.CONNECTION
         ValueTag.ACHIEVEMENT in m.valueTags -> LightKind.ACHIEVEMENT
         ValueTag.LEARNING in m.valueTags -> LightKind.LEARNING
         ValueTag.HEALTH in m.valueTags -> LightKind.HEALTH
         ValueTag.EXPLORATION in m.valueTags -> LightKind.EXPLORATION
         else -> kindOf(m.experienceType)
+    }
+
+    /** A moment you logged lights the branch of what it meant. */
+    fun kindOf(m: MomentMeaning): LightKind = when (m) {
+        MomentMeaning.CONNECTION -> LightKind.CONNECTION
+        MomentMeaning.FAMILY -> LightKind.FAMILY
+        MomentMeaning.HEALTH -> LightKind.HEALTH
+        MomentMeaning.LEARNING -> LightKind.LEARNING
+        MomentMeaning.ACHIEVEMENT -> LightKind.ACHIEVEMENT
+        MomentMeaning.EXPLORE -> LightKind.EXPLORATION
+        MomentMeaning.CREATE -> LightKind.CREATIVITY
+        MomentMeaning.WORK -> LightKind.WORK
+        MomentMeaning.PAUSE, MomentMeaning.PEACE -> LightKind.REST
+        MomentMeaning.JOY, MomentMeaning.OTHER -> LightKind.EXPERIENCE
     }
 
     private fun kindOf(t: ExperienceType?): LightKind = when (t) {
@@ -149,7 +165,7 @@ object TrioView {
         memories.forEach { m ->
             val d = dayOf(m.start)
             if (inRange(d)) out += LifeLight("lio:${m.id}", m.start, d, kindOf(m), Provenance.CONFIRMED,
-                listOfNotNull(m.experienceType.label, m.placeLabel).joinToString(" · "))
+                listOfNotNull(m.title, m.notes ?: m.placeLabel).joinToString(" · "))
         }
         candidates.filter { it.state == CandidateState.CANDIDATE }.forEach { c ->
             val d = dayOf(c.start)
@@ -167,6 +183,15 @@ object TrioView {
     }
 
     // ------------------------------------------------------------------ the words under the tree
+
+    const val INVITATION = "Your life takes shape through the moments you choose to remember."
+
+    /**
+     * The one line under "Grow your Trio": the biggest real change in the most important area Riyo can
+     * see (factual, e.g. "More of your time went toward connection this week"), otherwise the invitation.
+     * Never a score, never pressure.
+     */
+    fun invitation(leadLine: String?, demo: Boolean): String = if (demo) "A sample tree, not your data." else leadLine ?: INVITATION
 
     /** A title and one line for the range. Built from what Riyo measured; never a score, never advice. */
     fun insight(zoom: LifeZoom, reading: LifeReading?, states: List<LifeState>, days: List<LifeDay>, lights: List<LifeLight>, today: LocalDate): TrioInsight {

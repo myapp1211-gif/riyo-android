@@ -24,7 +24,7 @@ enum class LifeArea(
     val treePart: String,
     val sources: String,
 ) {
-    REST("Rest and sleep", 25, "How long and when you sleep, against your own usual.", "the pond and the glow of the roots",
+    REST("Rest and sleep", 25, "How long and when you sleep, against your own usual.", "the light travelling along the roots",
         "Sleep from Health Connect if you allow it; otherwise an estimate from overnight phone inactivity."),
     RHYTHM("Rhythm", 20, "How regular your days are: when they start and end.", "the roots and the trunk",
         "When your days start and end on your phone (Srio), and your sleep times if allowed."),
@@ -174,7 +174,7 @@ object TrioAreas {
 
     private fun moments(lights: List<LifeLight>, finished: Int, span: String): AreaReading {
         val kept = lights.filter { it.provenance == Provenance.CONFIRMED }
-        if (kept.isEmpty() && finished == 0) return AreaReading(LifeArea.MOMENTS, "No moments kept $span yet. Lio asks when something may have mattered.", Basis.YOU_TOLD, Drift.NEW, 0f)
+        if (kept.isEmpty() && finished == 0) return AreaReading(LifeArea.MOMENTS, "No moments kept $span yet. Log one in Lio when something matters.", Basis.YOU_TOLD, Drift.NEW, 0f)
         val kinds = kept.map { it.kind.label.lowercase() }.distinct().take(3)
         val line = buildString {
             if (kept.isNotEmpty()) append("${kept.size} ${if (kept.size == 1) "moment" else "moments"} you kept $span" + (if (kinds.isNotEmpty()) ": ${kinds.joinToString(", ")}" else "") + ".")

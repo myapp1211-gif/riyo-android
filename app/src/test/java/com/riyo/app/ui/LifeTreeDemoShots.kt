@@ -46,13 +46,14 @@ class LifeTreeDemoShots {
             keep(end.minusDays(9), ExperienceType.OUTDOOR, 3), keep(end.minusDays(12), ExperienceType.MEETING, 4), keep(end.minusDays(20), ExperienceType.TRAVEL, 5))
         val kind = androidx.compose.runtime.mutableStateOf<DemoWeeks.Kind?>(DemoWeeks.Kind.RESTORATIVE)
         val zoom = androidx.compose.runtime.mutableStateOf(LifeZoom.MONTH)
+        val growth = androidx.compose.runtime.mutableStateOf<Float?>(null)
         compose.setContent {
-            RiyoTheme(dark = true) {
+            RiyoTheme(dark = false) {
                 val k = kind.value
                 val rs = k?.let { DemoWeeks.states(it, end, zone) }.orEmpty()
                 val days = k?.let { DemoWeeks.days(it, end, zone) }.orEmpty()
                 val lights = if (k == null) emptyList() else TrioView.lights(zoom.value, end, zone, memories)
-                val scene = TrioScenes.of(zoom.value, end, zone, rs.lastOrNull(), rs.map { it.state }, days, lights)
+                val scene = TrioScenes.of(zoom.value, end, zone, rs.lastOrNull(), rs.map { it.state }, days, lights).let { s -> growth.value?.let { s.copy(growth = it) } ?: s.copy(growth = 1f) }
                 LivingTree(scene, 20261001L, Modifier.fillMaxSize())
             }
         }
@@ -67,5 +68,8 @@ class LifeTreeDemoShots {
         kind.value = DemoWeeks.Kind.RESTORATIVE
         LifeZoom.entries.forEach { z -> zoom.value = z; shot("range_${z.name.lowercase()}") }
         kind.value = null; zoom.value = LifeZoom.MONTH; shot("empty")
+        // It grows from the roots: the same month at five stages of knowing you.
+        kind.value = DemoWeeks.Kind.RESTORATIVE
+        listOf(0f, 0.05f, 0.2f, 0.5f, 1f).forEach { g -> growth.value = g; shot("growth_" + (g * 100).toInt()) }
     }
 }

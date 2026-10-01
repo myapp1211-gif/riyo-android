@@ -46,6 +46,8 @@ class LifeRepository(
     private val behaviour: BehaviourRepository,
     private val notifications: NotificationRepository,
     private val change: ChangeRepository,
+    /** Health Connect (optional; nothing without the user's permission). */
+    private val health: HealthData = NoHealth,
 ) {
     private val dao = db.life()
     private val lock = Mutex()
@@ -94,7 +96,9 @@ class LifeRepository(
         val notes = notifications.observeAll().first().filter { !it.isDemo }
         val notesByDay = notes.groupBy { Instant.ofEpochMilli(it.postedAt).atZone(zone).toLocalDate() }
         val sessionsFrom = today.minusDays(13)
-        val firstDay = (usage.keys.map(LocalDate::parse) + stored.keys.map(LocalDate::parse)).minOrNull()?.coerceAtLeast(keepFrom)
+        // Health Connect: the last 30 days (what Android lets an app read back), only what the user allowed.
+        val healthDays = runCatching { health.days(today.minusDays(29).coerceAtLeast(keepFrom), today, zone) }.getOrDefault(emptyMap())
+        val firstDay = (usage.keys.map(LocalDate::parse) + stored.keys.map(LocalDate::parse) + healthDays.keys).minOrNull()?.coerceAtLeast(keepFrom)
 
         val rows = ArrayList<LifeDayEntity>()
         if (firstDay != null) {
@@ -120,8 +124,8 @@ class LifeRepository(
                     // Never lose what was measured: keep a stored rest window if it can't be measured any more.
                     val merged = if (old != null && built.restMs == null && old.restMs != null)
                         built.copy(restStart = old.restStart, restEnd = old.restEnd, restMs = old.restMs) else built
-                    rows += merged.toEntity(now)
-                }
+                    rows += HealthMerge.merge(merged, healthDays[d]).toEntity(now)
+                } else healthDays[d]?.let { h -> rows += HealthMerge.merge(old.toDomain(), h).toEntity(now) }      // a final day, newer health data
                 d = d.plusDays(1)
             }
         }
@@ -164,14 +168,14 @@ class LifeRepository(
     private fun LifeDay.toEntity(now: Long) = LifeDayEntity(
         day.toString(), coverage, screenMs, unlocks, checks, switches, repeatedRuns, longestFocusMs, focusStretches, lateNightMs, firstUseMin, lastUseMin,
         restStart, restEnd, restMs, awayMs, longestAwayMs, domainMinutes.entries.joinToString(",") { "${it.key.name}=${it.value}" },
-        notifSurfaced, notifHeld, steps, activeMin, hourScreenMin?.joinToString(","), focusModeMs, now,
+        notifSurfaced, notifHeld, steps, activeMin, hourScreenMin?.joinToString(","), focusModeMs, now, restMeasured, exerciseMin,
     )
 
     private fun LifeDayEntity.toDomain() = LifeDay(
         LocalDate.parse(day), coverage, screenMs, unlocks, checks, switches, repeatedRuns, longestFocusMs, focusStretches, lateNightMs, firstUseMin, lastUseMin,
         restStart, restEnd, restMs, awayMs, longestAwayMs,
         domainMinutes.split(',').mapNotNull { p -> p.split('=').takeIf { it.size == 2 }?.let { (k, v) -> runCatching { Domain.valueOf(k) to v.toInt() }.getOrNull() } }.toMap(),
-        notifSurfaced, notifHeld, steps, activeMin, hourScreenMin?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 24 }, focusModeMs,
+        notifSurfaced, notifHeld, steps, activeMin, hourScreenMin?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 24 }, focusModeMs, restMeasured, exerciseMin,
     )
 
     private fun LifeState.toEntity() = LifeSnapshotEntity(

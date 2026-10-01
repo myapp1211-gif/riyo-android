@@ -54,10 +54,16 @@ data class TrioScene(
     /** 0..1 rest window against your usual (pond), null = not measured yet. */
     val rest: Float?,
     val mood: TreeMood,
+    /** 0..1 how far the tree has grown: days Riyo has known you (full at about [TrioScenes.FULL_DAYS]). Never shrinks for a hard week. */
+    val growth: Float = 1f,
+    /** Days Riyo has some measurement for (Srio, Health Connect or steps). */
+    val daysKnown: Int = 0,
 )
 
 object TrioScenes {
     private const val MAX_CRYSTALS = 9
+    /** The tree is fully grown after about three months of days with Riyo. */
+    const val FULL_DAYS = 90
 
     /** The leaf state of a measured day. A kept moment or a finished event that day makes it IMPORTANT. */
     fun stateOf(day: LifeDay?, state: LifeState?, important: Boolean): LeafState = when {
@@ -122,7 +128,9 @@ object TrioScenes {
         }).sortedByDescending { it.day }.take(MAX_CRYSTALS)
 
         val s = reading?.state
-        return TrioScene(zoom, clusters, crystals, roots = s?.root, rest = s?.water, mood = TrioView.mood(reading))
+        val known = days.count { it.coverage > 0f || it.restMs != null || it.steps != null || it.exerciseMin != null }
+        return TrioScene(zoom, clusters, crystals, roots = s?.root, rest = s?.water, mood = TrioView.mood(reading),
+            growth = (known / FULL_DAYS.toFloat()).coerceIn(0f, 1f), daysKnown = known)
     }
 
     fun hueOf(k: LightKind): CrystalHue = when (k) {

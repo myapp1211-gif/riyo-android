@@ -400,6 +400,9 @@ data class LifeDayEntity(
     val hourScreenMin: String?,
     val focusModeMs: Long?,
     val updatedAt: Long,
+    // ---- v15: Health Connect (only with permission): a real sleep record, and exercise minutes ----
+    @ColumnInfo(defaultValue = "0") val restMeasured: Boolean = false,
+    val exerciseMin: Int? = null,
 )
 
 /** Life Tree: the cached daily LifeState (for slow parts, seasons, leaves and growth rings). */

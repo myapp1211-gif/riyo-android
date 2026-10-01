@@ -61,7 +61,9 @@ class LivingTreeTest {
         assertTrue(empty.crystals.isEmpty())
         assertTrue(empty.clusters.all { it.state == LeafState.LOW_ACTIVITY })
         val art = buildTree(empty, 1080f, 2000f, 7L)
-        assertTrue("the tree is still a tree", art.limbs.size > 50 && art.tips.isNotEmpty())
+        assertTrue("day one is roots and a seed: no limbs yet", art.limbs.isEmpty() && art.tips.isEmpty())
+        assertTrue("the roots are already there", art.roots.isNotEmpty())
+        assertEquals(0f, empty.growth)
     }
 
     @Test fun crystalsAreKeyMomentsWithTheirProvenance() {

@@ -64,6 +64,8 @@ data class TrioUi(
     val moments: List<com.riyo.app.domain.people.LifeMoment> = emptyList(),
     // Real-world events from notifications (finished trips, deliveries…) for crystals. Labels only, never text.
     val events: List<com.riyo.app.domain.engine.EventThread> = emptyList(),
+    /** What Health Connect lets Riyo read (empty = not allowed or not on this phone). */
+    val health: Set<com.riyo.app.data.repository.HealthType> = emptySet(),
 )
 
 class TrioViewModel(private val c: AppContainer) : ViewModel() {
@@ -115,6 +117,7 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
             candidates = runCatching { c.lio.observeOpen().first() }.getOrDefault(emptyList()),
             moments = runCatching { c.people.observeMoments().first() }.getOrDefault(emptyList()),
             events = runCatching { com.riyo.app.domain.engine.EventThreads.link(c.repository.observeAll().first()).values.distinctBy { it.key } }.getOrDefault(emptyList()),
+            health = runCatching { c.health.granted() }.getOrDefault(emptySet()),
         )
     }
 

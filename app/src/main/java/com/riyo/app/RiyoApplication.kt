@@ -36,7 +36,9 @@ class AppContainer(context: Context) {
     /** Phase 5A: the content-free ledger (events and per-source days) that outlives retention. */
     val ledger = com.riyo.app.data.repository.LedgerRepository(database)
     /** Life Tree: daily aggregates, cached life states and recognition (all local). */
-    val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change)
+    /** Health Connect: optional, read only with the user's permission (Riyo access). */
+    val health = com.riyo.app.data.repository.AndroidHealthData(context)
+    val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change, health)
     /** Life 4A: people and the moments that matter (confirmed by the user; contacts read only on request). */
     val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
     /** Lio: possible real-life moments and the experiences the user confirmed (opt-in; local only). */
@@ -107,6 +109,6 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.24.0"
-    const val VERSION_CODE = 31
+    const val VERSION = "0.25.0"
+    const val VERSION_CODE = 32
 }

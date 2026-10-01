@@ -26,7 +26,8 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
-class TrioScreenShots {
+open class TrioScreenShots {
+    open val dark = true
     val compose = createAndroidComposeRule<ComponentActivity>()
     private val settle = object : org.junit.rules.ExternalResource() {
         override fun after() {
@@ -50,20 +51,24 @@ class TrioScreenShots {
         val app = ApplicationProvider.getApplicationContext<RiyoApplication>()
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         runBlocking { app.container.settings.setOnboardingDone(true) }
-        compose.setContent { RiyoTheme(dark = true) { RiyoApp() } }
+        compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)
         compose.onAllNodes(hasText("Trio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
-        shot("trio_empty")
+        shot("trio_empty_" + if (dark) "dark" else "light")
         compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.onAllNodes(hasText("A restorative week")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(3_000)
         runCatching { compose.waitUntil(5_000) { compose.onAllNodes(hasText("Back to my tree")).fetchSemanticsNodes().isNotEmpty() } }
+        runCatching { compose.waitUntil(8_000) { compose.onAllNodes(hasText("Something changed recently.")).fetchSemanticsNodes().isNotEmpty() } }
         compose.mainClock.advanceTimeBy(1_500)
-        shot("trio_demo_month")
+        shot("trio_demo_month_" + if (dark) "dark" else "light")
         compose.onAllNodes(hasContentDescription("How Trio works")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_000)
-        shot("trio_how_it_works")
+        shot("trio_how_it_works_" + if (dark) "dark" else "light")
     }
 }
+
+/** The same screen in the app's light theme (its own class: one app per test class keeps Robolectric clean). */
+class TrioScreenShotsLight : TrioScreenShots() { override val dark = false }

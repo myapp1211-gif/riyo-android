@@ -13,8 +13,8 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.24.0"
+        versionCode = 32
+        versionName = "0.25.0"
     }
 
     buildTypes {
@@ -93,6 +93,8 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // Health Connect: on-device sleep, steps and exercise, only with the user's permission (no network).
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
     // Optional at-rest encryption of Riyo's database (Privacy Center, off by default). Local only.
     implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
     implementation("androidx.sqlite:sqlite:2.4.0")

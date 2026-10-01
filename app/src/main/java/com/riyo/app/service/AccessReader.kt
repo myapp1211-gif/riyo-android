@@ -28,6 +28,8 @@ object AccessReader {
 
     fun granted(context: Context, kind: AccessKind): Boolean = when (kind) {
         AccessKind.NOTIFICATIONS -> NotificationAccess.isGranted(context)
+        // Health Connect answers asynchronously; the access list refreshes this before it reads it.
+        AccessKind.HEALTH -> com.riyo.app.data.repository.AndroidHealthData.lastGranted.orEmpty().isNotEmpty()
         AccessKind.PHONE_USAGE -> (context.applicationContext as? RiyoApplication)?.container?.behaviour?.hasAccess() == true
         AccessKind.ALERTS -> NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || has(context, kind.permission!!))
@@ -38,6 +40,7 @@ object AccessReader {
 
     fun applicable(context: Context, kind: AccessKind): Boolean = when (kind) {
         AccessKind.STEPS -> StepTracker.available(context)
+        AccessKind.HEALTH -> com.riyo.app.data.repository.AndroidHealthData(context).availability() != com.riyo.app.data.repository.HealthAvailability.NOT_ON_THIS_PHONE
         else -> true
     }
 
@@ -56,11 +59,21 @@ object AccessReader {
         if (blocked) return openAppDetails(context)
         val intent = when (kind) {
             AccessKind.NOTIFICATIONS -> return NotificationAccess.openSettings(context)
+            AccessKind.HEALTH -> return openHealthConnect(context)
             AccessKind.PHONE_USAGE -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             AccessKind.BATTERY -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             AccessKind.ALERTS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             else -> return openAppDetails(context)
         }
+        if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) openAppDetails(context)
+    }
+
+    /** Health Connect's own screen to manage Riyo's access, or its store page when it needs installing. */
+    fun openHealthConnect(context: Context) {
+        val h = com.riyo.app.data.repository.AndroidHealthData(context)
+        val intent = if (h.availability() == com.riyo.app.data.repository.HealthAvailability.NEEDS_INSTALL)
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding"))
+        else androidx.health.connect.client.HealthConnectClient.getHealthConnectManageDataIntent(context)
         if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) openAppDetails(context)
     }
 

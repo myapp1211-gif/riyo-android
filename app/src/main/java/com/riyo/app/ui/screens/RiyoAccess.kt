@@ -82,11 +82,25 @@ fun RiyoAccessList(vm: SettingsViewModel, kinds: List<AccessKind> = AccessKind.e
         if (ok) vm.accessGranted(kind, if (kind == AccessKind.PLACE) PlaceFinder.lastKnown(ctx) else null)
         tick++
     }
-    val statuses = remember(tick, asked) { AccessReader.all(ctx, asked) }
+    // Health Connect: its own permission screen (chosen type by type), only from here.
+    val healthSource = remember { com.riyo.app.data.repository.AndroidHealthData(ctx) }
+    var healthTick by remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(tick) { runCatching { healthSource.granted() }; healthTick++ }
+    val healthLauncher = rememberLauncherForActivityResult(androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()) {
+        vm.markAccessAsked(AccessKind.HEALTH); tick++
+    }
+    val statuses = remember(tick, healthTick, asked) { AccessReader.all(ctx, asked) }
     Column(verticalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
         kinds.forEach { kind ->
             val status = statuses.getValue(kind)
             AccessRow(kind, status) {
+                if (kind == AccessKind.HEALTH) {
+                    // Ready and not yet allowed: Health Connect's own dialog. Otherwise its settings (or its install page).
+                    val ready = healthSource.availability() == com.riyo.app.data.repository.HealthAvailability.READY
+                    if (ready && status != AccessStatus.ON && AccessPolicy.askedKey(kind) !in asked) healthLauncher.launch(com.riyo.app.data.repository.AndroidHealthData.PERMISSIONS)
+                    else { vm.markAccessAsked(kind); AccessReader.openHealthConnect(ctx) }
+                    return@AccessRow
+                }
                 val runtime = AccessReader.runtime(kind)
                 when (AccessPolicy.step(status, runtime)) {
                     AccessStep.ASK -> { pending = kind; launcher.launch(kind.permission!!) }

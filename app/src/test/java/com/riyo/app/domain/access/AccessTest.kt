@@ -59,7 +59,10 @@ class AccessTest {
         // Every runtime permission Riyo can ask for is declared, and every declared one has a purpose here.
         val declared = Regex("""uses-permission\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
         val asked = AccessKind.entries.mapNotNull { it.permission }.toSet()
-        assertEquals(declared - "android.permission.PACKAGE_USAGE_STATS", asked)
+        val health = declared.filter { it.startsWith("android.permission.health.") }.toSet()
+        assertEquals("Health Connect: exactly what Riyo reads, nothing more", com.riyo.app.data.repository.HealthType.entries.map { it.permission }.toSet(), health)
+        assertEquals(declared - "android.permission.PACKAGE_USAGE_STATS" - health, asked)
+        assertFalse("no heart rate or other health data", declared.any { it.contains("HEART") || it.contains("WRITE_") })
         assertFalse("no internet, ever", declared.any { it.endsWith("INTERNET") })
         assertFalse("no precise location", declared.any { it.endsWith("FINE_LOCATION") || it.endsWith("BACKGROUND_LOCATION") })
     }

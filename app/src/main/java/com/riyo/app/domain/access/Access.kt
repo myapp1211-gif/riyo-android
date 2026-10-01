@@ -45,6 +45,14 @@ enum class AccessKind(
         privacy = "Counted on this phone. Compared only with you.",
         permission = null,
     ),
+    HEALTH(
+        "Your sleep and movement", "Let Trio see real sleep, steps and exercise",
+        what = "From Health Connect, only what you allow: sleep sessions, steps and exercise sessions, as daily totals.",
+        why = "So Trio's rest, rhythm and movement are measured, not estimated from your phone.",
+        where = "Trio (pond, roots, body branch) and \"Your tree, in words\".",
+        privacy = "Read on this phone, never written, never sent anywhere. No heart rate. Riyo never diagnoses.",
+        permission = null,
+    ),
     ALERTS(
         "Riyo's own reminders", "Let Riyo tell you about things you asked for",
         what = "Permission for Riyo to post its own notifications.",
@@ -151,6 +159,7 @@ object AccessPolicy {
     fun missing(kind: AccessKind): String = when (kind) {
         AccessKind.NOTIFICATIONS -> "Riyo is waiting for notification access."
         AccessKind.PHONE_USAGE -> "Phone usage data isn't available yet."
+        AccessKind.HEALTH -> "Riyo doesn't have your sleep and movement from Health Connect."
         AccessKind.ALERTS -> "Riyo can't post its own reminders yet; you'll still see them here."
         AccessKind.CALENDAR -> "Riyo doesn't have your schedule."
         AccessKind.CONTACTS -> "Riyo doesn't have your contacts."

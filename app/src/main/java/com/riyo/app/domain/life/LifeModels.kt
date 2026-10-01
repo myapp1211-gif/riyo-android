@@ -66,6 +66,10 @@ data class LifeDay(
     val activeMin: Int? = null,
     val hourScreenMin: List<Int>? = null,
     val focusModeMs: Long? = null,
+    /** The rest window is a real sleep record (Health Connect), not the phone-inactivity estimate. */
+    val restMeasured: Boolean = false,
+    /** Minutes of exercise sessions (Health Connect), or null when not allowed. */
+    val exerciseMin: Int? = null,
 ) {
     val type: DayType get() = DayType.of(day)
     val measured: Boolean get() = coverage >= 0.5f

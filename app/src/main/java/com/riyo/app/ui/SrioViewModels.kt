@@ -295,6 +295,12 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         )
     })
 
+    // ---- Phase 5D: Flow Guard (on?, held today) ----
+    val flowGuard: StateFlow<Pair<Boolean, Int>> = c.settings.settings.map { s ->
+        s.flowGuard to (if (s.flowHeldDay == LocalDate.now().toString()) s.flowHeldCount else 0)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false to 0)
+    fun setFlowGuard(on: Boolean) = viewModelScope.launch { c.settings.setFlowGuard(on) }
+
     // ---- Phase 5C: life minutes and tomorrow's forecast ----
     val life = lifeMinutesFlow(c).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val forecast = forecastFlow(c).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

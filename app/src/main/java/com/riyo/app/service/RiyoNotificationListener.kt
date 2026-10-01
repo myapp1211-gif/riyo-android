@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.pm.ApplicationInfo
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.riyo.app.RiyoApplication
@@ -105,7 +106,10 @@ class RiyoNotificationListener : NotificationListenerService() {
             clearedByRiyo.add(sbn.key)
             runCatching { cancelNotification(sbn.key) }
         }
-        else runCatching { holdIfApproved(sbn, result.id, result.level) }
+        else runCatching {
+            val held = holdIfApproved(sbn, result.id, result.level)
+            if (!held) flowGuard(sbn, result.id, result.level)
+        }
     }
 
     /**
@@ -114,20 +118,49 @@ class RiyoNotificationListener : NotificationListenerService() {
      * it again then. Protected items (calls, alarms, codes, money, security, pinned) are never held.
      * Android has already played its sound by now: this keeps the shade calm, it doesn't silence.
      */
-    private suspend fun holdIfApproved(sbn: StatusBarNotification, id: Long, level: PriorityLevel) {
+    private suspend fun holdIfApproved(sbn: StatusBarNotification, id: Long, level: PriorityLevel): Boolean {
         val change = container.change
-        if (change.holding.isEmpty()) return
-        val n = container.repository.get(id) ?: return
+        if (change.holding.isEmpty()) return false
+        val n = container.repository.get(id) ?: return false
         val allowed = container.settings.current().behaviour.allowHold
         val protected = HoldProtection.isProtected(n, sbn.notification?.category)
         val now = System.currentTimeMillis()
-        val ms = HoldPolicy.holdFor(level, protected, allowed, change.holding, now, java.time.ZoneId.systemDefault()) ?: return
+        val ms = HoldPolicy.holdFor(level, protected, allowed, change.holding, now, java.time.ZoneId.systemDefault()) ?: return false
         val experiment = change.holding.firstOrNull { e ->
             val t = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault())
             e.holdsAt(t.toLocalDate(), t.hour)
-        } ?: return
+        } ?: return false
         snoozeNotification(sbn.key, ms)
         change.countHeld(experiment.id)
+        return true
+    }
+
+    /**
+     * Phase 5D, FLOW GUARD (only when the user turned it on, and with Usage access): while the user has
+     * been in one app for a while with the screen on, a new Low/Noise notification from ANOTHER app
+     * is moved out of the shade for [FLOW_HOLD_MS]; Android shows it again then. Protected items are
+     * never held. Android already played its sound: this keeps the shade calm, it doesn't silence.
+     */
+    private suspend fun flowGuard(sbn: StatusBarNotification, id: Long, level: PriorityLevel) {
+        if (!level.isFiltered || !container.settings.current().flowGuard || !container.behaviour.hasAccess()) return
+        val n = container.repository.get(id) ?: return
+        val usm = getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return
+        val now = System.currentTimeMillis()
+        val events = ArrayList<com.riyo.app.domain.engine.FlowEvent>()
+        runCatching {
+            val q = usm.queryEvents(now - 2 * 3_600_000L, now)
+            val e = android.app.usage.UsageEvents.Event()
+            while (q.hasNextEvent()) { q.getNextEvent(e); events += com.riyo.app.domain.engine.FlowEvent(e.timeStamp, e.eventType, e.packageName ?: "") }
+        }
+        val launcher = runCatching {
+            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        }.getOrNull()
+        val ignore = setOfNotNull(packageName, launcher, "com.android.systemui")
+        val stretch = com.riyo.app.domain.engine.FlowDetector.stretch(events, now, ignore)
+        val protected = HoldProtection.isProtected(n, sbn.notification?.category)
+        if (!com.riyo.app.domain.engine.FlowDetector.shouldHold(stretch?.first, sbn.packageName, true, protected)) return
+        snoozeNotification(sbn.key, FLOW_HOLD_MS)
+        container.settings.countFlowHeld(java.time.LocalDate.now().toString())
     }
 
     private fun shouldCapture(sbn: StatusBarNotification): Boolean {
@@ -185,6 +218,8 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "RiyoListener"
+        /** Flow Guard holds for this long; Android shows the notification again then. */
+        private const val FLOW_HOLD_MS = 25 * 60_000L
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set

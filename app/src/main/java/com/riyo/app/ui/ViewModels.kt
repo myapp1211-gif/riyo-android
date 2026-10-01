@@ -102,6 +102,7 @@ object RiyoViewModels {
         initializer { SettingsViewModel(container()) }
         initializer { InsightsViewModel(container()) }
         initializer { WorthItViewModel(container()) }
+        initializer { LedgerViewModel(container()) }
     }
 
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =
@@ -858,6 +859,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun replayOnboarding() = viewModelScope.launch { c.settings.setOnboardingDone(false) }
     fun setUserName(name: String) = viewModelScope.launch { c.settings.setUserName(name) }
+    fun setFlowGuard(on: Boolean) = viewModelScope.launch { c.settings.setFlowGuard(on) }
     /** Phase 4F: the calm summary, at the times inferred from the user's own unlocks. */
     fun setDigest(on: Boolean) = viewModelScope.launch {
         val hours = c.settings.current().digestHours.ifEmpty { com.riyo.app.domain.engine.DigestTimes.infer(c.behaviour.rollups()) }

@@ -309,3 +309,29 @@ internal fun ForecastCard(f: com.riyo.app.domain.behaviour.Forecast, onPlan: ((I
         }
     }
 }
+
+/**
+ * Phase 5D — FLOW GUARD. Offered when the user already has real stretches; once on, says what it did.
+ * Honest about Android: the sound has already played; Riyo keeps the shade calm, it doesn't silence.
+ */
+@Composable
+internal fun FlowGuardCard(on: Boolean, heldToday: Int, longestMs: Long, onToggle: (Boolean) -> Unit) {
+    val c = RiyoTheme.colors
+    RiyoSurface(color = if (on) c.surface else c.aquaContainer.copy(alpha = 0.6f)) {
+        Row(verticalAlignment = Alignment.Top) {
+            RiyoIconTile(RiyoGlyphs.Insight, c.teal, size = 40.dp)
+            Spacer(Modifier.width(RiyoSpacing.s))
+            Column(Modifier.weight(1f)) {
+                Text("Flow Guard", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(
+                    if (on) (if (heldToday > 0) "$heldToday low-priority notification${if (heldToday == 1) "" else "s"} waited while you were in a stretch today."
+                        else "On. When you've been in one app for 20 minutes, low-priority notifications from other apps wait.")
+                    else "You had a ${SrioText.duration(longestMs)} stretch today. Want Riyo to keep low-priority notifications out of your shade during stretches like that?",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                Text("Android plays the sound before Riyo sees a notification, so this keeps your shade calm; it doesn't silence your phone.",
+                    style = MaterialTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+                TextButton(onClick = { onToggle(!on) }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(if (on) "Turn off" else "Turn on") }
+            }
+        }
+    }
+}

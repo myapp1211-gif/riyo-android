@@ -111,6 +111,11 @@ fun SpacesScreen(nav: Nav) {
             }
         }
         item {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Calendar, colors.low, "Life ledger", "Your month as real events: parcels, rides, trips, payments") {
+                nav.to(Routes.LEDGER)
+            }
+        }
+        item {
             ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.History, colors.low, "History", "Everything Riyo kept, including handled") {
                 nav.to(Routes.HISTORY)
             }

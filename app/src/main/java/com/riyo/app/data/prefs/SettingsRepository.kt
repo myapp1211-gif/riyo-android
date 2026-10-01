@@ -52,6 +52,10 @@ data class RiyoSettings(
     /** Phase 4F: the optional calm summary (off until the user turns it on), and its hours. */
     val digestEnabled: Boolean = false,
     val digestHours: List<Int> = emptyList(),
+    /** Phase 5D: Flow Guard (off until the user turns it on), and how many it held today. */
+    val flowGuard: Boolean = false,
+    val flowHeldDay: String = "",
+    val flowHeldCount: Int = 0,
 )
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
@@ -143,6 +147,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
         val digestEnabled = booleanPreferencesKey("digest_enabled")
         val digestHours = stringPreferencesKey("digest_hours")
+        val flowGuard = booleanPreferencesKey("flow_guard")
+        val flowHeldDay = stringPreferencesKey("flow_held_day")
+        val flowHeldCount = intPreferencesKey("flow_held_count")
     }
 
     private companion object {
@@ -168,6 +175,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             noticedDeclined = p[Keys.noticedDeclined] ?: emptySet(),
             digestEnabled = p[Keys.digestEnabled] ?: false,
             digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
+            flowGuard = p[Keys.flowGuard] ?: false,
+            flowHeldDay = p[Keys.flowHeldDay] ?: "",
+            flowHeldCount = p[Keys.flowHeldCount] ?: 0,
             behaviour = BehaviourSettings(
                 enabled = p[Keys.behaviourEnabled] ?: false,
                 perAppDetail = p[Keys.behaviourPerApp] ?: true,
@@ -238,6 +248,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }
     suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }
     suspend fun setDigest(enabled: Boolean, hours: List<Int>) = store.edit { it[Keys.digestEnabled] = enabled; it[Keys.digestHours] = hours.joinToString(",") }
+    suspend fun setFlowGuard(on: Boolean) = store.edit { it[Keys.flowGuard] = on }
+    suspend fun countFlowHeld(day: String) = store.edit {
+        val same = it[Keys.flowHeldDay] == day
+        it[Keys.flowHeldDay] = day
+        it[Keys.flowHeldCount] = (if (same) it[Keys.flowHeldCount] ?: 0 else 0) + 1
+    }
     suspend fun setLastSeen(at: Long) = store.edit { it[Keys.lastSeenAt] = at }
     suspend fun declineNoticed(key: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
 

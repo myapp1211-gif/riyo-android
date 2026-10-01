@@ -2213,7 +2213,7 @@ Build where technically and safely possible:
 ============================================================
 CURRENT BASELINE (amended v1.1, 2026-10-01):
 
-Riyo 0.15.1 · Room v10 · 573 unit/Robolectric tests, 0 failures.
+Riyo 0.17.0 · Room v11 · 596 unit/Robolectric tests, 0 failures.
 The text below records the historical Phase 2 baseline.
 
 The validated Phase 2 baseline is:

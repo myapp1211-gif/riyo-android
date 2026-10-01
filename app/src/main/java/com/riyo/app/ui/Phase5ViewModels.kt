@@ -75,3 +75,11 @@ fun forecastFlow(c: AppContainer, zone: java.time.ZoneId = java.time.ZoneId.syst
 fun lifeLine(l: com.riyo.app.domain.behaviour.LifeMinutes): String =
     "${com.riyo.app.domain.behaviour.SrioText.duration(l.awayMs)} away from your phone today" +
         (l.reclaimedMs?.let { ", ${com.riyo.app.domain.behaviour.SrioText.duration(it)} more than your usual ${l.type.label} by now." } ?: ".")
+
+/** Phase 5D: the Life Ledger, month by month. */
+class LedgerViewModel(private val c: AppContainer) : ViewModel() {
+    val month = kotlinx.coroutines.flow.MutableStateFlow(java.time.YearMonth.now())
+    val life: StateFlow<com.riyo.app.domain.engine.LifeMonth?> = combine(c.ledger.observeEvents(400), month) { events, m ->
+        com.riyo.app.domain.engine.LifeLedger.month(events, m)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}

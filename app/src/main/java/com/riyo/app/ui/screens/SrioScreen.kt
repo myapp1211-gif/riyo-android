@@ -119,6 +119,7 @@ fun SrioScreen(nav: Nav) {
     val weekAnswered by vm.weekAnswered.collectAsStateWithLifecycle()
     val life by vm.life.collectAsStateWithLifecycle()
     val forecast by vm.forecast.collectAsStateWithLifecycle()
+    val flow by vm.flowGuard.collectAsStateWithLifecycle()
     var picked by rememberSaveable { mutableIntStateOf(-1) }
     var open by remember { mutableStateOf<Insight?>(null) }
     var propose by remember { mutableStateOf<Proposal?>(null) }
@@ -157,7 +158,7 @@ fun SrioScreen(nav: Nav) {
         when (tab) {
             // Today tells the story in the spec's order; 7 and 30 days show how the days have looked.
             SrioTab.TODAY -> {
-                today(s, vm, nav, picked, { picked = it }, quietApps, life, forecast, planFocus,
+                today(s, vm, nav, picked, { picked = it }, quietApps, life, forecast, planFocus, flow, vm::setFlowGuard,
                     onProtect = { a ->
                         vm.protectApp(a.packageName, a.label)
                         scope.launch {
@@ -281,6 +282,7 @@ private fun Line(label: String, value: String) {
 private fun LazyListScope.today(
     s: SrioState, vm: SrioViewModel, nav: Nav, picked: Int, onPick: (Int) -> Unit, quietApps: Set<String>,
     life: com.riyo.app.domain.behaviour.LifeMinutes?, forecast: com.riyo.app.domain.behaviour.Forecast?, onPlan: (Int) -> Unit,
+    flow: Pair<Boolean, Int>, onFlow: (Boolean) -> Unit,
     onProtect: (AppLine) -> Unit, onUnprotect: (AppLine) -> Unit, onInsight: (Insight) -> Unit,
 ) {
     val d = s.day
@@ -310,6 +312,8 @@ private fun LazyListScope.today(
     if (d.isToday) s.active.forEach { v -> item(key = "active-${v.experiment.id}") { ActiveLine(v) } }
     if (d.isToday) life?.let { l -> item(key = "life") { LifeMinutesCard(l) } }
     if (d.isToday) forecast?.let { f -> item(key = "forecast") { ForecastCard(f, onPlan) } }
+    val longest = s.rollup?.longestMs ?: 0L
+    if (d.isToday && (flow.first || longest >= 30 * 60_000L)) item(key = "flow") { FlowGuardCard(flow.first, flow.second, longest, onFlow) }
     if (s.settings.notificationAnalysis && d.apps.any { (it.afterNotification ?: 0) > 0 }) item(key = "pulls-${d.day}") {
         PullsCard(d.apps, quietApps, onProtect, onUnprotect)
     }

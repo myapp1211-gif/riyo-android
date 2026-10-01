@@ -104,6 +104,10 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Later, c.terracotta, "Calm summary",
                     if (digestOn) "On · ${com.riyo.app.domain.engine.DigestTimes.label(settings?.digestHours.orEmpty())} · tap to turn off"
                     else "Off · what needs you, twice a day, instead of checking") { if (digestOn) vm.setDigest(false) else askDigest() }
+                val flowOn = settings?.flowGuard == true
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.teal, "Flow Guard",
+                    if (flowOn) "On · low-priority notifications wait while you're in a stretch · tap to turn off"
+                    else "Off · keep the shade calm while you're focused in one app") { vm.setFlowGuard(!flowOn) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.coral, "People & your profile", "Who and what matters to you") { nav.to(Routes.PROFILE) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Apps & notifications", "Each app's attention, Space and collection") { nav.to(Routes.APPS) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.olive, "Learning & rules", "What Riyo has learned from you") { nav.to(Routes.LEARNING) }

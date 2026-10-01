@@ -78,7 +78,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
     }
 
     val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    RiyoScaffold(title = "Settings", onBack = null, snackbar = snackbar, subtitle = "Control how Riyo works for you.") {
+    RiyoScaffold(title = "Settings", onBack = nav::back, snackbar = snackbar, subtitle = "Control how Riyo works for you.") {
         item {
             OutlinedTextField(
                 value = name,

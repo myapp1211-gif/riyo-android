@@ -24,6 +24,12 @@
          Requested at runtime only when the user turns the summary on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Life Tree, optional and off until the user taps:
+         - ACTIVITY_RECOGNITION: the on-device step counter for the Body branch (counts per hour, on this phone only).
+         - ACCESS_COARSE_LOCATION: one rounded position (about 10 km) to compute sunrise and sunset; never a trail. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Package visibility (Android 11+): lets Riyo read app names/icons and launch apps
          that post notifications. Scoped to launchable apps instead of QUERY_ALL_PACKAGES. -->
     <queries>

@@ -803,6 +803,7 @@ class NotificationRepository(
             ruleLogDao.deleteAll()
             db.ledger().clearEvents()
             db.ledger().clearSourceDays()
+            db.life().clearDays(); db.life().clearSnapshots(); db.life().clearRecognitions(); db.life().clearSteps()
         }
     }
 

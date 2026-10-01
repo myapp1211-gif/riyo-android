@@ -384,3 +384,53 @@ data class SourceDayEntity(
     val mattered: Int,
     val updatedAt: Long,
 )
+
+/** Life Tree: one aggregated day (no content). Kept as long as Behaviour history. */
+@Entity(tableName = "life_days")
+data class LifeDayEntity(
+    @PrimaryKey val day: String,
+    val coverage: Float,
+    val screenMs: Long?, val unlocks: Int?, val checks: Int?, val switches: Int?, val repeatedRuns: Int?,
+    val longestFocusMs: Long?, val focusStretches: Int?, val lateNightMs: Long?, val firstUseMin: Int?, val lastUseMin: Int?,
+    val restStart: Long?, val restEnd: Long?, val restMs: Long?, val awayMs: Long?, val longestAwayMs: Long?,
+    /** "WORK=60,RELATIONSHIPS=40" */
+    val domainMinutes: String,
+    val notifSurfaced: Int?, val notifHeld: Int?, val steps: Int?, val activeMin: Int?,
+    /** 24 comma-separated minutes, or null. */
+    val hourScreenMin: String?,
+    val focusModeMs: Long?,
+    val updatedAt: Long,
+)
+
+/** Life Tree: the cached daily LifeState (for slow parts, seasons, leaves and growth rings). */
+@Entity(tableName = "life_snapshots")
+data class LifeSnapshotEntity(
+    @PrimaryKey val day: String,
+    val version: Int,
+    val mood: String,
+    val root: Float?, val trunk: Float?, val water: Float?,
+    /** "WORK=GROWING,REST=STABLE" */
+    val branches: String,
+    val leaf: String?, val season: String?, val seasonSince: String?, val seasonCandidate: String?, val candidateSince: String?,
+    val atmosphere: String, val atmosphereIntensity: Float,
+    val confidence: String, val completeness: String, val evidenceCount: Int,
+    val growth: Float, val soil: Float, val returnedMin: Int?,
+)
+
+/** Life Tree: recognition (no points): the latest level of each, with its evidence sentence. */
+@Entity(tableName = "life_recognitions")
+data class LifeRecognitionEntity(
+    @PrimaryKey val kind: String,
+    val level: String,
+    val since: String,
+    val evidence: String,
+    val days: Int,
+    val updatedAt: Long,
+)
+
+/** Optional steps (only with the user's permission): per local hour, counts only. */
+@Entity(tableName = "step_hours")
+data class StepHourEntity(
+    @PrimaryKey val hour: Long,
+    val steps: Int,
+)

@@ -143,6 +143,7 @@ fun SrioScreen(nav: Nav) {
     RiyoScaffold(
         title = "Srio",
         onBack = null,
+        actions = { com.riyo.app.ui.design.RiyoIconButton(com.riyo.app.ui.design.RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) } },
         subtitle = "A mirror of your digital behaviour.",
         snackbar = snackbar,
         header = if (s.loaded && s.ready) {

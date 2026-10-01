@@ -425,3 +425,57 @@ interface LedgerDao {
     @Query("DELETE FROM source_days")
     suspend fun clearSourceDays()
 }
+
+/** Life Tree storage. */
+@Dao
+interface LifeDao {
+    @Query("SELECT * FROM life_days ORDER BY day")
+    suspend fun days(): List<LifeDayEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertDays(rows: List<LifeDayEntity>)
+
+    @Query("SELECT * FROM life_snapshots ORDER BY day")
+    suspend fun snapshots(): List<LifeSnapshotEntity>
+
+    @Query("SELECT * FROM life_snapshots ORDER BY day")
+    fun observeSnapshots(): Flow<List<LifeSnapshotEntity>>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertSnapshots(rows: List<LifeSnapshotEntity>)
+
+    @Query("SELECT * FROM life_recognitions")
+    suspend fun recognitions(): List<LifeRecognitionEntity>
+
+    @Query("SELECT * FROM life_recognitions")
+    fun observeRecognitions(): Flow<List<LifeRecognitionEntity>>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertRecognitions(rows: List<LifeRecognitionEntity>)
+
+    @Query("DELETE FROM life_recognitions WHERE kind NOT IN (:keep)")
+    suspend fun deleteRecognitionsExcept(keep: List<String>)
+
+    @Query("SELECT * FROM step_hours WHERE hour >= :from AND hour < :to ORDER BY hour")
+    suspend fun stepHours(from: Long, to: Long): List<StepHourEntity>
+
+    @Query("INSERT OR IGNORE INTO step_hours (hour, steps) VALUES (:hour, 0)")
+    suspend fun ensureStepHour(hour: Long)
+
+    @Query("UPDATE step_hours SET steps = steps + :add WHERE hour = :hour")
+    suspend fun addSteps(hour: Long, add: Int)
+
+    @Query("DELETE FROM life_days WHERE day < :before")
+    suspend fun deleteDaysBefore(before: String)
+
+    @Query("DELETE FROM life_snapshots WHERE day < :before")
+    suspend fun deleteSnapshotsBefore(before: String)
+
+    @Query("DELETE FROM step_hours WHERE hour < :before")
+    suspend fun deleteStepsBefore(before: Long)
+
+    @Query("DELETE FROM life_days") suspend fun clearDays()
+    @Query("DELETE FROM life_snapshots") suspend fun clearSnapshots()
+    @Query("DELETE FROM life_recognitions") suspend fun clearRecognitions()
+    @Query("DELETE FROM step_hours") suspend fun clearSteps()
+}

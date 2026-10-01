@@ -103,6 +103,7 @@ object RiyoViewModels {
         initializer { InsightsViewModel(container()) }
         initializer { WorthItViewModel(container()) }
         initializer { LedgerViewModel(container()) }
+        initializer { LifeTreeViewModel(container()) }
     }
 
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =

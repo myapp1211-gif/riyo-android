@@ -88,7 +88,7 @@ fun SpacesScreen(nav: Nav) {
     var creating by remember { mutableStateOf(false) }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
-    RiyoScaffold(title = "Spaces", onBack = null, subtitle = state.overview.ifEmpty { "Your digital life, as activity. Never message text." }, snackbar = snackbar) {
+    RiyoScaffold(title = "Spaces", onBack = null, actions = { com.riyo.app.ui.design.RiyoIconButton(com.riyo.app.ui.design.RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) } }, subtitle = state.overview.ifEmpty { "Your digital life, as activity. Never message text." }, snackbar = snackbar) {
         // Stats-first and in a stable order (contract §29–30): Spaces show what is happening, not what needs you now.
         val busy = state.lenses.filter { it.summary.total > 0 }
         val quiet = state.lenses.filter { it.summary.total == 0 }

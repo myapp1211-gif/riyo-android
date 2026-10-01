@@ -124,7 +124,11 @@ class ScreenshotTest {
         runCatching { compose.waitUntil(15_000) { compose.onAllNodes(hasText("Your attention today")).fetchSemanticsNodes().isNotEmpty() } }
         shot("srio_$t"); scroll(); shot("srio2_$t"); scroll(); shot("srio3_$t")
         tab("7 Days"); shot("srio_week_$t")
-        tab("Settings"); shot("settings_$t"); scroll(2); shot("settings2_$t")
+        tab("Life Tree")
+        runCatching { compose.waitUntil(20_000) { compose.onAllNodes(hasText("Your tree is waking up…")).fetchSemanticsNodes().isEmpty() } }
+        compose.mainClock.advanceTimeBy(1_000); shot("lifetree_$t")
+        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(1_500)
+        shot("settings_$t"); scroll(2); shot("settings2_$t")
         tab("Home"); compose.mainClock.advanceTimeBy(1_000)
         runCatching { compose.onAllNodes(hasText("new messages", substring = true)).onFirst().performClick() }
         compose.mainClock.advanceTimeBy(1_500); shot("thread_$t")

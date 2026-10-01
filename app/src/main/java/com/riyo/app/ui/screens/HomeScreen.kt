@@ -184,7 +184,7 @@ fun HomeScreen(nav: Nav) {
             // 1. Header: who, and three quiet controls.
             item(key = "header") {
                 HomeHeader(state.greeting, state.userName, state.mode, ui.protection,
-                    onMode = { changeMode(it) }, onHistory = { nav.to(Routes.HISTORY) },
+                    onMode = { changeMode(it) }, onHistory = { nav.to(Routes.SETTINGS) },
                     onProtection = { nav.to(if (ui.protection == Protection.ON || ui.protection == Protection.PAUSED) Routes.PRIVACY else Routes.ACCESS) })
             }
             // Only when something is actually wrong with Riyo's ability to help.
@@ -311,7 +311,7 @@ private fun HomeHeader(
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
         ModeButton(mode, onMode)
-        RiyoIconButton(RiyoGlyphs.History, "History", onClick = onHistory)
+        RiyoIconButton(RiyoGlyphs.Settings, "Settings", onClick = onHistory)
         RiyoIconButton(if (protection == Protection.ON) RiyoGlyphs.Safety else RiyoGlyphs.Important, "Protection: ${protection.label}",
             tint = if (protection == Protection.ON) c.teal else c.attention, onClick = onProtection)
     }

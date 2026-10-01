@@ -217,6 +217,8 @@ class BehaviourRepository(
         dao.deleteAllDays()
         dao.deleteAllAppDays()
         dao.deleteAllBehaviourDays()
+        // Life Tree is built from Behaviour: clearing one clears the other.
+        db.life().clearDays(); db.life().clearSnapshots(); db.life().clearRecognitions(); db.life().clearSteps()
         prefs.resetProgress()
     }
 

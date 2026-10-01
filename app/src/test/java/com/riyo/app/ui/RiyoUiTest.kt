@@ -75,6 +75,12 @@ class RiyoUiTest {
         compose.mainClock.advanceTimeBy(1_500)
     }
 
+    /** Settings left the bottom bar (contract v1.2): it opens from the top-right icon. */
+    private fun settings() {
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+    }
+
     @Test fun homeRendersThreadCardsWithoutMessageText() {
         start()
         assertTrue(allText().any { it == "Handled" })
@@ -108,7 +114,9 @@ class RiyoUiTest {
         start()
         tab("Spaces"); assertTrue(allText().contains("Spaces"))
         tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))
-        tab("Settings"); assertTrue(allText().contains("Control how Riyo works for you."))
+        tab("Life Tree"); assertTrue(allText().contains("Life Tree"))
+        tab("Home"); settings(); assertTrue(allText().contains("Control how Riyo works for you."))
+        compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
         tab("Home"); assertTrue(allText().any { it == "All clear" || it == "Needs your attention" })
         assertFalse(allText().any { it.contains("last 24 hours") })   // Home V3: no Spaces grid on Home
     }
@@ -116,7 +124,7 @@ class RiyoUiTest {
     @Test fun darkThemeRendersTheSameScreens() {
         start(dark = true)
         assertNoContent("Home (dark)")
-        tab("Settings"); assertTrue(allText().contains("Attention & modes"))
+        settings(); assertTrue(allText().contains("Attention & modes"))
     }
 
     @Test fun permissionIsExplainedBeforeItIsRequested() {

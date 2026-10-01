@@ -34,6 +34,8 @@ class AppContainer(context: Context) {
     val change = com.riyo.app.data.repository.ChangeRepository(database, settings)
     /** Phase 5A: the content-free ledger (events and per-source days) that outlives retention. */
     val ledger = com.riyo.app.data.repository.LedgerRepository(database)
+    /** Life Tree: daily aggregates, cached life states and recognition (all local). */
+    val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change)
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     // Background upkeep (ledger, widget, alarms) must never crash the app: failures are logged and contained.
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
@@ -57,6 +59,12 @@ class RiyoApplication : Application() {
             container.repository.observeAll().debounce(1_500).collect { items ->
                 runCatching { container.ledger.sync(items.filter { !it.isDemo }) }
                 runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
+            }
+        }
+        // Life Tree: the optional step counter follows the user's choice.
+        container.appScope.launch {
+            container.settings.settings.map { it.stepsEnabled }.distinctUntilChanged().collect { on ->
+                runCatching { com.riyo.app.service.StepTracker.update(this@RiyoApplication, on) }
             }
         }
         // Phase 5A: reminders you set reach you at their time.
@@ -83,5 +91,5 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.17.0"
+    const val VERSION = "0.18.0"
 }

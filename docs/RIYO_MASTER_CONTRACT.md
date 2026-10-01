@@ -1,6 +1,6 @@
 # RIYO — MASTER PRODUCT & BUILD CONTRACT
 
-Version: 1.1
+Version: 1.2
 
 ------------------------------------------------------------
 AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
@@ -22,6 +22,10 @@ AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
    may follow the stats as a secondary line; a 7-day pulse and
    a volume dial (Always / Smart / Quiet) are allowed.
 5. Baseline (§67): see the current baseline note there.
+6. Navigation (§64, v1.2, 2026-10-01): the bottom bar is HOME / SPACES / SRIO /
+   LIFE TREE. SETTINGS is a top-right control on the main screens. Life Tree is
+   the Behaviour phase's visual and intelligence layer (docs/LIFE_TREE_PLAN.md):
+   a reflection, never a diagnosis, lifespan prediction or health score.
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio
@@ -1943,12 +1947,14 @@ Never:
 64. PRODUCT NAVIGATION
 ============================================================
 
-The primary product navigation is:
+The primary product navigation is (amended v1.2):
 
 HOME
 SPACES
 SRIO
-SETTINGS
+LIFE TREE
+
+SETTINGS = top-right control on the main screens.
 
 
 HOME
@@ -1959,6 +1965,9 @@ SPACES
 
 SRIO
 = Behaviour
+
+LIFE TREE
+= Behaviour, reflected as a living tree
 
 SETTINGS
 = Control
@@ -2213,7 +2222,7 @@ Build where technically and safely possible:
 ============================================================
 CURRENT BASELINE (amended v1.1, 2026-10-01):
 
-Riyo 0.17.0 · Room v11 · 596 unit/Robolectric tests, 0 failures.
+Riyo 0.18.0 · Room v12 · 626 unit/Robolectric tests, 0 failures.
 The text below records the historical Phase 2 baseline.
 
 The validated Phase 2 baseline is:

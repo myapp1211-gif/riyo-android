@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [NotificationEntity::class, RuleEntity::class, BehaviorEntity::class, CorrectionEntity::class, DailyStatsEntity::class,
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
-        BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class],
-    version = 11,
+        BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class,
+        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class],
+    version = 12,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -31,6 +32,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun usage(): UsageDao
     abstract fun change(): ChangeDao
     abstract fun ledger(): LedgerDao
+    abstract fun life(): LifeDao
 
     companion object {
         /**
@@ -256,7 +258,32 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+        /** v11 → v12 (Life Tree): four new tables of aggregates; nothing existing changes. */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS life_days (day TEXT NOT NULL, coverage REAL NOT NULL, screenMs INTEGER, unlocks INTEGER,
+                       checks INTEGER, switches INTEGER, repeatedRuns INTEGER, longestFocusMs INTEGER, focusStretches INTEGER, lateNightMs INTEGER,
+                       firstUseMin INTEGER, lastUseMin INTEGER, restStart INTEGER, restEnd INTEGER, restMs INTEGER, awayMs INTEGER,
+                       longestAwayMs INTEGER, domainMinutes TEXT NOT NULL, notifSurfaced INTEGER, notifHeld INTEGER, steps INTEGER,
+                       activeMin INTEGER, hourScreenMin TEXT, focusModeMs INTEGER, updatedAt INTEGER NOT NULL, PRIMARY KEY(day))"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS life_snapshots (day TEXT NOT NULL, version INTEGER NOT NULL, mood TEXT NOT NULL, root REAL,
+                       trunk REAL, water REAL, branches TEXT NOT NULL, leaf TEXT, season TEXT, seasonSince TEXT, seasonCandidate TEXT,
+                       candidateSince TEXT, atmosphere TEXT NOT NULL, atmosphereIntensity REAL NOT NULL, confidence TEXT NOT NULL,
+                       completeness TEXT NOT NULL, evidenceCount INTEGER NOT NULL, growth REAL NOT NULL, soil REAL NOT NULL,
+                       returnedMin INTEGER, PRIMARY KEY(day))"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS life_recognitions (kind TEXT NOT NULL, level TEXT NOT NULL, since TEXT NOT NULL,
+                       evidence TEXT NOT NULL, days INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(kind))"""
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS step_hours (hour INTEGER NOT NULL, steps INTEGER NOT NULL, PRIMARY KEY(hour))")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
 
         const val NAME = "riyo.db"
 

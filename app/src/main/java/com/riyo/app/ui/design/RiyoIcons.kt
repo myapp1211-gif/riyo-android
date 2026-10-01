@@ -103,6 +103,11 @@ object RiyoGlyphs {
     val Srio = g("srio", B(PEBBLE), H(PEBBLE_TOP), DK("M6.5 13.2C7.8 13.2 8.4 9 10 9S11.9 15.4 13.4 15.4 15.3 11 17.5 11"))
     val Settings = g("settings", B(SQUARE), H(SQUARE_TOP), DK("M7.5 9H16.5", 1.6f), DK("M7.5 15H16.5", 1.6f),
         D(circle(10f, 9f, 2.1f)), D(circle(14.5f, 15f, 2.1f)))
+    /** Life Tree: a growing tree (canopy, trunk, roots). Organic, not an analytics icon. */
+    val Tree = g("tree",
+        B("M12 3C15.6 3 18.2 5.4 18.4 8.4C20.1 9.2 21 10.8 21 12.5C21 15.2 18.8 17 16.2 17H7.8C5.2 17 3 15.2 3 12.5C3 10.8 3.9 9.2 5.6 8.4C5.8 5.4 8.4 3 12 3Z"),
+        H("M5.6 8.4C5.8 5.4 8.4 3 12 3S18.2 5.4 18.4 8.4Z"),
+        DK("M12 11V20.5", 2.2f), DK("M12 14.2L9.6 12.2", 1.5f), DK("M12 18.6L9.4 21M12 18.6L14.6 21", 1.5f))
 
     // ---- Spaces
     val Work = g("work", B("M4 9.5C4 8.1 5.1 7 6.5 7H17.5C18.9 7 20 8.1 20 9.5V17.5C20 18.9 18.9 20 17.5 20H6.5C5.1 20 4 18.9 4 17.5Z"),

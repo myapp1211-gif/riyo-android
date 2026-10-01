@@ -76,6 +76,7 @@ object Routes {
     const val CATCH_UP = "catchup"
     const val WORTH = "worth"
     const val LEDGER = "ledger"
+    const val LIFE_TREE = "lifetree"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -86,7 +87,8 @@ private val topLevel = listOf(
     com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
     com.riyo.app.ui.design.RiyoNavItem(Routes.SPACES, "Spaces", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
     com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Srio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.SETTINGS, "Settings", com.riyo.app.ui.design.RiyoGlyphs.Settings),
+    // Contract v1.2: Life Tree joins the bar; Settings moved to the top right of the main screens.
+    com.riyo.app.ui.design.RiyoNavItem(Routes.LIFE_TREE, "Life Tree", com.riyo.app.ui.design.RiyoGlyphs.Tree),
 )
 
 /** Simple navigation actions passed to screens so they stay free of NavController. */
@@ -164,6 +166,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.CATCH_UP) { CatchUpScreen(nav) }
             composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
+            composable(Routes.LIFE_TREE) { com.riyo.app.ui.life.LifeTreeScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)

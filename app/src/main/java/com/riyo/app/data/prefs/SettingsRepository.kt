@@ -56,6 +56,13 @@ data class RiyoSettings(
     val flowGuard: Boolean = false,
     val flowHeldDay: String = "",
     val flowHeldCount: Int = 0,
+    /** Life Tree: an optional rounded place for the real sun, optional birth year, optional steps, and the tree's seed. */
+    val lifeLat: Double? = null,
+    val lifeLon: Double? = null,
+    val birthYear: Int? = null,
+    val stepsEnabled: Boolean = false,
+    val lifeSeed: Long = 0L,
+    val lastStepCount: Long = -1L,
 )
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
@@ -150,6 +157,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val flowGuard = booleanPreferencesKey("flow_guard")
         val flowHeldDay = stringPreferencesKey("flow_held_day")
         val flowHeldCount = intPreferencesKey("flow_held_count")
+        val lifeLat = stringPreferencesKey("life_lat")
+        val lifeLon = stringPreferencesKey("life_lon")
+        val birthYear = intPreferencesKey("life_birth_year")
+        val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
+        val lifeSeed = longPreferencesKey("life_seed")
+        val lastStepCount = longPreferencesKey("life_last_step_count")
     }
 
     private companion object {
@@ -178,6 +191,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             flowGuard = p[Keys.flowGuard] ?: false,
             flowHeldDay = p[Keys.flowHeldDay] ?: "",
             flowHeldCount = p[Keys.flowHeldCount] ?: 0,
+            lifeLat = p[Keys.lifeLat]?.toDoubleOrNull(),
+            lifeLon = p[Keys.lifeLon]?.toDoubleOrNull(),
+            birthYear = p[Keys.birthYear],
+            stepsEnabled = p[Keys.stepsEnabled] ?: false,
+            lifeSeed = p[Keys.lifeSeed] ?: 0L,
+            lastStepCount = p[Keys.lastStepCount] ?: -1L,
             behaviour = BehaviourSettings(
                 enabled = p[Keys.behaviourEnabled] ?: false,
                 perAppDetail = p[Keys.behaviourPerApp] ?: true,
@@ -249,6 +268,21 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }
     suspend fun setDigest(enabled: Boolean, hours: List<Int>) = store.edit { it[Keys.digestEnabled] = enabled; it[Keys.digestHours] = hours.joinToString(",") }
     suspend fun setFlowGuard(on: Boolean) = store.edit { it[Keys.flowGuard] = on }
+    /** Rounded to 0.1° (about 10 km): enough for sunrise, never a trail. Null clears it. */
+    suspend fun setLifePlace(lat: Double?, lon: Double?) = store.edit {
+        if (lat == null || lon == null) { it.remove(Keys.lifeLat); it.remove(Keys.lifeLon) }
+        else { it[Keys.lifeLat] = (Math.round(lat * 10) / 10.0).toString(); it[Keys.lifeLon] = (Math.round(lon * 10) / 10.0).toString() }
+    }
+    suspend fun setBirthYear(y: Int?) = store.edit { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
+    suspend fun setStepsEnabled(on: Boolean) = store.edit { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
+    suspend fun setLastStepCount(v: Long) = store.edit { it[Keys.lastStepCount] = v }
+    /** The tree's shape seed: created once, so the same person always sees the same tree. */
+    suspend fun lifeSeed(): Long {
+        current().lifeSeed.takeIf { it != 0L }?.let { return it }
+        val seed = java.security.SecureRandom().nextLong().let { if (it == 0L) 1L else it }
+        store.edit { it[Keys.lifeSeed] = seed }
+        return seed
+    }
     suspend fun countFlowHeld(day: String) = store.edit {
         val same = it[Keys.flowHeldDay] == day
         it[Keys.flowHeldDay] = day

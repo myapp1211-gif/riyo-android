@@ -1,9 +1,6 @@
 package com.riyo.app.domain.life
 
 import com.riyo.app.domain.behaviour.Confidence
-import com.riyo.app.ui.life.TreeHit
-import com.riyo.app.ui.life.hitTest
-import com.riyo.app.ui.life.treeLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -113,23 +110,4 @@ class LifeTreeWordsAndRenderTest {
         assertEquals(BranchState.UNKNOWN, m.branches.first { it.domain == Domain.BODY }.state)
     }
 
-    // ---------------------------------------------------------------- interaction
-
-    @Test fun tapsFindWhatIsDrawn() {
-        val m = model(DemoWeeks.Kind.RESTORATIVE)
-        val l = treeLayout(m, 1000f, 1600f)
-        assertEquals(TreeHit.Part(TreePart.ROOTS), hitTest(l, 500f, l.ground + 60f, 1600f))
-        assertEquals(TreeHit.Part(TreePart.SKY), hitTest(l, 40f, 40f, 1600f))
-        val leaf = l.leaves.first()
-        assertEquals(TreeHit.Leaf(leaf.day), hitTest(l, leaf.center.x, leaf.center.y, 1600f))
-        val mid = (l.base.y + l.top.y) / 2
-        assertTrue(hitTest(l, (l.base.x + l.top.x) / 2, mid, 1600f).let { it == TreeHit.Part(TreePart.TRUNK) || it is TreeHit.Leaf || it is TreeHit.Branch })
-    }
-
-    @Test fun animationDoesNotChangeTheData() {
-        val m = model(DemoWeeks.Kind.RECOVERY)
-        val a = treeLayout(m, 1000f, 1600f, sway = 0f); val b = treeLayout(m, 1000f, 1600f, sway = 1.5f)
-        assertEquals(a.leaves.map { it.day to it.type }, b.leaves.map { it.day to it.type })
-        assertEquals(m, model(DemoWeeks.Kind.RECOVERY))
-    }
 }

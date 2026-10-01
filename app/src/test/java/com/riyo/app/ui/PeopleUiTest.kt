@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
 import com.riyo.app.domain.people.MomentKind
@@ -64,9 +65,16 @@ class PeopleUiTest {
         compose.waitUntil(5_000) { allText().none { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
         compose.onAllNodes(hasText("Trio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(1_500)
-        compose.onAllNodes(hasContentDescription("People in your life")).onFirst().performClick()
+        // People now lives in Trio's Explore sheet (the top controls are Settings, How Trio works, Explore).
+        compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
-        compose.waitUntil(5_000) { allText().any { it == "People in your life" } }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("People in your life")).fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodes(hasText("People in your life") and androidx.compose.ui.test.hasClickAction()).onFirst()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitUntil(8_000) { allText().any { it == "The year ahead" } }
         assertTrue(allText().contains("The year ahead"))
     }
 }

@@ -62,6 +62,8 @@ data class TrioUi(
     val memories: List<com.riyo.app.domain.lio.LioMemory> = emptyList(),
     val candidates: List<com.riyo.app.domain.lio.MomentCandidate> = emptyList(),
     val moments: List<com.riyo.app.domain.people.LifeMoment> = emptyList(),
+    // Real-world events from notifications (finished trips, deliveries…) for crystals. Labels only, never text.
+    val events: List<com.riyo.app.domain.engine.EventThread> = emptyList(),
 )
 
 class TrioViewModel(private val c: AppContainer) : ViewModel() {
@@ -112,6 +114,7 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
             memories = runCatching { c.lio.memories() }.getOrDefault(emptyList()),
             candidates = runCatching { c.lio.observeOpen().first() }.getOrDefault(emptyList()),
             moments = runCatching { c.people.observeMoments().first() }.getOrDefault(emptyList()),
+            events = runCatching { com.riyo.app.domain.engine.EventThreads.link(c.repository.observeAll().first()).values.distinctBy { it.key } }.getOrDefault(emptyList()),
         )
     }
 

@@ -194,8 +194,9 @@ object TrioView {
                 val sentence = reading.sentence.text
                 val generic = sentence == "Your days have been close to your usual."
                 when (mood(reading)) {
-                    TreeMood.STABLE -> TrioInsight("Your rhythm has been steady.",
-                        (if (generic) "Riyo hasn't noticed a major shift in your recent pattern." else sentence) + moments)
+                    TreeMood.STABLE -> if (generic) TrioInsight("Your days have been close to your usual.",
+                        "The tree grows as Riyo measures your days — attention, events, balance and rest.$moments")
+                        else TrioInsight("Your rhythm has been steady.", sentence + moments)
                     TreeMood.CHANGING -> TrioInsight("Something changed ${if (zoom == LifeZoom.WEEK) "this week" else "recently"}.", sentence + moments)
                     TreeMood.FRAGMENTED -> TrioInsight("Your recent days have been different from your usual rhythm.", sentence + moments)
                     TreeMood.RECOVERING -> TrioInsight("Your rhythm is settling back.", sentence + moments)

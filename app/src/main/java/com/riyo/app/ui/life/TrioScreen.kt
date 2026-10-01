@@ -57,10 +57,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.riyo.app.domain.life.Crystal
 import com.riyo.app.domain.life.DayPhase
+import com.riyo.app.domain.life.LeafCluster
+import com.riyo.app.domain.life.LeafState
+import com.riyo.app.domain.life.TrioScenes
+import androidx.compose.ui.text.font.FontWeight
 import com.riyo.app.domain.life.DemoWeeks
 import com.riyo.app.domain.life.LifeLight
 import com.riyo.app.domain.life.LifeZoom
@@ -100,7 +106,8 @@ private sealed class Sheet {
     object Explore : Sheet()
     object Changed : Sheet()
     object Replayed : Sheet()
-    data class Moment(val light: LifeLight) : Sheet()
+    data class Moment(val crystal: Crystal) : Sheet()
+    data class Period(val cluster: LeafCluster) : Sheet()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,6 +118,7 @@ fun TrioScreen(nav: Nav) {
     val c = RiyoTheme.colors
     val zone = java.time.ZoneId.systemDefault()
     var zoom by rememberSaveable { mutableStateOf(LifeZoom.MONTH) }
+    var explain by rememberSaveable { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
@@ -119,16 +127,14 @@ fun TrioScreen(nav: Nav) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose { } }
 
-    val model = ui.model
     val today = LocalDate.now(zone)
     val replaying = replay.value >= 0f
     val todayDay = ui.days.lastOrNull { it.day == today }
-    val activity = if (replaying) todayDay?.hourScreenMin?.let { h -> val mx = (h.maxOrNull() ?: 0).coerceAtLeast(1); h[replay.value.toInt().coerceIn(0, 23)] / mx.toFloat() } ?: 0f else 0f
 
-    // What this range shows: the tree's mood, the real moments in it, and the words under it.
-    val mood = remember(ui.reading) { TrioView.mood(ui.reading) }
-    val lights = remember(zoom, ui.memories, ui.candidates, ui.moments, today) {
-        TrioView.lights(zoom, today, zone, ui.memories, ui.candidates, ui.moments)
+    // The range's scene, moments and words: all from real data, recomputed only when they change.
+    val lights = remember(zoom, ui.memories, ui.candidates, ui.moments, today) { TrioView.lights(zoom, today, zone, ui.memories, ui.candidates, ui.moments) }
+    val scene = remember(zoom, ui.reading, ui.states, ui.days, lights, ui.events, today) {
+        TrioScenes.of(zoom, today, zone, ui.reading, ui.states, ui.days, lights, ui.events)
     }
     val insight = remember(zoom, ui.reading, ui.states, ui.days, lights, today) { TrioView.insight(zoom, ui.reading, ui.states, ui.days, lights, today) }
     val nowHour = java.time.LocalTime.now(zone).let { it.hour + it.minute / 60f }
@@ -136,92 +142,66 @@ fun TrioScreen(nav: Nav) {
         TrioView.replay(todayDay, TrioView.lights(LifeZoom.DAY, today, zone, ui.memories, ui.candidates, ui.moments), zone, nowHour)
     }
     val nowMoment = if (replaying) todayMoments.lastOrNull { replay.value >= it.start && replay.value < it.end.coerceAtLeast(it.start + 1f) } else null
+    val seed = remember(ui.model) { ui.model?.seed ?: 20261001L }
 
-    // The page is a place: the tree's world fills the screen; words float over its sky and ground.
-    val immersive = model != null && zoom != LifeZoom.YEAR && zoom != LifeZoom.LIFE
-    val sky = treeSky(if (replaying) replay.value else model?.sun?.hour ?: 12f)
-    val ink = if (immersive) sky.ink else c.textPrimary
-    val ground = if (sky.night) Color(0xFF071417) else Color(0xFF4E5B3E)
-
-    Box(Modifier.fillMaxSize().background(if (immersive) sky.bottom else c.background)) {
-        if (immersive) {
-            val highlight = when (zoom) {
-                LifeZoom.DAY -> setOf(today)
-                LifeZoom.WEEK -> (0L..6L).map { today.minusDays(it) }.toSet()
-                else -> null
-            }
-            LifeTreeCanvas(model!!, Modifier.fillMaxSize(), highlight, if (replaying) replay.value else null, activity, mood, lights) { hit ->
-                if (hit is TreeHit.Light) { sheet = Sheet.Moment(hit.light); return@LifeTreeCanvas }
-                val r = ui.reading ?: return@LifeTreeCanvas
-                sheet = when (hit) {
-                    is TreeHit.Leaf -> Sheet.Part(LifeExplain.leaf(hit.day, ui.states.firstOrNull { it.day == hit.day }, ui.days.firstOrNull { it.day == hit.day }), false)
-                    is TreeHit.Branch -> Sheet.Part(LifeExplain.branch(hit.domain, r), false)
-                    is TreeHit.Part -> when (hit.part) {
-                        TreePart.ROOTS -> Sheet.Part(LifeExplain.roots(r, ui.days, zone), true)
-                        TreePart.TRUNK -> Sheet.Part(LifeExplain.trunk(r), true)
-                        else -> Sheet.Part(LifeExplain.sky(r, model.sun, zone), false)
+    Box(Modifier.fillMaxSize().background(Night.deep)) {
+        LivingTree(scene, seed, Modifier.fillMaxSize(), if (replaying) replay.value else null) { hit ->
+            val r = ui.reading
+            sheet = when (hit) {
+                is TrioHit.Moment -> Sheet.Moment(hit.crystal)
+                is TrioHit.Cluster -> if (hit.cluster.from == hit.cluster.to)
+                    Sheet.Part(LifeExplain.leaf(hit.cluster.from, ui.states.firstOrNull { it.day == hit.cluster.from }, ui.days.firstOrNull { it.day == hit.cluster.from }), false)
+                    else Sheet.Period(hit.cluster)
+                TrioHit.Pond -> r?.let { Sheet.Part(LifeExplain.roots(it, ui.days, zone), true) }
+                is TrioHit.Part -> r?.let {
+                    when (hit.part) {
+                        TreePart.ROOTS -> Sheet.Part(LifeExplain.roots(it, ui.days, zone), true)
+                        TreePart.TRUNK -> Sheet.Part(LifeExplain.trunk(it), true)
+                        else -> ui.model?.let { m -> Sheet.Part(LifeExplain.sky(it, m.sun, zone), false) }
                     }
-                    is TreeHit.Light -> null
                 }
             }
         }
         Column(Modifier.fillMaxSize().padding(top = top)) {
-            // Header: the title, and three quiet controls that belong to the sky rather than a toolbar.
-            Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter, end = RiyoSpacing.s, top = RiyoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Trio", style = MaterialTheme.typography.headlineSmall, color = ink)
-                    ui.demo?.let { d ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.clip(CircleShape).background(c.sandContainer).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                                Text("Demo · ${d.label}", style = MaterialTheme.typography.labelMedium, color = if (c.isDark) c.cream else c.brown)
-                            }
-                            TextButton(onClick = { vm.demo(null) }) { Text("Back to my tree", color = ink) }
-                        }
-                    }
-                }
-                SkyButton(RiyoGlyphs.Family, "People in your life", ink, immersive) { nav.to(Routes.PEOPLE) }
-                SkyButton(RiyoGlyphs.Insight, "Explore your tree", ink, immersive) { sheet = Sheet.Explore }
-                SkyButton(RiyoGlyphs.Settings, "Settings", ink, immersive) { nav.to(Routes.SETTINGS) }
+            // Title and three quiet controls: Settings, How Trio works, Explore.
+            Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter + 4.dp, end = RiyoSpacing.gutter, top = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
+                Text("Trio", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                NightButton(RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) }
+                Spacer(Modifier.width(10.dp))
+                NightButton(RiyoGlyphs.Insight, if (explain) "Close how Trio works" else "How Trio works", selected = explain) { explain = !explain }
+                Spacer(Modifier.width(10.dp))
+                NightButton(RiyoGlyphs.Filter, "Explore your tree") { sheet = Sheet.Explore }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
-                LifeZoom.entries.forEach { z -> RiyoChip(z.label, zoom == z, onClick = { zoom = z }) }
+            // A labelled sample is never mistaken for your own tree.
+            ui.demo?.let { d ->
+                Row(Modifier.padding(horizontal = RiyoSpacing.gutter + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Demo · ${d.label}", style = MaterialTheme.typography.labelMedium, color = Night.gold, maxLines = 1)
+                    TextButton(onClick = { vm.demo(null) }) { Text("Back to my tree", color = Night.teal, maxLines = 1) }
+                }
             }
-            Row(Modifier.padding(horizontal = RiyoSpacing.gutter), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
-                model?.season?.let { s ->
-                    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = if (sky.night && immersive) 0.14f else 0.55f))
-                        .clickable { ui.reading?.let { sheet = Sheet.Part(LifeExplain.season(it.state), false) } }.padding(horizontal = 10.dp, vertical = 3.dp)) {
-                        Text("${s.label} season", style = MaterialTheme.typography.labelMedium, color = if (sky.night && immersive) ink else Color(0xFF1B2628))
-                    }
-                }
-                if (replaying) Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.28f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                    val h = replay.value.toInt().coerceIn(0, 23)
-                    Text("${com.riyo.app.domain.behaviour.SrioText.hour(h)}" + (nowMoment?.let { " · ${it.label} · ${it.provenance.label.lowercase()}" } ?: ""),
-                        style = MaterialTheme.typography.labelMedium, color = Color.White)
-                }
+            // Day · Week · Month · Year · Life: one row, the selected one lit.
+            Row(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LifeZoom.entries.forEach { z -> PeriodPill(z.label, zoom == z, Modifier.weight(if (z == LifeZoom.MONTH || zoom == z) 1.3f else 1f)) { zoom = z } }
+            }
+            if (replaying) Box(Modifier.padding(horizontal = RiyoSpacing.gutter).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                val h = replay.value.toInt().coerceIn(0, 23)
+                Text(com.riyo.app.domain.behaviour.SrioText.hour(h) + (nowMoment?.let { " · ${it.label} · ${it.provenance.label.lowercase()}" } ?: ""),
+                    style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    model == null -> Text("Your tree is waking up…", style = MaterialTheme.typography.bodyMedium, color = c.textMuted, modifier = Modifier.align(Alignment.Center))
-                    zoom == LifeZoom.YEAR -> GrowthRings(ui.states, Modifier.fillMaxSize().padding(horizontal = RiyoSpacing.s).clip(RoundedCornerShape(28.dp)))
-                    zoom == LifeZoom.LIFE -> LifePath(ui.birthYear, Modifier.fillMaxSize().padding(horizontal = RiyoSpacing.s).clip(RoundedCornerShape(28.dp)))
-                }
+                if (explain) HowTrioWorks(zoom, Modifier.fillMaxSize()) { explain = false }
             }
-            // The words under the tree: what Riyo observed for this range, then two quiet actions.
+            // What Riyo observed for this range, then two light actions.
             Column(Modifier.fillMaxWidth()
-                .background(if (immersive) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, ground.copy(alpha = 0.78f), ground.copy(alpha = 0.92f)))
-                    else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.background, c.background)))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Night.deep.copy(alpha = 0.82f), Night.deep.copy(alpha = 0.96f))))
                 .padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s), horizontalAlignment = Alignment.CenterHorizontally) {
-                val sentenceInk = if (immersive) Color(0xFFFDF6EB) else c.textPrimary
-                val action = if (immersive) Color(0xFF9FF0DE) else c.teal
-                if (model != null) {
-                    Text(insight.title, style = MaterialTheme.typography.titleMedium, color = sentenceInk, textAlign = TextAlign.Center)
-                    insight.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (immersive) Color(0xFFE3E9E2) else c.textMuted, textAlign = TextAlign.Center) }
-                    // Thin picture because an access is off: say so, and point to the one place to change it.
-                    if (insight.reviewAccess && ui.demo == null) TextButton(onClick = { nav.to(Routes.ACCESS) }) { Text("Review Riyo access", color = action) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
-                    TextButton(onClick = { sheet = Sheet.Changed }) { Text("See what changed", color = action) }
+                Text(insight.title, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                insight.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC9D3E0), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+                // Thin picture because an access is off: say so, and point to the one place to change it.
+                if (insight.reviewAccess && ui.demo == null) TextButton(onClick = { nav.to(Routes.ACCESS) }) { Text("Review Riyo access", color = Night.teal) }
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { sheet = Sheet.Changed }) { Text("See what changed  →", color = Night.teal, style = MaterialTheme.typography.titleSmall) }
+                    Box(Modifier.width(1.dp).height(22.dp).background(Night.teal.copy(alpha = 0.35f)))
                     TextButton(onClick = {
                         if (still || todayDay?.hourScreenMin == null) { sheet = Sheet.Replayed; return@TextButton }
                         scope.launch {
@@ -230,13 +210,12 @@ fun TrioScreen(nav: Nav) {
                             replay.snapTo(-1f)
                             sheet = Sheet.Replayed
                         }
-                    }, enabled = !replaying) { Text(if (replaying) "Replaying…" else "Replay today", color = action) }
+                    }, enabled = !replaying) { Text(if (replaying) "Replaying…" else "Replay today  →", color = Night.teal, style = MaterialTheme.typography.titleSmall) }
                 }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
-
 
     sheet?.let { s ->
         ModalBottomSheet(onDismissRequest = { sheet = null }) {
@@ -247,9 +226,10 @@ fun TrioScreen(nav: Nav) {
                     }
                     Sheet.Replayed -> ReplaySheet(todayMoments, todayDay?.leaf(ui.states))
                     Sheet.Changed -> ChangedSheet(ui)
-                    is Sheet.Moment -> MomentSheet(s.light)
+                    is Sheet.Moment -> MomentSheet(s.crystal)
+                    is Sheet.Period -> PeriodSheet(s.cluster)
                     Sheet.Explore -> ExploreSheet(ui, vm, onClose = { sheet = null }, say = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
-                        onReviewAccess = { sheet = null; nav.to(Routes.ACCESS) })
+                        onReviewAccess = { sheet = null; nav.to(Routes.ACCESS) }, onPeople = { sheet = null; nav.to(Routes.PEOPLE) })
                 }
             }
         }
@@ -258,14 +238,80 @@ fun TrioScreen(nav: Nav) {
 
 private fun com.riyo.app.domain.life.LifeDay.leaf(states: List<LifeState>) = states.lastOrNull { it.day == day }?.leaf
 
-/** A control that sits in the sky: small, translucent, no border. Not a toolbar. */
+/** A control in the night sky: small dark glass, a thin teal edge. Never a toolbar. */
 @Composable
-private fun SkyButton(glyph: com.riyo.app.ui.design.RiyoGlyph, description: String, ink: Color, immersive: Boolean, onClick: () -> Unit) {
-    if (!immersive) { RiyoIconButton(glyph, description, onClick = onClick); return }
+private fun NightButton(glyph: com.riyo.app.ui.design.RiyoGlyph, description: String, selected: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(glyph.vector, null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF0B1A2A).copy(alpha = if (selected) 0.95f else 0.72f))
+            .border(1.dp, Night.teal.copy(alpha = if (selected) 0.9f else 0.45f), CircleShape), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(glyph.vector, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+/** One period pill. Selected: deep teal, a lit edge and a check. */
+@Composable
+private fun PeriodPill(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(40.dp).clip(CircleShape)
+        .background(if (selected) Color(0xFF0E3A3C) else Color(0xFF0D1C2A).copy(alpha = 0.78f))
+        .border(if (selected) 1.5.dp else 0.dp, if (selected) Night.teal else Color.Transparent, CircleShape)
+        .clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Tab)
+        .semantics { contentDescription = label + if (selected) ", selected" else "" }, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selected) { Text("✓", color = Color.White, style = MaterialTheme.typography.labelLarge); Spacer(Modifier.width(4.dp)) }
+            Text(label, color = if (selected) Color.White else Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * HOW TRIO WORKS — the reference's eight explanations, only when asked (the lightbulb). The normal
+ * screen stays clean. Descriptive words: no state is a grade, and nothing here is a score.
+ */
+@Composable
+private fun HowTrioWorks(zoom: LifeZoom, modifier: Modifier, onClose: () -> Unit) {
+    val unit = when (zoom) { LifeZoom.YEAR -> "week"; LifeZoom.LIFE -> "month"; else -> "day" }
+    val period = when (zoom) { LifeZoom.DAY -> "day"; LifeZoom.WEEK -> "week"; LifeZoom.MONTH -> "month"; LifeZoom.YEAR -> "year"; LifeZoom.LIFE -> "life so far" }
+    val left = listOf(
+        Callout("Leaf clusters = ${unit.replaceFirstChar(Char::uppercase)}s", "Each small cluster of leaves represents a $unit.", Night.teal),
+        Callout("Color = Day state", null, Night.gold, legend = true),
+        Callout("Tree = Your $period", "It grows as you live your days and fills in as Riyo measures them.", Night.teal),
+        Callout("Roots = Your consistency", "Built from your daily rhythm, focus, and mindful behaviour over time.", Night.cyan),
+    )
+    val right = listOf(
+        Callout("Today's leaves", "Today's growth is brighter so you can easily spot it.", Night.gold),
+        Callout("Different leaf sizes", "Bigger leaves mean richer, more balanced days. Smaller leaves mean lighter days. Both are valid.", Night.teal),
+        Callout("Crystals = Key moments", "Important events of the $period appear as glowing crystals (e.g., deliveries, travel, achievements or meaningful moments).", Night.magenta),
+        Callout("Pond = Your rest", "A calm environment grows when you take rest and maintain balance.", Night.cyan),
+    )
+    Box(modifier.background(Color.Black.copy(alpha = 0.25f)).clickable(onClick = onClose).padding(horizontal = 12.dp)) {
+        Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) { left.forEach { CalloutCard(it) } }
+            Spacer(Modifier.width(72.dp))
+            Column(Modifier.weight(1f).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { right.forEach { CalloutCard(it) } }
+        }
+    }
+}
+
+private class Callout(val title: String, val body: String?, val accent: Color, val legend: Boolean = false)
+
+@Composable
+private fun CalloutCard(c: Callout) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0A1726).copy(alpha = 0.86f))
+        .border(1.dp, Night.teal.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(horizontal = 9.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent))
+            Spacer(Modifier.width(6.dp))
+            Text(c.title, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp, lineHeight = 15.sp), color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        c.body?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp), color = Color(0xFFD5DEE8), modifier = Modifier.padding(top = 3.dp)) }
+        if (c.legend) LeafState.entries.forEach { s ->
+            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(leafColor(s)))
+                Spacer(Modifier.width(8.dp))
+                Text(s.label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = Color(0xFFD5DEE8))
+            }
         }
     }
 }
@@ -277,17 +323,33 @@ private fun ProvenanceTag(p: Provenance) {
 }
 
 @Composable
-private fun MomentSheet(l: LifeLight) {
+private fun MomentSheet(m: Crystal) {
     val c = RiyoTheme.colors
-    Text(l.kind.label, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+    Text("A key moment", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
     Spacer(Modifier.height(RiyoSpacing.xs))
-    Text(l.label, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
-    Text("${l.day.dayOfMonth} ${l.day.month.name.lowercase().replaceFirstChar(Char::uppercase)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    Text(m.label, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+    Text("${m.day.dayOfMonth} ${m.day.month.name.lowercase().replaceFirstChar(Char::uppercase)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     Spacer(Modifier.height(RiyoSpacing.s))
-    ProvenanceTag(l.provenance)
-    Text(if (l.provenance == Provenance.CONFIRMED) "It glows on its branch because you kept it."
-        else "A hollow light: Riyo only wonders about this one. Answer it in Lio, or let it pass.",
-        style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+    ProvenanceTag(m.provenance)
+    Text(when (m.provenance) {
+        Provenance.CONFIRMED -> "It glows on your tree because you kept it."
+        Provenance.OBSERVED -> "A real-world event Riyo saw finish in your notifications. Shown as context, never as a memory."
+        Provenance.INFERRED -> "Only an outline: Riyo wonders about this one. Answer it in Lio, or let it pass."
+    }, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun PeriodSheet(cl: LeafCluster) {
+    val c = RiyoTheme.colors
+    val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+    Text("${cl.from.format(fmt)} – ${cl.to.format(fmt)}", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+    Spacer(Modifier.height(RiyoSpacing.xs))
+    Text(cl.state.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+    Text(cl.state.meaning, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+    cl.domain?.let { Text("Grew mostly from ${it.label.lowercase()}.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) }
+    Spacer(Modifier.height(RiyoSpacing.s))
+    ProvenanceTag(Provenance.OBSERVED)
+    Text("A description of the period, not a grade: no colour is better than another.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
 }
 
 @Composable
@@ -388,13 +450,14 @@ private fun ChangedSheet(ui: TrioUi) {
 }
 
 @Composable
-private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say: (String) -> Unit, onReviewAccess: () -> Unit) {
+private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say: (String) -> Unit, onReviewAccess: () -> Unit, onPeople: () -> Unit) {
     val c = RiyoTheme.colors
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
     var year by remember(ui.birthYear) { mutableStateOf(ui.birthYear?.toString() ?: "") }
 
     Text("Your tree", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+    TextButton(onClick = onPeople, contentPadding = PaddingValues(0.dp)) { Text("People in your life") }
     if (ui.recognitions.isNotEmpty()) {
         Section("Blooms (real change that held)")
         ui.recognitions.sortedByDescending { it.level.ordinal.let { o -> if (it.level == RecognitionLevel.INACTIVE) -1 else o } }.forEach { r ->
@@ -479,71 +542,6 @@ private fun Toggle(title: String, detail: String, on: Boolean, onChange: (Boolea
             Text(detail, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
         Switch(on, onCheckedChange = onChange)
-    }
-}
-
-/**
- * GROWTH RINGS (Year): one ring per week Riyo measured, oldest at the centre. Width = how steady the
- * week was (trunk); grain = fragmented days in it; colour = the season then. A private biography.
- */
-@Composable
-fun GrowthRings(states: List<LifeState>, modifier: Modifier = Modifier) {
-    val c = RiyoTheme.colors
-    val weeks = states.groupBy { it.day.get(IsoFields.WEEK_BASED_YEAR) * 100 + it.day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) }.toSortedMap().values.toList()
-    Column(modifier.background(if (c.isDark) Color(0xFF1E1A14) else Color(0xFFF1E3CC)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = "Growth rings: ${weeks.size} weeks measured." }) {
-            val center = Offset(size.width / 2, size.height / 2)
-            var r = 6f
-            weeks.forEachIndexed { i, wk ->
-                val steady = wk.mapNotNull { it.trunk }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: 0.5f
-                val width = 4f + 10f * steady
-                val grain = wk.count { it.leaf == com.riyo.app.domain.life.LeafType.FRAGMENTED }
-                val season = wk.lastOrNull()?.season
-                val ring = when (season) {
-                    com.riyo.app.domain.life.Season.SPRING -> Color(0xFF9CC48A); com.riyo.app.domain.life.Season.SUMMER -> Color(0xFFC9A46A)
-                    com.riyo.app.domain.life.Season.AUTUMN -> Color(0xFFB9784A); com.riyo.app.domain.life.Season.WINTER -> Color(0xFF9FB3B0)
-                    null -> Color(0xFFB8956A)
-                }
-                r += width
-                drawCircle(ring.copy(alpha = 0.55f + 0.04f * (i % 3)), radius = r, center = center, style = Stroke(width))
-                repeat(grain * 3) { k ->
-                    val a = (k * 47 + i * 13) % 360 * Math.PI / 180
-                    drawCircle(Color(0xFF6B5742).copy(alpha = 0.5f), radius = 1.6f, center = Offset(center.x + (r * kotlin.math.cos(a)).toFloat(), center.y + (r * kotlin.math.sin(a)).toFloat()))
-                }
-                if (r > size.minDimension / 2 - 8) return@Canvas
-            }
-        }
-        Text(if (weeks.isEmpty()) "Rings appear as weeks are measured." else "${weeks.size} rings: one for each week Riyo has measured. Wider rings were steadier weeks.",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
-    }
-}
-
-/**
- * THE LIFE SCALE (Life): 100 small rings along a path: the scale of a human life. Not a prediction,
- * never a countdown. With an optional birth year, the years so far are softly filled and this year glows.
- */
-@Composable
-fun LifePath(birthYear: Int?, modifier: Modifier = Modifier) {
-    val c = RiyoTheme.colors
-    val age = birthYear?.let { (LocalDate.now().year - it).coerceIn(0, 100) }
-    Column(modifier.background(if (c.isDark) Color(0xFF13292A) else Color(0xFFEAF2EE)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = "The scale of a human life, as a path of 100 rings." }) {
-            val cols = 10
-            val cell = minOf(size.width / (cols + 1), size.height / 11f)
-            for (i in 0 until 100) {
-                val row = i / cols
-                val col = if (row % 2 == 0) i % cols else cols - 1 - i % cols          // a winding path
-                val center = Offset((col + 1) * cell, (row + 0.8f) * cell)
-                val lived = age != null && i < age
-                val now = age != null && i == age
-                if (now) drawCircle(Color(0xFFF5A451).copy(alpha = 0.3f), radius = cell * 0.45f, center = center)
-                drawCircle(if (lived) Color(0xFF6FB58A).copy(alpha = 0.55f) else (if (c.isDark) Color(0xFF3E5657) else Color(0xFFCFC6B8)),
-                    radius = cell * 0.22f, center = center, style = if (lived || now) androidx.compose.ui.graphics.drawscope.Fill else Stroke(2f))
-            }
-        }
-        Text("A hundred years: the scale of a human life. This isn't a prediction or a countdown; it's a way to see time." +
-            if (age == null) " Add your birth year in Explore if you'd like to see where you are." else "",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
     }
 }
 

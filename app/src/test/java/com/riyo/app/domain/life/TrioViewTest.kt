@@ -11,10 +11,6 @@ import com.riyo.app.domain.lio.Strength
 import com.riyo.app.domain.lio.ValueTag
 import com.riyo.app.domain.people.LifeMoment
 import com.riyo.app.domain.people.MomentKind
-import com.riyo.app.ui.life.TreeHit
-import com.riyo.app.ui.life.hitTest
-import com.riyo.app.ui.life.lightSpots
-import com.riyo.app.ui.life.treeLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,22 +77,6 @@ class TrioViewTest {
         assertTrue(TrioView.lights(LifeZoom.DAY, today, zone, moments = listOf(mom)).isEmpty())
     }
 
-    @Test fun lightsSitOnTheirOwnBranchAndCanBeTapped() {
-        val r = DemoWeeks.states(DemoWeeks.Kind.RESTORATIVE, today, zone)
-        val days = DemoWeeks.days(DemoWeeks.Kind.RESTORATIVE, today, zone)
-        val m = LifeTreeRenderer.model(r.last().state, r.map { it.state }, days, r.last().sentence.text, 42L, sun)
-        val lights = TrioView.lights(LifeZoom.MONTH, today, zone, listOf(memory(1, today, ExperienceType.SOCIAL)))
-        val real = treeLayout(m, 1080f, 1900f); val outline = treeLayout(m, 1080f, 1900f, potential = true)
-        val spots = lightSpots(real, outline, lights, 1080f)
-        assertEquals(1, spots.size)
-        assertEquals("deterministic", spots, lightSpots(real, outline, lights, 1080f))
-        val s = spots.single()
-        assertEquals(TreeHit.Light(lights.single()), hitTest(real, s.center.x, s.center.y, 1900f, spots))
-        // A seed (nothing measured yet) still places lights, on the outline.
-        val seed = m.copy(stage = TreeStage.SEED, branches = emptyList(), leaves = emptyList())
-        assertEquals(1, lightSpots(treeLayout(seed, 1080f, 1900f), treeLayout(seed, 1080f, 1900f, potential = true), lights, 1080f).size)
-    }
-
     // ------------------------------------------------------------------ words
 
     @Test fun steadyReadsAsAliveNotEmpty() {
@@ -104,8 +84,8 @@ class TrioViewTest {
         val calm = r.copy(state = r.state.copy(mood = LifeMood.CALM, completeness = Completeness.FULL), patterns = emptyList(),
             sentence = LifeSentence("Your days have been close to your usual.", ClaimType.OBSERVATION, Confidence.MEDIUM))
         val i = TrioView.insight(LifeZoom.WEEK, calm, emptyList(), emptyList(), emptyList(), today).check()
-        assertEquals("Your rhythm has been steady.", i.title)
-        assertEquals("Riyo hasn't noticed a major shift in your recent pattern.", i.detail)
+        assertEquals("Your days have been close to your usual.", i.title)
+        assertEquals("The tree grows as Riyo measures your days — attention, events, balance and rest.", i.detail)
         assertFalse(i.reviewAccess)
     }
 

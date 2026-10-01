@@ -295,6 +295,32 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         )
     })
 
+    // ---- Phase 4E: from insight to action, one tap each ----
+
+    /** Apps whose routine notifications are held quietly (an APP rule: Quiet or Mute). */
+    val quietApps: StateFlow<Set<String>> = c.repository.observeRules().map { rules ->
+        rules.filter { it.scope == com.riyo.app.domain.model.RuleScope.APP &&
+            (it.action == com.riyo.app.domain.model.RuleAction.QUIET || it.action == com.riyo.app.domain.model.RuleAction.MUTE) }
+            .mapNotNull { it.packageName }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun protectApp(pkg: String, label: String) = viewModelScope.launch {
+        c.repository.addRule(com.riyo.app.domain.model.RuleScope.APP, com.riyo.app.domain.model.RuleAction.QUIET, label = label, packageName = pkg,
+            origin = com.riyo.app.domain.model.RuleOrigin.LEARNED)
+    }
+    fun unprotectApp(pkg: String) = viewModelScope.launch { c.repository.clearRulesFor(com.riyo.app.domain.model.RuleScope.APP, packageName = pkg) }
+
+    /** "See which notifications pull you in": turns on timing analysis (timing only, on this phone). */
+    fun enableAnalysis() = viewModelScope.launch { c.settings.setBehaviourNotifications(true); c.behaviour.rebuildRollups() }
+
+    /** The weekly question, answered once per week (ISO week). */
+    private fun weekKey(): String = java.time.LocalDate.now().let { d ->
+        "week:${d.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR)}-${d.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+    }
+    val weekAnswered: StateFlow<Boolean> = c.settings.settings.map { weekKey() in it.noticedDeclined }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    fun answerWeek() = viewModelScope.launch { c.settings.declineNoticed(weekKey()) }
+
     fun select(day: LocalDate?) { selected.value = day }
 
     /** On screen resume: re-check Usage access (it's granted in system Settings) and catch up. */

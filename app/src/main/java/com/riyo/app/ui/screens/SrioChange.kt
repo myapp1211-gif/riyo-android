@@ -104,8 +104,8 @@ internal fun LazyListScope.experiments(
     }
     item {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onNewExperiment) { Text("New experiment") }
-            OutlinedButton(onClick = onNewGoal) { Text("New goal") }
+            TextButton(onClick = onNewExperiment) { Text("Start your own experiment") }
+            TextButton(onClick = onNewGoal) { Text("Set a goal") }
         }
     }
     if (s.suggestions.isEmpty() && s.active.isEmpty() && s.finished.isEmpty() && s.goals.isEmpty()) {
@@ -128,10 +128,8 @@ private fun SuggestionCard(s: Suggestion, days: Int, onTry: () -> Unit, onNotNow
     RiyoCard {
         Text(s.title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Text("What we noticed: ${s.noticed}", style = MaterialTheme.typography.bodyMedium)
-        Text("The idea: ${s.hypothesis}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp))
-        Text(s.confidence.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        Text(s.noticed, style = MaterialTheme.typography.bodyMedium)
+        Text(s.confidence.label + " · " + s.hypothesis, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = onTry) { Text("Try for $days days") }
             OutlinedButton(onClick = onNotNow) { Text("Not now") }

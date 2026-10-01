@@ -115,6 +115,9 @@ fun SrioScreen(nav: Nav) {
     val vm: SrioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val s by vm.state.collectAsStateWithLifecycle()
     val tab by vm.tab.collectAsStateWithLifecycle()
+    val quietApps by vm.quietApps.collectAsStateWithLifecycle()
+    val weekAnswered by vm.weekAnswered.collectAsStateWithLifecycle()
+    var picked by rememberSaveable { mutableIntStateOf(-1) }
     var open by remember { mutableStateOf<Insight?>(null) }
     var propose by remember { mutableStateOf<Proposal?>(null) }
     var goalFor by remember { mutableStateOf<Proposal?>(null) }
@@ -144,12 +147,30 @@ fun SrioScreen(nav: Nav) {
         when (tab) {
             // Today tells the story in the spec's order; 7 and 30 days show how the days have looked.
             SrioTab.TODAY -> {
-                today(s, vm, nav) { open = it }
+                today(s, vm, nav, picked, { picked = it }, quietApps,
+                    onProtect = { a ->
+                        vm.protectApp(a.packageName, a.label)
+                        scope.launch {
+                            val r = snackbar.showSnackbar("${a.label}: routine notifications will be held quietly", actionLabel = "Undo", withDismissAction = true)
+                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.unprotectApp(a.packageName)
+                        }
+                    },
+                    onUnprotect = { a -> vm.unprotectApp(a.packageName) }) { open = it }
                 trends(s)
                 patterns(s, vm, onTry = {}) { open = it }
                 experiments(s, vm, label, onPropose = { propose = it }, onNewExperiment = { picking = "experiment" }, onNewGoal = { picking = "goal" })
             }
-            SrioTab.WEEK -> { history(s, 7); profile(s) }
+            SrioTab.WEEK -> {
+                if (!weekAnswered) item(key = "week-q") {
+                    WeekQuestion(s.suggestions.isNotEmpty(), onYes = { vm.answerWeek() }, onNotQuite = {
+                        vm.answerWeek()
+                        val sg = s.suggestions.firstOrNull()
+                        if (sg != null) propose = Proposal(sg.type, sg.title, sg.hypothesis, sg.metric, sg.interventions, sg.key)
+                        else scope.launch { snackbar.showSnackbar("Thanks. Riyo will suggest something once your days show a clear pattern.") }
+                    })
+                }
+                history(s, 7); profile(s)
+            }
             SrioTab.MONTH -> { history(s, 30); profile(s) }
         }
         item {
@@ -247,7 +268,10 @@ private fun Line(label: String, value: String) {
 
 // ====================================================================== TODAY
 
-private fun LazyListScope.today(s: SrioState, vm: SrioViewModel, nav: Nav, onInsight: (Insight) -> Unit) {
+private fun LazyListScope.today(
+    s: SrioState, vm: SrioViewModel, nav: Nav, picked: Int, onPick: (Int) -> Unit, quietApps: Set<String>,
+    onProtect: (AppLine) -> Unit, onUnprotect: (AppLine) -> Unit, onInsight: (Insight) -> Unit,
+) {
     val d = s.day
     val todayDate = LocalDate.now()
     if (s.selectable.size > 1) {
@@ -268,10 +292,15 @@ private fun LazyListScope.today(s: SrioState, vm: SrioViewModel, nav: Nav, onIns
         }
         return
     }
-    item(key = "overview-${d.day}") { Overview(d, s.rollup, s.settings.notificationAnalysis) }
+    item(key = "ring-${d.day}") {
+        DayRingHero(d, s.rollup, s.headline, s.focusPeriods, s.settings.notificationAnalysis, picked, onPick, onEnableAnalysis = vm::enableAnalysis,
+            onInsight = { s.headline?.let(onInsight) })
+    }
     if (d.isToday) s.active.forEach { v -> item(key = "active-${v.experiment.id}") { ActiveLine(v) } }
-    item(key = "rhythm-${d.day}") { Rhythm(d, s.lanes) }
-    s.headline?.let { h -> item(key = "headline") { Observation(h) { onInsight(h) } } }
+    if (s.settings.notificationAnalysis && d.apps.any { (it.afterNotification ?: 0) > 0 }) item(key = "pulls-${d.day}") {
+        PullsCard(d.apps, quietApps, onProtect, onUnprotect)
+    }
+    item(key = "rhythm-${d.day}") { Rhythm(d, s.lanes, picked, onPick) }
 
     val r = s.rollup
     item(key = "checking-${d.day}") {
@@ -323,17 +352,13 @@ private fun Overview(d: SrioDayModel, r: DayRollup?, analysis: Boolean) {
 
 /** The day as lanes (where attention went, repeated checking, switching, focus mode), tappable by hour. */
 @Composable
-private fun Rhythm(d: SrioDayModel, lanes: List<RhythmLane>) {
-    var picked by rememberSaveable(d.day.toString()) { mutableIntStateOf(-1) }
+private fun Rhythm(d: SrioDayModel, lanes: List<RhythmLane>, picked: Int, onPick: (Int) -> Unit) {
     RiyoCard {
         Text("Attention rhythm", style = MaterialTheme.typography.titleMedium)
         SrioText.busiestPart(d.parts)?.let { Muted(it, Modifier) }
-        Spacer(Modifier.height(12.dp))
-        HourChart(d.rhythm, picked) { picked = if (picked == it) -1 else it }
-        HourAxis()
         Spacer(Modifier.height(10.dp))
-        lanes.forEach { lane -> LaneRow(lane, picked) { picked = if (picked == it) -1 else it } }
-        if (picked < 0) Muted("Tap an hour to see it.", Modifier.padding(top = 4.dp))
+        lanes.forEach { lane -> LaneRow(lane, picked) { onPick(if (picked == it) -1 else it) } }
+        HourAxis()
         AnimatedVisibility(picked >= 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             d.rhythm.getOrNull(picked)?.let { HourDetail(it, lanes) }
         }

@@ -97,6 +97,8 @@ data class HomeUiState(
     val selfCheck: String? = null,
     /** Sources that usually wait, moved out of Now by what the user does (count). */
     val learnedToWait: Int = 0,
+    /** Phase 4F: offer the calm summary at these (inferred) hours, until answered. */
+    val digestOffer: List<Int>? = null,
 ) {
     val catchUp: List<HomeThread> get() = urgent + waiting
     /** Every string Home may render from notification data (for privacy tests). */

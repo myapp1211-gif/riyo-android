@@ -99,6 +99,11 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Attention & modes", "Priorities, Spaces and quiet periods") { nav.to(Routes.MODES) }
+                val digestOn = settings?.digestEnabled == true
+                val askDigest = rememberNotifyPermission { granted -> if (granted) vm.setDigest(true) else say("Riyo can't post the summary without notification permission") }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Later, c.terracotta, "Calm summary",
+                    if (digestOn) "On · ${com.riyo.app.domain.engine.DigestTimes.label(settings?.digestHours.orEmpty())} · tap to turn off"
+                    else "Off · what needs you, twice a day, instead of checking") { if (digestOn) vm.setDigest(false) else askDigest() }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.coral, "People & your profile", "Who and what matters to you") { nav.to(Routes.PROFILE) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Apps & notifications", "Each app's attention, Space and collection") { nav.to(Routes.APPS) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.olive, "Learning & rules", "What Riyo has learned from you") { nav.to(Routes.LEARNING) }

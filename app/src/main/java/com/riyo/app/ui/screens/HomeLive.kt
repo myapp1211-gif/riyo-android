@@ -245,3 +245,39 @@ internal fun SwipeThread(onHandled: () -> Unit, onNotImportant: () -> Unit, cont
         },
     ) { content() }
 }
+
+/** Ask for permission to post (Android 13+) only when the user turns the calm summary on. */
+@Composable
+internal fun rememberNotifyPermission(onResult: (Boolean) -> Unit): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { onResult(it) }
+    return {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !com.riyo.app.service.Digest.canPost(ctx)) launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        else onResult(true)
+    }
+}
+
+/** "A calm summary instead of checking?" at the times the user already picks up the phone. */
+@Composable
+internal fun DigestOfferCard(hours: List<Int>, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
+    val c = RiyoTheme.colors
+    RiyoSurface(color = c.sandContainer) {
+        Row(verticalAlignment = Alignment.Top) {
+            RiyoIconTile(RiyoGlyphs.Notification, c.terracotta, size = 40.dp)
+            Spacer(Modifier.width(RiyoSpacing.s))
+            Column(Modifier.weight(1f)) {
+                Text("A calm summary instead of checking?", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text("Riyo can tell you what needs you at ${com.riyo.app.domain.engine.DigestTimes.label(hours)}, when you usually pick up your phone anyway. " +
+                    "Silent, counts only, and only when there's something to say.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                Row {
+                    TextButton(onClick = onTurnOn, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Turn on") }
+                    Spacer(Modifier.width(RiyoSpacing.m))
+                    TextButton(onClick = onNotNow, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Not now", color = c.textSecondary) }
+                }
+            }
+        }
+    }
+}

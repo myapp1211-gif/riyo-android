@@ -49,6 +49,9 @@ data class RiyoSettings(
     val lastSeenAt: Long = 0L,
     /** Phase 4: "Riyo noticed" suggestions the user said "Not now" to (by key). */
     val noticedDeclined: Set<String> = emptySet(),
+    /** Phase 4F: the optional calm summary (off until the user turns it on), and its hours. */
+    val digestEnabled: Boolean = false,
+    val digestHours: List<Int> = emptyList(),
 )
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
@@ -138,6 +141,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val suggestionMemory = stringSetPreferencesKey("behaviour_suggestion_memory")
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
+        val digestEnabled = booleanPreferencesKey("digest_enabled")
+        val digestHours = stringPreferencesKey("digest_hours")
     }
 
     private companion object {
@@ -161,6 +166,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             noticedDeclined = p[Keys.noticedDeclined] ?: emptySet(),
+            digestEnabled = p[Keys.digestEnabled] ?: false,
+            digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
             behaviour = BehaviourSettings(
                 enabled = p[Keys.behaviourEnabled] ?: false,
                 perAppDetail = p[Keys.behaviourPerApp] ?: true,
@@ -230,6 +237,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }
     suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }
+    suspend fun setDigest(enabled: Boolean, hours: List<Int>) = store.edit { it[Keys.digestEnabled] = enabled; it[Keys.digestHours] = hours.joinToString(",") }
     suspend fun setLastSeen(at: Long) = store.edit { it[Keys.lastSeenAt] = at }
     suspend fun declineNoticed(key: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
 

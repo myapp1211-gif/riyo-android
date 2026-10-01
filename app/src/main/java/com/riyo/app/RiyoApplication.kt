@@ -13,6 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Manual dependency container. Small enough that Hilt would add more than it saves. */
 class AppContainer(context: Context) {
@@ -43,6 +46,16 @@ class RiyoApplication : Application() {
         container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
+        // Phase 4F: keep the home-screen widget current (only when one exists), and keep the calm summary scheduled.
+        container.appScope.launch {
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            container.repository.observeAll().debounce(1_500).collect { runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) } }
+        }
+        container.appScope.launch {
+            container.settings.settings.map { it.digestEnabled to it.digestHours }.distinctUntilChanged().collect { (on, hours) ->
+                runCatching { com.riyo.app.service.Digest.schedule(this@RiyoApplication, on, hours) }
+            }
+        }
         // Data minimization: enforce the retention window every time the app process starts.
         container.appScope.launch {
             container.repository.pruneOld(container.settings.current().retentionDays)
@@ -58,5 +71,5 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.14.0"
+    const val VERSION = "0.15.0"
 }

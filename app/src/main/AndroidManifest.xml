@@ -20,6 +20,10 @@
          "Recognise saved contacts"). Requested at runtime when the user turns it on; never read otherwise. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- Phase 4F, optional and off by default: the calm summary (at most twice a day, silent, counts only).
+         Requested at runtime only when the user turns the summary on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Package visibility (Android 11+): lets Riyo read app names/icons and launch apps
          that post notifications. Scoped to launchable apps instead of QUERY_ALL_PACKAGES. -->
     <queries>
@@ -74,5 +78,20 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Phase 4F: home-screen widget (counts only) and the calm summary alarm. -->
+        <receiver
+            android:name=".service.RiyoWidget"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/riyo_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".service.DigestReceiver"
+            android:exported="false" />
     </application>
 </manifest>

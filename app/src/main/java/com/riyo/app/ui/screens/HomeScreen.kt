@@ -246,6 +246,15 @@ fun HomeScreen(nav: Nav) {
                     }, onDecline = { vm.declineNoticed(n) })
                 }
             }
+            ui.digestOffer?.let { hours ->
+                item(key = "digest-offer") {
+                    val ask = rememberNotifyPermission { granted ->
+                        if (granted) { vm.enableDigest(hours); say("Calm summary on: ${com.riyo.app.domain.engine.DigestTimes.label(hours)}") }
+                        else say("Riyo can't post the summary without notification permission")
+                    }
+                    DigestOfferCard(hours, onTurnOn = ask, onNotNow = { vm.declineDigest() })
+                }
+            }
             // 8. Held quietly (only with real held items).
             ui.held?.let { h -> item(key = "held") { HeldCard(h) { nav.space(VirtualCategory.FILTERED) } } }
             // 9. Attention impact (only real, non-zero facts), and Riyo checking itself.

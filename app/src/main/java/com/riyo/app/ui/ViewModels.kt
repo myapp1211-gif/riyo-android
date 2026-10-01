@@ -182,7 +182,12 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs,
             model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now),
             moment = com.riyo.app.domain.engine.Moment(s.mode),
-            lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone)
+            lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone).let { u ->
+                // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
+                val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
+                if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u
+                else u.copy(digestOffer = com.riyo.app.domain.engine.DigestTimes.infer(rollups))
+            }
     }.stateIn(viewModelScope, WhileSubscribed, HomeUiState())
 
     /** "Remind me" / "Snooze" from a card. Reports whether it was set (false = time passed or resolved). */
@@ -214,6 +219,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
     fun declineNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch { c.settings.declineNoticed(n.key) }
+    fun enableDigest(hours: List<Int>) = viewModelScope.launch { c.settings.setDigest(true, hours) }
+    fun declineDigest() = viewModelScope.launch { c.settings.declineNoticed("digest") }
 
     /** Prioritize (or stop prioritizing) this item's person, or its group conversation. */
     fun togglePriority(n: RiyoNotification, conversation: Boolean) = viewModelScope.launch {
@@ -838,6 +845,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun replayOnboarding() = viewModelScope.launch { c.settings.setOnboardingDone(false) }
     fun setUserName(name: String) = viewModelScope.launch { c.settings.setUserName(name) }
+    /** Phase 4F: the calm summary, at the times inferred from the user's own unlocks. */
+    fun setDigest(on: Boolean) = viewModelScope.launch {
+        val hours = c.settings.current().digestHours.ifEmpty { com.riyo.app.domain.engine.DigestTimes.infer(c.behaviour.rollups()) }
+        c.settings.setDigest(on, hours)
+    }
     fun setProcessingEnabled(v: Boolean) = viewModelScope.launch { c.settings.setProcessingEnabled(v) }
     fun setAutoClearNoise(v: Boolean) = viewModelScope.launch { c.settings.setAutoClearNoise(v) }
     fun setThemeMode(mode: String) = viewModelScope.launch { c.settings.setThemeMode(mode) }

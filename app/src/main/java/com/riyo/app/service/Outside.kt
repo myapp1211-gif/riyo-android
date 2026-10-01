@@ -1,0 +1,152 @@
+package com.riyo.app.service
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.riyo.app.MainActivity
+import com.riyo.app.R
+import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.engine.GlanceSummary
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/*
+ * Phase 4F — Riyo outside the app. Counts only, never content (they are visible on a home screen
+ * and a lock screen). Nothing here silences, blocks or changes the phone.
+ */
+
+private suspend fun summary(context: Context): GlanceSummary {
+    val c = (context.applicationContext as RiyoApplication).container
+    val prefs = c.settings.current()
+    return GlanceSummary.of(c.repository.observeAll().first(), System.currentTimeMillis(), prefs.mode)
+}
+
+/** The home-screen widget: the sky's colour for the time of day, and what needs you. */
+class RiyoWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val pending = goAsync()
+        val app = context.applicationContext as RiyoApplication
+        app.container.appScope.launch {
+            try { render(context, manager, ids, summary(context)) } finally { pending.finish() }
+        }
+    }
+
+    companion object {
+        private fun ids(context: Context): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, RiyoWidget::class.java))
+
+        /** Re-render every Riyo widget (cheap no-op when there are none). */
+        suspend fun refresh(context: Context) {
+            val ids = ids(context)
+            if (ids.isEmpty()) return
+            render(context, AppWidgetManager.getInstance(context), ids, summary(context))
+        }
+
+        fun render(context: Context, manager: AppWidgetManager, ids: IntArray, s: GlanceSummary) {
+            val hour = LocalDateTime.now().hour
+            val (bg, ink, muted) = when {
+                hour < 5 || hour >= 20 -> Triple(R.drawable.widget_bg_night, 0xFFF3EBDD.toInt(), 0xFFBFCBC6.toInt())
+                hour < 8 -> Triple(R.drawable.widget_bg_dawn, 0xFF1B2628.toInt(), 0xFF535E5F.toInt())
+                hour < 17 -> Triple(R.drawable.widget_bg_day, 0xFF1B2628.toInt(), 0xFF535E5F.toInt())
+                else -> Triple(R.drawable.widget_bg_dusk, 0xFF1B2628.toInt(), 0xFF535E5F.toInt())
+            }
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            ids.forEach { id ->
+                val v = RemoteViews(context.packageName, R.layout.riyo_widget).apply {
+                    setInt(R.id.widget_root, "setBackgroundResource", bg)
+                    setTextViewText(R.id.widget_title, s.title)
+                    setTextViewText(R.id.widget_line, s.line)
+                    setTextColor(R.id.widget_title, ink)
+                    setTextColor(R.id.widget_line, muted)
+                    setTextColor(R.id.widget_brand, muted)
+                    setInt(R.id.widget_dot, "setColorFilter", if (s.quiet) 0xFF74D0CC.toInt() else 0xFFF5A451.toInt())
+                    setOnClickPendingIntent(R.id.widget_root, open)
+                }
+                manager.updateAppWidget(id, v)
+            }
+        }
+    }
+}
+
+/** The calm summary: at most twice a day, only when there is something to say, silent. */
+object Digest {
+    const val CHANNEL = "riyo_calm_summary"
+    private const val NOTIFICATION_ID = 4401
+    private const val REQUEST = 4402
+
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, DigestReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** The next of [hours] after now, as epoch millis. */
+    fun nextTime(hours: List<Int>, now: LocalDateTime = LocalDateTime.now(), zone: ZoneId = ZoneId.systemDefault()): Long? {
+        if (hours.isEmpty()) return null
+        val today = now.toLocalDate()
+        val candidates = hours.sorted().flatMap { h -> listOf(today.atTime(h, 0), today.plusDays(1).atTime(h, 0)) }
+        return candidates.filter { it.isAfter(now) }.minOrNull()?.atZone(zone)?.toInstant()?.toEpochMilli()
+    }
+
+    /** Schedule (inexact, within 15 minutes; no exact-alarm permission) or cancel. */
+    fun schedule(context: Context, enabled: Boolean, hours: List<Int>) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(intent(context))
+        if (!enabled) return
+        val at = nextTime(hours) ?: return
+        am.setWindow(AlarmManager.RTC, at, 15 * 60_000L, intent(context))
+    }
+
+    fun canPost(context: Context): Boolean = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun post(context: Context, s: GlanceSummary) {
+        if (!canPost(context) || !s.worthSaying) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calm summary", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "What needs you, at the times you chose. Counts only, never message text."
+            setShowBadge(false)
+        })
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile_mode)
+            .setContentTitle(s.title)
+            .setContentText(s.line)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)       // counts only: safe on the lock screen
+            .build()
+        nm.notify(NOTIFICATION_ID, n)
+    }
+}
+
+class DigestReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext as RiyoApplication
+        app.container.appScope.launch {
+            try {
+                val prefs = app.container.settings.current()
+                if (prefs.digestEnabled) {
+                    Digest.post(context, summary(context))
+                    Digest.schedule(context, true, prefs.digestHours)
+                }
+            } finally { pending.finish() }
+        }
+    }
+}

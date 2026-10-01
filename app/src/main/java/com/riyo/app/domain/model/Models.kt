@@ -43,8 +43,17 @@ enum class Category(
 /** Product name for [Category]. */
 typealias Space = Category
 
-/** How the user reacted to the original notification in the system shade. */
-enum class ShadeReaction { NONE, OPENED, DISMISSED }
+/**
+ * How the original notification left the system shade, as Android reported it (OBSERVED, never a
+ * claim that the user read anything). Stored by ordinal: append only.
+ *
+ * - [OPENED]: tapped in the shade. [DISMISSED]: swiped away on its own. Both are per-item user
+ *   signals and feed learning.
+ * - [CLEARED_BY_APP]: the source app (or another listener, e.g. a watch) removed it, which is what
+ *   chat apps do once you've seen the conversation in the app. Not a learning signal.
+ * - [CLEARED_IN_BULK]: "Clear all", or its bundle was cleared. Not a learning signal.
+ */
+enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK }
 
 /**
  * Where an item is in its attention life. Every stored notification has exactly one state.
@@ -56,6 +65,10 @@ enum class ShadeReaction { NONE, OPENED, DISMISSED }
  * - [EXPIRED]: its useful time window passed (e.g. a one-time code, a long-gone deadline).
  *   **Computed from time, never stored**, so it can't contradict a user decision and needs no
  *   background job. See `AttentionLifecycle`.
+ *   HANDLED has a basis (see `AttentionLifecycle.basis`): CONFIRMED when you marked it (stored), or
+ *   INFERRED when its original notification left the phone's shade (opened, swiped, or cleared by
+ *   its app after you saw the chat there) and nothing about it outlives the notification; the
+ *   inferred one is **computed, never stored**, so your own ✓ and Android's evidence never blur.
  *
  * No state deletes anything. Only retention or an explicit delete removes a notification.
  */
@@ -120,6 +133,11 @@ data class RawNotification(
     val appCategoryHint: Int = -1,
     val postedAt: Long,
     val isDemo: Boolean = false,
+    /**
+     * When the latest chat message was sent (MessagingStyle), if Android exposed it. Tells a re-post
+     * of the same message apart from a genuinely new message with the same words.
+     */
+    val messageAt: Long? = null,
 )
 
 /** A processed notification as shown by the UI. */

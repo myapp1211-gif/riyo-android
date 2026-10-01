@@ -61,7 +61,7 @@ object RelevanceModel {
         when (n.reaction) {
             ShadeReaction.OPENED -> pos += if (n.reactedAt != null && n.reactedAt - n.postedAt <= QUICK_OPEN) 1.0 else 0.5
             ShadeReaction.DISMISSED -> neg += 1
-            ShadeReaction.NONE -> {}
+            else -> {}                  // NONE, or cleared by the app or in bulk: not a judgement of this one
         }
         if (n.isRead && pos == 0.0) pos += 0.5
         if (pos == 0.0 && neg == 0.0) {

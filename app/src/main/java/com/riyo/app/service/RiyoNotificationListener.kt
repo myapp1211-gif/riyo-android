@@ -24,7 +24,8 @@ import java.util.Collections
  *
  * What Android allows a listener to do (and what Riyo does):
  *  - read notifications as they are posted, plus those still in the shade at connect time
- *  - learn *why* a notification left the shade (tapped vs. swiped) → implicit feedback
+ *  - learn *why* a notification left the shade (tapped, swiped, cleared by its app) → an ordinary
+ *    item leaves Attention once its notification is gone (inferred HANDLED); a tap or swipe also teaches
  *  - dismiss a notification (opt-in "auto-clear noise")
  *
  * What Android does NOT allow (so Riyo does not pretend to):
@@ -74,12 +75,10 @@ class RiyoNotificationListener : NotificationListenerService() {
         val removed = sbn ?: return
         ActiveNotificationCache.remove(removed.key)
         if (clearedByRiyo.remove(removed.key)) return
-        val opened = when (reason) {
-            REASON_CLICK -> true
-            REASON_CANCEL -> false        // user swiped this one away
-            else -> return                // cleared-all, app cancelled, timeout...: not a clear signal
-        }
-        scope.launch { container.repository.recordShadeSignal(removed.key, wasOpened = opened) }
+        // Tapped, swiped, cleared in bulk, or cleared by its app once you saw the chat there. Snoozed
+        // (Riyo's own holds come back), timed out, uninstalled...: says nothing about you, ignored.
+        val seen = com.riyo.app.domain.engine.SourceRemoval.observe(reason) ?: return
+        scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, seen) } }
     }
 
     override fun onDestroy() {
@@ -186,10 +185,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         // Chat apps: use the latest message and its real sender rather than "2 new messages".
         var sender: String? = null
         var isGroup = false
+        var messageAt: Long? = null
         runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()?.let { style ->
             val last = style.messages.lastOrNull()
             isGroup = style.isGroupConversation
             sender = last?.person?.name?.toString()
+            messageAt = last?.timestamp?.takeIf { it > 0 }
             last?.text?.toString()?.takeIf { it.isNotBlank() }?.let { text = it }
             if (isGroup) style.conversationTitle?.toString()?.let { title = it }
         }
@@ -212,6 +213,7 @@ class RiyoNotificationListener : NotificationListenerService() {
             androidCategory = n.category,
             appCategoryHint = appInfo?.category ?: -1,
             postedAt = sbn.postTime,
+            messageAt = messageAt,
         )
     }
 

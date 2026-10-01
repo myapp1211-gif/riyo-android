@@ -3,6 +3,7 @@ package com.riyo.app.domain.engine
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.ShadeReaction
 
 /** What the user can do to an item's attention state. */
 enum class AttentionAction { HANDLE, DISMISS, REOPEN }
@@ -16,11 +17,13 @@ enum class AttentionAction { HANDLE, DISMISS, REOPEN }
  *   OPEN ───────────► DISMISSED ───────────► OPEN
  *            DISMISS                REOPEN
  *   OPEN ─ time window passes ─► EXPIRED   (derived, not stored)
+ *   OPEN ─ its notification left the shade ─► HANDLED   (inferred: derived, not stored; see SourceRemoval)
  * ```
  *
  * Only OPEN can be handled or dismissed, and only HANDLED/DISMISSED can be reopened, so a
  * stored state is always the result of exactly one user decision. EXPIRED is computed from
- * the clock: a user decision (HANDLED/DISMISSED) always wins over expiry.
+ * the clock: a user decision (HANDLED/DISMISSED) always wins over expiry. An inferred HANDLED
+ * is computed from what Android reported ([basis] says which is which); it never teaches Riyo.
  */
 object AttentionLifecycle {
     const val MINUTE = 60_000L
@@ -73,10 +76,110 @@ object AttentionLifecycle {
 
     private val CODE = Regex("""(?<![\d,.])\d{4,8}(?![\d,.])""")
 
-    /** The state the user sees: a stored decision if there is one, else OPEN or EXPIRED by time. */
+    /**
+     * The state the user sees: a stored decision if there is one; else HANDLED (inferred) when the
+     * original notification left the shade before the item expired (see [clearedAtSource]); else
+     * OPEN or EXPIRED by time.
+     */
     fun effectiveState(n: RiyoNotification, now: Long): AttentionState = when {
         n.state != AttentionState.OPEN -> n.state
+        handledAtSource(n) -> AttentionState.HANDLED
         isExpired(n, now) -> AttentionState.EXPIRED
         else -> AttentionState.OPEN
+    }
+
+    /** What a state rests on. Never shown as "read": Android doesn't know that. */
+    enum class Basis {
+        /** You decided it in Riyo (✓, Not important, a reopen). Stored. */
+        CONFIRMED,
+        /** Inferred from what Android reported about the original notification. Derived. */
+        INFERRED,
+        /** The clock (EXPIRED). Derived. */
+        TIME,
+        /** Still open: nothing has happened to it. */
+        NONE,
+    }
+
+    fun basis(n: RiyoNotification, now: Long): Basis = when {
+        n.state != AttentionState.OPEN -> Basis.CONFIRMED
+        handledAtSource(n) -> Basis.INFERRED
+        isExpired(n, now) -> Basis.TIME
+        else -> Basis.NONE
+    }
+
+    /** Handled at the source, and that happened before the item's own window ran out. */
+    private fun handledAtSource(n: RiyoNotification): Boolean =
+        clearedAtSource(n) && (expiresAt(n)?.let { n.reactedAt!! <= it } ?: true)
+
+    /**
+     * Its original notification has left the shade and nothing about it outlives the notification
+     * (see [SourceRemoval.outlivesSource]). A conversation you've seen is done; a bill, a changed
+     * meeting or a security alert is not done just because its notification went away.
+     */
+    fun clearedAtSource(n: RiyoNotification): Boolean =
+        n.reaction != ShadeReaction.NONE && n.reactedAt != null && !SourceRemoval.outlivesSource(n)
+}
+
+/**
+ * The source notification's lifecycle, kept separate from the thing it is about.
+ *
+ * Android tells a listener *why* a notification left the shade. That is OBSERVED evidence that the
+ * notification was dealt with; it is never evidence that a message was read, so Riyo never says
+ * "read". Ordinary items leave Attention quietly (HANDLED, inferred); items whose real-world event is still
+ * ahead stay where they are.
+ */
+object SourceRemoval {
+    // NotificationListenerService.REASON_* (by value, so this stays Android-free).
+    private const val CLICK = 1
+    private const val CANCEL = 2
+    private const val CANCEL_ALL = 3
+    private const val APP_CANCEL = 8
+    private const val APP_CANCEL_ALL = 9
+    private const val LISTENER_CANCEL = 10
+    private const val LISTENER_CANCEL_ALL = 11
+    private const val GROUP_SUMMARY_CANCELED = 12
+
+    /**
+     * What a removal reason says, or null when it says nothing about the user: snoozed (Riyo's own
+     * holds come back), timed out, app uninstalled or blocked, profile off, an error.
+     */
+    fun observe(reason: Int): ShadeReaction? = when (reason) {
+        CLICK -> ShadeReaction.OPENED
+        CANCEL -> ShadeReaction.DISMISSED
+        CANCEL_ALL, GROUP_SUMMARY_CANCELED -> ShadeReaction.CLEARED_IN_BULK
+        // Chat apps clear a conversation's notification once you've opened it in the app; another
+        // listener (a watch, say) clears it when you dealt with it there.
+        APP_CANCEL, APP_CANCEL_ALL, LISTENER_CANCEL, LISTENER_CANCEL_ALL -> ShadeReaction.CLEARED_BY_APP
+        else -> null
+    }
+
+    /** Only a tap or a swipe on this one notification is the user's own judgement of it. */
+    fun teaches(r: ShadeReaction): Boolean = r == ShadeReaction.OPENED || r == ShadeReaction.DISMISSED
+
+    /** Real-world things that are still ahead after their notification is gone. */
+    private val OUTLIVES = setOf(
+        EventType.UPI_REQUEST, EventType.BILL_DUE, EventType.CARD_DUE, EventType.EMI_DUE, EventType.AUTOPAY,
+        EventType.PAYMENT_FAILED, EventType.SUSPICIOUS, EventType.TRAVEL_CHANGE, EventType.MEETING_CHANGE,
+        EventType.APPOINTMENT, EventType.WORK_REQUEST,
+    )
+
+    /**
+     * Stays in Attention after its notification leaves the shade:
+     * - kept in Attention by you (pinned): your decision wins;
+     * - a one-time code: follows its own 10-minute expiry, unchanged;
+     * - safety-critical (suspicious, failed payment, security alert): never removed on inference;
+     * - an actionable event or anything with a date still attached (bill, request, changed plan…).
+     */
+    fun outlivesSource(n: RiyoNotification): Boolean =
+        n.isPinned || AttentionLifecycle.isOtp(n) || n.event?.type in OUTLIVES || n.event?.dueAt != null ||
+            AttentionPlanner.isSafetyCritical(n)
+
+    /** History's note for an inferred HANDLED item: what Android reported, never "read". */
+    fun note(n: RiyoNotification): String = when (n.reaction) {
+        ShadeReaction.OPENED -> "Opened from your notifications"
+        ShadeReaction.DISMISSED -> "Swiped away"
+        ShadeReaction.CLEARED_BY_APP -> "Cleared in ${n.appName}"
+        ShadeReaction.CLEARED_IN_BULK -> "Cleared with your other notifications"
+        ShadeReaction.NONE -> "Cleared"
     }
 }

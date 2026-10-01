@@ -193,6 +193,8 @@ object ReminderAlerts {
             })
             due.forEach { r ->
                 val n = c.repository.get(r.notificationId) ?: return@forEach
+                // Its notification was already dealt with on the phone: no reminder about something you saw.
+                if (com.riyo.app.domain.engine.AttentionLifecycle.basis(n, now) == com.riyo.app.domain.engine.AttentionLifecycle.Basis.INFERRED) return@forEach
                 val open = PendingIntent.getActivity(context, r.id.toInt(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 nm?.notify(5000 + (r.id % 1000).toInt(), NotificationCompat.Builder(context, CHANNEL)

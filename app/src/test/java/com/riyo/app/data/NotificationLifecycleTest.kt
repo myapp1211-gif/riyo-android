@@ -1,0 +1,211 @@
+package com.riyo.app.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.data.local.RiyoDatabase
+import com.riyo.app.data.prefs.RiyoSettings
+import com.riyo.app.data.repository.NotificationRepository
+import com.riyo.app.data.repository.toDomain
+import com.riyo.app.domain.engine.AttentionLifecycle
+import com.riyo.app.domain.engine.AttentionPlanner
+import com.riyo.app.domain.engine.GlanceSummary
+import com.riyo.app.domain.engine.History
+import com.riyo.app.domain.engine.HistoryFilter
+import com.riyo.app.domain.engine.NotificationProcessor
+import com.riyo.app.domain.engine.Reminders
+import com.riyo.app.domain.engine.RuleBasedEventExtractor
+import com.riyo.app.domain.engine.SourceRemoval
+import com.riyo.app.domain.model.AttentionState
+import com.riyo.app.domain.model.RawNotification
+import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.ShadeReaction
+import com.riyo.app.ui.components.stateLabel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.ZoneId
+
+/**
+ * RECEIVED ≠ STILL NEEDS ATTENTION. An ordinary item leaves Attention once its original notification
+ * leaves the phone's shade (CLEARED, inferred, never "read"); actionable, safety and code items keep
+ * their own lifecycle. Real repository, real Room, synthetic messages only.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class NotificationLifecycleTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private val dbFile by lazy { File(tmp.root, "riyo-lifecycle.db") }
+    private lateinit var db: RiyoDatabase
+    private lateinit var repo: NotificationRepository
+    private val wa = "com.whatsapp"
+    private val chatKey = "0|com.whatsapp|1|mom@s.whatsapp.net|10123"
+    private val t0 = System.currentTimeMillis() - 20 * 60_000L
+
+    // NotificationListenerService.REASON_* by value.
+    private val CLICK = 1; private val CANCEL = 2; private val CANCEL_ALL = 3; private val APP_CANCEL = 8
+    private val SNOOZED = 18; private val TIMEOUT = 19
+
+    private fun open() = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), RiyoDatabase::class.java, dbFile.path)
+        .allowMainThreadQueries().build()
+    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true) },
+        processor = NotificationProcessor(extractor = RuleBasedEventExtractor(zone)))
+
+    @Before fun setUp() { db = open(); repo = repoOn(db) }
+    @After fun tearDown() = db.close()
+
+    private fun mom(text: String, minute: Long, key: String = chatKey) =
+        RawNotification(key, wa, "WhatsApp", "Mom", text, sender = "Mom", androidCategory = "msg",
+            postedAt = t0 + minute * 60_000L, messageAt = t0 + minute * 60_000L)
+
+    private suspend fun ingest(raw: RawNotification) = repo.ingest(raw)!!.id
+    private suspend fun all(): List<RiyoNotification> = db.notifications().getSince(0).map { it.toDomain() }
+    private suspend fun get(id: Long) = db.notifications().getById(id)!!.toDomain()
+    private fun now() = System.currentTimeMillis()
+    private suspend fun homeLeads(): List<RiyoNotification> = AttentionPlanner.planWithGuard(all(), now(), zone).buckets.values.flatten()
+    private suspend fun removed(key: String, reason: Int) { SourceRemoval.observe(reason)?.let { repo.recordSourceRemoved(key, it) } }
+
+    /** Three messages in one chat: Android updates one notification (same key) as they arrive. */
+    private suspend fun momSaysThree(): List<Long> = listOf(
+        ingest(mom("Hi, are you free? Call me when you can, it's urgent", 0)),
+        ingest(mom("Where are you? Please call me urgently", 2)),
+        ingest(mom("Call me now, it's urgent", 4)),
+    )
+
+    @Test fun t01_postedMessageBecomesAttention() = runBlocking {
+        val id = ingest(mom("Call me now, it's urgent", 0))
+        val n = get(id)
+        assertTrue("an urgent message from Mom needs attention", n.needsAttention)
+        assertEquals(AttentionState.OPEN, AttentionLifecycle.effectiveState(n, now()))
+        assertEquals(listOf(id), homeLeads().map { it.id })
+    }
+
+    @Test fun t02_t03_updatesAndMessagesInOneChatAreOneAttentionItem() = runBlocking {
+        val ids = momSaysThree()
+        assertEquals("each message is kept for History", 3, ids.distinct().size)
+        assertEquals("but Home shows the chat once", 1, homeLeads().size)
+        // An update that repeats the same message (same key, same message) is not a new row.
+        assertEquals(ids.last(), ingest(mom("Call me now, it's urgent", 4)))
+        assertEquals(3, all().size)
+    }
+
+    @Test fun t04_t05_t06_sourceClearedLeavesHomeAndStaysInHistoryAsInferred() = runBlocking {
+        val ids = momSaysThree()
+        removed(chatKey, APP_CANCEL)                                           // WhatsApp cleared it once the chat was opened
+        val rows = all()
+        rows.forEach { n ->
+            assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(n, now()))
+            assertEquals("inferred from Android, not confirmed", AttentionLifecycle.Basis.INFERRED, AttentionLifecycle.basis(n, now()))
+            assertEquals("the stored state is still the user's (no fake ✓)", AttentionState.OPEN, n.state)
+            assertEquals(ShadeReaction.CLEARED_BY_APP, n.reaction)
+        }
+        assertTrue("gone from Home", homeLeads().isEmpty())
+        assertEquals(0, GlanceSummary.of(rows, now(), zone = zone).needYou)
+        assertFalse("nothing left to say in the calm summary", GlanceSummary.of(rows, now(), zone = zone).worthSaying)
+        assertEquals("kept in History", ids.toSet(), History.select(rows, HistoryFilter.ALL, "", now()).map { it.id }.toSet())
+        assertEquals("listed with handled things", ids.toSet(), History.select(rows, HistoryFilter.HANDLED, "", now()).map { it.id }.toSet())
+        val label = stateLabel(rows.first(), now())!!
+        assertEquals("Cleared in WhatsApp", label)
+        assertFalse("never claims it was read", label.contains("read", ignoreCase = true))
+    }
+
+    @Test fun t07_repostAfterClearingDoesNotComeBack() = runBlocking {
+        val ids = momSaysThree()
+        removed(chatKey, CLICK)
+        // Long after, WhatsApp re-posts the same last message (a resync): same item, still cleared.
+        val back = db.notifications().getById(ids.last())!!
+        db.notifications().update(back.copy(reactedAt = now() - 60_000L))
+        assertEquals(ids.last(), ingest(mom("Call me now, it's urgent", 4)))
+        assertEquals(3, all().size)
+        assertTrue(homeLeads().isEmpty())
+        // A genuinely new message is new activity and is shown again.
+        val fresh = ingest(mom("Call me now, it's urgent", 15))
+        assertFalse(fresh in ids)
+        assertEquals(listOf(fresh), homeLeads().map { it.id })
+    }
+
+    @Test fun t07b_appThatTakesDownAndRepostsAtOnceStaysOpen() = runBlocking {
+        val id = ingest(mom("Call me now, it's urgent", 0))
+        removed(chatKey, APP_CANCEL)
+        assertEquals(id, ingest(mom("Call me now, it's urgent", 0)))       // re-alert within seconds
+        assertEquals(AttentionState.OPEN, AttentionLifecycle.effectiveState(get(id), now()))
+        assertEquals(listOf(id), homeLeads().map { it.id })
+    }
+
+    @Test fun t08_appOpenedButNotificationStillThereIsNotRead() = runBlocking {
+        val id = ingest(mom("Call me now, it's urgent", 0))
+        // Nothing left the shade (opening WhatsApp from the launcher doesn't tell Riyo anything by itself).
+        val n = get(id)
+        assertEquals(ShadeReaction.NONE, n.reaction)
+        assertEquals(AttentionState.OPEN, AttentionLifecycle.effectiveState(n, now()))
+        assertNotEquals(AttentionState.HANDLED, n.state)
+        assertEquals(AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(n, now()))
+        assertEquals(listOf(id), homeLeads().map { it.id })
+    }
+
+    @Test fun reasonsThatSayNothingAboutTheUserChangeNothing() = runBlocking {
+        val id = ingest(mom("Call me now, it's urgent", 0))
+        removed(chatKey, SNOOZED)                                              // Riyo's own hold comes back
+        removed(chatKey, TIMEOUT)
+        assertEquals(ShadeReaction.NONE, get(id).reaction)
+        assertEquals(listOf(id), homeLeads().map { it.id })
+        assertNull(SourceRemoval.observe(SNOOZED)); assertNull(SourceRemoval.observe(TIMEOUT))
+        assertEquals(ShadeReaction.CLEARED_IN_BULK, SourceRemoval.observe(CANCEL_ALL))
+        assertEquals(ShadeReaction.DISMISSED, SourceRemoval.observe(CANCEL))
+    }
+
+    @Test fun onlyATapOrSwipeTeaches() = runBlocking {
+        ingest(mom("Call me now, it's urgent", 0))
+        removed(chatKey, APP_CANCEL)
+        val after = db.behavior().getAll().single { it.packageName == wa && it.sender == "Mom" }
+        assertEquals("cleared by the app: no learning signal", 0, after.opened + after.dismissed)
+        ingest(mom("Call me again", 10, key = "other-key"))
+        removed("other-key", CLICK)
+        assertEquals(1, db.behavior().getAll().single { it.packageName == wa && it.sender == "Mom" }.opened)
+        removed("other-key", CLICK)                                            // already out of the shade: counted once
+        assertEquals(1, db.behavior().getAll().single { it.packageName == wa && it.sender == "Mom" }.opened)
+    }
+
+    @Test fun t14_clearedItemTriggersNoRiyoReminderOrSummary() = runBlocking {
+        val id = ingest(mom("Call me now, it's urgent", 0))
+        removed(chatKey, CANCEL)
+        val n = get(id)
+        assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(n, now()))
+        assertNull("no reminder about something already dealt with", Reminders.request(n, now() + 3_600_000L, now()))
+        assertFalse(GlanceSummary.of(all(), now(), zone = zone).worthSaying)
+    }
+
+    @Test fun t15_t16_clearedStaysClearedAfterRestartAndReload() = runBlocking {
+        momSaysThree()
+        removed(chatKey, APP_CANCEL)
+        db.close()
+        db = open(); repo = repoOn(db)                                         // the app process restarted
+        assertTrue(all().all { AttentionLifecycle.effectiveState(it, now()) == AttentionState.HANDLED })
+        assertTrue(homeLeads().isEmpty())
+    }
+
+    @Test fun t12_worksWithoutUsageAccess() = runBlocking {
+        // This repository has no usage source at all: the notification lifecycle alone is enough.
+        val id = ingest(mom("Call me now, it's urgent", 0))
+        removed(chatKey, APP_CANCEL)
+        assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(get(id), now()))
+    }
+
+    @Test fun t13_noNewPermission() {
+        val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first { it.exists() }.readText()
+        val declared = Regex("""uses-permission\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1].substringAfterLast('.') }.toSet()
+        assertEquals(setOf("PACKAGE_USAGE_STATS", "READ_CONTACTS", "READ_CALENDAR", "POST_NOTIFICATIONS", "ACTIVITY_RECOGNITION", "ACCESS_COARSE_LOCATION"), declared)
+    }
+}

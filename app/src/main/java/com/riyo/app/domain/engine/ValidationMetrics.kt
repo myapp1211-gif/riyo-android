@@ -50,6 +50,8 @@ data class ValidationReport(
     val handled: Int,
     val dismissed: Int,
     val expired: Int,
+    /** Of [handled]: inferred because the original notification left the shade (not your ✓). */
+    val cleared: Int = 0,
     val thumbsUp: Int,
     val thumbsDown: Int,
     val corrections: Int,
@@ -172,6 +174,7 @@ object ValidationMetrics {
             handled = states[AttentionState.HANDLED] ?: 0,
             dismissed = states[AttentionState.DISMISSED] ?: 0,
             expired = states[AttentionState.EXPIRED] ?: 0,
+            cleared = real.count { AttentionLifecycle.basis(it, now) == AttentionLifecycle.Basis.INFERRED },
             thumbsUp = real.count { it.feedback == 1 },
             thumbsDown = real.count { it.feedback == -1 },
             corrections = real.count { it.categorySource == CategorySource.OVERRIDE },

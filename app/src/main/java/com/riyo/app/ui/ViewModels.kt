@@ -974,7 +974,7 @@ class InsightsViewModel(c: AppContainer) : ViewModel() {
         val zone = java.time.ZoneId.systemDefault()
         fun dayOf(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
         val byDay = week.groupBy { dayOf(it.postedAt) }
-        val reactions = real.filter { it.reaction != ShadeReaction.NONE && (it.reactedAt ?: 0) >= week0 }
+        val reactions = real.filter { (it.reaction == ShadeReaction.OPENED || it.reaction == ShadeReaction.DISMISSED) && (it.reactedAt ?: 0) >= week0 }
         val reactionsByDay = reactions.groupBy { dayOf(it.reactedAt!!) }
         val days = (6 downTo 0).map { java.time.LocalDate.now().minusDays(it.toLong()) }
         InsightsState(

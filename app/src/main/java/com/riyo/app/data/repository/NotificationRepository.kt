@@ -34,6 +34,7 @@ import com.riyo.app.domain.model.CategorySource
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.engine.IngestPolicy
 import com.riyo.app.domain.engine.RetentionPolicy
+import com.riyo.app.domain.engine.SourceRemoval
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.ExtractedEvent
@@ -160,13 +161,18 @@ class NotificationRepository(
             else -> return null                                     // paused: store nothing, count nothing
         }
 
-        // Apps re-post the same notification (updates, re-alerts). Same key + same content = same item.
-        val hash = (raw.title + "\u0000" + raw.text).hashCode()
-        dao.latestByKey(raw.key)?.let {
-            if (it.contentHash == hash) {
-                if (live) count(raw) { d -> incGrouped(d) }
-                return IngestResult(it.id, PriorityLevel.fromName(it.priorityLevel))
-            }
+        // Apps re-post the same notification (updates, re-alerts, a resync after you've seen it).
+        // Same key + same content = same item: no second row, and an item whose notification was
+        // already cleared stays cleared. A chat message's own time is part of the content, so the
+        // same words sent again later are a new message.
+        val hash = contentHash(raw)
+        dao.latestByKeyAndHash(raw.key, hash, raw.postedAt - REPOST_WINDOW)?.let {
+            // Some apps re-alert by taking a notification down and putting it straight back:
+            // that one never left the shade.
+            if (it.removedFromShade && it.shadeReaction == ShadeReaction.CLEARED_BY_APP.ordinal &&
+                System.currentTimeMillis() - (it.reactedAt ?: 0L) <= CHURN_WINDOW) dao.restoreToShade(it.id)
+            if (live) count(raw) { d -> incGrouped(d) }
+            return IngestResult(it.id, PriorityLevel.fromName(it.priorityLevel))
         }
 
         val recent = dao.countByPackageSince(raw.packageName, raw.postedAt - HOUR)
@@ -258,15 +264,28 @@ class NotificationRepository(
 
     private fun dayKey(ts: Long): String = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
-    /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
-    suspend fun recordShadeSignal(key: String, wasOpened: Boolean) {
+    /**
+     * The original notification left the shade, for the reason Android gave ([SourceRemoval.observe]).
+     * Every row of it still in the shade is marked (a chat's earlier messages share its key), which is
+     * what lets an ordinary item leave Attention as an inferred HANDLED; the stored state is untouched.
+     * Only a tap or a swipe on this one notification teaches Riyo.
+     */
+    suspend fun recordSourceRemoved(key: String, reaction: ShadeReaction) {
+        if (reaction == ShadeReaction.NONE) return
         val entity = dao.latestByKey(key) ?: return
-        val reaction = if (wasOpened) ShadeReaction.OPENED else ShadeReaction.DISMISSED
-        dao.markShadeReaction(key, reaction.ordinal, System.currentTimeMillis())
+        val changed = dao.markShadeReaction(key, reaction.ordinal, System.currentTimeMillis())
+        if (changed == 0 || entity.isDemo || !SourceRemoval.teaches(reaction)) return
         bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
-            if (wasOpened) copy(opened = opened + 1) else copy(dismissed = dismissed + 1)
+            if (reaction == ShadeReaction.OPENED) copy(opened = opened + 1) else copy(dismissed = dismissed + 1)
         }
     }
+
+    /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
+    suspend fun recordShadeSignal(key: String, wasOpened: Boolean) =
+        recordSourceRemoved(key, if (wasOpened) ShadeReaction.OPENED else ShadeReaction.DISMISSED)
+
+    private fun contentHash(raw: RawNotification): Int =
+        (raw.title + "\u0000" + raw.text + (raw.messageAt?.let { "\u0000$it" } ?: "")).hashCode()
 
     // ---------------------------------------------------------------- user actions
 
@@ -912,6 +931,10 @@ class NotificationRepository(
     companion object {
         const val HOUR = 60 * 60 * 1000L
         const val DAY = 24 * HOUR
+        /** A re-post with the same key and content within this long is the same item. */
+        const val REPOST_WINDOW = 6 * HOUR
+        /** Taken down by its app and put straight back within this long = never really left. */
+        const val CHURN_WINDOW = 10_000L
         const val STATS_DAYS = 90L
         /** Surfaced in a non-Normal mode because of safety, your pin, time-sensitivity or your rule. */
         const val CHANGE_ADDED = "ADDED"

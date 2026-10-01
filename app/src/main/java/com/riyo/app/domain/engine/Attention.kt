@@ -419,7 +419,7 @@ object Dashboard {
         val important = list.filter { it.needsAttention }
         return when {
             open > 0 -> SpaceState.NEEDS_ATTENTION
-            important.isNotEmpty() && important.all { it.state == AttentionState.HANDLED || it.state == AttentionState.DISMISSED } ->
+            important.isNotEmpty() && important.all { it.state == AttentionState.HANDLED || it.state == AttentionState.DISMISSED || AttentionLifecycle.clearedAtSource(it) } ->
                 SpaceState.HANDLED
             list.any { !it.level.isFiltered || it.event != null && it.event.type != com.riyo.app.domain.model.EventType.OTP } -> SpaceState.ACTIVE
             list.isNotEmpty() -> SpaceState.NOTHING_IMPORTANT

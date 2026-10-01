@@ -65,8 +65,17 @@ interface NotificationDao {
     @Query("UPDATE notifications SET expectedLabel = :label WHERE id = :id")
     suspend fun setExpectedLabel(id: Long, label: String?)
 
-    @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key")
-    suspend fun markShadeReaction(key: String, reaction: Int, at: Long)
+    /** The notification with this key left the shade: every row of it still there. Returns rows changed. */
+    @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key AND removedFromShade = 0")
+    suspend fun markShadeReaction(key: String, reaction: Int, at: Long): Int
+
+    /** The newest row with this key and content since [since] (a re-post of something already stored). */
+    @Query("SELECT * FROM notifications WHERE sbnKey = :key AND contentHash = :hash AND postedAt >= :since ORDER BY postedAt DESC LIMIT 1")
+    suspend fun latestByKeyAndHash(key: String, hash: Int, since: Long): NotificationEntity?
+
+    /** An app took a notification down and put the same one straight back: it's still in the shade. */
+    @Query("UPDATE notifications SET removedFromShade = 0, shadeReaction = 0, reactedAt = NULL WHERE id = :id")
+    suspend fun restoreToShade(id: Long)
 
     /** Rows whose event fields were produced by an older extractor (or before v2 existed). */
     @Query("SELECT * FROM notifications WHERE eventVersion < :version")

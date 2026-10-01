@@ -36,6 +36,8 @@ class AppContainer(context: Context) {
     val ledger = com.riyo.app.data.repository.LedgerRepository(database)
     /** Life Tree: daily aggregates, cached life states and recognition (all local). */
     val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change)
+    /** Life 4A: people and the moments that matter (confirmed by the user; contacts read only on request). */
+    val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     // Background upkeep (ledger, widget, alarms) must never crash the app: failures are logged and contained.
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
@@ -67,6 +69,11 @@ class RiyoApplication : Application() {
                 runCatching { com.riyo.app.service.StepTracker.update(this@RiyoApplication, on) }
             }
         }
+        // Life 4A: a moment you remembered reaches you once, on the day (rescheduled whenever moments or the setting change).
+        container.appScope.launch {
+            kotlinx.coroutines.flow.combine(container.people.observeMoments(), container.settings.settings.map { it.momentAlerts }.distinctUntilChanged()) { m, on -> m to on }
+                .collect { runCatching { com.riyo.app.service.MomentAlerts.schedule(this@RiyoApplication) } }
+        }
         // Phase 5A: reminders you set reach you at their time.
         container.appScope.launch {
             container.repository.observeReminders().collect { r -> runCatching { com.riyo.app.service.ReminderAlerts.schedule(this@RiyoApplication, r.values) } }
@@ -91,5 +98,5 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.18.0"
+    const val VERSION = "0.19.0"
 }

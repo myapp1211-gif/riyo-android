@@ -434,3 +434,46 @@ data class StepHourEntity(
     @PrimaryKey val hour: Long,
     val steps: Int,
 )
+
+/**
+ * Life 4A: someone the user confirmed is in their life. What the user called them, the relationship
+ * they chose and, optionally, a link to open their contact. Never a phone number or an email.
+ */
+@Entity(tableName = "people")
+data class PersonEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val relationship: String,
+    val label: String?,
+    val important: Boolean,
+    val note: String?,
+    val contactKey: String?,
+    val senderLabel: String?,
+    val source: String,
+    val confidence: String,
+    val privacy: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/** Life 4A: a date that matters (birthday, anniversary, remembrance...). The year only when known. */
+@Entity(tableName = "life_moments", indices = [Index("personId")])
+data class LifeMomentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val personId: Long?,
+    val kind: String,
+    val title: String?,
+    val month: Int,
+    val day: Int,
+    val year: Int?,
+    val recurring: Boolean,
+    val source: String,
+    val confidence: String,
+    val confirmedAt: Long,
+    val remind: Boolean,
+    val handledFor: String?,
+    val snoozedUntil: Long?,
+    val expiresAt: Long?,
+    val createdAt: Long,
+    val updatedAt: Long,
+)

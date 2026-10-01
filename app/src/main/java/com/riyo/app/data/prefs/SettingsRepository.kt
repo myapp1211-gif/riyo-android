@@ -61,6 +61,8 @@ data class RiyoSettings(
     val lifeLon: Double? = null,
     val birthYear: Int? = null,
     val stepsEnabled: Boolean = false,
+    /** Life 4A: a gentle alert on the day of a moment you remembered (on; per-moment and global off). */
+    val momentAlerts: Boolean = true,
     val lifeSeed: Long = 0L,
     val lastStepCount: Long = -1L,
 )
@@ -161,6 +163,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lifeLon = stringPreferencesKey("life_lon")
         val birthYear = intPreferencesKey("life_birth_year")
         val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
+        val momentAlerts = booleanPreferencesKey("moment_alerts")
         val lifeSeed = longPreferencesKey("life_seed")
         val lastStepCount = longPreferencesKey("life_last_step_count")
     }
@@ -195,6 +198,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             lifeLon = p[Keys.lifeLon]?.toDoubleOrNull(),
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
+            momentAlerts = p[Keys.momentAlerts] ?: true,
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
             lastStepCount = p[Keys.lastStepCount] ?: -1L,
             behaviour = BehaviourSettings(
@@ -274,6 +278,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         else { it[Keys.lifeLat] = (Math.round(lat * 10) / 10.0).toString(); it[Keys.lifeLon] = (Math.round(lon * 10) / 10.0).toString() }
     }
     suspend fun setBirthYear(y: Int?) = store.edit { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
+    suspend fun setMomentAlerts(on: Boolean) = store.edit { it[Keys.momentAlerts] = on }
     suspend fun setStepsEnabled(on: Boolean) = store.edit { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
     suspend fun setLastStepCount(v: Long) = store.edit { it[Keys.lastStepCount] = v }
     /** The tree's shape seed: created once, so the same person always sees the same tree. */

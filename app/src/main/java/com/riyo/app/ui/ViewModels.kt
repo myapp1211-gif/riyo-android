@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -104,6 +105,7 @@ object RiyoViewModels {
         initializer { WorthItViewModel(container()) }
         initializer { LedgerViewModel(container()) }
         initializer { LifeTreeViewModel(container()) }
+        initializer { PeopleViewModel(container()) }
     }
 
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =
@@ -197,6 +199,25 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 else u.copy(digestOffer = com.riyo.app.domain.engine.DigestTimes.infer(rollups))
             }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, HomeUiState())
+
+    /**
+     * Life 4A: the one Life Moment Home shows (today, tomorrow, or within a few days), already
+     * privacy-applied. Only moments the user chose to remember.
+     */
+    val lifeMoment: StateFlow<com.riyo.app.domain.people.MomentView?> = combine(c.people.observePeople(), c.people.observeMoments(), minuteTicker) { p, m, now ->
+        com.riyo.app.domain.people.LifeMoments.forHome(p, m, java.time.LocalDate.now(), now)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** Call / Message / Plan: this occurrence was acted on, so it leaves Home (undo brings it back). */
+    fun momentHandled(v: com.riyo.app.domain.people.MomentView) = viewModelScope.launch { c.people.markHandled(v.moment.id, v.date.toString()) }
+    fun momentUndo(v: com.riyo.app.domain.people.MomentView) = viewModelScope.launch { c.people.unhandle(v.moment.id) }
+    /** Later: on the day, until 6 PM; otherwise until tomorrow morning. */
+    fun momentLater(v: com.riyo.app.domain.people.MomentView) = viewModelScope.launch {
+        val zone = java.time.ZoneId.systemDefault(); val now = java.time.ZonedDateTime.now(zone)
+        val until = if (v.daysUntil == 0L && now.hour < 18) now.withHour(18).withMinute(0) else now.toLocalDate().plusDays(1).atTime(9, 0).atZone(zone)
+        c.people.snooze(v.moment.id, until.toInstant().toEpochMilli())
+    }
+    suspend fun phone(contactKey: String): String? = c.people.phone(contactKey)
 
     /** "Remind me" / "Snooze" from a card. Reports whether it was set (false = time passed or resolved). */
     fun remind(id: Long, at: Long, kind: ReminderKind, onDone: (Boolean) -> Unit) = viewModelScope.launch {
@@ -342,6 +363,10 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 // ============================================================== Diagnostics (developer)
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
+    /** Life 4A: people and moments as counts only. */
+    val people: StateFlow<List<Pair<String, Int>>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> com.riyo.app.domain.people.LifeMoments.diagnostics(p, m) }
+        .stateIn(viewModelScope, WhileSubscribed, emptyList())
+
     /** Phase 3C: goals and experiments as numbers only. */
     val change: StateFlow<Pair<List<com.riyo.app.domain.behaviour.Experiment>, List<com.riyo.app.domain.behaviour.Goal>>> =
         combine(c.change.observeExperiments(), c.change.observeGoals()) { e, g -> e to g }.stateIn(viewModelScope, WhileSubscribed, emptyList<com.riyo.app.domain.behaviour.Experiment>() to emptyList())
@@ -894,6 +919,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val storageEncrypted: Boolean get() = c.storage.isEncrypted
     val storageConversionFailed: Boolean get() = c.storage.lastConversionFailed
     fun requestEncryption(on: Boolean) { c.storage.encryptionRequested = on }
+
+    /** Life 4A. */
+    fun setMomentAlerts(on: Boolean) = viewModelScope.launch { c.settings.setMomentAlerts(on) }
+    fun clearPeople() = viewModelScope.launch { c.people.clearAll() }
+    val peopleCounts: StateFlow<Pair<Int, Int>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> p.size to m.size }
+        .stateIn(viewModelScope, WhileSubscribed, 0 to 0)
 
     fun setUseContacts(v: Boolean) = viewModelScope.launch {
         c.settings.setUseContacts(v)

@@ -77,6 +77,7 @@ object Routes {
     const val WORTH = "worth"
     const val LEDGER = "ledger"
     const val LIFE_TREE = "lifetree"
+    const val PEOPLE = "people"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -167,6 +168,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
             composable(Routes.LIFE_TREE) { com.riyo.app.ui.life.LifeTreeScreen(nav) }
+            composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)

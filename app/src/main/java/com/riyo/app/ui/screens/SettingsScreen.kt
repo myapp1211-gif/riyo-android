@@ -191,6 +191,19 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
             }
         }
 
+        // Life 4A: one quiet notification on the day of a moment you asked Riyo to remember.
+        item {
+            RiyoCard {
+                ToggleRow(
+                    title = "Moment reminders",
+                    body = "On the day of a birthday or another moment you asked Riyo to remember, one quiet notification at 9 AM. " +
+                        "The lock screen shows no name. You can also turn it off for a single moment in People.",
+                    checked = s.momentAlerts,
+                    onChange = vm::setMomentAlerts,
+                )
+            }
+        }
+
         item { SectionLabel("Reliability", Modifier.padding(start = 4.dp)) }
         item {
             RiyoCard {

@@ -804,6 +804,7 @@ class NotificationRepository(
             db.ledger().clearEvents()
             db.ledger().clearSourceDays()
             db.life().clearDays(); db.life().clearSnapshots(); db.life().clearRecognitions(); db.life().clearSteps()
+            db.people().clearMoments(); db.people().clearPeople()
         }
     }
 

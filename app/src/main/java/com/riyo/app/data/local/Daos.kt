@@ -479,3 +479,52 @@ interface LifeDao {
     @Query("DELETE FROM life_recognitions") suspend fun clearRecognitions()
     @Query("DELETE FROM step_hours") suspend fun clearSteps()
 }
+
+/** Life 4A: people and their moments. Deleting a person removes their moments (one transaction, in PeopleRepository). */
+@Dao
+interface PeopleDao {
+    @Query("SELECT * FROM people ORDER BY name COLLATE NOCASE")
+    fun observePeople(): Flow<List<PersonEntity>>
+
+    @Query("SELECT * FROM people ORDER BY name COLLATE NOCASE")
+    suspend fun people(): List<PersonEntity>
+
+    @Query("SELECT * FROM people WHERE id = :id")
+    suspend fun person(id: Long): PersonEntity?
+
+    @Insert
+    suspend fun insertPerson(p: PersonEntity): Long
+
+    @androidx.room.Update
+    suspend fun updatePerson(p: PersonEntity)
+
+    @Query("SELECT * FROM life_moments")
+    fun observeMoments(): Flow<List<LifeMomentEntity>>
+
+    @Query("SELECT * FROM life_moments")
+    suspend fun moments(): List<LifeMomentEntity>
+
+    @Query("SELECT * FROM life_moments WHERE id = :id")
+    suspend fun moment(id: Long): LifeMomentEntity?
+
+    @Insert
+    suspend fun insertMoment(m: LifeMomentEntity): Long
+
+    @androidx.room.Update
+    suspend fun updateMoment(m: LifeMomentEntity)
+
+    @Query("DELETE FROM life_moments WHERE id = :id")
+    suspend fun deleteMoment(id: Long)
+
+    @Query("DELETE FROM life_moments WHERE personId = :personId")
+    suspend fun deleteMomentsOf(personId: Long)
+
+    @Query("DELETE FROM people WHERE id = :id")
+    suspend fun deletePersonRow(id: Long)
+
+    @Query("DELETE FROM life_moments")
+    suspend fun clearMoments()
+
+    @Query("DELETE FROM people")
+    suspend fun clearPeople()
+}

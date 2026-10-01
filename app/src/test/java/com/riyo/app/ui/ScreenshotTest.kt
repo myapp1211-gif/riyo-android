@@ -90,8 +90,27 @@ class ScreenshotTest {
                 app.container.repository.loadDemoData()
                 seedUsage(app)
                 app.container.behaviour.collect()
+                seedPeople(app)
             }
         }
+    }
+
+    /** Life 4A: a few synthetic people and moments (no real names or dates). */
+    private suspend fun seedPeople(app: RiyoApplication) {
+        val p = app.container.people
+        val today = LocalDate.now()
+        fun say(s: String) = com.riyo.app.domain.people.MomentParser.parse(s, today) as com.riyo.app.domain.people.MomentParser.Parsed
+        fun d(n: Long) = today.plusDays(n).let { "${it.dayOfMonth} ${it.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}" }
+        val F = com.riyo.app.domain.people.Relationship.FAMILY
+        p.remember(say("Mom's birthday ${d(0)}"), F)
+        p.remember(say("Rahul's birthday ${d(9)}"), com.riyo.app.domain.people.Relationship.CLOSE_FRIEND)
+        p.remember(say("Dad's birthday ${d(52)}"), F)
+        p.remember(say("Asha's birthday ${d(130)}"), com.riyo.app.domain.people.Relationship.FRIEND)
+        p.remember(say("Meera's work anniversary ${d(200)} 2019"), com.riyo.app.domain.people.Relationship.MENTOR)
+        p.remember(say("Nani's barsi ${d(75)}"), F)
+        p.remember(say("our anniversary ${d(31)} 2014"), F)
+        p.addPerson(com.riyo.app.domain.people.Person(name = "Priya", relationship = com.riyo.app.domain.people.Relationship.COLLEAGUE))
+        p.people().first { it.name == "Mom" }.let { p.updatePerson(it.copy(important = true)) }
     }
 
     private fun tab(label: String) {
@@ -127,6 +146,10 @@ class ScreenshotTest {
         tab("Life Tree")
         runCatching { compose.waitUntil(20_000) { compose.onAllNodes(hasText("Your tree is waking up…")).fetchSemanticsNodes().isEmpty() } }
         compose.mainClock.advanceTimeBy(1_000); shot("lifetree_$t")
+        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("People in your life")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(2_000)
+        runCatching { compose.waitUntil(15_000) { compose.onAllNodes(hasText("The year ahead")).fetchSemanticsNodes().isNotEmpty() } }; compose.mainClock.advanceTimeBy(500)
+        shot("people_$t"); scroll(); shot("people2_$t"); scroll(2); shot("people3_$t")
+        back()
         runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(1_500)
         shot("settings_$t"); scroll(2); shot("settings2_$t")
         tab("Home"); compose.mainClock.advanceTimeBy(1_000)

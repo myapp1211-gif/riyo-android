@@ -36,7 +36,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
 class RiyoUiTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /**
+     * Each test gets a fresh app on a database Robolectric resets between tests. After the activity is gone,
+     * stop the old app's background work and let in-flight queries finish, so nothing from one test lands in the next.
+     */
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
 
     private fun grantAccess(on: Boolean) = Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
@@ -93,7 +105,9 @@ class RiyoUiTest {
     @Test fun spacesAreStatisticsFirst() {
         start()
         tab("Spaces")
-        assertTrue(allText().any { it.endsWith("notifications") })
+        // The Spaces state is computed off the main thread: wait for it rather than for a fixed clock advance.
+        runCatching { compose.waitUntil(10_000) { allText().any { it.endsWith("notifications") } } }
+        assertTrue(allText().joinToString(" | "), allText().any { it.endsWith("notifications") })
         assertNoContent("Spaces")
     }
 

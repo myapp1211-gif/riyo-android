@@ -1,0 +1,72 @@
+package com.riyo.app.ui
+
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.people.MomentKind
+import com.riyo.app.domain.people.MomentParser
+import com.riyo.app.domain.people.Relationship
+import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+
+/** Life 4A in the real app: a remembered moment surfaces under the sky, Later puts it away, People opens from Life Tree. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class PeopleUiTest {
+    val compose = createAndroidComposeRule<ComponentActivity>()
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
+    private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
+
+    private fun allText(): List<String> = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().flatMap { root ->
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+            (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()) + n.children.flatMap(::walk)
+        walk(root)
+    }
+
+    @Test fun aLifeMomentSurfacesAndPeopleOpens() {
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        val today = LocalDate.now()
+        runBlocking {
+            app.container.settings.setOnboardingDone(true)
+            app.container.people.remember(MomentParser.Parsed("Mom", MomentKind.BIRTHDAY, today.monthValue, today.dayOfMonth, 1960, true, null), Relationship.FAMILY)
+        }
+        compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
+        compose.waitUntil(15_000) { allText().any { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
+        val shown = allText()
+        assertTrue(shown.contains("Mom")); assertTrue(shown.contains("Birthday · Today"))
+        assertFalse("Home never shows an age", shown.any { it.contains("66") || it.contains("1960") })
+        compose.onAllNodes(hasText("Later")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(5_000) { allText().none { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
+        compose.onAllNodes(hasText("Life Tree")).onLast().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onAllNodes(hasContentDescription("People in your life")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(5_000) { allText().any { it == "People in your life" } }
+        assertTrue(allText().contains("The year ahead"))
+    }
+}

@@ -134,6 +134,7 @@ fun HomeScreen(nav: Nav) {
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val life by vm.life.collectAsStateWithLifecycle()
     val forecast by vm.forecast.collectAsStateWithLifecycle()
+    val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -217,6 +218,22 @@ fun HomeScreen(nav: Nav) {
             // Contract §21 order: Header → Attention hero → Waiting → Quietly held → Impact → Controls.
             // 2. Attention hero on the living sky, then what needs you now (events in progress belong to attention).
             item(key = "center") { SkyCenter(ui, onCatchUp = { nav.to(Routes.CATCH_UP) }, onWindDown = { changeMode(com.riyo.app.domain.model.AttentionMode.SLEEP) }) }
+            // Life 4A: a moment worth remembering sits right under the sky (contract v1.3), one at a time.
+            lifeMoment?.let { v ->
+                item(key = "moment-${v.moment.id}") {
+                    fun acted(open: suspend () -> Unit) = scope.launch {
+                        open(); vm.momentHandled(v)
+                        say("Done for this time. Riyo will remember next time") { vm.momentUndo(v) }
+                    }
+                    com.riyo.app.ui.people.LifeMomentCard(v,
+                        onCall = { acted { com.riyo.app.ui.people.MomentActions.call(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
+                        onMessage = { acted { com.riyo.app.ui.people.MomentActions.message(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
+                        onPlan = { acted { com.riyo.app.ui.people.MomentActions.plan(context, v) } },
+                        onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
+                        onOpen = { nav.to(Routes.PEOPLE) },
+                        modifier = Modifier.animateItem())
+                }
+            }
             if (ui.people.isNotEmpty()) item(key = "people") {
                 PeopleWaitingRow(ui.people) { p -> if (p.isConversation) nav.thread(p.threadId) else nav.notification(p.leadId) }
             }

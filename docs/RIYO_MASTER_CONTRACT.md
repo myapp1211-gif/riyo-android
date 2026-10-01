@@ -1,6 +1,6 @@
 # RIYO — MASTER PRODUCT & BUILD CONTRACT
 
-Version: 1.2
+Version: 1.3
 
 ------------------------------------------------------------
 AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
@@ -26,6 +26,28 @@ AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
    LIFE TREE. SETTINGS is a top-right control on the main screens. Life Tree is
    the Behaviour phase's visual and intelligence layer (docs/LIFE_TREE_PLAN.md):
    a reflection, never a diagnosis, lifespan prediction or health score.
+
+------------------------------------------------------------
+AMENDMENT v1.3 (2026-10-01, from the owner's Phase 4 LIFE brief)
+------------------------------------------------------------
+
+7. Phase 4 is LIFE: "What matters in my life, and how can Riyo help me
+   live it?" Assistance (the old §5 Phase 4) becomes its stage Life 4D.
+   Because "Phase 4A–4H" already names the shipped attention work, the
+   new stages are called LIFE 4A–4E (docs/LIFE_OS_PHASE_4_PLAN.md).
+8. People are first-class: a person exists only when the user confirms
+   them (their own words, or one tap on something Riyo found). Riyo never
+   infers a relationship silently and never stores phone numbers or
+   email addresses; contacts are read only on request.
+9. Home (§21): a LIFE MOMENT (a remembered birthday, anniversary or day
+   to remember, today or within 3 days) sits directly under the hero,
+   one at a time, before "Happening now". Shoulder-safe: a name or, for a
+   discreet person, only the relationship; never an age or a note.
+10. Riyo-generated notifications (§59): a remembered moment may produce
+   one private alert on its day (lock screen shows no name), switchable
+   per moment and globally.
+11. Navigation stays HOME / SPACES / SRIO / LIFE TREE. People and moments
+   open from the Life Tree header; no new tab.
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

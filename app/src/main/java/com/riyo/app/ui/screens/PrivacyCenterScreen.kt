@@ -44,6 +44,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
     var confirm by remember { mutableStateOf<String?>(null) }
+    val peopleCounts by vm.peopleCounts.collectAsStateWithLifecycle()
     val s = settings ?: return
 
     RiyoScaffold(title = "Privacy Center", onBack = nav::back) {
@@ -88,7 +89,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 Text(
                     "For each notification: the app, title, text, time, and Riyo's reading of it (Space, priority, event such as amount or due date). " +
                         "Plus what you taught it: rules, reminders, your “more / less like this” feedback, and counts of what you opened or swiped away. Nothing else: no location, no identifiers, " +
-                        "and your contacts are never copied (an optional setting only checks whether a sender is a saved contact).",
+                        "and your contacts are never copied: an optional setting only checks whether a sender is a saved contact, and People keeps only the people and dates you confirm " +
+                        "(a name, your relationship, the date, a link to open the contact). Never a phone number or an email address.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -154,13 +156,28 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                     Icon(RiyoIcons.Delete, null, Modifier.padding(end = 8.dp))
                     Text("Delete all notification history")
                 }
+                if (peopleCounts.first + peopleCounts.second > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { confirm = "people" }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(RiyoIcons.Delete, null, Modifier.padding(end = 8.dp))
+                        Text("Clear people and moments (${peopleCounts.first} / ${peopleCounts.second})")
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { confirm = "everything" }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Erase everything (history, rules and learning)", color = MaterialTheme.colorScheme.error)
+                    Text("Erase everything (history, rules, learning, people)", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
     }
+
+    if (confirm == "people") AlertDialog(
+        onDismissRequest = { confirm = null },
+        title = { Text("Clear people and moments?") },
+        text = { Text("Every person and moment you told Riyo about is deleted from this phone. Your contacts themselves are not touched.") },
+        confirmButton = { TextButton(onClick = { confirm = null; vm.clearPeople() }) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+    )
 
     if (confirm == "encrypt" || confirm == "decrypt") {
         val on = confirm == "encrypt"

@@ -273,3 +273,65 @@ class FocusNudgeReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * Life 4A: a moment you asked Riyo to remember reaches you once, at 9:00 on the day. The lock screen
+ * shows only "A moment worth remembering"; the name appears once the phone is unlocked. One alarm;
+ * nothing runs in between.
+ */
+object MomentAlerts {
+    const val CHANNEL = "riyo_moments"
+    private const val REQUEST = 4406
+
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, MomentAlertReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    suspend fun schedule(context: Context, now: Long = System.currentTimeMillis()) {
+        val c = (context.applicationContext as RiyoApplication).container
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(intent(context))
+        val s = c.settings.current()
+        if (!s.momentAlerts) return
+        val next = com.riyo.app.domain.people.LifeMoments.nextAlertAt(c.people.people(), c.people.moments(), now, java.time.ZoneId.systemDefault(), s.noticedDeclined) ?: return
+        am.setWindow(AlarmManager.RTC_WAKEUP, maxOf(next, now + 30_000L), 10 * 60_000L, intent(context))
+    }
+
+    suspend fun fire(context: Context) {
+        val c = (context.applicationContext as RiyoApplication).container
+        val now = System.currentTimeMillis()
+        val s = c.settings.current()
+        val due = if (!s.momentAlerts) emptyList() else
+            com.riyo.app.domain.people.LifeMoments.alertsDue(c.people.people(), c.people.moments(), now, java.time.ZoneId.systemDefault(), s.noticedDeclined)
+        if (due.isNotEmpty() && Digest.canPost(context)) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Moments you remembered", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Birthdays, anniversaries and other days you asked Riyo to remember. Once, on the day."
+            })
+            due.forEach { v ->
+                val words = com.riyo.app.domain.people.LifeMoments.alert(v)
+                val open = PendingIntent.getActivity(context, REQUEST + v.moment.id.toInt() % 1000, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                nm?.notify(6000 + (v.moment.id % 1000).toInt(), NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_tile_mode)
+                    .setContentTitle(words.title)
+                    .setContentText(words.text)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_tile_mode)
+                        .setContentTitle(words.publicTitle).build())
+                    .build())
+            }
+        }
+        due.forEach { c.settings.declineNoticed(com.riyo.app.domain.people.LifeMoments.alertKey(it.moment, it.date)) }
+        schedule(context, now + 60_000L)
+    }
+}
+
+class MomentAlertReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext as RiyoApplication
+        app.container.appScope.launch { try { MomentAlerts.fire(context) } finally { pending.finish() } }
+    }
+}

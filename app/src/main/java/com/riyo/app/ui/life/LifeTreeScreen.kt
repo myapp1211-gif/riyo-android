@@ -157,6 +157,7 @@ fun LifeTreeScreen(nav: Nav) {
                         }
                     }
                 }
+                RiyoIconButton(RiyoGlyphs.Family, "People in your life") { nav.to(Routes.PEOPLE) }
                 RiyoIconButton(RiyoGlyphs.Insight, "Explore your tree") { sheet = Sheet.Explore }
                 RiyoIconButton(RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) }
             }

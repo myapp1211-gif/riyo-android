@@ -16,8 +16,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
         BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class,
-        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class],
-    version = 12,
+        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class],
+    version = 13,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -33,6 +33,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun change(): ChangeDao
     abstract fun ledger(): LedgerDao
     abstract fun life(): LifeDao
+    abstract fun people(): PeopleDao
 
     companion object {
         /**
@@ -283,7 +284,25 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+        /** v12 → v13 (Life 4A): people and their moments. Purely additive; every existing table is untouched. */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, relationship TEXT NOT NULL,
+                       label TEXT, important INTEGER NOT NULL, note TEXT, contactKey TEXT, senderLabel TEXT, source TEXT NOT NULL, confidence TEXT NOT NULL,
+                       privacy TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS life_moments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, personId INTEGER, kind TEXT NOT NULL, title TEXT,
+                       month INTEGER NOT NULL, day INTEGER NOT NULL, year INTEGER, recurring INTEGER NOT NULL, source TEXT NOT NULL, confidence TEXT NOT NULL,
+                       confirmedAt INTEGER NOT NULL, remind INTEGER NOT NULL, handledFor TEXT, snoozedUntil INTEGER, expiresAt INTEGER,
+                       createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_life_moments_personId ON life_moments (personId)")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
 
         const val NAME = "riyo.db"
 

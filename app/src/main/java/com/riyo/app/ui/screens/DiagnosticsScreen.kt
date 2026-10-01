@@ -30,6 +30,7 @@ fun DiagnosticsScreen(nav: Nav) {
     val r by vm.report.collectAsStateWithLifecycle()
     val b by vm.behaviour.collectAsStateWithLifecycle()
     val ch by vm.change.collectAsStateWithLifecycle()
+    val people by vm.people.collectAsStateWithLifecycle()
 
     RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
         val report = r ?: return@RiyoScaffold
@@ -131,6 +132,10 @@ fun DiagnosticsScreen(nav: Nav) {
                     }
                 }
             }
+        }
+        if (people.firstOrNull()?.second ?: 0 > 0) {
+            item { SectionLabel("People and moments (counts only)", Modifier.padding(start = 4.dp)) }
+            item { RiyoCard { people.forEach { (k, v) -> Text("$k: $v", style = MaterialTheme.typography.bodySmall) } } }
         }
         candidates("False-positive candidates", report.falsePositives, nav)
         candidates("False-negative candidates", report.falseNegatives, nav)

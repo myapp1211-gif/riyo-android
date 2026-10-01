@@ -61,21 +61,6 @@ object LiveEvents {
         EventStage.MEETING_CHANGED, EventStage.MEETING_CANCELLED,
     )
 
-    /** How long an unfinished event stays "live" after its last update (no update for longer = it went quiet). */
-    private fun liveFor(kind: EventKind): Long = when (kind) {
-        EventKind.RIDE -> 3 * HOUR
-        EventKind.FOOD -> 4 * HOUR
-        EventKind.DELIVERY -> 3 * 24 * HOUR
-        EventKind.TRAVEL -> 2 * 24 * HOUR
-        EventKind.STAY -> 7 * 24 * HOUR
-        EventKind.PAYMENT -> 3 * 24 * HOUR
-        EventKind.RETURN -> 10 * 24 * HOUR
-        EventKind.SERVICE -> 7 * 24 * HOUR
-        EventKind.APPLICATION -> 14 * 24 * HOUR
-        EventKind.MEETING -> 12 * HOUR
-        EventKind.TRANSACTION -> 0
-    }
-
     fun of(items: List<RiyoNotification>, now: Long, max: Int = 4): List<LiveEvent> =
         EventThreads.link(items).values.distinctBy { it.key }
             .filter { it.kind != EventKind.TRANSACTION }
@@ -83,8 +68,10 @@ object LiveEvents {
             .mapNotNull { t ->
                 val age = now - t.latest.postedAt
                 val done = t.isComplete
-                // Home is the current world: a finished event leaves; a cancellation lingers a little.
-                if (age < 0 || t.isSettled || (done && age > CANCELLED_FOR) || (!done && age > liveFor(t.kind))) return@mapNotNull null
+                // Home is the current world: a finished event leaves at once, a cancellation lingers a little,
+                // and an unfinished one stays only while its latest evidence is fresh for its stage (then STALE:
+                // gone from here, never mistaken for completed).
+                if (age < 0 || t.isSettled || (done && age > CANCELLED_FOR) || (!done && EventFreshness.status(t, now) == EventStatus.STALE)) return@mapNotNull null
                 val path = PATHS[t.kind].orEmpty()
                 LiveEvent(
                     key = t.key, kind = t.kind, stage = t.stage, steps = path.map { it.label },

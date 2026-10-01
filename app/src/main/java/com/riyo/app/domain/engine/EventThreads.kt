@@ -209,7 +209,7 @@ object EventThreads {
     // Food: an order of a meal (context words), never an ad (promotions are dropped first).
     private val FOOD_CONTEXT = Regex("""\b(restaurant|food|meal|kitchen|dish|dishes|order from|delivery partner|valet|groceries|grocery)\b""", opts)
     private val F_DELIVERED = Regex("""\b(delivered|enjoy your (meal|food|order))\b""", opts)
-    private val F_ARRIVING = Regex("""\b(arriving (in|now|shortly|soon)|\d+ ?(min|mins|minutes?) away|(reached|at) your (location|door|doorstep|gate)|has arrived|is (at|near) your)\b""", opts)
+    private val F_ARRIVING = Regex("""\b(arriving (in|now|shortly|soon)|(is|order) arriving|\d+ ?(min|mins|minutes?) away|(reached|at) your (location|door|doorstep|gate)|has arrived|is (at|near) your)\b""", opts)
     private val F_ON_WAY = Regex("""\b(out for delivery|picked up (your )?(order|food)|on (the|its|their|his|her) way|is coming)\b""", opts)
     private val F_PREPARING = Regex("""\b(preparing|being prepared|is cooking|accepted your order|(restaurant|kitchen) (has )?(accepted|confirmed))\b""", opts)
     private val F_CONFIRMED = Regex("""\b(order (is |has been )?(placed|confirmed|received)|thanks? for (your )?order)\b""", opts)
@@ -395,10 +395,27 @@ object EventThreads {
         val packages: Set<String> get() = items.map { it.packageName }.toSet()
     }
 
-    /** Whether [n] may join [t] by app: the same app, or for cross-app kinds a *different* app with a shared id. */
-    private fun sameSource(t: Open, n: RiyoNotification, stage: EventStage, ids: Set<String>): Boolean =
-        if (t.kind.crossApp) n.packageName !in t.packages && ids.isNotEmpty() && t.ids.any { it in ids } && t.stages.last() == stage
-        else t.pkg == n.packageName
+    /** Kinds whose identifiers (order, AWB, PNR, booking, request ids) name one real thing whichever app reports it. */
+    private val STRONG_ID_KINDS = setOf(EventKind.FOOD, EventKind.DELIVERY, EventKind.TRAVEL, EventKind.STAY, EventKind.RETURN, EventKind.SERVICE, EventKind.APPLICATION)
+
+    /** How long after an event finished a weaker update is still an echo of it (rides and meals are quickly followed by new ones). */
+    private fun echoWindow(kind: EventKind): Long = when (kind) { EventKind.RIDE -> 15 * 60_000L; EventKind.FOOD -> 2 * HOUR; else -> kind.windowMs }
+
+    /** First stages: an update like this starts a new event rather than echoing a finished one. */
+    private val OPENING = setOf(EventStage.FOOD_CONFIRMED, EventStage.FOOD_PREPARING, EventStage.ORDER_PLACED, EventStage.RIDE_BOOKED, EventStage.RIDE_ASSIGNED, EventStage.TRAVEL_BOOKED,
+        EventStage.STAY_BOOKED, EventStage.RETURN_REQUESTED, EventStage.SERVICE_REQUESTED, EventStage.APP_SUBMITTED, EventStage.MEETING_SCHEDULED, EventStage.PAYMENT_PROCESSING)
+
+    /**
+     * Whether [n] may join [t] by source: the same app; for cross-app kinds a *different* app with a
+     * shared id; and for kinds with real identifiers, any app reporting the same id (an SMS and the
+     * food app both naming order #12345 are one order).
+     */
+    private fun sameSource(t: Open, n: RiyoNotification, stage: EventStage, ids: Set<String>): Boolean = when {
+        t.kind.crossApp -> n.packageName !in t.packages && ids.isNotEmpty() && t.ids.any { it in ids } && t.stages.last() == stage
+        t.pkg == n.packageName -> true
+        t.kind in STRONG_ID_KINDS -> ids.isNotEmpty() && t.ids.any { it in ids }
+        else -> false
+    }
 
     /**
      * Links [items] into threads. Returns every thread, keyed by each member's notification id.
@@ -423,8 +440,21 @@ object EventThreads {
                     (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids })
             }
             // Prefer a thread with a shared identifier; without one, join only if there is no ambiguity.
+            // A meal order is one at a time: with no ids anywhere, an update from another source (an SMS
+            // and the food app) joins the single open meal order.
             val target = candidates.firstOrNull { t -> t.ids.any { it in ids } }
                 ?: candidates.singleOrNull()
+                ?: if (kind == EventKind.FOOD && ids.isEmpty()) open.singleOrNull { t -> t.kind == kind && t.ids.isEmpty() && n.postedAt - t.items.last().postedAt <= kind.windowMs } else null
+            // Never resurrect: a later, weaker update (a late "arriving") of an event that already finished
+            // or was cancelled is absorbed by it. Only a first stage ("order confirmed") starts a new one.
+            val finished = if (target == null && stage !in OPENING && !stage.terminal && !stage.phase.needsAction)
+                done.lastOrNull { t -> t.kind == kind && sameSource(t, n, stage, ids) && n.postedAt - t.items.last().postedAt <= echoWindow(kind) &&
+                    (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids }) } else null
+            if (finished != null) {
+                finished.items += n
+                finished.stages += finished.stages.last()                // the event stays where it ended
+                continue
+            }
             val thread = target ?: Open(kind, n.packageName, mutableSetOf(), mutableListOf(), mutableListOf()).also { open += it }
             thread.ids += ids
             thread.items += n
@@ -463,6 +493,72 @@ object EventThreads {
         return i < 0 || !t.stages[i].phase.needsAction
     }
 
+    /**
+     * Part of an unfinished event whose evidence is no longer fresh for its stage (a "your food is
+     * arriving" from hours ago): out of Attention, like an older update. Never pinned, safety-critical
+     * or something that needs action, and never treated as completed.
+     */
+    fun isStale(n: RiyoNotification, threads: Map<Long, EventThread>, now: Long): Boolean {
+        val t = threads[n.id] ?: return false
+        if (t.kind == EventKind.TRANSACTION || n.isPinned || AttentionPlanner.isSafetyCritical(n) || t.stage.phase.needsAction) return false
+        return EventFreshness.status(t, now) == EventStatus.STALE
+    }
+
     /** Out of Attention because the event moved on or finished. */
     fun isPast(n: RiyoNotification, threads: Map<Long, EventThread>): Boolean = isSuperseded(n, threads) || isSettled(n, threads)
+}
+
+/**
+ * Where a real-world event stands NOW, separate from its last known stage. A notification is evidence,
+ * never proof: an unfinished event whose evidence is older than its stage allows goes STALE, which
+ * leaves "Happening now" but is never mistaken for COMPLETED. Derived, never stored.
+ */
+enum class EventStatus(val label: String) { ACTIVE("In progress"), COMPLETED("Completed"), CANCELLED("Cancelled"), FAILED("Needs a look"), STALE("Went quiet") }
+
+object EventFreshness {
+    private const val MIN = 60_000L
+    private const val HOUR = 60 * MIN
+    private const val DAY = 24 * HOUR
+
+    /**
+     * How long the latest evidence keeps an unfinished event current, by its stage. Safety limits, not
+     * claims about real delivery times: explicit completion always wins, silence only makes it stale.
+     */
+    fun freshFor(stage: EventStage): Long = when (stage) {
+        EventStage.FOOD_ARRIVING -> 45 * MIN
+        EventStage.FOOD_ON_THE_WAY -> 90 * MIN
+        EventStage.FOOD_PREPARING, EventStage.FOOD_CONFIRMED -> 3 * HOUR
+        EventStage.FOOD_PROBLEM -> 12 * HOUR
+        EventStage.RIDE_ARRIVING -> 30 * MIN
+        EventStage.RIDE_BOOKED, EventStage.RIDE_ASSIGNED -> HOUR
+        EventStage.RIDE_STARTED -> 2 * HOUR
+        EventStage.OUT_FOR_DELIVERY -> 12 * HOUR
+        EventStage.IN_TRANSIT, EventStage.SHIPPED -> 3 * DAY
+        EventStage.ORDER_PLACED -> 7 * DAY
+        EventStage.DELIVERY_PROBLEM -> 3 * DAY
+        EventStage.BOARDING -> 3 * HOUR
+        EventStage.DEPARTED -> 18 * HOUR
+        EventStage.GATE_CHANGED, EventStage.DELAYED -> 12 * HOUR
+        EventStage.TRAVEL_BOOKED, EventStage.CHECK_IN_OPEN, EventStage.TRAVEL_CHANGED -> 2 * DAY
+        EventStage.TRAVEL_PROBLEM -> 3 * DAY
+        EventStage.STAY_BOOKED, EventStage.STAY_CHECKED_IN -> 7 * DAY
+        EventStage.PAYMENT_PROCESSING, EventStage.PAYMENT_FAILED -> 3 * DAY
+        EventStage.RETURN_REQUESTED, EventStage.RETURN_APPROVED, EventStage.RETURN_PICKUP, EventStage.REFUND_PROCESSING, EventStage.REFUND_FAILED -> 10 * DAY
+        EventStage.SERVICE_REQUESTED, EventStage.SERVICE_ASSIGNED, EventStage.SERVICE_SCHEDULED -> 7 * DAY
+        EventStage.SERVICE_ARRIVING -> 3 * HOUR
+        EventStage.SERVICE_IN_PROGRESS -> DAY
+        EventStage.APP_SUBMITTED, EventStage.APP_PROCESSING, EventStage.APP_ACTION -> 14 * DAY
+        EventStage.MEETING_SCHEDULED, EventStage.MEETING_CHANGED -> 12 * HOUR
+        else -> 0L                                                // terminal stages and transactions are never "current"
+    }
+
+    fun status(t: EventThread, now: Long): EventStatus = status(t.stage, t.latest.postedAt, now)
+
+    fun status(stage: EventStage, lastEvidenceAt: Long, now: Long): EventStatus = when {
+        stage.phase == EventPhase.COMPLETED && stage.terminal -> EventStatus.COMPLETED
+        stage.phase == EventPhase.CANCELLED -> EventStatus.CANCELLED
+        stage == EventStage.APP_REJECTED -> EventStatus.FAILED
+        now - lastEvidenceAt > freshFor(stage) -> EventStatus.STALE
+        else -> EventStatus.ACTIVE
+    }
 }

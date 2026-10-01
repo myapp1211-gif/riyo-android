@@ -52,8 +52,10 @@ typealias Space = Category
  * - [CLEARED_BY_APP]: the source app (or another listener, e.g. a watch) removed it, which is what
  *   chat apps do once you've seen the conversation in the app. Not a learning signal.
  * - [CLEARED_IN_BULK]: "Clear all", or its bundle was cleared. Not a learning signal.
+ * - [CLEARED_BY_RIYO]: Riyo tidied it out of the shade (only with the user's switch on). Never read as
+ *   the user handling it, never a learning signal, never an event completing.
  */
-enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK }
+enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK, CLEARED_BY_RIYO }
 
 /**
  * Where an item is in its attention life. Every stored notification has exactly one state.

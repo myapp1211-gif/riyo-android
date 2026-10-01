@@ -95,6 +95,8 @@ class NotificationRepository(
     private val processor: NotificationProcessor = NotificationProcessor(),
     /** Optional contacts lookup (off unless the user turns it on and grants the permission). */
     private val contacts: ContactLookup = ContactLookup { null },
+    /** Takes notifications out of the phone's shade (the listener); only ever called with the user's switch on. */
+    private val shade: (Collection<String>) -> Unit = {},
 ) {
     private val dao = db.notifications()
     private val ruleDao = db.rules()
@@ -280,6 +282,33 @@ class NotificationRepository(
         }
     }
 
+    /**
+     * The notifications to take out of the shade now that [id] arrived (only with "Tidy the notification
+     * shade" on): itself if Riyo is sure it's done with it, and, when it finished a real-world event,
+     * that event's earlier notifications still in the shade. Decided by [ShadeTidy]; protected and
+     * uncertain ones always stay.
+     */
+    suspend fun tidyKeysFor(id: Long, androidCategory: String?): List<String> {
+        if (!settings.current().autoClearNoise) return emptyList()
+        val e = dao.getById(id) ?: return emptyList()
+        val recent = dao.getSince(e.postedAt - 7 * DAY).map { it.toDomain() }
+        val threads = EventThreads.link(recent)
+        val out = ArrayList<String>()
+        if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey
+        threads[id]?.takeIf { it.isSettled }?.items?.filter { it.id != id && it.reaction == ShadeReaction.NONE &&
+            com.riyo.app.domain.engine.ShadeTidy.decide(it, threads[it.id], true) == com.riyo.app.domain.engine.Disposition.DISMISS }?.forEach { out += it.key }
+        return out.distinct()
+    }
+
+    /** After your ✓: those notifications may leave the shade too (switch on, nothing protected). Handled ≠ the event finished. */
+    private suspend fun tidyHandled(ids: List<Long>) {
+        if (ids.isEmpty() || !settings.current().autoClearNoise) return
+        val keys = ids.mapNotNull { dao.getById(it)?.toDomain() }
+            .filter { !it.isDemo && it.reaction == ShadeReaction.NONE && com.riyo.app.domain.engine.ShadeTidy.decide(it, null, true) == com.riyo.app.domain.engine.Disposition.DISMISS }
+            .map { it.key }.distinct()
+        if (keys.isNotEmpty()) runCatching { shade(keys) }
+    }
+
     /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
     suspend fun recordShadeSignal(key: String, wasOpened: Boolean) =
         recordSourceRemoved(key, if (wasOpened) ShadeReaction.OPENED else ShadeReaction.DISMISSED)
@@ -356,6 +385,7 @@ class NotificationRepository(
             bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = handled + 1) }
             rescore(dao.getByPackageSince(e.packageName, 0))
         }
+        tidyHandled(listOf(id))
     }
 
     /**
@@ -365,6 +395,7 @@ class NotificationRepository(
     suspend fun markThreadHandled(ids: List<Long>) {
         val entities = ids.mapNotNull { dao.getById(it) }
         val changed = entities.filter { applyAction(it, AttentionAction.HANDLE) }
+        tidyHandled(changed.map { it.id })
         val lead = changed.maxByOrNull { it.postedAt } ?: return
         if (!lead.isDemo) {
             bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = handled + 1) }

@@ -26,7 +26,8 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(context)
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
-    val repository = NotificationRepository(database, settings, contacts = contacts)
+    val repository = NotificationRepository(database, settings, contacts = contacts,
+        shade = { keys -> com.riyo.app.service.RiyoNotificationListener.tidy(keys) })
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
     /** App names and declared categories (for Srio). */
@@ -109,6 +110,6 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.25.0"
-    const val VERSION_CODE = 32
+    const val VERSION = "0.26.0"
+    const val VERSION_CODE = 33
 }

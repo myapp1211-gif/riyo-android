@@ -47,6 +47,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         connected = true
+        live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
         Log.i(TAG, "Listener connected")
         scope.launch {
@@ -61,6 +62,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         connected = false
+        live = null
         PilotLog.event("listener_disconnected")
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
@@ -74,7 +76,11 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         val removed = sbn ?: return
         ActiveNotificationCache.remove(removed.key)
-        if (clearedByRiyo.remove(removed.key)) return
+        // Riyo tidied it (switch on): recorded as Riyo's, never as you handling it, never an event finishing.
+        if (clearedByRiyo.remove(removed.key)) {
+            scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, com.riyo.app.domain.model.ShadeReaction.CLEARED_BY_RIYO) } }
+            return
+        }
         // Tapped, swiped, cleared in bulk, or cleared by its app once you saw the chat there. Snoozed
         // (Riyo's own holds come back), timed out, uninstalled...: says nothing about you, ignored.
         val seen = com.riyo.app.domain.engine.SourceRemoval.observe(reason) ?: return
@@ -82,8 +88,15 @@ class RiyoNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        if (live?.get() === this) live = null
         scope.cancel()
         super.onDestroy()
+    }
+
+    /** Riyo's own dismissal: remembered so the removal callback is recorded as Riyo's. */
+    private fun dismiss(keys: Collection<String>) {
+        keys.forEach { k -> clearedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { clearedByRiyo.remove(k) } }
+        PilotLog.event("shade_tidied", keys.size.toString())
     }
 
     /** [live] = a new post (counted for validation); false = the reconnect backfill (not re-counted). */
@@ -103,11 +116,11 @@ class RiyoNotificationListener : NotificationListenerService() {
             .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }
             .getOrNull() ?: return
 
-        if (result.level == PriorityLevel.NOISE && container.settings.current().autoClearNoise) {
-            clearedByRiyo.add(sbn.key)
-            runCatching { cancelNotification(sbn.key) }
-        }
-        else runCatching {
+        // Tidy the shade (only with the user's switch on): this one if Riyo is done with it, and the earlier
+        // notifications of an event it just finished. Protected and uncertain ones always stay.
+        val tidy = runCatching { container.repository.tidyKeysFor(result.id, sbn.notification?.category) }.getOrDefault(emptyList())
+        if (tidy.isNotEmpty()) dismiss(tidy)
+        if (sbn.key !in tidy) runCatching {
             val held = holdIfApproved(sbn, result.id, result.level)
             if (!held) flowGuard(sbn, result.id, result.level)
         }
@@ -227,6 +240,11 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set
+        /** The running listener (Android creates it; Riyo never does). */
+        @Volatile private var live: java.lang.ref.WeakReference<RiyoNotificationListener>? = null
+
+        /** Take these notifications out of the shade, through the running listener. Nothing happens if it isn't connected. */
+        fun tidy(keys: Collection<String>) { live?.get()?.dismiss(keys) }
         private val IGNORED_CATEGORIES = setOf(
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,

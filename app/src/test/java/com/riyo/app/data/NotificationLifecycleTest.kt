@@ -60,8 +60,10 @@ class NotificationLifecycleTest {
 
     private fun open() = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), RiyoDatabase::class.java, dbFile.path)
         .allowMainThreadQueries().build()
-    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true) },
-        processor = NotificationProcessor(extractor = RuleBasedEventExtractor(zone)))
+    private var tidyOn = false
+    private val tidied = mutableListOf<String>()
+    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true, autoClearNoise = tidyOn) },
+        processor = NotificationProcessor(extractor = RuleBasedEventExtractor(zone)), shade = { tidied += it })
 
     @Before fun setUp() { db = open(); repo = repoOn(db) }
     @After fun tearDown() = db.close()
@@ -207,6 +209,33 @@ class NotificationLifecycleTest {
         assertTrue(com.riyo.app.domain.engine.LiveEvents.of(all(), now()).isEmpty())
         assertTrue(homeLeads().isEmpty())
         assertEquals("both updates kept in History", 2, History.select(all(), HistoryFilter.ALL, "", now()).size)
+    }
+
+    @Test fun tidyingTheShadeIsOffByDefaultAndNeverChangesTheEvent() = runBlocking {
+        val shop = "com.synthetic.shop"
+        fun parcel(key: String, title: String, text: String, minAgo: Long) =
+            RawNotification(key, shop, "ShopKart", title, text, postedAt = System.currentTimeMillis() - minAgo * 60_000L)
+        val out = ingest(parcel("p1", "Out for delivery", "Your package with order #OD5550005 is out for delivery.", 60))
+        val done = ingest(parcel("p2", "Delivered", "Your package with order #OD5550005 was delivered.", 2))
+        assertTrue("off by default: nothing leaves the shade", repo.tidyKeysFor(done, null).isEmpty())
+        tidyOn = true
+        assertEquals("finished: both updates may go", setOf("p1", "p2"), repo.tidyKeysFor(done, null).toSet())
+        // Riyo tidies them: Android reports the removals, recorded as Riyo's.
+        repo.recordSourceRemoved("p1", ShadeReaction.CLEARED_BY_RIYO); repo.recordSourceRemoved("p2", ShadeReaction.CLEARED_BY_RIYO)
+        assertEquals(ShadeReaction.CLEARED_BY_RIYO, get(out).reaction)
+        assertEquals("never read as you handling it", AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(get(out), now()))
+        val t = com.riyo.app.domain.engine.EventThreads.link(all()).getValue(done)
+        assertEquals("the event is what it was", com.riyo.app.domain.engine.EventStatus.COMPLETED, com.riyo.app.domain.engine.EventFreshness.status(t, now()))
+        // Restart: still finished, still out of Happening now.
+        db.close(); db = open(); repo = repoOn(db)
+        assertTrue(com.riyo.app.domain.engine.LiveEvents.of(all(), now()).isEmpty())
+        // ✓ Handled in Riyo (switch on): that notification may leave the shade; a code never does.
+        val chat = ingest(mom("Call me now, it's urgent", 0))
+        repo.markHandled(chat)
+        assertTrue(chatKey in tidied)
+        val code = ingest(RawNotification("otp1", "com.synthetic.bank", "Bank", "OTP", "482913 is your OTP. Valid for 10 mins.", postedAt = now() - 60_000L))
+        repo.markHandled(code)
+        assertTrue("codes always stay", "otp1" !in tidied)
     }
 
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {

@@ -94,7 +94,10 @@ private fun LedgerRow(e: LedgerEvent, fmt: DateTimeFormatter) {
                 RiyoIconTile(e.kind.ledgerGlyph(), if (e.done) c.success else c.teal, size = 36.dp)
                 Spacer(Modifier.width(RiyoSpacing.s))
                 Column(Modifier.weight(1f)) {
-                    Text("${e.kind.label} · ${e.stage.label}", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+                    Text(com.riyo.app.domain.engine.EventFreshness.status(e.stage, e.updatedAt, System.currentTimeMillis()).let { st ->
+                        // History keeps the truth: finished, cancelled, or the last known stage of one that went quiet.
+                        if (st == com.riyo.app.domain.engine.EventStatus.STALE) "${e.kind.label} · last known: ${e.stage.label} · went quiet" else "${e.kind.label} · ${e.stage.label}"
+                    }, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
                     Text("${e.appName} · $day" + if (e.updates > 1) " · ${e.updates} updates" else "", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
             }

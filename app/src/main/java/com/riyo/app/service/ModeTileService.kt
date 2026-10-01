@@ -38,7 +38,7 @@ class ModeTileService : TileService() {
     private suspend fun render(mode: AttentionMode) = withContext(Dispatchers.Main) {
         val tile = qsTile ?: return@withContext
         tile.label = "Riyo: ${mode.label}"
-        tile.subtitle = mode.label
+        if (android.os.Build.VERSION.SDK_INT >= 29) tile.subtitle = mode.label          // subtitles exist from Android 10
         tile.contentDescription = "Attention mode: ${mode.label}. Tap for the next mode."
         tile.state = if (mode == AttentionMode.NORMAL) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
         tile.updateTile()

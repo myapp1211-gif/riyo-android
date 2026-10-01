@@ -57,7 +57,8 @@ object PlaceFinder {
     fun permitted(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** The freshest last-known coarse position, or null. Never requests continuous updates. */
+    /** The freshest last-known coarse position, or null. Never requests continuous updates. Permission is checked first ([permitted]). */
+    @android.annotation.SuppressLint("MissingPermission")
     fun lastKnown(context: Context): Pair<Double, Double>? {
         if (!permitted(context)) return null
         val lm = context.getSystemService(LocationManager::class.java) ?: return null

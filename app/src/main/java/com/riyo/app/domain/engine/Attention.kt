@@ -104,6 +104,8 @@ object AttentionPlanner {
             .filter { n -> n.id in due || !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
             // A finished event (delivered, trip completed, refunded) leaves Attention; a new problem in it stays.
             .filter { n -> n.id in due || !EventThreads.isSettled(n, threads).also { if (it && n.needsAttention) completed++ } }
+            // An unfinished event that went quiet (evidence too old for its stage) is not current any more.
+            .filter { n -> n.id in due || !EventThreads.isStale(n, threads, now).also { if (it && n.needsAttention) completed++ } }
             .toList()
         val qualified = active.mapNotNull { n ->
             val treatment = ModePolicy.decide(n, mode, now).treatment
@@ -159,7 +161,7 @@ object AttentionPlanner {
      */
     fun openIds(items: List<RiyoNotification>, now: Long): Set<Long> {
         val threads = EventThreads.link(items)
-        return items.filter { isOpen(it, now) && !EventThreads.isPast(it, threads) }.map { it.id }.toSet()
+        return items.filter { isOpen(it, now) && !EventThreads.isPast(it, threads) && !EventThreads.isStale(it, threads, now) }.map { it.id }.toSet()
     }
 
     /** At most this many items in NOW, unless more of them are safety-critical. */

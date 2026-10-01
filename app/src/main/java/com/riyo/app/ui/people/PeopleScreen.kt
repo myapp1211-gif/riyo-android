@@ -152,10 +152,8 @@ fun PeopleScreen(nav: Nav) {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
     }
-    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        vm.refreshContacts()
-        if (!granted) say("Riyo won't look in Contacts. You can still tell Riyo yourself.")
-    }
+    // Contacts access is given only on the Riyo access screen; look again whenever you come back.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.refreshContacts(); onPauseOrDispose { } }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
@@ -204,7 +202,7 @@ fun PeopleScreen(nav: Nav) {
                     Text("Riyo can look for birthdays and anniversaries in your Contacts when you open this page. It keeps only the ones you confirm, and never copies numbers or email addresses.",
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     Spacer(Modifier.height(10.dp))
-                    RiyoPrimaryButton("Look in Contacts", { contactsPermission.launch(Manifest.permission.READ_CONTACTS) })
+                    RiyoPrimaryButton("Allow in Riyo access", { nav.to(com.riyo.app.ui.Routes.ACCESS) })
                 }
             }
             items(ui.found.take(6), key = { it.key }) { cand ->

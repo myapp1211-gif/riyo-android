@@ -192,7 +192,7 @@ fun HomeScreen(nav: Nav) {
                     onProtection = { nav.to(if (ui.protection == Protection.ON || ui.protection == Protection.PAUSED) Routes.PRIVACY else Routes.ACCESS) })
             }
             // Only when something is actually wrong with Riyo's ability to help.
-            if (!granted) item(key = "access") { AccessCard(onTurnOn = { NotificationAccess.openSettings(context) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
+            if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
             if (granted && health != ListenerHealth.OK) item(key = "health") {
                 HealthCard(health) { runCatching { NotificationListenerService.requestRebind(ComponentName(context, RiyoNotificationListener::class.java)) } }
             }
@@ -300,11 +300,13 @@ fun HomeScreen(nav: Nav) {
             }
             if (ui.noticed == null) ui.digestOffer?.let { hours ->
                 item(key = "digest-offer") {
-                    val ask = rememberNotifyPermission { granted ->
-                        if (granted) { vm.enableDigest(hours); say("Calm summary on: ${com.riyo.app.domain.engine.DigestTimes.label(hours)}") }
-                        else say("Riyo can't post the summary without notification permission")
-                    }
-                    DigestOfferCard(hours, onTurnOn = ask, onNotNow = { vm.declineDigest() })
+                    val canPost = rememberCanPost()
+                    DigestOfferCard(hours, onTurnOn = {
+                        vm.enableDigest(hours)
+                        // Never a permission dialog here: without Riyo's own alerts it says so; Riyo access can change it.
+                        if (canPost()) say("Calm summary on: ${com.riyo.app.domain.engine.DigestTimes.label(hours)}")
+                        else say("Calm summary on. Allow Riyo's reminders in Settings → Riyo access to receive it")
+                    }, onNotNow = { vm.declineDigest() })
                 }
             }
             // 5. Attention impact (only real, non-zero facts), and Riyo checking itself.
@@ -519,8 +521,6 @@ private fun CardMenu(
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun say(msg: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) }
-    // A reminder reaches you as a notification, so ask for that permission when you set one (Android 13+).
-    val askPost = rememberNotifyPermission { }
     Box {
         IconButton(onClick = { open = true }) { Icon(RiyoIcons.More, "More actions") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -531,7 +531,6 @@ private fun CardMenu(
             Reminders.quickTimes(now).forEach { (label, at) ->
                 DropdownMenuItem(text = { Text("Remind me: ${label.lowercase()}") }, onClick = {
                     open = false
-                    askPost()
                     vm.remind(n.id, at, ReminderKind.REMIND) { ok ->
                         say(if (ok) "Riyo will bring this to the top of Now at ${formatTime(at)}" else "That time has passed")
                     }

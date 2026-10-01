@@ -34,13 +34,22 @@ class LifeTreeDemoShots {
         val zone = ZoneId.of("Asia/Kolkata"); val end = LocalDate.of(2026, 9, 30)
         val kind = androidx.compose.runtime.mutableStateOf(DemoWeeks.Kind.RESTORATIVE)
         val hour = androidx.compose.runtime.mutableStateOf(10f)
+        // The early tree (few days measured, close to usual): it must read as alive, not empty.
+        val early = androidx.compose.runtime.mutableStateOf(false)
+        val keep = { d: LocalDate, t: com.riyo.app.domain.lio.ExperienceType, id: Long -> com.riyo.app.domain.lio.LioMemory(id = id,
+            start = d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli(), end = d.atTime(19, 0).atZone(zone).toInstant().toEpochMilli(),
+            placeKey = null, placeLabel = null, experienceType = t, category = null, evidenceSummary = "", confirmationSource = com.riyo.app.domain.lio.ConfirmationSource.MANUAL) }
+        val memories = listOf(keep(end, com.riyo.app.domain.lio.ExperienceType.SOCIAL, 1), keep(end.minusDays(3), com.riyo.app.domain.lio.ExperienceType.WORKOUT, 2),
+            keep(end.minusDays(9), com.riyo.app.domain.lio.ExperienceType.OUTDOOR, 3), keep(end.minusDays(12), com.riyo.app.domain.lio.ExperienceType.MEETING, 4))
         compose.setContent {
             RiyoTheme(dark = false) {
                 val k = kind.value
                 val rs = DemoWeeks.states(k, end, zone)
                 val sun = if (hour.value < 12) SunVisual(35.0, 110.0, null, null, true, hour.value) else SunVisual(-20.0, 300.0, null, null, true, hour.value)
-                val m = LifeTreeRenderer.model(rs.last().state, rs.map { it.state }, DemoWeeks.days(k, end, zone), rs.last().sentence.text, 20261001L, sun)
-                LifeTreeCanvas(m, Modifier.fillMaxSize())
+                val last = if (early.value) rs.last().copy(state = rs.last().state.copy(growth = 0.22f, mood = com.riyo.app.domain.life.LifeMood.CALM), patterns = emptyList()) else rs.last()
+                val m = LifeTreeRenderer.model(last.state, rs.map { it.state }.takeLast(if (early.value) 5 else 99), DemoWeeks.days(k, end, zone), last.sentence.text, 20261001L, sun)
+                val lights = com.riyo.app.domain.life.TrioView.lights(com.riyo.app.domain.life.LifeZoom.MONTH, end, zone, memories)
+                LifeTreeCanvas(m, Modifier.fillMaxSize(), mood = com.riyo.app.domain.life.TrioView.mood(last), lights = lights)
             }
         }
         DemoWeeks.Kind.entries.forEach { k ->
@@ -53,6 +62,14 @@ class LifeTreeDemoShots {
                 val dir = File("build/riyo-screens").apply { mkdirs() }
                 File(dir, "tree_${k.name.lowercase()}_$label.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
+        }
+        early.value = true; kind.value = DemoWeeks.Kind.RESTORATIVE
+        listOf(10f to "day", 21.5f to "night").forEach { (h, label) ->
+            hour.value = h; compose.waitForIdle()
+            val root = compose.activity.window.decorView
+            val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            File(File("build/riyo-screens").apply { mkdirs() }, "tree_early_steady_$label.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }

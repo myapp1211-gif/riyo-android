@@ -34,7 +34,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.riyo.app.ui.screens.AccessScreen
 import com.riyo.app.ui.screens.CatchUpScreen
 import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.ModesScreen
@@ -164,7 +163,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)
             }
-            composable(Routes.ACCESS) { AccessScreen(onBack = nav::back) }
+            composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.SPIO) { SpioScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }

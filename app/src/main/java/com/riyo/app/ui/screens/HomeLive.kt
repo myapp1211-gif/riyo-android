@@ -316,17 +316,14 @@ internal fun SwipeThread(onHandled: () -> Unit, onNotImportant: () -> Unit, cont
     ) { content() }
 }
 
-/** Ask for permission to post (Android 13+) only when the user turns the calm summary on. */
+/**
+ * Whether Riyo may post its own notifications right now. Never asks: asking happens only on the Riyo
+ * access screen, so turning something on never pops a permission dialog.
+ */
 @Composable
-internal fun rememberNotifyPermission(onResult: (Boolean) -> Unit): () -> Unit {
+internal fun rememberCanPost(): () -> Boolean {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { onResult(it) }
-    return {
-        if (android.os.Build.VERSION.SDK_INT >= 33 && !com.riyo.app.service.Digest.canPost(ctx)) launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        else onResult(true)
-    }
+    return { com.riyo.app.service.Digest.canPost(ctx) }
 }
 
 /** "A calm summary instead of checking?" at the times the user already picks up the phone. */

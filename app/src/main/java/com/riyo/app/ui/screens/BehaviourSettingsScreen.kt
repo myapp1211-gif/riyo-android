@@ -123,7 +123,7 @@ fun BehaviourSettingsScreen(nav: Nav) {
                 if (access) "Usage access: on" else "Usage access: off",
                 if (access) "Riyo can read Android's usage records. Turn it off in system Settings at any time."
                 else "Needed to measure. Without it Srio shows \"Usage data unavailable\", never zeros.",
-            ) { runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
+            ) { nav.to(com.riyo.app.ui.Routes.ACCESS) }
         }
         item { SectionLabel("What Riyo does not do", Modifier.padding(start = 4.dp, top = 8.dp)) }
         item {

@@ -939,6 +939,24 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setUseContacts(v)
         c.repository.rescoreAll()
     }
+
+    /** Riyo access: remember Riyo asked once, so it can tell "refused" from "blocked" and never re-asks from a feature. */
+    fun markAccessAsked(kind: com.riyo.app.domain.access.AccessKind) =
+        viewModelScope.launch { c.settings.declineNoticed(com.riyo.app.domain.access.AccessPolicy.askedKey(kind)) }
+
+    /**
+     * Allowed on the Riyo access screen: switch on the feature that exists for it, so nothing else needs
+     * setting up (each stays reversible where it lives). Alerts and special access need nothing more.
+     */
+    fun accessGranted(kind: com.riyo.app.domain.access.AccessKind, place: Pair<Double, Double>?) = viewModelScope.launch {
+        when (kind) {
+            com.riyo.app.domain.access.AccessKind.STEPS -> c.settings.setStepsEnabled(true)
+            com.riyo.app.domain.access.AccessKind.PLACE -> place?.let { c.settings.setLifePlace(it.first, it.second) }
+            com.riyo.app.domain.access.AccessKind.CALENDAR -> { c.settings.setLio(calendar = true); runCatching { c.lio.scan() } }
+            com.riyo.app.domain.access.AccessKind.CONTACTS -> { c.settings.setUseContacts(true); c.repository.rescoreAll() }
+            else -> {}
+        }
+    }
 }
 
 // ============================================================== Insights

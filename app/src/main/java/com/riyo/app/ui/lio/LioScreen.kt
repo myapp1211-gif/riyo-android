@@ -102,9 +102,7 @@ fun LioScreen(nav: Nav) {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
     }
-    val calPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) vm.setSignals(calendar = true) else say("Lio won't use your calendar.")
-    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Box(Modifier.fillMaxSize().background(c.background)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
@@ -157,7 +155,10 @@ fun LioScreen(nav: Nav) {
                     SignalLine("Quiet stretches on your phone", if (ui.behaviourOn) "From Srio: how long the phone stayed mostly idle around then."
                         else "Needs Behaviour measurement (Srio) to be on.", ui.idle, ui.enabled) { vm.setSignals(idle = it) }
                     SignalLine("Calendar", "Whether an event lines up, and its kind (dinner, meeting…). Titles are never kept.", ui.calendar, ui.enabled) { on ->
-                        if (!on) vm.setSignals(calendar = false) else calPermission.launch(Manifest.permission.READ_CALENDAR)
+                        // Calendar access is given only on the Riyo access screen: Lio never asks itself.
+                        if (!on) vm.setSignals(calendar = false)
+                        else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.setSignals(calendar = true)
+                        else nav.to(com.riyo.app.ui.Routes.ACCESS)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("Location isn't used. Telling one café from the next needs precise location all the time, which Lio doesn't ask for.",

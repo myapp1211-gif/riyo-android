@@ -77,7 +77,7 @@ fun OnboardingScreen(vm: SettingsViewModel, onDone: () -> Unit) {
                     0 -> MeetRiyo(name) { name = it }
                     1 -> OnePlace()
                     2 -> AttentionStaysYours(name) { name = it }
-                    else -> AllowAccess(granted)
+                    else -> AllowAccess(vm)
                 }
             }
         }
@@ -109,7 +109,7 @@ fun OnboardingScreen(vm: SettingsViewModel, onDone: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 AnimatedContent(granted, label = "cta") { ok ->
                     if (ok) com.riyo.app.ui.design.RiyoPrimaryButton("Go to Riyo", ::finish)
-                    else com.riyo.app.ui.design.RiyoPrimaryButton("Continue", { NotificationAccess.openSettings(context) })
+                    else com.riyo.app.ui.design.RiyoPrimaryButton("Turn on notifications", { NotificationAccess.openSettings(context) })
                 }
             }
         }
@@ -174,84 +174,19 @@ fun PrivacyPoint(glyph: com.riyo.app.ui.design.RiyoGlyph, title: String, body: S
     }
 }
 
+/**
+ * The one access step: Riyo explains what it can use, and you choose. Notifications are the core;
+ * everything else is optional and can be set later in Settings → Riyo access. Same list as there.
+ */
 @Composable
-private fun ColumnScope.AllowAccess(granted: Boolean) {
+private fun ColumnScope.AllowAccess(vm: SettingsViewModel) {
     Hero(
-        "Notification access",
-        "Riyo needs to see incoming notifications so it can understand what deserves your attention. Android asks you to turn this on in system settings; " +
-            "Riyo can't do it for you. It sees notifications after they arrive, and never blocks them.",
+        "Choose what Riyo can use",
+        "Riyo works better when it can understand your phone and your life. Notifications are the core; the rest is up to you, " +
+            "and you can change any of it later in Settings → Riyo access.",
         showSun = false,
     )
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Phone, "Processed on this phone", "No account, no server, no internet permission.")
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Privacy, "Shoulder-safe by design", "Cards show who and how many, never message text.")
-    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Delete, "Kept briefly, deleted easily", "History is removed after 7 days by default.")
-    AccessExplainer(granted)
-}
-
-@Composable
-fun AccessExplainer(granted: Boolean) {
-    val context = LocalContext.current
-    if (granted) {
-        RiyoCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(RiyoIcons.Handled, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(12.dp))
-                Text("Access is on. Riyo will start organizing new notifications.", style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-    } else {
-        AccessDetails(onOpenAppInfo = { NotificationAccess.openAppInfo(context) })
-    }
-}
-
-@Composable
-private fun AccessDetails(onOpenAppInfo: () -> Unit) {
-    RiyoCard {
-        Text("What Riyo will be able to see", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "The title and text of notifications as they arrive, which app sent them, and whether you tapped or dismissed them.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
-        Text("What it will not do", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Send anything off your phone, reply on your behalf, or read old notifications you already cleared. You can switch access off any time.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    RiyoCard {
-        Text("If the switch is greyed out", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Android 13+ restricts this setting for apps installed outside an app store. Open App info → ⋮ menu → “Allow restricted settings”, then come back.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(onClick = onOpenAppInfo) { Text("Open App info") }
-    }
-}
-
-@Composable
-fun AccessScreen(onBack: () -> Unit) {
-    val granted = rememberNotificationAccess()
-    val context = LocalContext.current
-    RiyoScaffold(title = "Notification access", onBack = onBack) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Riyo only works with the Android permission called Notification access. You grant it in system settings, and you can revoke it there at any time.",
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                AccessExplainer(granted)
-                if (!granted) {
-                    Button(onClick = { NotificationAccess.openSettings(context) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Open notification access settings")
-                    }
-                } else {
-                    TextButton(onClick = { NotificationAccess.openSettings(context) }) { Text("Manage or revoke access") }
-                }
-            }
-        }
-    }
+    RiyoAccessList(vm)
 }

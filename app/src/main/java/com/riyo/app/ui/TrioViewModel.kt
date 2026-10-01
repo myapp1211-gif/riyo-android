@@ -58,6 +58,10 @@ data class TrioUi(
     val stepsOn: Boolean = false,
     val placeKnown: Boolean = false,
     val birthYear: Int? = null,
+    // Real-life moments for Trio's lights (Lio confirmed + open questions, People's saved dates). Never invented.
+    val memories: List<com.riyo.app.domain.lio.LioMemory> = emptyList(),
+    val candidates: List<com.riyo.app.domain.lio.MomentCandidate> = emptyList(),
+    val moments: List<com.riyo.app.domain.people.LifeMoment> = emptyList(),
 )
 
 class TrioViewModel(private val c: AppContainer) : ViewModel() {
@@ -105,6 +109,9 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
             records = PersonalRecords.of(days, states, zone), offer = if (experiments.isEmpty()) offer(r.patterns) else null,
             activeExperiments = experiments.size, demo = null, usageAccess = access, behaviourOn = s.behaviour.enabled,
             stepsOn = s.stepsEnabled, placeKnown = s.lifeLat != null, birthYear = s.birthYear,
+            memories = runCatching { c.lio.memories() }.getOrDefault(emptyList()),
+            candidates = runCatching { c.lio.observeOpen().first() }.getOrDefault(emptyList()),
+            moments = runCatching { c.people.observeMoments().first() }.getOrDefault(emptyList()),
         )
     }
 

@@ -145,8 +145,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             NavRow(
                 if (granted) "Notification access: on" else "Notification access: off",
-                "Turn it off in system settings to disable Riyo completely",
-            ) { NotificationAccess.openSettings(context) }
+                "Manage it in Riyo access; turning it off disables Riyo completely",
+            ) { nav.to(Routes.ACCESS) }
         }
 
         item { SectionLabel("Delete", Modifier.padding(start = 4.dp)) }

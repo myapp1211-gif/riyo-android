@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -58,7 +60,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.riyo.app.domain.life.DayPhase
 import com.riyo.app.domain.life.DemoWeeks
+import com.riyo.app.domain.life.LifeLight
+import com.riyo.app.domain.life.LifeZoom
+import com.riyo.app.domain.life.Provenance
+import com.riyo.app.domain.life.ReplayMoment
+import com.riyo.app.domain.life.TrioView
 import com.riyo.app.domain.life.LifeExplain
 import com.riyo.app.domain.life.LifeState
 import com.riyo.app.domain.life.PartExplanation
@@ -81,17 +89,18 @@ import java.time.LocalDate
 import java.time.temporal.IsoFields
 
 /*
- * LIFE TREE — a separate page. The tree is the hero; below it one sentence and two quiet actions.
- * The empty space is intentional: the tree breathes. Everything else is one tap away.
+ * TRIO — the visual soul of Riyo. The tree is the hero; below it what Riyo observed for the range
+ * (Day / Week / Month / Year / Life) and two quiet actions. Moments you kept glow on their branches;
+ * the tree's mood moves it, never grades it. Trio never asks for a permission: when it lacks access it
+ * says so and points to Riyo access. The empty space is intentional: the tree breathes.
  */
-
-enum class LifeZoom(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year"), LIFE("Life") }
 
 private sealed class Sheet {
     data class Part(val e: PartExplanation, val offer: Boolean) : Sheet()
     object Explore : Sheet()
     object Changed : Sheet()
-    data class Replayed(val e: PartExplanation) : Sheet()
+    object Replayed : Sheet()
+    data class Moment(val light: LifeLight) : Sheet()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,11 +125,22 @@ fun TrioScreen(nav: Nav) {
     val todayDay = ui.days.lastOrNull { it.day == today }
     val activity = if (replaying) todayDay?.hourScreenMin?.let { h -> val mx = (h.maxOrNull() ?: 0).coerceAtLeast(1); h[replay.value.toInt().coerceIn(0, 23)] / mx.toFloat() } ?: 0f else 0f
 
+    // What this range shows: the tree's mood, the real moments in it, and the words under it.
+    val mood = remember(ui.reading) { TrioView.mood(ui.reading) }
+    val lights = remember(zoom, ui.memories, ui.candidates, ui.moments, today) {
+        TrioView.lights(zoom, today, zone, ui.memories, ui.candidates, ui.moments)
+    }
+    val insight = remember(zoom, ui.reading, ui.states, ui.days, lights, today) { TrioView.insight(zoom, ui.reading, ui.states, ui.days, lights, today) }
+    val nowHour = java.time.LocalTime.now(zone).let { it.hour + it.minute / 60f }
+    val todayMoments = remember(ui.days, ui.memories, ui.candidates, ui.moments, today) {
+        TrioView.replay(todayDay, TrioView.lights(LifeZoom.DAY, today, zone, ui.memories, ui.candidates, ui.moments), zone, nowHour)
+    }
+    val nowMoment = if (replaying) todayMoments.lastOrNull { replay.value >= it.start && replay.value < it.end.coerceAtLeast(it.start + 1f) } else null
+
     // The page is a place: the tree's world fills the screen; words float over its sky and ground.
     val immersive = model != null && zoom != LifeZoom.YEAR && zoom != LifeZoom.LIFE
     val sky = treeSky(if (replaying) replay.value else model?.sun?.hour ?: 12f)
     val ink = if (immersive) sky.ink else c.textPrimary
-    val inkMuted = if (immersive) sky.inkMuted else c.textMuted
     val ground = if (sky.night) Color(0xFF071417) else Color(0xFF4E5B3E)
 
     Box(Modifier.fillMaxSize().background(if (immersive) sky.bottom else c.background)) {
@@ -130,7 +150,8 @@ fun TrioScreen(nav: Nav) {
                 LifeZoom.WEEK -> (0L..6L).map { today.minusDays(it) }.toSet()
                 else -> null
             }
-            LifeTreeCanvas(model!!, Modifier.fillMaxSize(), highlight, if (replaying) replay.value else null, activity) { hit ->
+            LifeTreeCanvas(model!!, Modifier.fillMaxSize(), highlight, if (replaying) replay.value else null, activity, mood, lights) { hit ->
+                if (hit is TreeHit.Light) { sheet = Sheet.Moment(hit.light); return@LifeTreeCanvas }
                 val r = ui.reading ?: return@LifeTreeCanvas
                 sheet = when (hit) {
                     is TreeHit.Leaf -> Sheet.Part(LifeExplain.leaf(hit.day, ui.states.firstOrNull { it.day == hit.day }, ui.days.firstOrNull { it.day == hit.day }), false)
@@ -140,11 +161,12 @@ fun TrioScreen(nav: Nav) {
                         TreePart.TRUNK -> Sheet.Part(LifeExplain.trunk(r), true)
                         else -> Sheet.Part(LifeExplain.sky(r, model.sun, zone), false)
                     }
+                    is TreeHit.Light -> null
                 }
             }
         }
         Column(Modifier.fillMaxSize().padding(top = top)) {
-            // Header: title, demo label, Explore, and Settings at the top right (it left the bottom bar).
+            // Header: the title, and three quiet controls that belong to the sky rather than a toolbar.
             Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter, end = RiyoSpacing.s, top = RiyoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Trio", style = MaterialTheme.typography.headlineSmall, color = ink)
@@ -157,9 +179,9 @@ fun TrioScreen(nav: Nav) {
                         }
                     }
                 }
-                RiyoIconButton(RiyoGlyphs.Family, "People in your life") { nav.to(Routes.PEOPLE) }
-                RiyoIconButton(RiyoGlyphs.Insight, "Explore your tree") { sheet = Sheet.Explore }
-                RiyoIconButton(RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) }
+                SkyButton(RiyoGlyphs.Family, "People in your life", ink, immersive) { nav.to(Routes.PEOPLE) }
+                SkyButton(RiyoGlyphs.Insight, "Explore your tree", ink, immersive) { sheet = Sheet.Explore }
+                SkyButton(RiyoGlyphs.Settings, "Settings", ink, immersive) { nav.to(Routes.SETTINGS) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
@@ -172,8 +194,10 @@ fun TrioScreen(nav: Nav) {
                         Text("${s.label} season", style = MaterialTheme.typography.labelMedium, color = if (sky.night && immersive) ink else Color(0xFF1B2628))
                     }
                 }
-                if (replaying) Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                    Text("${replay.value.toInt().coerceIn(0, 23)}:00", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                if (replaying) Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.28f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                    val h = replay.value.toInt().coerceIn(0, 23)
+                    Text("${com.riyo.app.domain.behaviour.SrioText.hour(h)}" + (nowMoment?.let { " · ${it.label} · ${it.provenance.label.lowercase()}" } ?: ""),
+                        style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -183,32 +207,30 @@ fun TrioScreen(nav: Nav) {
                     zoom == LifeZoom.LIFE -> LifePath(ui.birthYear, Modifier.fillMaxSize().padding(horizontal = RiyoSpacing.s).clip(RoundedCornerShape(28.dp)))
                 }
             }
-            // One sentence, and two quiet actions, over the ground. Nothing else: the tree breathes.
+            // The words under the tree: what Riyo observed for this range, then two quiet actions.
             Column(Modifier.fillMaxWidth()
                 .background(if (immersive) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, ground.copy(alpha = 0.78f), ground.copy(alpha = 0.92f)))
                     else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.background, c.background)))
                 .padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s), horizontalAlignment = Alignment.CenterHorizontally) {
                 val sentenceInk = if (immersive) Color(0xFFFDF6EB) else c.textPrimary
-                Text(model?.sentence ?: "", style = MaterialTheme.typography.titleMedium, color = sentenceInk, textAlign = TextAlign.Center)
-                val note = when {
-                    model == null -> null
-                    model.stage == com.riyo.app.domain.life.TreeStage.SEED || model.stage == com.riyo.app.domain.life.TreeStage.SAPLING ->
-                        "The soft outline is the tree your days can grow. It fills in as Riyo measures them."
-                    else -> model.completeness.sentence.takeIf { it.isNotEmpty() && it != model.sentence }
+                val action = if (immersive) Color(0xFF9FF0DE) else c.teal
+                if (model != null) {
+                    Text(insight.title, style = MaterialTheme.typography.titleMedium, color = sentenceInk, textAlign = TextAlign.Center)
+                    insight.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (immersive) Color(0xFFE3E9E2) else c.textMuted, textAlign = TextAlign.Center) }
+                    // Thin picture because an access is off: say so, and point to the one place to change it.
+                    if (insight.reviewAccess && ui.demo == null) TextButton(onClick = { nav.to(Routes.ACCESS) }) { Text("Review Riyo access", color = action) }
                 }
-                note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (immersive) Color(0xFFE3E9E2) else inkMuted, textAlign = TextAlign.Center) }
                 Row(horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
-                    val action = if (immersive) Color(0xFF9FF0DE) else c.teal
                     TextButton(onClick = { sheet = Sheet.Changed }) { Text("See what changed", color = action) }
-                    if (todayDay?.hourScreenMin != null && !still) TextButton(onClick = {
+                    TextButton(onClick = {
+                        if (still || todayDay?.hourScreenMin == null) { sheet = Sheet.Replayed; return@TextButton }
                         scope.launch {
-                            val now = java.time.LocalTime.now(zone).let { it.hour + it.minute / 60f }
-                            replay.snapTo(6f)
-                            replay.animateTo(now.coerceAtLeast(7f), tween(20_000, easing = LinearEasing))
+                            replay.snapTo(5f)
+                            replay.animateTo(nowHour.coerceAtLeast(7f), tween(18_000, easing = LinearEasing))
                             replay.snapTo(-1f)
-                            ui.reading?.let { sheet = Sheet.Replayed(LifeExplain.leaf(today, it.state, todayDay)) }
+                            sheet = Sheet.Replayed
                         }
-                    }) { Text(if (replaying) "Replaying…" else "Replay today", color = action) }
+                    }, enabled = !replaying) { Text(if (replaying) "Replaying…" else "Replay today", color = action) }
                 }
             }
         }
@@ -223,13 +245,88 @@ fun TrioScreen(nav: Nav) {
                     is Sheet.Part -> PartSheet(s.e, if (s.offer) ui.offer else null) { o ->
                         vm.tryOffer(o) { msg -> scope.launch { snackbar.showSnackbar(msg) } }; sheet = null
                     }
-                    is Sheet.Replayed -> { Text("What changed today?", style = MaterialTheme.typography.titleLarge, color = c.textPrimary); PartSheet(s.e, null) {} }
+                    Sheet.Replayed -> ReplaySheet(todayMoments, todayDay?.leaf(ui.states))
                     Sheet.Changed -> ChangedSheet(ui)
-                    Sheet.Explore -> ExploreSheet(ui, vm, onClose = { sheet = null }, say = { msg -> scope.launch { snackbar.showSnackbar(msg) } })
+                    is Sheet.Moment -> MomentSheet(s.light)
+                    Sheet.Explore -> ExploreSheet(ui, vm, onClose = { sheet = null }, say = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+                        onReviewAccess = { sheet = null; nav.to(Routes.ACCESS) })
                 }
             }
         }
     }
+}
+
+private fun com.riyo.app.domain.life.LifeDay.leaf(states: List<LifeState>) = states.lastOrNull { it.day == day }?.leaf
+
+/** A control that sits in the sky: small, translucent, no border. Not a toolbar. */
+@Composable
+private fun SkyButton(glyph: com.riyo.app.ui.design.RiyoGlyph, description: String, ink: Color, immersive: Boolean, onClick: () -> Unit) {
+    if (!immersive) { RiyoIconButton(glyph, description, onClick = onClick); return }
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button)
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(glyph.vector, null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProvenanceTag(p: Provenance) {
+    val c = RiyoTheme.colors
+    Text("${p.label} · ${p.meaning}", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+}
+
+@Composable
+private fun MomentSheet(l: LifeLight) {
+    val c = RiyoTheme.colors
+    Text(l.kind.label, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+    Spacer(Modifier.height(RiyoSpacing.xs))
+    Text(l.label, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+    Text("${l.day.dayOfMonth} ${l.day.month.name.lowercase().replaceFirstChar(Char::uppercase)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    Spacer(Modifier.height(RiyoSpacing.s))
+    ProvenanceTag(l.provenance)
+    Text(if (l.provenance == Provenance.CONFIRMED) "It glows on its branch because you kept it."
+        else "A hollow light: Riyo only wonders about this one. Answer it in Lio, or let it pass.",
+        style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun ReplaySheet(moments: List<ReplayMoment>, leaf: com.riyo.app.domain.life.LeafType?) {
+    val c = RiyoTheme.colors
+    Text("Today, as Riyo saw it", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+    leaf?.let { Text("${it.label} so far.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary) }
+    if (moments.isEmpty()) {
+        Text("Riyo doesn't have enough of today yet to replay it. Phone use from Srio, and moments you keep in Lio, fill this in.",
+            style = MaterialTheme.typography.bodyLarge, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.s))
+        return
+    }
+    // In time order, under Night / Morning / Afternoon / Evening / Night (early and late nights stay apart).
+    moments.sortedBy { it.start }.fold(emptyList<Pair<DayPhase, MutableList<ReplayMoment>>>()) { acc, m ->
+        if (acc.lastOrNull()?.first == m.phase) { acc.last().second += m; acc } else acc + (m.phase to mutableListOf(m))
+    }.forEach { (phase, list) ->
+            Text(phase.label, style = MaterialTheme.typography.labelLarge, color = c.textMuted, modifier = Modifier.padding(top = RiyoSpacing.s, bottom = 2.dp))
+            list.forEach { m ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val dot = when (m.provenance) { Provenance.CONFIRMED -> c.teal; Provenance.OBSERVED -> c.textSecondary; Provenance.INFERRED -> c.textMuted }
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (m.provenance == Provenance.INFERRED) Color.Transparent else dot)
+                        .then(if (m.provenance == Provenance.INFERRED) Modifier.border(1.dp, dot, CircleShape) else Modifier))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(m.label, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                        Text("${hourText(m.start)}–${hourText(m.end)} · ${m.provenance.label.lowercase()}", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    }
+                }
+            }
+        }
+    Spacer(Modifier.height(RiyoSpacing.s))
+    Text("Observed: measured on this phone. Inferred: Riyo's estimate. Confirmed: you told Riyo. Nothing in between is filled in.",
+        style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+}
+
+private fun hourText(h: Float): String {
+    val hh = h.toInt().coerceIn(0, 24); val mm = ((h - hh) * 60).toInt().coerceIn(0, 59)
+    val x = hh % 24
+    return "${if (x % 12 == 0) 12 else x % 12}:${mm.toString().padStart(2, '0')} ${if (x < 12) "AM" else "PM"}"
 }
 
 @Composable
@@ -256,32 +353,33 @@ private fun PartSheet(e: PartExplanation, offer: com.riyo.app.ui.LifeExperimentO
     }
 }
 
+/** WHAT changed, WHEN, WHY it stands out, and the EVIDENCE. Never invented to make the screen interesting. */
 @Composable
 private fun ChangedSheet(ui: TrioUi) {
     val c = RiyoTheme.colors
     val r = ui.reading
+    val notes = TrioView.changes(r)
     Text("What changed", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
-    if (r == null || r.patterns.isEmpty()) {
-        Text("Nothing has held long enough to call a change yet. A change needs to show on most of a week.", style = MaterialTheme.typography.bodyLarge,
-            color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.s))
+    if (notes.isEmpty()) {
+        Text("Nothing significant changed in your recent rhythm.", style = MaterialTheme.typography.bodyLarge,
+            color = c.textPrimary, modifier = Modifier.padding(top = RiyoSpacing.s))
+        Text("A change needs to show on most days of a week before Riyo calls it one.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         return
     }
-    r.patterns.sortedByDescending { it.persistence }.forEach { p ->
-        val line = buildString {
-            append(p.type.title)
-            p.domain?.let { append(" · ${it.label}") }
-            p.hour?.let { append(" · ${com.riyo.app.domain.behaviour.SrioText.window(it, it + 1)}") }
-        }
-        Column(Modifier.padding(vertical = 6.dp)) {
-            Text(line, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text("Seen on ${p.persistence} of the last ${p.of} days · ${p.confidence.label}", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    notes.forEach { n ->
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(n.what, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text("When · ${n.whenText}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text("Why it stands out · ${n.why}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text("Evidence · ${n.evidence}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            ProvenanceTag(n.provenance)
         }
     }
-    r.associations.forEach { a ->
+    r?.associations?.forEach { a ->
         Text("${a.a.title} and ${a.b.title.lowercase()} appeared together on ${a.sharedDays} days. They may be related; this doesn't show that one causes the other.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
     }
-    r.returned?.let { t ->
+    r?.returned?.let { t ->
         Text("Time returned", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.padding(top = RiyoSpacing.s))
         val parts = listOfNotNull(t.toSteps?.let { "about $it min walking" }, t.toFocus?.let { "$it min longer focus" }, t.toEarlierRest?.let { "a rest window $it min earlier" })
         Text("About ${t.minutesPerDay} minutes a day more away from your phone than your usual" +
@@ -290,18 +388,11 @@ private fun ChangedSheet(ui: TrioUi) {
 }
 
 @Composable
-private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say: (String) -> Unit) {
+private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say: (String) -> Unit, onReviewAccess: () -> Unit) {
     val c = RiyoTheme.colors
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
     var year by remember(ui.birthYear) { mutableStateOf(ui.birthYear?.toString() ?: "") }
-    val stepPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) { vm.setSteps(true); say("Steps will be counted on this phone") } else say("Steps stay off")
-    }
-    val placePermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-        val p = if (ok) com.riyo.app.service.PlaceFinder.lastKnown(ctx) else null
-        if (p != null) { vm.setPlace(p); say("Your tree now follows your real sun") } else say("Couldn't get a location; the sun stays approximate")
-    }
 
     Text("Your tree", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
     if (ui.recognitions.isNotEmpty()) {
@@ -321,14 +412,22 @@ private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say
     Section("What helps your tree see")
     if (!ui.behaviourOn || !ui.usageAccess) Text("Phone-use measurement is off, so the tree only knows your notifications. Turn it on in Srio.",
         style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    // Trio never asks for a permission itself: without access, a switch points to Riyo access.
     Toggle("Count steps (optional)", "On-device step counter for the Body branch. Counts only while you carry your phone. Stays on this phone.", ui.stepsOn) { on ->
-        if (!on) vm.setSteps(false)
-        else if (!com.riyo.app.service.StepTracker.available(ctx)) say("This phone has no step counter")
-        else if (android.os.Build.VERSION.SDK_INT >= 29 && !com.riyo.app.service.StepTracker.permitted(ctx)) stepPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
-        else vm.setSteps(true)
+        when {
+            !on -> vm.setSteps(false)
+            !com.riyo.app.service.StepTracker.available(ctx) -> say("This phone has no step counter")
+            !com.riyo.app.service.StepTracker.permitted(ctx) -> onReviewAccess()
+            else -> vm.setSteps(true)
+        }
     }
     Toggle("Use my location for the real sun (optional)", "One rough position (about 10 km), only for sunrise and sunset. Never a trail.", ui.placeKnown) { on ->
-        if (!on) vm.setPlace(null) else placePermission.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        when {
+            !on -> vm.setPlace(null)
+            !com.riyo.app.service.PlaceFinder.permitted(ctx) -> onReviewAccess()
+            else -> com.riyo.app.service.PlaceFinder.lastKnown(ctx)?.let { vm.setPlace(it); say("Your tree now follows your real sun") }
+                ?: say("Couldn't get a location; the sun stays approximate")
+        }
     }
     Text("Age for the life scale (optional)", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.padding(top = RiyoSpacing.s))
     Text("Only to show where you are on the 100-year path. It never predicts anything.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -351,10 +450,12 @@ private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say
         "Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.",
         "Your estimated rest window: the longest overnight stretch without phone use. It is not a sleep measurement.",
         "Notification counts (how many came, how many Riyo held). Never their text.",
-        "Steps and a rough location only if you turned them on above.",
+        "Moments you kept in Lio and dates you saved in People: they glow on the tree. Lio's open questions show as hollow lights.",
+        "Steps and a rough location only if you turned them on.",
         "Everything stays on this phone. Nothing is sent anywhere.",
-        "Trio is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life.",
+        "Trio is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life, and it never rates you.",
     ).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(vertical = 2.dp)) }
+    TextButton(onClick = onReviewAccess, contentPadding = PaddingValues(0.dp)) { Text("Review Riyo access") }
     TextButton(onClick = { confirmClear = true }, contentPadding = PaddingValues(0.dp)) { Text("Clear Trio history", color = c.attention) }
 
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },

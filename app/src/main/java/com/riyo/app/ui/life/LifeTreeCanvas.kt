@@ -30,6 +30,10 @@ import com.riyo.app.domain.life.Atmosphere
 import com.riyo.app.domain.life.BranchState
 import com.riyo.app.domain.life.Domain
 import com.riyo.app.domain.life.LeafType
+import com.riyo.app.domain.life.LifeLight
+import com.riyo.app.domain.life.LightKind
+import com.riyo.app.domain.life.Provenance
+import com.riyo.app.domain.life.TreeMood
 import com.riyo.app.domain.life.LifeTreeRenderModel
 import com.riyo.app.domain.life.Season
 import com.riyo.app.domain.life.TreePart
@@ -181,9 +185,28 @@ sealed class TreeHit {
     data class Part(val part: TreePart) : TreeHit()
     data class Branch(val domain: Domain) : TreeHit()
     data class Leaf(val day: LocalDate) : TreeHit()
+    data class Light(val light: LifeLight) : TreeHit()
 }
 
-fun hitTest(l: TreeLayout, x: Float, y: Float, h: Float): TreeHit {
+/** Where a moment's light sits: on a twig of its life area's branch (the real tree's, else the outline's). */
+data class LightSpot(val light: LifeLight, val center: Offset, val radius: Float)
+
+fun lightSpots(real: TreeLayout, outline: TreeLayout, lights: List<LifeLight>, w: Float): List<LightSpot> {
+    val src = if (real.tips.isNotEmpty()) real else outline
+    if (src.tips.isEmpty()) return emptyList()
+    val branchOf = src.branches.mapIndexed { i, b -> b.domain to i }.toMap()
+    return lights.map { li ->
+        val own = src.tips.filter { it.branch == branchOf[li.kind.domain] }.ifEmpty { src.tips }
+        val h = abs(li.id.hashCode().toLong())
+        val tip = own[(h % own.size).toInt()]
+        val at = bez(tip.a, tip.c, tip.b, 0.55f + 0.4f * ((h / 7 % 100) / 100f))
+        LightSpot(li, Offset(at.x + ((h / 13 % 25) - 12).toFloat(), at.y - 6f - (h / 17 % 16).toFloat()), w * 0.013f)
+    }
+}
+
+fun hitTest(l: TreeLayout, x: Float, y: Float, h: Float, spots: List<LightSpot> = emptyList()): TreeHit {
+    spots.minByOrNull { hypot(it.center.x - x, it.center.y - y) }?.takeIf { hypot(it.center.x - x, it.center.y - y) <= it.radius + 18f }
+        ?.let { return TreeHit.Light(it.light) }
     l.leaves.minByOrNull { hypot(it.center.x - x, it.center.y - y) }?.takeIf { hypot(it.center.x - x, it.center.y - y) <= it.size * 1.4f + 14f }
         ?.let { return TreeHit.Leaf(it.day) }
     l.fallen.minByOrNull { hypot(it.center.x - x, it.center.y - y) }?.takeIf { hypot(it.center.x - x, it.center.y - y) <= it.size + 12f }
@@ -233,6 +256,10 @@ fun LifeTreeCanvas(
     replayHour: Float? = null,
     /** 0..1 activity in the replayed hour (mist and strand sway follow it). */
     replayActivity: Float = 0f,
+    /** The tree's visual mood (from Trio's reading): how it moves, never a judgement. */
+    mood: TreeMood = TreeMood.STABLE,
+    /** Real moments in the chosen range: confirmed ones glow, inferred ones are hollow. */
+    lights: List<LifeLight> = emptyList(),
     onTap: (TreeHit) -> Unit = {},
 ) {
     val animate = !reducedMotion()
@@ -252,18 +279,34 @@ fun LifeTreeCanvas(
     val sky = treeSky(hour)
     val pal = treePalette(m.season, sky.night)
 
+    val lightsWords = when (val n = lights.count { it.provenance == Provenance.CONFIRMED }) { 0 -> ""; 1 -> " 1 moment you kept glows on it."; else -> " $n moments you kept glow on it." }
     Canvas(modifier
-        .semantics { contentDescription = "Trio: your life as a living tree. " + m.description }
-        .pointerInput(m) { detectTapGestures { o -> onTap(hitTest(treeLayout(m, size.width.toFloat(), size.height.toFloat()), o.x, o.y, size.height.toFloat())) } }
+        .semantics { contentDescription = "Trio: your life as a living tree. ${mood.label}. " + m.description + lightsWords }
+        .pointerInput(m, lights) {
+            detectTapGestures { o ->
+                val w = size.width.toFloat(); val h = size.height.toFloat()
+                val real = treeLayout(m, w, h)
+                onTap(hitTest(real, o.x, o.y, h, lightSpots(real, treeLayout(m, w, h, potential = true), lights, w)))
+            }
+        }
     ) {
         val w = size.width; val h = size.height
         val lay = treeLayout(m, w, h, sway)
+        val outline = treeLayout(m, w, h, sway * 0.6f, potential = true)
         drawSky(m, sky, hour, t, glow)
         drawHills(lay, sky)
-        drawPotential(treeLayout(m, w, h, sway * 0.6f, potential = true), sky, pal, glow)
+        drawMoodGlow(mood, outline, pal, sky, glow)
+        drawPotential(outline, sky, pal, glow)
         drawGround(m, lay, sky, pal, glow)
         drawRoots(m, lay, sky, pal, glow)
-        if (m.stage == TreeStage.SEED) { drawSeedling(lay, pal, sky, glow); drawFireflies(m, lay, t, glow, sky); return@Canvas }
+        val spots = lightSpots(lay, outline, lights, w)
+        if (m.stage == TreeStage.SEED) {
+            drawSeedling(lay, pal, sky, glow)
+            drawLights(spots, sky, glow)
+            drawMotes(m, mood, lay, outline, t, glow, sky, pal)
+            drawFireflies(m, lay, t, glow, sky)
+            return@Canvas
+        }
         drawShadow(m, lay, hour)
         drawTrunk(m, lay, sky)
         drawLimbs(lay, sky)
@@ -271,9 +314,96 @@ fun LifeTreeCanvas(
         drawFoliage(m, lay, pal, sky, back = false, glow)
         drawStrands(lay, pal, sky, highlight, glow)
         drawBudsAndBlossoms(lay, pal, glow)
+        if (mood == TreeMood.CHANGING) drawNewGrowth(m, lay, pal, sky, glow)
         drawCompost(lay, pal, sky, glow)
         drawAtmosphere(m, sky, glow, replayActivity)
+        drawLights(spots, sky, glow)
+        drawMotes(m, mood, lay, outline, t, glow, sky, pal)
         if (sky.night || hour >= 18.5f || hour < 5.5f) drawFireflies(m, lay, t, glow, sky)
+    }
+}
+
+// ---------------------------------------------------------------- moods and moments
+
+/** STABLE holds a calm, warm light in the crown: steady reads as alive, never as empty. */
+private fun DrawScope.drawMoodGlow(mood: TreeMood, p: TreeLayout, pal: TreePalette, sky: TreeSky, glow: Float) {
+    val a = when (mood) { TreeMood.STABLE -> 0.16f; TreeMood.RECOVERING -> 0.12f; TreeMood.CHANGING -> 0.13f; TreeMood.FRAGMENTED -> 0.07f; TreeMood.FORMING -> 0.09f }
+    val col = if (sky.night) pal.glow else lerp(pal.highlight, Color(0xFFFFE6B0), 0.5f)
+    val r = p.crownRadius * 1.25f
+    drawCircle(Brush.radialGradient(listOf(col.copy(alpha = a * (0.75f + 0.25f * glow)), Color.Transparent), center = p.crownCenter, radius = r),
+        radius = r, center = p.crownCenter, blendMode = if (sky.night) BlendMode.Plus else BlendMode.SrcOver)
+}
+
+/** CHANGING: a few fresh buds of light at the newest twigs (where change shows first). */
+private fun DrawScope.drawNewGrowth(m: LifeTreeRenderModel, l: TreeLayout, pal: TreePalette, sky: TreeSky, glow: Float) {
+    val rnd = Random(m.seed xor 0x9E0L)
+    l.tips.shuffled(rnd).take(4).forEach { tip ->
+        val c = tip.b
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFB8FFB0).copy(alpha = 0.45f * glow), Color.Transparent), center = c, radius = 18f), radius = 18f, center = c,
+            blendMode = if (sky.night) BlendMode.Plus else BlendMode.SrcOver)
+        drawOval(lerp(pal.light, Color(0xFFD8FFC8), 0.5f), topLeft = Offset(c.x - 4f, c.y - 9f), size = Size(8f, 12f))
+    }
+}
+
+private fun lightColor(k: LightKind): Color = when (k) {
+    LightKind.CONNECTION, LightKind.FAMILY -> Color(0xFFFF9DB5)
+    LightKind.CELEBRATION -> Color(0xFFFFD27A)
+    LightKind.WORK -> Color(0xFF7FDDF0)
+    LightKind.ACHIEVEMENT -> Color(0xFFFFC46B)
+    LightKind.LEARNING -> Color(0xFFC1B2FF)
+    LightKind.HEALTH -> Color(0xFFFFE07A)
+    LightKind.REST -> Color(0xFF9FF0D0)
+    LightKind.CREATIVITY -> Color(0xFFFFB38A)
+    LightKind.EXPLORATION -> Color(0xFF9FE6A0)
+    LightKind.EXPERIENCE -> Color(0xFFFFF2C8)
+}
+
+/** A moment you kept is a light; one Riyo only wonders about is a hollow ring (never shown as fact). */
+private fun DrawScope.drawLights(spots: List<LightSpot>, sky: TreeSky, glow: Float) {
+    spots.forEach { s ->
+        val col = lightColor(s.light.kind)
+        val r = s.radius
+        if (s.light.provenance == Provenance.CONFIRMED) {
+            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = (if (sky.night) 0.55f else 0.45f) * (0.7f + 0.3f * glow)), Color.Transparent), center = s.center, radius = r * 3.4f),
+                radius = r * 3.4f, center = s.center, blendMode = if (sky.night) BlendMode.Plus else BlendMode.SrcOver)
+            drawCircle(col, radius = r, center = s.center)
+            drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.38f, center = s.center)
+        } else {
+            drawCircle(col.copy(alpha = 0.7f), radius = r, center = s.center,
+                style = Stroke(width = 1.6f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 4f))))
+        }
+    }
+}
+
+/**
+ * Slow motes that carry the tree's mood: a few circling the crown when steady, drifting up when
+ * changing, scattered when scattered, rising from the roots when settling back. Few, soft, slow.
+ */
+private fun DrawScope.drawMotes(m: LifeTreeRenderModel, mood: TreeMood, l: TreeLayout, p: TreeLayout, t: Float, glow: Float, sky: TreeSky, pal: TreePalette) {
+    val rnd = Random(m.seed xor 0x40E5L)
+    val col = if (sky.night) pal.glow else Color(0xFFFFF6DE)
+    val baseA = if (sky.night) 0.75f else 0.55f
+    val cc = p.crownCenter; val cr = p.crownRadius
+    val n = when (mood) { TreeMood.STABLE -> 9; TreeMood.CHANGING -> 14; TreeMood.FRAGMENTED -> 20; TreeMood.RECOVERING -> 12; TreeMood.FORMING -> 6 }
+    repeat(n) { i ->
+        val ph = rnd.nextFloat() * 6.28f
+        val rr = rnd.nextFloat()
+        val (pos, a) = when (mood) {
+            TreeMood.STABLE, TreeMood.FORMING -> Offset(cc.x + cos(t * 0.25f + ph) * cr * (0.45f + 0.5f * rr), cc.y + sin(t * 0.25f + ph) * cr * (0.3f + 0.35f * rr)) to 0.6f
+            TreeMood.CHANGING -> {
+                val f = ((t / 6.28f) * 0.5f + rr) % 1f
+                Offset(cc.x + (rnd.nextFloat() - 0.5f) * cr * 1.8f + sin(t + ph) * 6f, cc.y + cr * 0.6f - f * cr * 1.4f) to sin(f * PI.toFloat())
+            }
+            TreeMood.FRAGMENTED -> Offset(cc.x + (rnd.nextFloat() - 0.5f) * cr * 2.4f + sin(t * 1.3f + ph) * 10f,
+                cc.y + (rnd.nextFloat() - 0.5f) * cr * 1.6f + cos(t * 1.1f + ph) * 8f) to (0.35f + 0.65f * abs(sin(t * 0.9f + ph)))
+            TreeMood.RECOVERING -> {
+                val f = ((t / 6.28f) * 0.35f + rr) % 1f
+                Offset(l.base.x + (rnd.nextFloat() - 0.5f) * cr * 0.8f, l.ground - f * (l.ground - cc.y)) to sin(f * PI.toFloat())
+            }
+        }
+        val alpha = (baseA * a * (0.6f + 0.4f * glow)).coerceIn(0f, 1f)
+        drawCircle(col.copy(alpha = alpha * 0.35f), radius = 7f, center = pos, blendMode = if (sky.night) BlendMode.Plus else BlendMode.SrcOver)
+        drawCircle(col.copy(alpha = alpha), radius = 1.8f, center = pos)
     }
 }
 
@@ -347,25 +477,42 @@ private fun DrawScope.drawHills(l: TreeLayout, sky: TreeSky) {
     }
 }
 
-/** The tree you're growing into: always there, softly, so the real one has something to fill. */
+/**
+ * The whole tree, always readable: the protagonist even before Riyo has measured much. Drawn as one
+ * layer at one alpha (overlaps never bead), with a tapering trunk, clear main limbs and an organic,
+ * open canopy of leaf clusters (sky shows through). The measured tree grows brighter over it.
+ */
 private fun DrawScope.drawPotential(p: TreeLayout, sky: TreeSky, pal: TreePalette, glow: Float) {
-    // One layer at one alpha: overlapping limbs read as a single soft silhouette, never beaded smudges.
-    val tint = if (sky.night) pal.glow else Color(0xFF2F5752)
-    val layerAlpha = if (sky.night) 0.16f + 0.05f * glow else 0.14f
+    val tint = if (sky.night) lerp(pal.glow, Color(0xFF7FB8B0), 0.35f) else Color(0xFF2A4B47)
+    val layerAlpha = if (sky.night) 0.27f + 0.05f * glow else 0.26f
     drawIntoCanvas { it.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint().apply { alpha = layerAlpha }) }
-    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.55f), Color.Transparent), center = p.crownCenter, radius = p.crownRadius * 1.3f),
-        radius = p.crownRadius * 1.3f, center = p.crownCenter)
-    p.limbs.forEach { drawLimb(it, tint) }
+    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.30f), Color.Transparent), center = p.crownCenter, radius = p.crownRadius * 1.2f),
+        radius = p.crownRadius * 1.2f, center = p.crownCenter)
+    // Main limbs read first; twigs stay finer.
+    p.limbs.forEach { limb ->
+        val path = Path().apply { moveTo(limb.a.x, limb.a.y); quadraticTo(limb.c.x, limb.c.y, limb.b.x, limb.b.y) }
+        drawPath(path, tint, style = Stroke(width = (if (limb.depth == 0) 1.25f else 1f) * ((limb.w0 + limb.w1) / 2f).coerceAtLeast(1.4f), cap = StrokeCap.Round))
+    }
+    val w = p.trunkWidth
     val trunk = Path().apply {
-        moveTo(p.base.x - p.trunkWidth * 1.4f, p.base.y); lineTo(p.top.x - p.trunkWidth * 0.4f, p.top.y)
-        lineTo(p.top.x + p.trunkWidth * 0.4f, p.top.y); lineTo(p.base.x + p.trunkWidth * 1.4f, p.base.y); close()
+        moveTo(p.base.x - w * 2.0f, p.base.y + 3f)
+        quadraticTo(p.base.x - w * 0.8f, p.base.y - w * 0.6f, p.base.x - w * 0.9f, p.base.y - w * 2f)
+        quadraticTo((p.base.x + p.top.x) / 2 - w * 0.65f, (p.base.y + p.top.y) / 2, p.top.x - w * 0.4f, p.top.y)
+        lineTo(p.top.x + w * 0.4f, p.top.y)
+        quadraticTo((p.base.x + p.top.x) / 2 + w * 0.65f, (p.base.y + p.top.y) / 2, p.base.x + w * 0.9f, p.base.y - w * 2f)
+        quadraticTo(p.base.x + w * 0.8f, p.base.y - w * 0.6f, p.base.x + w * 2.0f, p.base.y + 3f)
+        close()
     }
     drawPath(trunk, tint)
+    // Canopy: clusters of leaf shapes around each twig tip, not one cloud.
     val rnd = Random(7)
-    p.tips.forEach { tip -> repeat(2) {
-        val gc = tip.b + Offset((rnd.nextFloat() - 0.5f) * 30f, (rnd.nextFloat() - 0.5f) * 30f); val gr = p.crownRadius * (0.18f + 0.06f * rnd.nextFloat())
-        drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.8f), Color.Transparent), center = gc, radius = gr), radius = gr, center = gc)
-    } }
+    val leaf = p.crownRadius * 0.062f
+    p.tips.forEach { tip ->
+        repeat(6) {
+            val c = Offset(tip.b.x + (rnd.nextFloat() - 0.5f) * leaf * 5f, tip.b.y + (rnd.nextFloat() - 0.6f) * leaf * 4f)
+            rotate(rnd.nextFloat() * 360f, pivot = c) { drawOval(tint.copy(alpha = 0.75f), topLeft = Offset(c.x - leaf, c.y - leaf * 0.45f), size = Size(leaf * 2f, leaf * 0.9f)) }
+        }
+    }
     drawIntoCanvas { it.restore() }
 }
 
@@ -404,11 +551,11 @@ private fun DrawScope.drawRoots(m: LifeTreeRenderModel, l: TreeLayout, sky: Tree
     val steady = if (m.roots.known) m.roots.steadiness else 0.4f
     l.roots.forEach { pts ->
         val p = Path().apply { moveTo(pts.first().x, pts.first().y); for (k in 1 until pts.size) { val a = pts[k - 1]; val b = pts[k]; quadraticTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2) } }
-        val wdt = 4f + 6f * m.growth
+        val wdt = 5f + 6f * m.growth
         if (sky.night && m.roots.known) drawPath(p, pal.glow.copy(alpha = 0.10f + 0.22f * steady * glow), style = Stroke(width = wdt * 3f, cap = StrokeCap.Round), blendMode = BlendMode.Plus)
-        drawPath(p, ink.copy(alpha = if (m.roots.known) 0.85f else 0.35f), style = Stroke(width = wdt * 0.55f, cap = StrokeCap.Round))
+        drawPath(p, ink.copy(alpha = if (m.roots.known) 0.9f else 0.55f), style = Stroke(width = wdt * 0.6f, cap = StrokeCap.Round))
         val head = Path().apply { moveTo(pts[0].x, pts[0].y); quadraticTo(pts[1].x, pts[1].y, pts[3].x, pts[3].y) }
-        drawPath(head, ink.copy(alpha = if (m.roots.known) 0.9f else 0.35f), style = Stroke(width = wdt * 1.25f, cap = StrokeCap.Round))
+        drawPath(head, ink.copy(alpha = if (m.roots.known) 0.95f else 0.6f), style = Stroke(width = wdt * 1.35f, cap = StrokeCap.Round))
     }
 }
 
@@ -436,7 +583,13 @@ private fun DrawScope.drawTrunk(m: LifeTreeRenderModel, l: TreeLayout, sky: Tree
         close()
     }
     drawPath(p, Brush.horizontalGradient(listOf(lerp(bark, Color.Black, 0.35f), bark, lerp(bark, Color.White, 0.18f), lerp(bark, Color.Black, 0.2f)),
-        startX = l.base.x - w * 1.4f, endX = l.base.x + w * 1.4f), alpha = if (m.trunk.known) 1f else 0.7f)
+        startX = l.base.x - w * 1.4f, endX = l.base.x + w * 1.4f), alpha = if (m.trunk.known) 1f else 0.85f)
+    // A soft rim of light down one side gives the trunk its roundness.
+    val rim = Path().apply {
+        moveTo(l.base.x + w * 0.55f, l.base.y - w * 1.6f)
+        quadraticTo((l.base.x + l.top.x) / 2 + w * 0.45f, (l.base.y + l.top.y) / 2, l.top.x + w * 0.22f, l.top.y + 4f)
+    }
+    drawPath(rim, lerp(bark, Color.White, if (sky.night) 0.25f else 0.4f).copy(alpha = 0.5f), style = Stroke(width = (w * 0.18f).coerceAtLeast(1.5f), cap = StrokeCap.Round))
     // Bark grain: more lines when days have been more fragmented (trunk texture).
     val lines = 2 + (m.trunk.texture * 7).toInt()
     repeat(lines) { i ->

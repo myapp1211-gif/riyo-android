@@ -1,0 +1,90 @@
+package com.riyo.app.ui
+
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+
+/**
+ * One place for access: Settings → Riyo access lists every access by purpose. Opening Trio (and its
+ * Explore sheet) with nothing granted never starts a permission request; it points to Riyo access.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class AccessUiTest {
+    val compose = createAndroidComposeRule<ComponentActivity>()
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
+    private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
+
+    private fun allText(): List<String> = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().flatMap { root ->
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+            (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()) + n.children.flatMap(::walk)
+        walk(root)
+    }
+
+    private fun start() {
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        runBlocking { app.container.settings.setOnboardingDone(true) }
+        compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
+        compose.mainClock.advanceTimeBy(1_500)
+    }
+
+    private fun requested(): List<String> =
+        Shadows.shadowOf(compose.activity).lastRequestedPermission?.requestedPermissions?.toList().orEmpty()
+
+    @Test fun settingsHasOnePlaceForAccessByPurpose() {
+        start()
+        compose.onAllNodes(hasContentDescription("Settings")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText("Riyo access"))
+        compose.onAllNodes(hasText("Riyo access")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(5_000) { allText().contains("Your notifications") }
+        val t = allText()
+        listOf("Your notifications", "Your phone use", "Riyo's own reminders", "Your schedule", "Important people", "Your sun", "Keep running")
+            .forEach { assertTrue(it, t.contains(it)) }
+        assertTrue("notification access is on in this test", t.contains("On"))
+        assertFalse("purpose first, no raw Android names on the rows", t.any { it.startsWith("android.permission") })
+        assertTrue("opening the list asks nothing", requested().isEmpty())
+    }
+
+    @Test fun trioNeverAsksForPermission() {
+        start()
+        compose.onAllNodes(hasText("Trio")).onLast().performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        runCatching { compose.waitUntil(10_000) { allText().any { it == "See what changed" } } }
+        assertTrue(allText().contains("See what changed"))
+        assertTrue(allText().contains("Replay today"))
+        compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        assertTrue(allText().any { it.startsWith("Use my location") })
+        assertTrue("Trio asked for nothing", requested().isEmpty())
+        assertFalse("no score anywhere on Trio", allText().any { Regex("(?i)\\bscore\\b").containsMatchIn(it) })
+    }
+}

@@ -128,9 +128,7 @@ fun SrioScreen(nav: Nav) {
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ctx = LocalContext.current
-    val askPost = rememberNotifyPermission { }
     val planFocus: (Int) -> Unit = { hour ->
-        askPost()
         val at = java.time.LocalDate.now().plusDays(1).atTime(hour, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         com.riyo.app.service.FocusNudge.schedule(ctx, at)
         scope.launch { snackbar.showSnackbar("Riyo will offer Focus at ${SrioText.window(hour, hour + 1).substringBefore('–')} tomorrow") }
@@ -153,7 +151,7 @@ fun SrioScreen(nav: Nav) {
         if (!s.loaded) return@RiyoScaffold
         if (!s.ready) {
             item { Question("What did you do with your attention today?") }
-            item { SrioSetup(s, onEnable = vm::enable, onPrivacy = { nav.to(Routes.BEHAVIOUR) }) }
+            item { SrioSetup(s, onEnable = vm::enable, onPrivacy = { nav.to(Routes.BEHAVIOUR) }, onReviewAccess = { nav.to(Routes.ACCESS) }) }
             return@RiyoScaffold
         }
         when (tab) {
@@ -902,7 +900,7 @@ private fun HistoryRow(h: HistoryDay) {
  * Usage access (granted in system Settings), then confirm. Nothing is measured until the last step.
  */
 @Composable
-private fun SrioSetup(s: SrioState, onEnable: () -> Unit, onPrivacy: () -> Unit) {
+private fun SrioSetup(s: SrioState, onEnable: () -> Unit, onPrivacy: () -> Unit, onReviewAccess: () -> Unit) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(if (s.access && !s.settings.enabled) 4 else 0) }
     if (s.access && step == 3) step = 4                            // came back from system Settings with access on
@@ -913,7 +911,7 @@ private fun SrioSetup(s: SrioState, onEnable: () -> Unit, onPrivacy: () -> Unit)
             "Not what you read, typed or watched.",
         "Your data stays here" to "Everything is measured and kept on this phone. Riyo has no internet access and sends nothing anywhere. " +
             "You can turn it off or clear it at any time.",
-        "Allow Usage access" to "Android asks you to allow this in Settings. Find Riyo in the list and turn on \"Permit usage access\", then come back.",
+        "Allow phone use" to "In Riyo access, turn on \"Your phone use\". Android shows its list: find Riyo, turn on \"Permit usage access\", then come back.",
         "You're set" to "Your picture will take a few days to form. Until then, Riyo shows only what it has measured.",
     )
     val (title, body) = steps[step]
@@ -926,9 +924,8 @@ private fun SrioSetup(s: SrioState, onEnable: () -> Unit, onPrivacy: () -> Unit)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when (step) {
-                3 -> Button(onClick = {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                }) { Text("Open Usage access") }
+                // Access is given in one place (Riyo access), never from inside Srio.
+                3 -> Button(onClick = onReviewAccess) { Text("Allow in Riyo access") }
                 4 -> Button(onClick = onEnable, enabled = s.access) { Text("Start measuring") }
                 else -> Button(onClick = { step++ }) { Text("Continue") }
             }

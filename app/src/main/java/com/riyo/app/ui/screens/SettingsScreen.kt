@@ -49,16 +49,11 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
     var pilotName by remember { mutableStateOf(s.pilotName) }
     var pilotPreview by remember { mutableStateOf<String?>(null) }
 
-    var contactsGranted by remember {
-        mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED)
-    }
-    val contactsPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        contactsGranted = granted
-        if (granted) vm.setUseContacts(true) else say("Riyo won't use contacts.")
-    }
+    fun contactsCheck() = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    var contactsGranted by remember { mutableStateOf(contactsCheck()) }
+    // Access is granted only on the Riyo access screen; re-read it whenever you come back.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { contactsGranted = contactsCheck(); onPauseOrDispose { } }
     // Setup backup: files the user picks through the system file picker (no storage permission).
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
@@ -104,7 +99,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Attention & modes", "Priorities, areas and quiet periods") { nav.to(Routes.MODES) }
                 val digestOn = settings?.digestEnabled == true
-                val askDigest = rememberNotifyPermission { granted -> if (granted) vm.setDigest(true) else say("Riyo can't post the summary without notification permission") }
+                val canPost = rememberCanPost()
+                val askDigest = { vm.setDigest(true); if (!canPost()) say("Calm summary on. Allow Riyo's reminders in Riyo access to receive it") }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Later, c.terracotta, "Calm summary",
                     if (digestOn) "On · ${com.riyo.app.domain.engine.DigestTimes.label(settings?.digestHours.orEmpty())} · tap to turn off"
                     else "Off · what needs you, twice a day, instead of checking") { if (digestOn) vm.setDigest(false) else askDigest() }
@@ -128,7 +124,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Privacy, c.deepTeal, "Privacy", "Sensitive content, retention, clear data") { nav.to(Routes.PRIVACY) }
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Safety, c.teal, "Notification access", "Why Riyo needs it and how to manage it") { nav.to(Routes.ACCESS) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Safety, c.teal, "Riyo access", "Choose what Riyo can use, in one place") { nav.to(Routes.ACCESS) }
             }
         }
         item { com.riyo.app.ui.design.RiyoSectionHeader("Appearance") }
@@ -189,7 +185,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                     onChange = { on ->
                         if (!on) vm.setUseContacts(false)
                         else if (contactsGranted) vm.setUseContacts(true)
-                        else contactsPermission.launch(android.Manifest.permission.READ_CONTACTS)
+                        else nav.to(Routes.ACCESS)                     // never a dialog from here
                     },
                 )
             }
@@ -240,9 +236,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!unrestricted) {
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open battery settings") }
+                    TextButton(onClick = { nav.to(Routes.ACCESS) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Review access") }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Tip: add Riyo's \"Attention mode\" tile to Quick Settings to switch modes from anywhere.",

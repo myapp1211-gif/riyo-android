@@ -87,10 +87,10 @@ fun DiagnosticsScreen(nav: Nav) {
         item {
             Metrics(
                 "Handled" to report.handled, "Not important" to report.dismissed, "Expired" to report.expired,
-                "More like this" to report.thumbsUp, "Less like this" to report.thumbsDown, "Moved to another Space" to report.corrections,
+                "More like this" to report.thumbsUp, "Less like this" to report.thumbsDown, "Moved to another area" to report.corrections,
             )
         }
-        item { SectionLabel("By Space", Modifier.padding(start = 4.dp)) }
+        item { SectionLabel("By area", Modifier.padding(start = 4.dp)) }
         item { Metrics(*report.bySpace.entries.sortedByDescending { it.value }.map { it.key.label to it.value }.toTypedArray()) }
         if (report.eventsByType.isNotEmpty()) {
             item { SectionLabel("Events by type", Modifier.padding(start = 4.dp)) }

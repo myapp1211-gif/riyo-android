@@ -102,7 +102,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         item { com.riyo.app.ui.design.RiyoSectionHeader("Attention") }
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Attention & modes", "Priorities, Spaces and quiet periods") { nav.to(Routes.MODES) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Attention & modes", "Priorities, areas and quiet periods") { nav.to(Routes.MODES) }
                 val digestOn = settings?.digestEnabled == true
                 val askDigest = rememberNotifyPermission { granted -> if (granted) vm.setDigest(true) else say("Riyo can't post the summary without notification permission") }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Later, c.terracotta, "Calm summary",
@@ -113,7 +113,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                     if (flowOn) "On · low-priority notifications wait while you're in a stretch · tap to turn off"
                     else "Off · keep the shade calm while you're focused in one app") { vm.setFlowGuard(!flowOn) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.coral, "People & your profile", "Who and what matters to you") { nav.to(Routes.PROFILE) }
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Apps & notifications", "Each app's attention, Space and collection") { nav.to(Routes.APPS) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Apps & notifications", "Each app's attention, area and collection") { nav.to(Routes.APPS) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.olive, "Learning & rules", "What Riyo has learned from you") { nav.to(Routes.LEARNING) }
             }
         }
@@ -254,7 +254,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard {
                 Text(
-                    "Save your rules, custom Spaces and mode adjustments to a file you choose, to restore after a reinstall or on a new phone. " +
+                    "Save your rules, your own areas and mode adjustments to a file you choose, to restore after a reinstall or on a new phone. " +
                         "The file contains no notifications or messages.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

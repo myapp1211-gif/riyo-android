@@ -145,7 +145,7 @@ class ScreenshotTest {
         compose.mainClock.advanceTimeBy(1_000)
         val t = if (dark) "dark" else "light"
         shot("home_$t"); scroll(); shot("home2_$t")
-        tab("Spaces"); shot("spaces_$t")
+        tab("Spio"); shot("spio_$t")
         runCatching { compose.onAllNodes(hasText("Money")).onFirst().performClick() }
         compose.mainClock.advanceTimeBy(3_000); shot("space_money_$t")
         back()
@@ -153,14 +153,14 @@ class ScreenshotTest {
         runCatching { compose.waitUntil(15_000) { compose.onAllNodes(hasText("Your attention today")).fetchSemanticsNodes().isNotEmpty() } }
         shot("srio_$t"); scroll(); shot("srio2_$t"); scroll(); shot("srio3_$t")
         tab("7 Days"); shot("srio_week_$t")
-        tab("Life Tree")
+        tab("Trio")
         runCatching { compose.waitUntil(20_000) { compose.onAllNodes(hasText("Your tree is waking up…")).fetchSemanticsNodes().isEmpty() } }
-        compose.mainClock.advanceTimeBy(1_000); shot("lifetree_$t")
+        compose.mainClock.advanceTimeBy(1_000); shot("trio_$t")
         runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("People in your life")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(2_000)
         runCatching { compose.waitUntil(15_000) { compose.onAllNodes(hasText("The year ahead")).fetchSemanticsNodes().isNotEmpty() } }; compose.mainClock.advanceTimeBy(500)
         shot("people_$t"); scroll(); shot("people2_$t"); scroll(2); shot("people3_$t")
         back()
-        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Lio: real-life moments")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(2_000)
+        tab("Lio"); compose.mainClock.advanceTimeBy(1_000)
         runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasText("What Lio may use")).fetchSemanticsNodes().isNotEmpty() } }
         shot("lio_$t")
         back()

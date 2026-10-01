@@ -100,7 +100,7 @@ fun CreateSpaceCard(modifier: Modifier, onClick: () -> Unit) {
     RiyoCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
         CategoryBadge(com.riyo.app.ui.design.RiyoGlyphs.Add, MaterialTheme.colorScheme.primary, 36.dp)
         Spacer(Modifier.height(12.dp))
-        Text("Create Space", style = MaterialTheme.typography.titleSmall)
+        Text("Add a life area", style = MaterialTheme.typography.titleSmall)
         Text("Family, Clients, Investments…", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

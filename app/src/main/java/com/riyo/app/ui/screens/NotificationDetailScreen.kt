@@ -192,7 +192,7 @@ fun NotificationDetailScreen(nav: Nav) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(spaceSourceLine(note, spaceRule, catalog), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showMove = true }) { Text("Move to Space") }
+                    TextButton(onClick = { showMove = true }) { Text("Move to area") }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(

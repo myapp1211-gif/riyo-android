@@ -16,7 +16,7 @@ Status: this document was written 2026-10-01. The slice built from it (Lio 1A–
 |---|---|---|
 | **Srio** | Digital behaviour and attention | `domain/behaviour/*`, `BehaviourRepository`, the Srio tab |
 | **Lio** | Real-life experiences, memory and values | **new**: `domain/lio/*`, `LioRepository`, `ui/lio/*` |
-| **Trio** | The visual layer that joins Srio and Lio | today's **Life Tree** (`domain/life/*`, `ui/life/*`). It is still labelled "Life Tree"; the rename to Trio is planned for Lio 1G (see the plan) |
+| **Trio** | The visual layer that joins Spio, Srio and Lio | formerly Life Tree: `ui/life/TrioScreen.kt` and the `domain/life/*` engine. **Renamed in 0.21.0.** |
 
 Lio is not:
 - social media, a photo or video album, or a diary;
@@ -52,7 +52,7 @@ It has no likes, followers, feeds, leaderboards or streaks.
 ```
 - **Engines are pure Kotlin** and deterministic: they take the current time and data in, so they're fully unit-testable.
 - **`LioRepository`** reads the sources, runs the engines, stores candidates and memories, and enforces retention.
-- **The UI** has a Home micro-prompt (one at a time) and a Lio page (possible moments, remembered moments, signals and forgetting).
+- **The UI** has a Home micro-prompt (one at a time) and the **Lio tab** (possible moments, remembered moments, signals and forgetting). Since 0.21.0 Lio is a top-level tab beside Srio.
 
 ## 4. Evidence model
 ```kotlin

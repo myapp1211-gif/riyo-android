@@ -16,7 +16,7 @@ See `LIO_ARCHITECTURE.md` for the design.
 | **1D Value loop** | "How was it?" asked once after confirming (skippable). Repeat intent and value tags on the memory sheet. | **Minimal, built in 0.20.0:** rating plus repeat intent and tags |
 | **1E Pattern engine** | Life rhythm (outings per week, weekend vs weekday, new vs repeat), Quiet Favorites, Life Drift, experience chains | Planned |
 | **1F Srio integration** | Presence during a memory ("phone active about 5 of 90 min"), shown on the memory. Next: the reclaimed-time destination ("during the same period…"). | Presence **built**; reclaimed time planned |
-| **1G Trio integration** | Rename Life Tree to **Trio** in the UI. Confirmed Lio memories become blooms on their branch, and Srio stays the weather. The tests must show every visual comes from real data. | Planned |
+| **1G Trio integration** | The rename to **Trio** is done (0.21.0, with Lio as its own tab). Next: confirmed Lio memories become blooms on their branch, and Srio stays the weather. The tests must show every visual comes from real data. | Rename **done**; blooms planned |
 | **2: location dwell** | Opt-in fine and background location, the user's own places, Unseen Return without payments | Planned. Needs the Play background-location declaration. |
 
 ## The minimum vertical slice (built)

@@ -111,11 +111,11 @@ fun LioScreen(nav: Nav) {
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RiyoIconButton(RiyoGlyphs.Back, "Back") { nav.back() }
                     Column(Modifier.weight(1f).padding(start = 4.dp)) {
                         Text("Lio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
                         Text("Real-life moments, remembered only when you say so.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
+                    RiyoIconButton(RiyoGlyphs.Settings, "Settings") { nav.to(com.riyo.app.ui.Routes.SETTINGS) }
                 }
             }
             if (!ui.loaded) return@LazyColumn

@@ -83,5 +83,5 @@ object HealthLanguagePolicy {
     }
 
     /** For a question that sounds medical: the only answer Life Tree gives. */
-    const val MEDICAL = "Life Tree reflects patterns in your phone use; it can't assess health. For anything about your health, please talk to a doctor or another qualified professional."
+    const val MEDICAL = "Trio reflects patterns in your phone use; it can't assess health. For anything about your health, please talk to a doctor or another qualified professional."
 }

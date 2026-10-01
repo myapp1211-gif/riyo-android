@@ -253,7 +253,7 @@ fun LifeTreeCanvas(
     val pal = treePalette(m.season, sky.night)
 
     Canvas(modifier
-        .semantics { contentDescription = "Your life tree. " + m.description }
+        .semantics { contentDescription = "Trio: your life as a living tree. " + m.description }
         .pointerInput(m) { detectTapGestures { o -> onTap(hitTest(treeLayout(m, size.width.toFloat(), size.height.toFloat()), o.x, o.y, size.height.toFloat())) } }
     ) {
         val w = size.width; val h = size.height

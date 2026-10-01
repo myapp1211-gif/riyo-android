@@ -104,11 +104,11 @@ class RiyoUiTest {
 
     @Test fun spacesAreStatisticsFirst() {
         start()
-        tab("Spaces")
+        tab("Spio")
         // The Spaces state is computed off the main thread: wait for it rather than for a fixed clock advance.
         runCatching { compose.waitUntil(10_000) { allText().any { it.endsWith("notifications") } } }
         assertTrue(allText().joinToString(" | "), allText().any { it.endsWith("notifications") })
-        assertNoContent("Spaces")
+        assertNoContent("Spio")
     }
 
     @Test fun threadDetailHidesContentUntilRevealed() {
@@ -126,9 +126,15 @@ class RiyoUiTest {
 
     @Test fun navigationReachesEveryTopLevelScreen() {
         start()
-        tab("Spaces"); assertTrue(allText().contains("Spaces"))
+        // Contract v1.5: HOME / SPIO / SRIO / LIO / TRIO. The old names are gone from every screen.
+        val old = Regex("""(Spaces?|Life Tree)""")
+        tab("Spio"); runCatching { compose.waitUntil(5_000) { allText().contains("Across all areas") } }; assertTrue(allText().contains("Across all areas"))
+        assertFalse(allText().joinToString(" | "), allText().any { old.containsMatchIn(it) })
         tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))
-        tab("Life Tree"); assertTrue(allText().contains("Life Tree"))
+        tab("Lio"); assertTrue(allText().contains("Real-life moments, remembered only when you say so."))
+        assertFalse(allText().any { old.containsMatchIn(it) })
+        tab("Trio"); runCatching { compose.waitUntil(10_000) { allText().none { it == "Your tree is waking up…" } } }
+        assertTrue(allText().contains("Trio")); assertFalse(allText().any { old.containsMatchIn(it) })
         tab("Home"); settings(); assertTrue(allText().contains("Control how Riyo works for you."))
         compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
         tab("Home"); assertTrue(allText().any { it == "All clear" || it == "Needs your attention" })

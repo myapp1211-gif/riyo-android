@@ -62,7 +62,7 @@ class PeopleUiTest {
         compose.onAllNodes(hasText("Later")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().none { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
-        compose.onAllNodes(hasText("Life Tree")).onLast().performClick()
+        compose.onAllNodes(hasText("Trio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.onAllNodes(hasContentDescription("People in your life")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)

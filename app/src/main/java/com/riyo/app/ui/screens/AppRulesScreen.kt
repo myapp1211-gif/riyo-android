@@ -193,7 +193,7 @@ private fun AppRuleSheet(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("Space", style = MaterialTheme.typography.labelLarge)
+                Text("Area", style = MaterialTheme.typography.labelLarge)
                 Box(Modifier.padding(top = 4.dp)) {
                     OutlinedButton(onClick = { spaceMenu = true }, enabled = collect, modifier = Modifier.fillMaxWidth()) {
                         Text(space?.let { "Always in ${catalog.label(it)}" } ?: "Riyo decides", Modifier.weight(1f))

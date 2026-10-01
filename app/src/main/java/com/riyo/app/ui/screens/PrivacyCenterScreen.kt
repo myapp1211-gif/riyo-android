@@ -87,7 +87,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard {
                 Text(
-                    "For each notification: the app, title, text, time, and Riyo's reading of it (Space, priority, event such as amount or due date). " +
+                    "For each notification: the app, title, text, time, and Riyo's reading of it (area, priority, event such as amount or due date). " +
                         "Plus what you taught it: rules, reminders, your “more / less like this” feedback, and counts of what you opened or swiped away. Nothing else: no location, no identifiers, " +
                         "and your contacts are never copied: an optional setting only checks whether a sender is a saved contact, and People keeps only the people and dates you confirm " +
                         "(a name, your relationship, the date, a link to open the contact). Never a phone number or an email address.",

@@ -98,7 +98,7 @@ fun MoveToSpaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Move to Space") },
+        title = { Text("Move to area") },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 (Category.DEFAULT_SPACES + Category.OTHER).forEach { space ->
@@ -107,13 +107,13 @@ fun MoveToSpaceDialog(
                     }
                 }
                 if (catalog.enabledCustom.isNotEmpty()) {
-                    Text("Your Spaces", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text("Your areas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
                     catalog.enabledCustom.forEach { space ->
                         SpaceOption(space.id, space.name, target, { target = it }) { CustomSpaceBadge(space, 24.dp) }
                     }
                 } else {
-                    Text("Create your own Spaces with “+ Create Space” on the Spaces tab.", style = MaterialTheme.typography.bodySmall,
+                    Text("Add your own areas with “Add a life area” in Spio.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 }
             }

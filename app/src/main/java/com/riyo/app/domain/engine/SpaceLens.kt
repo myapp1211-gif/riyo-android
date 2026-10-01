@@ -159,8 +159,8 @@ object SpaceLenses {
         val total = lenses.sumOf { it.summary.total }
         val active = lenses.count { it.summary.total > 0 }
         return when {
-            total == 0 -> "Quiet across your Spaces today"
-            else -> "$total notification${if (total == 1) "" else "s"} today across $active Space${if (active == 1) "" else "s"}"
+            total == 0 -> "Quiet across your areas today"
+            else -> "$total notification${if (total == 1) "" else "s"} today across $active area${if (active == 1) "" else "s"}"
         }
     }
 }

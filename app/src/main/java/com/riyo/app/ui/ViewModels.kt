@@ -88,7 +88,7 @@ private val WhileSubscribed = SharingStarted.WhileSubscribed(5_000)
 object RiyoViewModels {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer { HomeViewModel(container()) }
-        initializer { SpacesViewModel(container()) }
+        initializer { SpioViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
@@ -104,7 +104,7 @@ object RiyoViewModels {
         initializer { InsightsViewModel(container()) }
         initializer { WorthItViewModel(container()) }
         initializer { LedgerViewModel(container()) }
-        initializer { LifeTreeViewModel(container()) }
+        initializer { TrioViewModel(container()) }
         initializer { PeopleViewModel(container()) }
         initializer { LioViewModel(container()) }
     }
@@ -298,7 +298,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
 // ============================================================== Spaces
 
-class SpacesViewModel(private val c: AppContainer) : ViewModel() {
+class SpioViewModel(private val c: AppContainer) : ViewModel() {
     /** Why the last create was refused, shown in the Create Space dialog. */
     val createProblem = MutableStateFlow<String?>(null)
 
@@ -355,10 +355,10 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 /** User-facing reason a Space name was refused, or null when it is fine. */
 fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
     is SpaceNameCheck.Ok -> null
-    SpaceNameCheck.Blank -> "Give the Space a name."
+    SpaceNameCheck.Blank -> "Give the area a name."
     SpaceNameCheck.TooLong -> "Keep it under ${SpaceNames.MAX_LENGTH} characters."
-    is SpaceNameCheck.SameAsDefault -> "${check.space.label} is already one of Riyo's Spaces. Move things there instead."
-    is SpaceNameCheck.SameAsCustom -> "You already have a Space called ${check.space.name}."
+    is SpaceNameCheck.SameAsDefault -> "${check.space.label} is already one of Riyo's areas. Move things there instead."
+    is SpaceNameCheck.SameAsCustom -> "You already have an area called ${check.space.name}."
 }
 
 // ============================================================== Diagnostics (developer)

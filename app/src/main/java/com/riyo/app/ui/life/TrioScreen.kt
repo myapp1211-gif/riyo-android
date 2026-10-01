@@ -64,8 +64,8 @@ import com.riyo.app.domain.life.LifeState
 import com.riyo.app.domain.life.PartExplanation
 import com.riyo.app.domain.life.RecognitionLevel
 import com.riyo.app.domain.life.TreePart
-import com.riyo.app.ui.LifeTreeUi
-import com.riyo.app.ui.LifeTreeViewModel
+import com.riyo.app.ui.TrioUi
+import com.riyo.app.ui.TrioViewModel
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.Routes
@@ -96,8 +96,8 @@ private sealed class Sheet {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LifeTreeScreen(nav: Nav) {
-    val vm: LifeTreeViewModel = viewModel(factory = RiyoViewModels.Factory)
+fun TrioScreen(nav: Nav) {
+    val vm: TrioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val c = RiyoTheme.colors
     val zone = java.time.ZoneId.systemDefault()
@@ -147,7 +147,7 @@ fun LifeTreeScreen(nav: Nav) {
             // Header: title, demo label, Explore, and Settings at the top right (it left the bottom bar).
             Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter, end = RiyoSpacing.s, top = RiyoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Life Tree", style = MaterialTheme.typography.headlineSmall, color = ink)
+                    Text("Trio", style = MaterialTheme.typography.headlineSmall, color = ink)
                     ui.demo?.let { d ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.clip(CircleShape).background(c.sandContainer).padding(horizontal = 8.dp, vertical = 2.dp)) {
@@ -158,7 +158,6 @@ fun LifeTreeScreen(nav: Nav) {
                     }
                 }
                 RiyoIconButton(RiyoGlyphs.Family, "People in your life") { nav.to(Routes.PEOPLE) }
-                RiyoIconButton(RiyoGlyphs.Calendar, "Lio: real-life moments") { nav.to(Routes.LIO) }
                 RiyoIconButton(RiyoGlyphs.Insight, "Explore your tree") { sheet = Sheet.Explore }
                 RiyoIconButton(RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) }
             }
@@ -258,7 +257,7 @@ private fun PartSheet(e: PartExplanation, offer: com.riyo.app.ui.LifeExperimentO
 }
 
 @Composable
-private fun ChangedSheet(ui: LifeTreeUi) {
+private fun ChangedSheet(ui: TrioUi) {
     val c = RiyoTheme.colors
     val r = ui.reading
     Text("What changed", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
@@ -291,7 +290,7 @@ private fun ChangedSheet(ui: LifeTreeUi) {
 }
 
 @Composable
-private fun ExploreSheet(ui: LifeTreeUi, vm: LifeTreeViewModel, onClose: () -> Unit, say: (String) -> Unit) {
+private fun ExploreSheet(ui: TrioUi, vm: TrioViewModel, onClose: () -> Unit, say: (String) -> Unit) {
     val c = RiyoTheme.colors
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
@@ -347,21 +346,21 @@ private fun ExploreSheet(ui: LifeTreeUi, vm: LifeTreeViewModel, onClose: () -> U
         DemoWeeks.Kind.entries.forEach { k -> RiyoChip(k.label, ui.demo == k, onClick = { vm.demo(k); onClose() }) }
     }
 
-    Section("What Life Tree uses")
+    Section("What Trio uses")
     listOf(
         "Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.",
         "Your estimated rest window: the longest overnight stretch without phone use. It is not a sleep measurement.",
         "Notification counts (how many came, how many Riyo held). Never their text.",
         "Steps and a rough location only if you turned them on above.",
         "Everything stays on this phone. Nothing is sent anywhere.",
-        "Life Tree is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life.",
+        "Trio is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life.",
     ).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(vertical = 2.dp)) }
-    TextButton(onClick = { confirmClear = true }, contentPadding = PaddingValues(0.dp)) { Text("Clear Life Tree history", color = c.attention) }
+    TextButton(onClick = { confirmClear = true }, contentPadding = PaddingValues(0.dp)) { Text("Clear Trio history", color = c.attention) }
 
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-        title = { Text("Clear Life Tree history?") },
+        title = { Text("Clear Trio history?") },
         text = { Text("Your tree goes back to a seed. Your notifications and Srio's measurements are not affected.") },
-        confirmButton = { TextButton(onClick = { confirmClear = false; vm.clearLifeHistory { say("Life Tree history cleared") }; onClose() }) { Text("Clear") } },
+        confirmButton = { TextButton(onClick = { confirmClear = false; vm.clearLifeHistory { say("Trio history cleared") }; onClose() }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
 }
 

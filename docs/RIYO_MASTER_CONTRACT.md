@@ -1,6 +1,6 @@
 # RIYO — MASTER PRODUCT & BUILD CONTRACT
 
-Version: 1.4
+Version: 1.5
 
 ------------------------------------------------------------
 AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
@@ -63,6 +63,21 @@ AMENDMENT v1.4 (2026-10-01, from the owner's Lio brief)
 14. Home (§21): at most ONE small Lio prompt sits under the Life Moment
    (or Lio's one-time invitation). Never an amount, never a sensitive place.
 15. Lio opens from the Life Tree header; no new tab.
+
+------------------------------------------------------------
+AMENDMENT v1.5 (2026-10-01, owner's final product architecture)
+------------------------------------------------------------
+
+16. Navigation (§64) is HOME / SPIO / SRIO / LIO / TRIO; SETTINGS stays a
+   top-right control on the main screens (docs/RIYO_ARCHITECTURE.md).
+17. SPIO replaces "Spaces" as product terminology: the life-activity layer,
+   organised by AREAS (Money, Work, Personal…). "Space" survives only as an
+   internal code name. Spio stays stats/context-first, from real data.
+18. TRIO replaces "Life Tree" as product terminology: the visual life view
+   (supersedes §6's "Life Tree" label; the engine is unchanged). Trio collects
+   no data of its own.
+19. LIO is a top-level tab beside Srio (supersedes §15). Srio and Lio stay
+   separate domains and exchange only derived signals.
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

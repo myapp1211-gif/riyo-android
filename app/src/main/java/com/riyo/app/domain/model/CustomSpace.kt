@@ -107,7 +107,7 @@ class SpaceCatalog(customs: List<CustomSpace>) {
         else -> SpaceIds.defaultOf(id) != null
     }
 
-    fun label(id: String?): String = SpaceIds.defaultOf(id)?.label ?: custom(id)?.name ?: "a removed Space"
+    fun label(id: String?): String = SpaceIds.defaultOf(id)?.label ?: custom(id)?.name ?: "a removed area"
 
     companion object {
         val EMPTY = SpaceCatalog(emptyList())

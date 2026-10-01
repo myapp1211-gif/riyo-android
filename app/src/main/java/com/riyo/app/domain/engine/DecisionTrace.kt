@@ -56,7 +56,7 @@ object DecisionTracer {
         RuleScope.SENDER -> "person ${r.sender}"
         RuleScope.APP -> "app"
         RuleScope.APP_CATEGORY -> "this app in ${r.spaceKey}"
-        RuleScope.CATEGORY -> "Space ${r.spaceKey}"
+        RuleScope.CATEGORY -> "Area ${r.spaceKey}"
     }
 
     /**

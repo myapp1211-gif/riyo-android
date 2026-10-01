@@ -111,7 +111,7 @@ fun LearningScreen(nav: Nav) {
         item { SectionLabel("Your rules", Modifier.padding(start = 4.dp)) }
         if (ruleLines.isEmpty()) {
             item {
-                Text("No rules yet. Use Move to Space → “Future notifications from…”, or open Apps & notifications.",
+                Text("No rules yet. Use Move to area → “Future notifications from…”, or open Apps & notifications.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp))
             }

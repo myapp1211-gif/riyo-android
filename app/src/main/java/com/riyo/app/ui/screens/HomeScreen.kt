@@ -564,7 +564,7 @@ private fun CardMenu(
                     }
                 })
             }
-            DropdownMenuItem(text = { Text("Details & move to Space") }, onClick = { open = false; nav.notification(n.id) })
+            DropdownMenuItem(text = { Text("Details & move to another area") }, onClick = { open = false; nav.notification(n.id) })
         }
     }
 }

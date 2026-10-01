@@ -32,7 +32,7 @@ object RuleText {
             RuleAction.MUTE -> RuleLine(
                 RuleGroup.ATTENTION,
                 when (rule.scope) {
-                    RuleScope.CATEGORY -> "Keep the $space Space quiet"
+                    RuleScope.CATEGORY -> "Keep $space quiet"
                     RuleScope.APP_CATEGORY -> "Keep $who quiet"
                     else -> "Ignore $who"
                 },

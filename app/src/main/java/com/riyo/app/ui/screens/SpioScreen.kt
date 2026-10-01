@@ -64,7 +64,7 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.Routes
 import com.riyo.app.ui.SpaceDetailViewModel
-import com.riyo.app.ui.SpacesViewModel
+import com.riyo.app.ui.SpioViewModel
 import com.riyo.app.ui.VirtualCategory
 import com.riyo.app.ui.components.CategoryBadge
 import com.riyo.app.ui.components.EmptyState
@@ -80,15 +80,15 @@ import kotlinx.coroutines.launch
 
 /** Spaces tab: every area of life at a glance, in a stable order. */
 @Composable
-fun SpacesScreen(nav: Nav) {
-    val vm: SpacesViewModel = viewModel(factory = RiyoViewModels.Factory)
+fun SpioScreen(nav: Nav) {
+    val vm: SpioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val createProblem by vm.createProblem.collectAsStateWithLifecycle()
     val colors = LocalRiyoColors.current
     var creating by remember { mutableStateOf(false) }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
-    RiyoScaffold(title = "Spaces", onBack = null, actions = { com.riyo.app.ui.design.RiyoIconButton(com.riyo.app.ui.design.RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) } }, subtitle = state.overview.ifEmpty { "Your digital life, as activity. Never message text." }, snackbar = snackbar) {
+    RiyoScaffold(title = "Spio", onBack = null, actions = { com.riyo.app.ui.design.RiyoIconButton(com.riyo.app.ui.design.RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) } }, subtitle = state.overview.ifEmpty { "Your digital life, as activity. Never message text." }, snackbar = snackbar) {
         // Stats-first and in a stable order (contract §29–30): Spaces show what is happening, not what needs you now.
         val busy = state.lenses.filter { it.summary.total > 0 }
         val quiet = state.lenses.filter { it.summary.total == 0 }
@@ -99,7 +99,7 @@ fun SpacesScreen(nav: Nav) {
             }
         }
         if (quiet.isNotEmpty()) item(key = "quiet") { Box(Modifier.padding(vertical = 6.dp)) { QuietSpacesRow(quiet) { nav.space(it.id) } } }
-        item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp, top = 8.dp)) }
+        item { SectionLabel("Across all areas", Modifier.padding(start = 4.dp, top = 8.dp)) }
         item {
             ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Quiet, colors.low, "Held quietly", "${state.filteredCount} low-priority items today") {
                 nav.space(VirtualCategory.FILTERED)
@@ -121,7 +121,7 @@ fun SpacesScreen(nav: Nav) {
             }
         }
         item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Add, colors.low, "Create a Space", "For a part of your life Riyo doesn't have yet") {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Add, colors.low, "Add a life area", "For a part of your life Riyo doesn't have yet") {
                 vm.createProblem.value = null; creating = true
             }
         }
@@ -129,7 +129,7 @@ fun SpacesScreen(nav: Nav) {
 
     if (creating) {
         SpaceEditorDialog(
-            title = "Create a Space", confirmLabel = "Create", initialName = "", initialIcon = SpaceIcons.DEFAULT,
+            title = "Add a life area", confirmLabel = "Add", initialName = "", initialIcon = SpaceIcons.DEFAULT,
             problem = createProblem, onDismiss = { creating = false },
         ) { name, icon -> vm.createSpace(name, icon) { creating = false } }
     }
@@ -166,7 +166,7 @@ fun SpaceDetailScreen(nav: Nav) {
     val space = custom
     if (editing && space != null) {
         SpaceEditorDialog(
-            title = "Edit Space", confirmLabel = "Save", initialName = space.name, initialIcon = space.icon,
+            title = "Edit area", confirmLabel = "Save", initialName = space.name, initialIcon = space.icon,
             problem = editProblem, onDismiss = { editing = false },
         ) { name, icon -> vm.renameSpace(name, icon) { editing = false } }
     }
@@ -178,7 +178,7 @@ fun SpaceDetailScreen(nav: Nav) {
                 Text("Nothing in History is deleted. Notifications here go back to where Riyo would put them, " +
                     "and rules that move things into ${space.name} are removed.")
             },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteSpace { nav.back() } }) { Text("Delete Space") } },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteSpace { nav.back() } }) { Text("Delete area") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
@@ -191,7 +191,7 @@ fun SpaceDetailScreen(nav: Nav) {
             // Only your own Spaces can be renamed, reordered or deleted; Riyo's Spaces are fixed.
             if (custom != null) {
                 Box {
-                    IconButton(onClick = { manageOpen = true }) { Icon(RiyoIcons.More, "Manage Space") }
+                    IconButton(onClick = { manageOpen = true }) { Icon(RiyoIcons.More, "Manage area") }
                     DropdownMenu(expanded = manageOpen, onDismissRequest = { manageOpen = false }) {
                         DropdownMenuItem(text = { Text("Rename or change icon") }, leadingIcon = { Icon(RiyoIcons.Edit, null) },
                             onClick = { manageOpen = false; vm.editProblem.value = null; editing = true })
@@ -200,7 +200,7 @@ fun SpaceDetailScreen(nav: Nav) {
                         DropdownMenuItem(text = { Text("Move later") }, leadingIcon = { Icon(RiyoIcons.ChevronDown, null) },
                             enabled = position?.let { it.first < it.second - 1 } == true, onClick = { manageOpen = false; vm.moveSpace(+1) })
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Delete Space") }, leadingIcon = { Icon(RiyoIcons.Delete, null) },
+                        DropdownMenuItem(text = { Text("Delete area") }, leadingIcon = { Icon(RiyoIcons.Delete, null) },
                             onClick = { manageOpen = false; confirmDelete = true })
                     }
                 }
@@ -208,7 +208,7 @@ fun SpaceDetailScreen(nav: Nav) {
         },
         header = {
             Column {
-                (vm.category?.description ?: custom?.let { "Your Space. Riyo files things here only when you move them here or add a rule." })?.let {
+                (vm.category?.description ?: custom?.let { "Your area. Riyo files things here only when you move them here or add a rule." })?.let {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodyMedium,

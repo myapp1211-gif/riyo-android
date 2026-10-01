@@ -27,7 +27,7 @@ enum class Category(
     TRAVEL_DELIVERY("Travel", "Travel", "🚗", "Trips, rides, food and deliveries."),
     CALENDAR("Calendar", "Calendar", "📅", "Events, reminders and alarms."),
     NEWS("News", "News", "📰", "Headlines and updates."),
-    OTHER("Other", "Other", "🔔", "Everything that didn't fit a Space.");
+    OTHER("Other", "Other", "🔔", "Everything that didn't fit another area.");
 
     companion object {
         fun fromName(name: String?): Category =

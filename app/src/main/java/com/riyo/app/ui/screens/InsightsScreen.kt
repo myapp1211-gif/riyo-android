@@ -119,7 +119,7 @@ fun InsightsScreen(nav: Nav) {
         }
 
         if (s.bySpace.isNotEmpty()) {
-            item { SectionLabel("By Space", Modifier.padding(start = 4.dp)) }
+            item { SectionLabel("By area", Modifier.padding(start = 4.dp)) }
             item {
                 RiyoCard {
                     val max = s.bySpace.first().second.coerceAtLeast(1)

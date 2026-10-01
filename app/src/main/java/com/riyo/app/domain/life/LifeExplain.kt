@@ -66,7 +66,7 @@ object LifeExplain {
     fun branch(d: Domain, r: LifeReading): PartExplanation {
         val st = r.state.branches[d] ?: BranchState.UNKNOWN
         val line = when (st) {
-            BranchState.UNKNOWN -> if (d == Domain.BODY) "Not measured. Allow the step counter in Life Tree settings to grow this branch." else "Not enough measured days for this part of your life yet."
+            BranchState.UNKNOWN -> if (d == Domain.BODY) "Not measured. Allow the step counter in Trio settings to grow this branch." else "Not enough measured days for this part of your life yet."
             BranchState.GROWING -> "This branch has been growing: more time here than your usual over the last two weeks."
             BranchState.MORE_ACTIVE -> "A little more active than your usual lately."
             BranchState.STABLE -> "Close to your usual."

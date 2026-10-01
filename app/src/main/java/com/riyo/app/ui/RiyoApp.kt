@@ -52,13 +52,13 @@ import com.riyo.app.ui.screens.OnboardingScreen
 import com.riyo.app.ui.screens.PrivacyCenterScreen
 import com.riyo.app.ui.screens.SettingsScreen
 import com.riyo.app.ui.screens.SpaceDetailScreen
-import com.riyo.app.ui.screens.SpacesScreen
+import com.riyo.app.ui.screens.SpioScreen
 
 object Routes {
     const val ONBOARDING = "onboarding"
     const val ACCESS = "access"
     const val HOME = "home"
-    const val SPACES = "spaces"
+    const val SPIO = "spio"
     const val HISTORY = "history"
     const val DIAGNOSTICS = "diagnostics"
     const val SPACE = "space/{key}"
@@ -76,7 +76,7 @@ object Routes {
     const val CATCH_UP = "catchup"
     const val WORTH = "worth"
     const val LEDGER = "ledger"
-    const val LIFE_TREE = "lifetree"
+    const val TRIO = "trio"
     const val PEOPLE = "people"
     const val LIO = "lio"
 
@@ -87,10 +87,11 @@ object Routes {
 
 private val topLevel = listOf(
     com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.SPACES, "Spaces", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
+    // Contract v1.5: HOME / SPIO / SRIO / LIO / TRIO. Settings stays at the top right of the main screens.
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SPIO, "Spio", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
     com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Srio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
-    // Contract v1.2: Life Tree joins the bar; Settings moved to the top right of the main screens.
-    com.riyo.app.ui.design.RiyoNavItem(Routes.LIFE_TREE, "Life Tree", com.riyo.app.ui.design.RiyoGlyphs.Tree),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.LIO, "Lio", com.riyo.app.ui.design.RiyoGlyphs.Lio),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.TRIO, "Trio", com.riyo.app.ui.design.RiyoGlyphs.Tree),
 )
 
 /** Simple navigation actions passed to screens so they stay free of NavController. */
@@ -165,12 +166,12 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             }
             composable(Routes.ACCESS) { AccessScreen(onBack = nav::back) }
             composable(Routes.HOME) { HomeScreen(nav) }
-            composable(Routes.SPACES) { SpacesScreen(nav) }
+            composable(Routes.SPIO) { SpioScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.CATCH_UP) { CatchUpScreen(nav) }
             composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
-            composable(Routes.LIFE_TREE) { com.riyo.app.ui.life.LifeTreeScreen(nav) }
+            composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
             composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
             composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }

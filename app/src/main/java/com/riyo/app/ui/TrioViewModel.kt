@@ -41,7 +41,7 @@ import java.time.ZoneId
 /** A gentle, optional, time-limited experiment Life Tree can offer from a pattern (Phase L). */
 data class LifeExperimentOffer(val type: ExperimentType, val title: String, val hypothesis: String, val metric: MetricSpec, val pattern: LifePatternType)
 
-data class LifeTreeUi(
+data class TrioUi(
     val loaded: Boolean = false,
     val model: LifeTreeRenderModel? = null,
     val reading: LifeReading? = null,
@@ -60,9 +60,9 @@ data class LifeTreeUi(
     val birthYear: Int? = null,
 )
 
-class LifeTreeViewModel(private val c: AppContainer) : ViewModel() {
-    private val _ui = MutableStateFlow(LifeTreeUi())
-    val ui: StateFlow<LifeTreeUi> = _ui
+class TrioViewModel(private val c: AppContainer) : ViewModel() {
+    private val _ui = MutableStateFlow(TrioUi())
+    val ui: StateFlow<TrioUi> = _ui
     private val zone: ZoneId get() = ZoneId.systemDefault()
     private var lastReading: LifeReading? = null
 
@@ -100,7 +100,7 @@ class LifeTreeViewModel(private val c: AppContainer) : ViewModel() {
         val buds = experiments.mapNotNull { domainOf(it.type) }.toSet()
         val blooms = recognitions.filter { it.level == RecognitionLevel.ESTABLISHED || it.level == RecognitionLevel.EMBEDDED }.map { it.kind.branch }.toSet()
         val model = LifeTreeRenderer.model(r.state, states.ifEmpty { listOf(r.state) }, days, r.sentence.text, c.settings.lifeSeed(), sun(s.lifeLat, s.lifeLon), buds, blooms)
-        _ui.value = LifeTreeUi(
+        _ui.value = TrioUi(
             loaded = true, model = model, reading = r, states = states, days = days, recognitions = recognitions,
             records = PersonalRecords.of(days, states, zone), offer = if (experiments.isEmpty()) offer(r.patterns) else null,
             activeExperiments = experiments.size, demo = null, usageAccess = access, behaviourOn = s.behaviour.enabled,

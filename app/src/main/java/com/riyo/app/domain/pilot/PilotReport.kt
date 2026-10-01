@@ -44,6 +44,8 @@ object PilotReport {
         val events: List<Event>,
         /** Riyo's own use per day: "opens", "foregroundSec", "screen:<route>". */
         val riyoUsage: Map<String, Map<String, Long>> = emptyMap(),
+        /** Lio: candidates by state and memories (counts only). */
+        val lio: Map<String, Int> = emptyMap(),
     )
 
     fun build(i: Inputs, days: Int = 30): Map<String, Any?> {
@@ -103,7 +105,7 @@ object PilotReport {
                     .groupBy({ it.key.removePrefix("screen:") }, { it.value }).mapValues { it.value.sum() }.toSortedMap(),
             ),
             "rules" to i.rules.groupingBy { "${it.scope.name}_${it.action.name}" }.eachCount().toSortedMap(),
-            "lifeOs" to linkedMapOf("people" to i.people, "moments" to i.moments, "lifeTreeDaysMeasured" to i.life.count { it.coverage > 0f }),
+            "lifeOs" to linkedMapOf("people" to i.people, "moments" to i.moments, "lifeTreeDaysMeasured" to i.life.count { it.coverage > 0f }, "lio" to i.lio.toSortedMap()),
             "days" to window.map { d ->
                 val s = src[d.toString()].orEmpty()
                 val u = usage[d]

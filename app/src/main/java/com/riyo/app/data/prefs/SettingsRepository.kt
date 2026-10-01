@@ -64,6 +64,11 @@ data class RiyoSettings(
     /** Life 4A: a gentle alert on the day of a moment you remembered (on; per-moment and global off). */
     val momentAlerts: Boolean = true,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
+    /** Lio: off until the user turns it on; then each signal can be switched off. */
+    val lioEnabled: Boolean = false,
+    val lioPayments: Boolean = true,
+    val lioIdle: Boolean = true,
+    val lioCalendar: Boolean = false,
     val pilotId: String = "",
     val pilotName: String = "",
     val lifeSeed: Long = 0L,
@@ -167,6 +172,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val birthYear = intPreferencesKey("life_birth_year")
         val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
         val momentAlerts = booleanPreferencesKey("moment_alerts")
+        val lioEnabled = booleanPreferencesKey("lio_enabled")
+        val lioPayments = booleanPreferencesKey("lio_payments")
+        val lioIdle = booleanPreferencesKey("lio_idle")
+        val lioCalendar = booleanPreferencesKey("lio_calendar")
         val pilotId = stringPreferencesKey("pilot_id")
         val pilotName = stringPreferencesKey("pilot_name")
         val lifeSeed = longPreferencesKey("life_seed")
@@ -204,6 +213,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
             momentAlerts = p[Keys.momentAlerts] ?: true,
+            lioEnabled = p[Keys.lioEnabled] ?: false,
+            lioPayments = p[Keys.lioPayments] ?: true,
+            lioIdle = p[Keys.lioIdle] ?: true,
+            lioCalendar = p[Keys.lioCalendar] ?: false,
             pilotId = p[Keys.pilotId] ?: "",
             pilotName = p[Keys.pilotName] ?: "",
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
@@ -285,6 +298,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         else { it[Keys.lifeLat] = (Math.round(lat * 10) / 10.0).toString(); it[Keys.lifeLon] = (Math.round(lon * 10) / 10.0).toString() }
     }
     suspend fun setBirthYear(y: Int?) = store.edit { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
+    suspend fun setLio(enabled: Boolean? = null, payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = store.edit {
+        enabled?.let { v -> it[Keys.lioEnabled] = v }; payments?.let { v -> it[Keys.lioPayments] = v }
+        idle?.let { v -> it[Keys.lioIdle] = v }; calendar?.let { v -> it[Keys.lioCalendar] = v }
+    }
     suspend fun setPilotName(name: String) = store.edit { it[Keys.pilotName] = name.trim().take(30) }
     /** Created once; random, so it identifies the install, not the person or the phone. */
     suspend fun pilotId(): String {
@@ -310,6 +327,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
     suspend fun setLastSeen(at: Long) = store.edit { it[Keys.lastSeenAt] = at }
     suspend fun declineNoticed(key: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
+    /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */
+    suspend fun clearNoticed(prefix: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()).filterNot { k -> k.startsWith(prefix) }.toSet() }
 
     suspend fun setBehaviourEnabled(v: Boolean) = store.edit { it[Keys.behaviourEnabled] = v }
     suspend fun setBehaviourPerApp(v: Boolean) = store.edit { it[Keys.behaviourPerApp] = v }

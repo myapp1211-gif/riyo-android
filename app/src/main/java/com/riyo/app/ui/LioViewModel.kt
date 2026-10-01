@@ -1,0 +1,76 @@
+package com.riyo.app.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.riyo.app.AppContainer
+import com.riyo.app.domain.lio.ConfirmationSource
+import com.riyo.app.domain.lio.ExperienceType
+import com.riyo.app.domain.lio.LioMemory
+import com.riyo.app.domain.lio.MomentCandidate
+import com.riyo.app.domain.lio.Rating
+import com.riyo.app.domain.lio.RepeatIntent
+import com.riyo.app.domain.lio.Strength
+import com.riyo.app.domain.lio.ValueTag
+import com.riyo.app.domain.model.EventType
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class LioUi(
+    val loaded: Boolean = false,
+    val enabled: Boolean = false,
+    val payments: Boolean = true,
+    val idle: Boolean = true,
+    val calendar: Boolean = false,
+    val behaviourOn: Boolean = false,
+    val mutedPlaces: Int = 0,
+    val open: List<MomentCandidate> = emptyList(),
+    val memories: List<LioMemory> = emptyList(),
+    /** Home: show the one-time invitation (Lio off, not declined, and the phone has real payments to work from). */
+    val offer: Boolean = false,
+)
+
+/** Lio's state and answers, shared by Home's micro-prompt and the Lio page. */
+class LioViewModel(private val c: AppContainer) : ViewModel() {
+    val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll()) { open, mems, s, all ->
+        val now = System.currentTimeMillis()
+        LioUi(true, s.lioEnabled, s.lioPayments, s.lioIdle, s.lioCalendar, s.behaviour.enabled, s.noticedDeclined.count { it.startsWith("lio:place:") },
+            open.filter { it.strength != Strength.FILTERED }, mems,
+            offer = !s.lioEnabled && "lio_offer" !in s.noticedDeclined &&
+                all.any { !it.isDemo && it.event?.type == EventType.DEBIT && it.event.counterparty != null && now - it.postedAt < 14 * 86_400_000L })
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(LioUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioUi())
+
+    init {
+        // Look for new possible moments now and every half hour while this screen is open (cheap; local only).
+        viewModelScope.launch { while (true) { runCatching { c.lio.scan() }; delay(30 * 60_000L) } }
+    }
+
+    fun enable(on: Boolean) = viewModelScope.launch { c.settings.setLio(enabled = on); if (on) c.lio.scan() }
+    fun declineOffer() = viewModelScope.launch { c.settings.declineNoticed("lio_offer") }
+    fun setSignals(payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = viewModelScope.launch {
+        c.settings.setLio(payments = payments, idle = idle, calendar = calendar); c.lio.scan()
+    }
+    fun unmutePlaces() = viewModelScope.launch { c.settings.clearNoticed("lio:place:") }
+
+    /** Yes (the guess) or a chosen kind. [onDone] receives the new memory's id, for "How was it?". */
+    fun confirm(cand: MomentCandidate, type: ExperienceType, yes: Boolean, onDone: (Long?) -> Unit) = viewModelScope.launch {
+        onDone(c.lio.confirm(cand.id, type, if (yes) ConfirmationSource.PROMPT_YES else ConfirmationSource.PROMPT_CHOICE))
+    }
+    fun reject(cand: MomentCandidate, onDone: () -> Unit = {}) = viewModelScope.launch { c.lio.reject(cand.id); onDone() }
+    fun ignore(cand: MomentCandidate, onDone: (muted: Boolean) -> Unit) = viewModelScope.launch { onDone(c.lio.ignore(cand.id)) }
+    fun reopen(cand: MomentCandidate) = viewModelScope.launch { c.lio.reopen(cand.id) }
+
+    fun rate(memoryId: Long, r: Rating?) = viewModelScope.launch { c.lio.rate(memoryId, r) }
+    fun setRepeat(memoryId: Long, r: RepeatIntent?) = viewModelScope.launch { c.lio.setRepeat(memoryId, r) }
+    fun setTags(memoryId: Long, t: Set<ValueTag>) = viewModelScope.launch { c.lio.setTags(memoryId, t) }
+    fun setType(memoryId: Long, t: ExperienceType) = viewModelScope.launch { c.lio.setType(memoryId, t) }
+    fun forget(m: LioMemory, onDone: (undo: () -> Unit) -> Unit) = viewModelScope.launch {
+        c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { c.lio.restore(gone) } } }
+    }
+    fun forgetAll() = viewModelScope.launch { c.lio.forgetAll() }
+}

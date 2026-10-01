@@ -31,6 +31,7 @@ fun DiagnosticsScreen(nav: Nav) {
     val b by vm.behaviour.collectAsStateWithLifecycle()
     val ch by vm.change.collectAsStateWithLifecycle()
     val people by vm.people.collectAsStateWithLifecycle()
+    val lio by vm.lio.collectAsStateWithLifecycle()
 
     RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
         val report = r ?: return@RiyoScaffold
@@ -132,6 +133,10 @@ fun DiagnosticsScreen(nav: Nav) {
                     }
                 }
             }
+        }
+        if (lio.isNotEmpty()) {
+            item { SectionLabel("Lio (counts only)", Modifier.padding(start = 4.dp)) }
+            item { RiyoCard { lio.toSortedMap().forEach { (k, v) -> Text("$k: $v", style = MaterialTheme.typography.bodySmall) } } }
         }
         if (people.firstOrNull()?.second ?: 0 > 0) {
             item { SectionLabel("People and moments (counts only)", Modifier.padding(start = 4.dp)) }

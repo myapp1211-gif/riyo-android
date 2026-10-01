@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 
 /** Manual dependency container. Small enough that Hilt would add more than it saves. */
 class AppContainer(context: Context) {
@@ -38,6 +39,8 @@ class AppContainer(context: Context) {
     val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change)
     /** Life 4A: people and the moments that matter (confirmed by the user; contacts read only on request). */
     val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
+    /** Lio: possible real-life moments and the experiences the user confirmed (opt-in; local only). */
+    val lio = com.riyo.app.data.repository.LioRepository(database, settings, { repository.observeAll().first() }, com.riyo.app.data.repository.AndroidCalendarSource(context))
     /** Pilot: the counts-only report the tester can look at and share themselves. */
     val pilot: com.riyo.app.data.repository.PilotReporter by lazy { com.riyo.app.data.repository.PilotReporter(context.applicationContext, this) }
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
@@ -96,12 +99,14 @@ class RiyoApplication : Application() {
             runCatching { container.behaviour.collect() }
             // Experiments: finish those whose days are over, and know which approved ones hold notifications.
             runCatching { container.change.refresh() }
+            // Lio: look for possible real-life moments since last time (does nothing until the user turns Lio on).
+            runCatching { container.lio.scan() }
         }
     }
 }
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.19.1"
-    const val VERSION_CODE = 24
+    const val VERSION = "0.20.0"
+    const val VERSION_CODE = 25
 }

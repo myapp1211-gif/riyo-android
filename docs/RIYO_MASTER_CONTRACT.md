@@ -1,6 +1,6 @@
 # RIYO — MASTER PRODUCT & BUILD CONTRACT
 
-Version: 1.3
+Version: 1.4
 
 ------------------------------------------------------------
 AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
@@ -48,6 +48,21 @@ AMENDMENT v1.3 (2026-10-01, from the owner's Phase 4 LIFE brief)
    per moment and globally.
 11. Navigation stays HOME / SPACES / SRIO / LIFE TREE. People and moments
    open from the Life Tree header; no new tab.
+
+------------------------------------------------------------
+AMENDMENT v1.4 (2026-10-01, from the owner's Lio brief)
+------------------------------------------------------------
+
+12. Three named systems: SRIO = digital behaviour; LIO = real-life
+   experiences, memory and values (docs/LIO_ARCHITECTURE.md); TRIO = the
+   visual layer joining both (today's Life Tree; renamed in Lio 1G).
+13. Lio is opt-in and individual-first. It remembers only what the user
+   confirms (observed vs inferred vs confirmed are never mixed), never
+   detects other people, and never asks about health places or online
+   purchases.
+14. Home (§21): at most ONE small Lio prompt sits under the Life Moment
+   (or Lio's one-time invitation). Never an amount, never a sensitive place.
+15. Lio opens from the Life Tree header; no new tab.
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

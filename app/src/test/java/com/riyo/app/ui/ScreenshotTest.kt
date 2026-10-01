@@ -111,6 +111,16 @@ class ScreenshotTest {
         p.remember(say("our anniversary ${d(31)} 2014"), F)
         p.addPerson(com.riyo.app.domain.people.Person(name = "Priya", relationship = com.riyo.app.domain.people.Relationship.COLLEAGUE))
         p.people().first { it.name == "Mom" }.let { p.updatePerson(it.copy(important = true)) }
+        // Lio: one synthetic café payment with a quiet stretch around it, three hours ago.
+        app.container.settings.setLio(enabled = true)
+        val pay = System.currentTimeMillis() - 3 * 3_600_000L
+        app.container.repository.ingest(com.riyo.app.domain.model.RawNotification("lio1", "com.synthetic.bank", "Synthetic Bank", "Transaction alert", "Rs.350.00 paid to LANTERN COFFEE HOUSE via UPI.", postedAt = pay))
+        app.container.database.usage().deleteSessionsFrom(pay - 90 * 60_000L)
+        app.container.database.usage().insertSessions(listOf(
+            UsageSessionEntity(packageName = "", start = pay - 80 * 60_000L, end = pay - 60 * 60_000L, kind = "SCREEN"),
+            UsageSessionEntity(packageName = "", start = pay - 2 * 60_000L, end = pay + 60_000L, kind = "SCREEN"),
+            UsageSessionEntity(packageName = "", start = pay + 70 * 60_000L, end = pay + 90 * 60_000L, kind = "SCREEN")))
+        app.container.lio.scan()
     }
 
     private fun tab(label: String) {
@@ -149,6 +159,10 @@ class ScreenshotTest {
         runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("People in your life")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(2_000)
         runCatching { compose.waitUntil(15_000) { compose.onAllNodes(hasText("The year ahead")).fetchSemanticsNodes().isNotEmpty() } }; compose.mainClock.advanceTimeBy(500)
         shot("people_$t"); scroll(); shot("people2_$t"); scroll(2); shot("people3_$t")
+        back()
+        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Lio: real-life moments")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(2_000)
+        runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasText("What Lio may use")).fetchSemanticsNodes().isNotEmpty() } }
+        shot("lio_$t")
         back()
         runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(1_500)
         shot("settings_$t"); scroll(2); shot("settings2_$t")

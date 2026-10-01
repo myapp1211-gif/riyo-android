@@ -477,3 +477,51 @@ data class LifeMomentEntity(
     val createdAt: Long,
     val updatedAt: Long,
 )
+
+/**
+ * Lio: a possible real-life moment. Open candidates carry their evidence (kinds, times, a merchant
+ * label; never an amount or a calendar title). Closed ones keep only place and time, so routines and
+ * novelty can be learned, and are deleted after 90 days.
+ */
+@Entity(tableName = "lio_candidates", indices = [Index(value = ["key"], unique = true), Index("state")])
+data class LioCandidateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val key: String,
+    val start: Long,
+    val end: Long,
+    val placeKey: String,
+    val placeLabel: String,
+    val category: String,
+    val guess: String?,
+    val strength: String,
+    val reasons: String,
+    val evidence: String,
+    val state: String,
+    val returnAfterDays: Int?,
+    val returnNote: String?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val expiresAt: Long,
+)
+
+/** Lio: a confirmed experience. What happened and how it felt; provenance as kinds of evidence only. */
+@Entity(tableName = "lio_memories")
+data class LioMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val start: Long,
+    val end: Long,
+    val placeKey: String?,
+    val placeLabel: String?,
+    val experienceType: String,
+    val category: String?,
+    val valueTags: String,
+    val rating: String?,
+    val repeatIntent: String?,
+    val notes: String?,
+    val evidenceSummary: String,
+    val confirmationSource: String,
+    val phoneActiveMin: Int?,
+    val unlocks: Int?,
+    val createdAt: Long,
+    val updatedAt: Long,
+)

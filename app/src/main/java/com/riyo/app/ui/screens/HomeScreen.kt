@@ -135,6 +135,9 @@ fun HomeScreen(nav: Nav) {
     val life by vm.life.collectAsStateWithLifecycle()
     val forecast by vm.forecast.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
+    val lioVm: com.riyo.app.ui.LioViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val lio by lioVm.ui.collectAsStateWithLifecycle()
+    var lioRate by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -232,6 +235,22 @@ fun HomeScreen(nav: Nav) {
                         onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
                         onOpen = { nav.to(Routes.PEOPLE) },
                         modifier = Modifier.animateItem())
+                }
+            }
+            // Lio (contract v1.4): one small real-life prompt at most, under the Life Moment; or its one-time invitation.
+            lioRate?.let { (id, place) -> item(key = "lio-rate") { com.riyo.app.ui.lio.LioRateCard(place, onRate = { r -> lioVm.rate(id, r); lioRate = null }, onSkip = { lioRate = null }) } }
+            lio.open.firstOrNull()?.let { cand ->
+                item(key = "lio-${cand.id}") {
+                    com.riyo.app.ui.lio.LioPromptCard(cand,
+                        onYes = { lioVm.confirm(cand, cand.guess ?: com.riyo.app.domain.lio.ExperienceType.OTHER, true) { id -> id?.let { lioRate = it to cand.placeLabel } } },
+                        onChoose = { t -> lioVm.confirm(cand, t, false) { id -> id?.let { lioRate = it to cand.placeLabel } } },
+                        onNo = { lioVm.reject(cand) { say("Got it. Not remembered") { lioVm.reopen(cand) } } },
+                        onIgnore = { lioVm.ignore(cand) { muted -> say(if (muted) "Lio won't ask about ${cand.placeLabel} again" else "Won't ask about this again") { lioVm.reopen(cand) } } },
+                        onWhy = { nav.to(Routes.LIO) }, modifier = Modifier.animateItem())
+                }
+            } ?: run {
+                if (lio.offer && lifeMoment == null) item(key = "lio-offer") {
+                    com.riyo.app.ui.lio.LioOfferCard(onTurnOn = { lioVm.enable(true); say("Lio is on. It will ask, never assume") }, onNotNow = { lioVm.declineOffer() })
                 }
             }
             if (ui.people.isNotEmpty()) item(key = "people") {

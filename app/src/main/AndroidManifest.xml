@@ -19,6 +19,8 @@
     <!-- Optional, off by default: only to tell whether a sender is a saved contact (Settings →
          "Recognise saved contacts"). Requested at runtime when the user turns it on; never read otherwise. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Lio (optional, off by default): a calendar event during a possible moment, read on demand; titles are never stored. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <!-- Phase 4F, optional and off by default: the calm summary (at most twice a day, silent, counts only).
          Requested at runtime only when the user turns the summary on. -->

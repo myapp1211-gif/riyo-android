@@ -528,3 +528,49 @@ interface PeopleDao {
     @Query("DELETE FROM people")
     suspend fun clearPeople()
 }
+
+/** Lio: candidates and memories. */
+@Dao
+interface LioDao {
+    @Query("SELECT * FROM lio_candidates WHERE state = 'CANDIDATE' ORDER BY `end` DESC")
+    fun observeOpen(): Flow<List<LioCandidateEntity>>
+
+    @Query("SELECT * FROM lio_candidates WHERE start >= :since")
+    suspend fun candidatesSince(since: Long): List<LioCandidateEntity>
+
+    @Query("SELECT * FROM lio_candidates WHERE id = :id")
+    suspend fun candidate(id: Long): LioCandidateEntity?
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertCandidates(rows: List<LioCandidateEntity>): List<Long>
+
+    @Update
+    suspend fun updateCandidate(row: LioCandidateEntity)
+
+    @Query("DELETE FROM lio_candidates WHERE state != 'CANDIDATE' AND updatedAt < :before")
+    suspend fun pruneClosed(before: Long)
+
+    @Query("SELECT * FROM lio_memories ORDER BY start DESC")
+    fun observeMemories(): Flow<List<LioMemoryEntity>>
+
+    @Query("SELECT * FROM lio_memories ORDER BY start DESC")
+    suspend fun memories(): List<LioMemoryEntity>
+
+    @Query("SELECT * FROM lio_memories WHERE id = :id")
+    suspend fun memory(id: Long): LioMemoryEntity?
+
+    @Insert
+    suspend fun insertMemory(row: LioMemoryEntity): Long
+
+    @Update
+    suspend fun updateMemory(row: LioMemoryEntity)
+
+    @Query("DELETE FROM lio_memories WHERE id = :id")
+    suspend fun deleteMemory(id: Long)
+
+    @Query("DELETE FROM lio_memories")
+    suspend fun clearMemories()
+
+    @Query("DELETE FROM lio_candidates")
+    suspend fun clearCandidates()
+}

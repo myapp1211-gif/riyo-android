@@ -1,0 +1,148 @@
+package com.riyo.app.domain.lio
+
+/**
+ * Lio: Riyo's real-life experience layer (docs/LIO_ARCHITECTURE.md). Pure Kotlin, deterministic.
+ *
+ * Three levels of truth never mix: OBSERVED evidence ("Paid at X at 7:42 PM"), an INFERRED guess
+ * ("may have been a coffee break"), and a USER-CONFIRMED memory.
+ */
+
+enum class SignalType(val label: String) {
+    PAYMENT("a payment notification"),
+    PHONE_IDLE("a quiet stretch on your phone"),
+    CALENDAR("a calendar event"),
+    LOCATION_DWELL("time at a place"),
+    TIME_CONTEXT("the time of day"),
+}
+
+/** How far this kind of signal can be trusted on its own. */
+enum class Reliability { HIGH, MEDIUM, LOW }
+
+enum class PlaceCategory(val label: String, val leisure: Boolean = false, val errand: Boolean = false, val sensitive: Boolean = false, val online: Boolean = false) {
+    CAFE("Café", leisure = true),
+    RESTAURANT("Restaurant", leisure = true),
+    CINEMA("Cinema", leisure = true),
+    GYM("Gym", leisure = true),
+    OUTDOOR("Park or outdoors", leisure = true),
+    CULTURE("Museum or show", leisure = true),
+    SHOPPING("Shop"),
+    GROCERY("Grocery", errand = true),
+    FUEL("Fuel", errand = true),
+    TRAVEL("Travel"),
+    MEDICAL("Health", sensitive = true),
+    ONLINE("Online", online = true),
+    OTHER("Place"),
+}
+
+/** One piece of observed evidence, with its provenance. Never an amount, an account or a calendar title. */
+data class MomentEvidence(
+    val type: SignalType,
+    val source: String,
+    val start: Long,
+    val end: Long,
+    val reliability: Reliability,
+    /** What was literally observed, in words: "Payment to Blue Tokai Coffee". */
+    val observed: String,
+    val placeKey: String? = null,
+    val placeLabel: String? = null,
+    val category: PlaceCategory? = null,
+    /** CALENDAR only: the kind of event, derived from its title (the title itself is not kept). */
+    val calendarKind: ExperienceType? = null,
+    /** PHONE_IDLE only: minutes the screen was on inside the window. */
+    val activeMinutes: Int? = null,
+)
+
+enum class ExperienceType(val label: String, val phrase: String, val emoji: String) {
+    COFFEE("Coffee", "a coffee break", "☕"),
+    FOOD("Food", "a meal out", "🍽"),
+    MEETING("Meeting", "a meeting", "🤝"),
+    WORK("Work", "work", "💼"),
+    MOVIE("Movie", "a movie", "🎬"),
+    WORKOUT("Workout", "a workout", "🏋"),
+    OUTDOOR("Outdoors", "time outdoors", "🌳"),
+    SHOPPING("Shopping", "shopping", "🛍"),
+    SOCIAL("Time with people", "time with people", "🙂"),
+    TRAVEL("Travel", "travel", "🧭"),
+    OTHER("Something else", "something else", "✦"),
+}
+
+/** Named, transparent reasons; their points decide whether Riyo asks at all. */
+data class Reason(val code: String, val points: Int, val text: String)
+
+enum class Strength { STRONG, MODERATE, FILTERED }
+
+enum class CandidateState { CANDIDATE, CONFIRMED, REJECTED, IGNORED, EXPIRED, SILENT }
+
+data class MomentCandidate(
+    val id: Long = 0,
+    /** place|day|2-hour bucket: one candidate per place visit. */
+    val key: String,
+    val start: Long,
+    val end: Long,
+    val placeKey: String,
+    val placeLabel: String,
+    val category: PlaceCategory,
+    /** Inferred, never a fact: shown as "may have been…" / "Was this…?". */
+    val guess: ExperienceType?,
+    val strength: Strength,
+    val reasons: List<Reason>,
+    val evidence: List<MomentEvidence>,
+    val state: CandidateState = CandidateState.CANDIDATE,
+    /** Unseen Return: days since the user's last confirmed, valued moment here (null = not a return). */
+    val returnAfterDays: Int? = null,
+    val returnNote: String? = null,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val expiresAt: Long = 0,
+) {
+    val open: Boolean get() = state == CandidateState.CANDIDATE
+}
+
+enum class Rating(val label: String, val emoji: String, val positive: Boolean) {
+    LOVED("Loved", "❤️", true), GOOD("Good", "🙂", true), OKAY("Okay", "😐", false), NOT_GREAT("Not great", "🙁", false)
+}
+
+enum class RepeatIntent(val label: String) { DEFINITELY("Definitely"), MAYBE("Maybe"), NO("No") }
+
+enum class ValueTag(val label: String) {
+    PEOPLE("People"), PLACE("Place"), FOOD("Food"), PEACE("Peace"), FUN("Fun"), ACHIEVEMENT("Achievement"),
+    LEARNING("Learning"), HEALTH("Health"), EXPLORATION("Exploration"), OTHER("Other")
+}
+
+enum class ConfirmationSource { PROMPT_YES, PROMPT_CHOICE, MANUAL }
+
+/** A confirmed experience: what happened and how it felt, never raw telemetry. */
+data class LioMemory(
+    val id: Long = 0,
+    val start: Long,
+    val end: Long,
+    val placeKey: String?,
+    val placeLabel: String?,
+    val experienceType: ExperienceType,
+    val category: PlaceCategory?,
+    val valueTags: Set<ValueTag> = emptySet(),
+    val rating: Rating? = null,
+    val repeatIntent: RepeatIntent? = null,
+    val notes: String? = null,
+    /** Kinds of evidence only: "a payment notification · a quiet stretch on your phone". */
+    val evidenceSummary: String,
+    val confirmationSource: ConfirmationSource,
+    /** Srio presence, derived numbers only. */
+    val phoneActiveMin: Int? = null,
+    val unlocks: Int? = null,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+) {
+    val durationMin: Int? get() = ((end - start) / 60_000L).toInt().takeIf { it >= 5 }
+}
+
+/** User choices about what Lio may use. */
+data class LioPrefs(
+    val enabled: Boolean = false,
+    val payments: Boolean = true,
+    val phoneIdle: Boolean = true,
+    val calendar: Boolean = false,
+    val mutedCategories: Set<PlaceCategory> = emptySet(),
+    /** Hashed muted places (after repeated ignores). */
+    val mutedPlaces: Set<String> = emptySet(),
+)

@@ -1,0 +1,225 @@
+package com.riyo.app.data.repository
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
+import com.riyo.app.data.local.LioCandidateEntity
+import com.riyo.app.data.local.LioMemoryEntity
+import com.riyo.app.data.local.RiyoDatabase
+import com.riyo.app.data.prefs.SettingsRepository
+import com.riyo.app.domain.lio.CalendarSignal
+import com.riyo.app.domain.lio.CandidateEngine
+import com.riyo.app.domain.lio.CandidateState
+import com.riyo.app.domain.lio.ConfirmationSource
+import com.riyo.app.domain.lio.ExperienceType
+import com.riyo.app.domain.lio.LioHistory
+import com.riyo.app.domain.lio.LioMemory
+import com.riyo.app.domain.lio.LioPrefs
+import com.riyo.app.domain.lio.LioSignals
+import com.riyo.app.domain.lio.MomentCandidate
+import com.riyo.app.domain.lio.MomentEvidence
+import com.riyo.app.domain.lio.PaymentSignal
+import com.riyo.app.domain.lio.PlaceCategory
+import com.riyo.app.domain.lio.Rating
+import com.riyo.app.domain.lio.Reason
+import com.riyo.app.domain.lio.Reliability
+import com.riyo.app.domain.lio.RepeatIntent
+import com.riyo.app.domain.lio.ScreenSpan
+import com.riyo.app.domain.lio.SignalType
+import com.riyo.app.domain.lio.Strength
+import com.riyo.app.domain.lio.ValueTag
+import com.riyo.app.domain.model.EventType
+import com.riyo.app.domain.model.RiyoNotification
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.ZoneId
+
+/** Calendar instances in a window, reduced to time + derived kind on the phone. Read on demand only. */
+fun interface CalendarSource { fun between(from: Long, to: Long): List<CalendarSignal> }
+
+class AndroidCalendarSource(private val context: Context) : CalendarSource {
+    fun permitted() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+    override fun between(from: Long, to: Long): List<CalendarSignal> {
+        if (!permitted()) return emptyList()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, from); ContentUris.appendId(it, to) }.build()
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.TITLE,
+                CalendarContract.Instances.ALL_DAY), null, null, null)?.use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        if (c.getInt(3) == 1) continue   // all-day entries say nothing about a moment
+                        // The title is read only to derive a kind here, and never stored.
+                        add(CalendarSignal(c.getLong(0), c.getLong(1), LioSignals.calendarKind(c.getString(2))))
+                    }
+                }
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+}
+
+/**
+ * Lio storage and the scan that turns real signals into candidates (docs/LIO_ARCHITECTURE.md).
+ * Reads only what Riyo already has (payment notifications, Srio's screen periods) and, if the user
+ * allowed it, the calendar. Nothing leaves the phone.
+ */
+class LioRepository(
+    private val db: RiyoDatabase,
+    private val settings: SettingsRepository,
+    private val notifications: suspend () -> List<RiyoNotification>,
+    private val calendar: CalendarSource,
+) {
+    private val dao = db.lio()
+    private val lock = Mutex()
+
+    fun observeOpen(): Flow<List<MomentCandidate>> = dao.observeOpen().map { rows -> rows.map { it.toDomain() } }
+    fun observeMemories(): Flow<List<LioMemory>> = dao.observeMemories().map { rows -> rows.map { it.toDomain() } }
+    suspend fun memories(): List<LioMemory> = dao.memories().map { it.toDomain() }
+
+    suspend fun prefs(): LioPrefs {
+        val s = settings.current()
+        return LioPrefs(s.lioEnabled, s.lioPayments, s.lioIdle, s.lioCalendar, mutedPlaces = s.noticedDeclined.filter { it.startsWith("lio:place:") }.toSet())
+    }
+
+    /** One pass: expire, detect, prune. Cheap; run when Riyo opens and every half hour while Home is open. */
+    suspend fun scan(now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Int = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val prefs = prefs()
+            val history = dao.candidatesSince(now - 120 * DAY).map { it.toDomain() }
+            history.filter { it.open }.forEach { c -> CandidateEngine.expire(c, now).takeIf { it.state != c.state }?.let { dao.updateCandidate(it.toEntity()) } }
+            dao.pruneClosed(now - 90 * DAY)
+            if (!prefs.enabled) return@withContext 0
+            val from = now - CandidateEngine.LOOKBACK_MS - 4 * HOUR
+            val payments = notifications().filter { !it.isDemo && it.postedAt >= from && it.event?.type == EventType.DEBIT && !it.event.counterparty.isNullOrBlank() }
+                .map { PaymentSignal(it.postedAt, it.event!!.counterparty!!, it.appName) }
+            if (payments.isEmpty()) return@withContext 0
+            val spans = db.usage().sessionsBetween(from - 6 * HOUR, now).mapNotNull {
+                when (it.kind) {
+                    BehaviourRepository.KIND_SCREEN -> ScreenSpan(it.start, it.end)
+                    BehaviourRepository.KIND_UNLOCK -> ScreenSpan(it.start, it.start, unlock = true)
+                    else -> null
+                }
+            }
+            val cal = if (prefs.calendar) calendar.between(from, now) else emptyList()
+            val fresh = CandidateEngine.detect(payments, spans, cal, LioHistory(memories(), history), prefs, now, zone, salt())
+            if (fresh.isNotEmpty()) dao.insertCandidates(fresh.map { it.toEntity() })
+            fresh.count { it.open }
+        }
+    }
+
+    // ---------------------------------------------------------------- answers
+
+    /** Yes / a chosen kind: the memory is created and the candidate closed (its evidence summarised, then dropped). */
+    suspend fun confirm(candidateId: Long, type: ExperienceType, source: ConfirmationSource, now: Long = System.currentTimeMillis()): Long? = db.withTransaction {
+        val c = dao.candidate(candidateId)?.toDomain()?.takeIf { it.open } ?: return@withTransaction null
+        val spans = db.usage().sessionsBetween(c.start - 6 * HOUR, c.end + 6 * HOUR).mapNotNull {
+            when (it.kind) {
+                BehaviourRepository.KIND_SCREEN -> ScreenSpan(it.start, it.end)
+                BehaviourRepository.KIND_UNLOCK -> ScreenSpan(it.start, it.start, unlock = true)
+                else -> null
+            }
+        }
+        val id = dao.insertMemory(CandidateEngine.confirm(c, type, source, spans, now).toEntity())
+        dao.updateCandidate(c.copy(state = CandidateState.CONFIRMED, evidence = emptyList(), updatedAt = now).toEntity())
+        id
+    }
+
+    /** "No" or "Just passing by": not that; the place counts down next time. */
+    suspend fun reject(candidateId: Long, now: Long = System.currentTimeMillis()) = close(candidateId, CandidateState.REJECTED, now)
+
+    /** "Ignore": never asked again; two ignores at one place mute it (kept as a hash). */
+    suspend fun ignore(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean {
+        val c = close(candidateId, CandidateState.IGNORED, now) ?: return false
+        val history = dao.candidatesSince(now - 120 * DAY).map { it.toDomain() }
+        if (CandidateEngine.shouldMute(c.placeKey, history)) { settings.declineNoticed(CandidateEngine.placeHash(salt(), c.placeKey)); return true }
+        return false
+    }
+
+    /** Undo for reject/ignore: the candidate is asked again (evidence is gone, so it shows its place and time). */
+    suspend fun reopen(candidateId: Long) = dao.candidate(candidateId)?.let { dao.updateCandidate(it.copy(state = CandidateState.CANDIDATE.name, updatedAt = System.currentTimeMillis())) }
+
+    private suspend fun close(id: Long, state: CandidateState, now: Long): MomentCandidate? {
+        val c = dao.candidate(id)?.toDomain()?.takeIf { it.open } ?: return null
+        dao.updateCandidate(c.copy(state = state, evidence = emptyList(), updatedAt = now).toEntity())
+        return c
+    }
+
+    // ---------------------------------------------------------------- value loop + forgetting
+
+    suspend fun rate(memoryId: Long, rating: Rating?) = editMemory(memoryId) { it.copy(rating = rating) }
+    suspend fun setRepeat(memoryId: Long, r: RepeatIntent?) = editMemory(memoryId) { it.copy(repeatIntent = r) }
+    suspend fun setTags(memoryId: Long, tags: Set<ValueTag>) = editMemory(memoryId) { it.copy(valueTags = tags) }
+    suspend fun setType(memoryId: Long, t: ExperienceType) = editMemory(memoryId) { it.copy(experienceType = t) }
+
+    private suspend fun editMemory(id: Long, f: (LioMemory) -> LioMemory) {
+        val m = dao.memory(id)?.toDomain() ?: return
+        dao.updateMemory(f(m).copy(updatedAt = System.currentTimeMillis()).toEntity())
+    }
+
+    /** "Forget this moment": gone, with undo by [restore]. */
+    suspend fun forget(memoryId: Long): LioMemory? = dao.memory(memoryId)?.toDomain()?.also { dao.deleteMemory(memoryId) }
+    suspend fun restore(m: LioMemory) = dao.insertMemory(m.toEntity())
+
+    /** Forget everything Lio has: memories, candidates and muted places. */
+    suspend fun forgetAll() { db.withTransaction { dao.clearMemories(); dao.clearCandidates() }; settings.clearNoticed("lio:place:") }
+
+    /** Diagnostics: counts only. */
+    suspend fun counts(now: Long = System.currentTimeMillis()): Map<String, Int> {
+        val c = dao.candidatesSince(now - 120 * DAY)
+        return c.groupingBy { it.state.lowercase() }.eachCount().mapKeys { "candidates_${it.key}" } + ("memories" to dao.memories().size)
+    }
+
+    private suspend fun salt(): String = settings.lifeSeed().toString()
+
+    // ---------------------------------------------------------------- mapping (simple delimited text, no content beyond labels)
+
+    private fun LioCandidateEntity.toDomain() = MomentCandidate(id, key, start, end, placeKey, placeLabel, enumOr(category, PlaceCategory.OTHER),
+        guess?.let { enumOr(it, ExperienceType.OTHER) }, enumOr(strength, Strength.MODERATE), decodeReasons(reasons), decodeEvidence(evidence),
+        enumOr(state, CandidateState.EXPIRED), returnAfterDays, returnNote, createdAt, updatedAt, expiresAt)
+
+    private fun MomentCandidate.toEntity() = LioCandidateEntity(id, key, start, end, placeKey, placeLabel, category.name, guess?.name, strength.name,
+        encodeReasons(reasons), encodeEvidence(evidence), state.name, returnAfterDays, returnNote, createdAt, updatedAt, expiresAt)
+
+    private fun LioMemoryEntity.toDomain() = LioMemory(id, start, end, placeKey, placeLabel, enumOr(experienceType, ExperienceType.OTHER),
+        category?.let { enumOr(it, PlaceCategory.OTHER) }, valueTags.split(',').filter { it.isNotBlank() }.mapNotNull { runCatching { ValueTag.valueOf(it) }.getOrNull() }.toSet(),
+        rating?.let { enumOr(it, Rating.OKAY) }, repeatIntent?.let { enumOr(it, RepeatIntent.MAYBE) }, notes, evidenceSummary,
+        enumOr(confirmationSource, ConfirmationSource.MANUAL), phoneActiveMin, unlocks, createdAt, updatedAt)
+
+    private fun LioMemory.toEntity() = LioMemoryEntity(id, start, end, placeKey, placeLabel, experienceType.name, category?.name,
+        valueTags.joinToString(",") { it.name }, rating?.name, repeatIntent?.name, notes, evidenceSummary, confirmationSource.name, phoneActiveMin, unlocks, createdAt, updatedAt)
+
+    companion object {
+        private const val HOUR = 3_600_000L
+        private const val DAY = 24 * HOUR
+        private const val F = "\u001F"
+        private const val R = "\u001E"
+
+        internal fun encodeEvidence(list: List<MomentEvidence>): String = list.joinToString(R) { e ->
+            listOf(e.type.name, e.source, e.start, e.end, e.reliability.name, e.observed, e.placeKey ?: "", e.placeLabel ?: "", e.category?.name ?: "",
+                e.calendarKind?.name ?: "", e.activeMinutes?.toString() ?: "").joinToString(F) { it.toString().replace(F, " ").replace(R, " ") }
+        }
+
+        internal fun decodeEvidence(s: String): List<MomentEvidence> = if (s.isBlank()) emptyList() else s.split(R).mapNotNull { line ->
+            val p = line.split(F)
+            if (p.size < 11) return@mapNotNull null
+            runCatching {
+                MomentEvidence(SignalType.valueOf(p[0]), p[1], p[2].toLong(), p[3].toLong(), Reliability.valueOf(p[4]), p[5], p[6].ifBlank { null }, p[7].ifBlank { null },
+                    p[8].takeIf { it.isNotBlank() }?.let { PlaceCategory.valueOf(it) }, p[9].takeIf { it.isNotBlank() }?.let { ExperienceType.valueOf(it) }, p[10].toIntOrNull())
+            }.getOrNull()
+        }
+
+        internal fun encodeReasons(list: List<Reason>): String = list.joinToString(R) { listOf(it.code, it.points, it.text.replace(F, " ").replace(R, " ")).joinToString(F) }
+        internal fun decodeReasons(s: String): List<Reason> = if (s.isBlank()) emptyList() else s.split(R).mapNotNull { l ->
+            l.split(F).takeIf { it.size == 3 }?.let { Reason(it[0], it[1].toIntOrNull() ?: 0, it[2]) }
+        }
+
+        private inline fun <reified E : Enum<E>> enumOr(v: String, fallback: E): E = runCatching { enumValueOf<E>(v) }.getOrDefault(fallback)
+    }
+}

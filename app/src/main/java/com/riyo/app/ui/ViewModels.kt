@@ -106,6 +106,7 @@ object RiyoViewModels {
         initializer { LedgerViewModel(container()) }
         initializer { LifeTreeViewModel(container()) }
         initializer { PeopleViewModel(container()) }
+        initializer { LioViewModel(container()) }
     }
 
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =
@@ -363,6 +364,9 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 // ============================================================== Diagnostics (developer)
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
+    /** Lio: candidates by state and memories, counts only. */
+    val lio: StateFlow<Map<String, Int>> = kotlinx.coroutines.flow.flow { emit(c.lio.counts()) }.catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
+
     /** Life 4A: people and moments as counts only. */
     val people: StateFlow<List<Pair<String, Int>>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> com.riyo.app.domain.people.LifeMoments.diagnostics(p, m) }
         .stateIn(viewModelScope, WhileSubscribed, emptyList())

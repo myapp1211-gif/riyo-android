@@ -16,8 +16,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
         BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class,
-        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class],
-    version = 13,
+        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class, LioCandidateEntity::class, LioMemoryEntity::class],
+    version = 14,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -34,6 +34,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     abstract fun life(): LifeDao
     abstract fun people(): PeopleDao
+    abstract fun lio(): LioDao
 
     companion object {
         /**
@@ -302,7 +303,27 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+        /** v13 → v14 (Lio): possible moments and confirmed experiences. Purely additive. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS lio_candidates (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, start INTEGER NOT NULL,
+                       `end` INTEGER NOT NULL, placeKey TEXT NOT NULL, placeLabel TEXT NOT NULL, category TEXT NOT NULL, guess TEXT, strength TEXT NOT NULL,
+                       reasons TEXT NOT NULL, evidence TEXT NOT NULL, state TEXT NOT NULL, returnAfterDays INTEGER, returnNote TEXT,
+                       createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL)"""
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_lio_candidates_key ON lio_candidates (`key`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_lio_candidates_state ON lio_candidates (state)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS lio_memories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, start INTEGER NOT NULL, `end` INTEGER NOT NULL,
+                       placeKey TEXT, placeLabel TEXT, experienceType TEXT NOT NULL, category TEXT, valueTags TEXT NOT NULL, rating TEXT, repeatIntent TEXT,
+                       notes TEXT, evidenceSummary TEXT NOT NULL, confirmationSource TEXT NOT NULL, phoneActiveMin INTEGER, unlocks INTEGER,
+                       createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"""
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
 
         const val NAME = "riyo.db"
 

@@ -10,6 +10,7 @@ import com.riyo.app.ui.theme.RiyoRadius
 import com.riyo.app.ui.design.RiyoIcons
 
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.riyo.app.ui.components.AppIcon
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
@@ -93,8 +94,9 @@ fun SpioScreen(nav: Nav) {
         val busy = state.lenses.filter { it.summary.total > 0 }
         val quiet = state.lenses.filter { it.summary.total == 0 }
         items(busy.chunked(2), key = { row -> "s-" + row.joinToString { it.id } }) { row ->
-            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { l -> SpaceStatsCard(l, Modifier.weight(1f)) { nav.space(l.id) } }
+            // Both cards in a row share one height (the fixed card frame makes them equal anyway; this keeps it so at any font size).
+            Row(Modifier.padding(vertical = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { l -> SpaceStatsCard(l, Modifier.weight(1f).fillMaxHeight()) { nav.space(l.id) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }

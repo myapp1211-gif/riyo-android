@@ -205,16 +205,40 @@ internal fun SpaceLens.statLines(): List<String> =
     listOf(summary.notificationsLine) + summary.stats.map { it.text } +
         listOfNotNull(summary.attentionLine.takeIf { summary.needsAttention > 0 })
 
+/** The card's compact secondary line: this area's own stats side by side ("18 conversations · 18 people"). */
+// Non-breaking spaces inside each stat: the line wraps only between stats, never in the middle of one.
+private const val NBSP = ' '
+internal fun SpaceLens.secondaryLine(): String? = summary.stats.joinToString(" · ") { it.text.replace(' ', NBSP) }.ifEmpty { null }
+
+/** The card's attention state: "2 need attention", or "All clear" when the area has activity but nothing for you. */
+internal fun SpaceLens.attentionState(): String = if (summary.needsAttention > 0) summary.attentionLine else "All clear"
+
+/** One quiet context line: the area's volume if it isn't Smart, then its own headline ("Card payment · Tomorrow"). */
+internal fun SpaceLens.contextLine(): String? =
+    listOfNotNull(volume.takeIf { it != SpaceVolume.SMART }?.label, lens).joinToString(" · ").ifEmpty { null }
+
 /**
- * A Space card, STATS FIRST (contract §29–30): real counts lead; the Space's own headline is a quiet
- * secondary line; the 7-day pulse shows its rhythm. Activity, never message content.
+ * An area card in Spio, STATS FIRST (contract §29–30), in one fixed frame so every card in the grid
+ * has the same height whatever its data:
+ *   icon ········ 7-day bars
+ *   Name
+ *   PRIMARY (notifications today)
+ *   secondary stats, side by side (2 lines reserved)
+ *   ─────────────
+ *   ● attention state
+ *   context line (1 line reserved)
+ * Every slot reserves its lines (minLines = maxLines), so more stats never make a card taller.
+ * ACTIVITY (teal numbers, the bars) and ATTENTION (the terracotta state below the rule) stay visually
+ * apart: a busy area is not an urgent one. The bars are real: notifications per day for the last 7
+ * days, today last and solid. Counts only, never message content.
  */
 @Composable
 internal fun SpaceStatsCard(l: SpaceLens, modifier: Modifier, onOpen: () -> Unit) {
     val c = RiyoTheme.colors
     val tint = l.tint()
+    val needs = l.summary.needsAttention > 0
     RiyoSurface(modifier, onClick = onOpen, padding = PaddingValues(RiyoSpacing.m)) {
-        Column {
+        Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.Top) {
                 RiyoIconTile(l.glyph(), tint, size = 36.dp)
                 Spacer(Modifier.weight(1f))
@@ -222,12 +246,18 @@ internal fun SpaceStatsCard(l: SpaceLens, modifier: Modifier, onOpen: () -> Unit
             }
             Spacer(Modifier.height(RiyoSpacing.s))
             Text(l.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            l.statLines().forEachIndexed { i, line ->
-                com.riyo.app.ui.design.RiyoStatLine(line, numberColor = if (i == l.statLines().lastIndex && l.summary.needsAttention > 0) c.attention else c.teal)
+            com.riyo.app.ui.design.RiyoStatLine(l.summary.notificationsLine, style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(2.dp))
+            com.riyo.app.ui.design.RiyoStatLine(l.secondaryLine() ?: "", lines = 2)
+            Box(Modifier.padding(vertical = RiyoSpacing.xs).fillMaxWidth().height(1.dp).background(c.divider))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(6.dp).height(6.dp).clip(CircleShape).background(if (needs) c.attention else c.chartTrack))
+                Spacer(Modifier.width(6.dp))
+                com.riyo.app.ui.design.RiyoStatLine(l.attentionState(), numberColor = c.attention,
+                    color = if (needs) c.textSecondary else c.textMuted)
             }
-            l.lens?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp)) }
-            if (l.volume != SpaceVolume.SMART) Text(l.volume.label, style = MaterialTheme.typography.labelSmall, color = c.teal, modifier = Modifier.padding(top = 2.dp))
+            Text(l.contextLine() ?: "", style = MaterialTheme.typography.labelSmall, color = c.textMuted,
+                minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

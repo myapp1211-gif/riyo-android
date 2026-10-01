@@ -107,6 +107,6 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.21.0"
-    const val VERSION_CODE = 26
+    const val VERSION = "0.21.1"
+    const val VERSION_CODE = 27
 }

@@ -117,18 +117,28 @@ fun RiyoThreadCard(
 
 /** "14 notifications": the number carries the colour, the words stay quiet. */
 @Composable
-fun RiyoStatLine(line: String, modifier: Modifier = Modifier, numberColor: Color = RiyoTheme.colors.teal) {
-    val c = RiyoTheme.colors
-    val first = line.substringBefore(' ')
-    val numeric = first.isNotEmpty() && first.first().isDigit()
+fun RiyoStatLine(
+    line: String,
+    modifier: Modifier = Modifier,
+    numberColor: Color = RiyoTheme.colors.teal,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall,
+    color: Color = RiyoTheme.colors.textSecondary,
+    /** Lines reserved and allowed (a fixed slot, so cards in a grid keep one height). */
+    lines: Int = 1,
+) {
+    // Every count in "18 conversations · 18 people" carries the colour, not only the first.
+    val counts = Regex("""(?<=^|· )\d[\d,]*""")
     Text(
         buildAnnotatedString {
-            if (numeric) {
-                withStyle(SpanStyle(color = numberColor, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(first) }
-                append(line.removePrefix(first))
-            } else append(line)
+            var at = 0
+            counts.findAll(line).forEach { m ->
+                append(line.substring(at, m.range.first))
+                withStyle(SpanStyle(color = numberColor, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(m.value) }
+                at = m.range.last + 1
+            }
+            append(line.substring(at))
         },
-        style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
+        style = style, color = color, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier,
     )
 }
 

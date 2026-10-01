@@ -212,32 +212,36 @@ fun HomeScreen(nav: Nav) {
                 return@LazyColumn
             }
 
-            // 2. The Attention Center on the living sky.
+            // Contract §21 order: Header → Attention hero → Waiting → Quietly held → Impact → Controls.
+            // 2. Attention hero on the living sky, then what needs you now (events in progress belong to attention).
             item(key = "center") { SkyCenter(ui) { nav.to(Routes.CATCH_UP) } }
-            // 3. Life in progress: rides, parcels, trips.
             if (ui.live.isNotEmpty()) item(key = "live") { HappeningNow(ui.live) { nav.notification(it.leadId) } }
-            // 4. What needs you now.
             items(ui.urgent, key = { "u${it.lead.id}" }) { h -> Thread(h) }
-            // 5. What's coming up.
-            if (ui.upcoming.isNotEmpty()) item(key = "upcoming") { ComingUpCard(ui.upcoming) { nav.notification(it.leadId) } }
-            // 6. Waiting, not urgent (folded).
-            if (ui.waiting.isNotEmpty()) {
+            // 3. Waiting, not urgent: what's coming up (always visible), then the waiting threads (folded).
+            if (ui.waiting.isNotEmpty() || ui.upcoming.isNotEmpty()) {
                 item(key = "waiting-header") {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.medium)).clickable { waitingOpen = !waitingOpen }
+                    val canFold = ui.waiting.isNotEmpty()
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.medium))
+                        .then(if (canFold) Modifier.clickable { waitingOpen = !waitingOpen } else Modifier)
                         .padding(vertical = RiyoSpacing.xs, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Waiting, not urgent", style = MaterialTheme.typography.titleMedium, color = RiyoTheme.colors.textPrimary)
-                            Text("${ui.waiting.size} ${if (ui.waiting.size == 1) "item" else "items"} for today or later" +
-                                if (ui.learnedToWait > 0) " · ${ui.learnedToWait} you usually let wait" else "",
-                                style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary)
+                            Text(listOfNotNull(
+                                if (canFold) "${ui.waiting.size} ${if (ui.waiting.size == 1) "item" else "items"} for today or later" else null,
+                                if (ui.upcoming.isNotEmpty()) "${ui.upcoming.size} coming up" else null,
+                                if (ui.learnedToWait > 0) "${ui.learnedToWait} you usually let wait" else null,
+                            ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary)
                         }
-                        Icon(if (waitingOpen) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, if (waitingOpen) "Hide" else "Show",
+                        if (canFold) Icon(if (waitingOpen) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, if (waitingOpen) "Hide" else "Show",
                             tint = RiyoTheme.colors.textMuted)
                     }
                 }
+                if (ui.upcoming.isNotEmpty()) item(key = "upcoming") { ComingUpCard(ui.upcoming) { nav.notification(it.leadId) } }
                 if (waitingOpen) items(ui.waiting, key = { "w${it.lead.id}" }) { h -> Thread(h) }
             }
-            // 7. Riyo noticed: one proposal, one tap.
+            // 4. Quietly held (only with real held items).
+            ui.held?.let { h -> item(key = "held") { HeldCard(h) { nav.space(VirtualCategory.FILTERED) } } }
+            // One proposal slot below Held: "Riyo noticed", or else the calm-summary offer (never both).
             ui.noticed?.let { n ->
                 item(key = "noticed-${n.key}") {
                     NoticedCard(n, onAccept = {
@@ -246,7 +250,7 @@ fun HomeScreen(nav: Nav) {
                     }, onDecline = { vm.declineNoticed(n) })
                 }
             }
-            ui.digestOffer?.let { hours ->
+            if (ui.noticed == null) ui.digestOffer?.let { hours ->
                 item(key = "digest-offer") {
                     val ask = rememberNotifyPermission { granted ->
                         if (granted) { vm.enableDigest(hours); say("Calm summary on: ${com.riyo.app.domain.engine.DigestTimes.label(hours)}") }
@@ -255,11 +259,9 @@ fun HomeScreen(nav: Nav) {
                     DigestOfferCard(hours, onTurnOn = ask, onNotNow = { vm.declineDigest() })
                 }
             }
-            // 8. Held quietly (only with real held items).
-            ui.held?.let { h -> item(key = "held") { HeldCard(h) { nav.space(VirtualCategory.FILTERED) } } }
-            // 9. Attention impact (only real, non-zero facts), and Riyo checking itself.
+            // 5. Attention impact (only real, non-zero facts), and Riyo checking itself.
             if (ui.impact != null || ui.selfCheck != null) item(key = "impact") { ImpactCard(ui.impact, ui.selfCheck) }
-            // 10. Quick actions (only modes that exist).
+            // 6. Quick environment controls (only modes that exist).
             if (ui.actions.isNotEmpty()) item(key = "actions") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = RiyoSpacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {

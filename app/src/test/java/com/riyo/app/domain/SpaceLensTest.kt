@@ -73,6 +73,6 @@ class SpaceLensTest {
         val all = lenses(listOf(note(space = Category.WORK, title = "Req", event = Fixtures.event(EventType.WORK_REQUEST))))
         assertEquals(SpaceTier.QUIET, all.getValue(Category.NEWS.name).tier)
         assertNotNull(all.getValue(Category.WORK.name).lens)
-        assertTrue(SpaceLenses.overview(all.values.toList()).startsWith("1 Space needs you"))
+        assertEquals("1 notification today across 1 Space", SpaceLenses.overview(all.values.toList()))
     }
 }

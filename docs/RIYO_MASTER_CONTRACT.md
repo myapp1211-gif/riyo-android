@@ -1,0 +1,2635 @@
+# RIYO — MASTER PRODUCT & BUILD CONTRACT
+
+Version: 1.1
+
+------------------------------------------------------------
+AMENDMENTS (v1.1, 2026-10-01, decided by the owner)
+------------------------------------------------------------
+
+1. Tagline: the official mantra is "LESS NOISE. MORE LIFE."
+   (matches the app and the brand guidelines).
+2. Home hero (§23): the hero is the LIVING SKY. It follows the
+   real clock: sunrise and day in light tones, dusk, and a dark
+   OLED-friendly night with moon and stars. Calm wave movement,
+   still when the user turns animations off. No red alerts.
+3. Home order (§21): events in progress ("Happening now") belong
+   to the Attention hero area; "Coming up" (dues, appointments)
+   lives inside "Waiting, not urgent"; one proposal slot ("Riyo
+   noticed" OR the calm-summary offer, never both) sits below
+   "Quietly held".
+4. Spaces (§30): cards are stats-first in a stable order. A
+   Space's own short headline (e.g. "Card payment · Tomorrow")
+   may follow the stats as a secondary line; a 7-day pulse and
+   a volume dial (Always / Smart / Quiet) are allowed.
+5. Baseline (§67): see the current baseline note there.
+Purpose: Single Source of Truth
+Product: Riyo
+Behaviour Layer: Srio
+
+============================================================
+0. INSTRUCTION TO CLAUDE
+============================================================
+
+You are working on Riyo as a long-term product, not as a collection of unrelated feature requests.
+
+This document is the MASTER PRODUCT, UX, ARCHITECTURE, PRIVACY AND ROADMAP CONTRACT for Riyo.
+
+Before implementing ANY new feature, compare the requested work against this document.
+
+Always distinguish between:
+
+1. Already built
+2. Currently being built
+3. Agreed next
+4. Future
+5. Explicitly not planned
+6. Technically impossible or limited by Android
+
+Do not silently change the product philosophy.
+
+Do not introduce features simply because they are technically interesting.
+
+Do not optimize Riyo for engagement.
+
+Do not turn Riyo into:
+- a notification dashboard
+- a notification inbox
+- a generic AI chatbot
+- a screen-time clone
+- a productivity gamification app
+- a notification blocker
+- a cloud surveillance system
+
+If a new request conflicts with this document, STOP and explain the conflict before coding.
+
+If the requested feature is already represented somewhere in the existing architecture, reuse it instead of creating a parallel implementation.
+
+Before major implementation:
+AUDIT → PLAN → EXPLAIN CHANGES → IMPLEMENT → TEST → BUILD → DEVICE VALIDATE → DOCUMENT
+
+Never skip the audit.
+
+============================================================
+1. RIYO IN ONE SENTENCE
+============================================================
+
+"Your phone receives everything. Riyo helps you decide what deserves your attention."
+
+Core mantra:
+
+LESS NOISE. MORE LIFE.
+
+Long-term:
+
+RECLAIM YOUR ATTENTION. RECLAIM YOUR TIME.
+
+And eventually:
+
+USE TECHNOLOGY. DON'T LET TECHNOLOGY USE YOU.
+
+
+============================================================
+2. WHY RIYO EXISTS
+============================================================
+
+The modern phone has become:
+
+- communication
+- work
+- banking
+- shopping
+- entertainment
+- travel
+- navigation
+- news
+- calendar
+- payments
+- relationships
+- memory
+
+The phone receives everything.
+
+But everything does not deserve attention.
+
+The problem is not simply:
+
+"There are too many notifications."
+
+The deeper problem is:
+
+"Everything competes for human attention."
+
+Riyo exists to create a layer between digital information and human attention.
+
+Conceptually:
+
+DIGITAL LIFE
+     ↓
+PHONE
+     ↓
+INFORMATION
+     ↓
+RIYO
+     ↓
+UNDERSTANDING
+     ↓
+ATTENTION
+     ↓
+HUMAN
+
+
+============================================================
+3. WHAT RIYO IS
+============================================================
+
+Riyo is a:
+
+PERSONAL ATTENTION OS
+
+Riyo should help the user:
+
+- understand what happened
+- understand what matters
+- decide what deserves attention
+- reduce unnecessary checking
+- understand their relationship with the phone
+- reclaim time
+- become more intentional
+
+Riyo should ultimately help the user need Riyo LESS.
+
+That is an important long-term success criterion.
+
+
+============================================================
+4. WHAT RIYO IS NOT
+============================================================
+
+Riyo is NOT:
+
+- another notification inbox
+- another notification mirror
+- a generic AI assistant
+- a screen-time tracker
+- a Digital Wellbeing clone
+- a productivity leaderboard
+- a gamified habit app
+- a social network
+- a notification blocker
+- a cloud surveillance system
+- an app designed to maximize its own engagement
+
+Never optimize for:
+
+"How can we get the user to open Riyo more?"
+
+Optimize for:
+
+"How can Riyo help the user check the phone less unnecessarily?"
+
+
+============================================================
+5. THE RIYO EVOLUTION
+============================================================
+
+Riyo evolves through several fundamental questions.
+
+PHASE 1 — SEE
+
+Question:
+
+"What happened?"
+
+Riyo observes the digital world.
+
+
+PHASE 2 — ATTENTION
+
+Question:
+
+"What matters?"
+
+Riyo determines what deserves attention.
+
+
+PHASE 2B — PERSONALIZATION
+
+Question:
+
+"What matters to THIS person?"
+
+Riyo learns the user's Spaces, people, senders, conversations and preferences.
+
+
+PHASE 2C — CONTEXT
+
+Question:
+
+"Does it matter RIGHT NOW?"
+
+Riyo understands context and modes such as:
+
+- Normal
+- Work
+- Focus
+- Sleep
+- Weekend
+
+
+PHASE 2D — EVENTS / UNDERSTANDING
+
+Question:
+
+"What is actually happening?"
+
+Riyo stops treating every notification as an isolated object.
+
+It understands:
+
+- events
+- conversations
+- changes
+- updates
+- relationships between notifications
+
+
+PHASE 3 — BEHAVIOUR
+
+Question:
+
+"What am I doing with my attention?"
+
+IMPORTANT:
+
+Phase 3 is about HUMAN BEHAVIOUR.
+
+It is NOT about Riyo's software behaviour.
+
+Srio is the Behaviour experience.
+
+
+PHASE 4 — ASSISTANCE
+
+Question:
+
+"What can Riyo help me do next?"
+
+
+FUTURE ACTION LAYER
+
+Question:
+
+"Can Riyo help me actually do it?"
+
+Only with explicit user permission and within Android's technical/security limits.
+
+
+============================================================
+6. CORE RIYO LOOP
+============================================================
+
+The complete long-term intelligence loop is:
+
+OBSERVE
+   ↓
+UNDERSTAND
+   ↓
+CATEGORIZE
+   ↓
+DETECT SIGNIFICANCE
+   ↓
+DETECT EVENT
+   ↓
+DETERMINE URGENCY
+   ↓
+ATTENTION
+   ↓
+USER DECISION
+   ↓
+LEARN
+   ↓
+BEHAVIOUR
+   ↓
+SUGGEST
+   ↓
+USER DECISION
+   ↓
+ACTION
+   ↓
+OUTCOME
+   ↓
+LEARN
+
+
+============================================================
+7. CURRENT TECHNICAL FOUNDATION
+============================================================
+
+Current core technology:
+
+- Native Android
+- Kotlin
+- Jetpack Compose
+- Material 3
+- Room
+- DataStore
+- NotificationListenerService
+
+For Phase 3 Behaviour:
+
+- UsageStatsManager
+- UsageEvents
+- other Android APIs only where justified
+
+Architecture should remain modular.
+
+Conceptual pipeline:
+
+Android Notification
+        ↓
+NotificationListenerService
+        ↓
+RawNotification
+        ↓
+Ingest Policy
+        ↓
+Text Signals
+        ↓
+Classifier
+        ↓
+Space
+        ↓
+Sender / Person
+        ↓
+Conversation / Thread
+        ↓
+Message Intelligence
+        ↓
+Event Extractor
+        ↓
+Event Intelligence
+        ↓
+Priority Engine
+        ↓
+Context
+        ↓
+Attention Planner
+        ↓
+Home / Spaces / History
+        ↓
+Learning
+        ↓
+Behaviour / Srio
+        ↓
+Assistance
+        ↓
+Action
+
+
+============================================================
+8. ARCHITECTURAL PRINCIPLE
+============================================================
+
+Intelligence components must remain replaceable.
+
+The architecture should allow future improvements such as:
+
+- better deterministic rules
+- on-device ML
+- on-device LLM/model
+- better multilingual understanding
+
+without rewriting the entire application.
+
+Do not couple UI directly to notification parsing.
+
+Do not put business logic inside Compose screens.
+
+Do not create duplicated classification logic in different screens.
+
+
+============================================================
+9. PRIVACY IS A CORE PRODUCT PRINCIPLE
+============================================================
+
+Riyo is privacy-first.
+
+Default principle:
+
+Riyo may UNDERSTAND private information without automatically DISPLAYING private information.
+
+Processing should remain local wherever possible.
+
+Do not introduce:
+
+- cloud notification processing
+- cloud message storage
+- unnecessary analytics
+- remote behavioural tracking
+- raw message telemetry
+
+without explicit approval.
+
+The app should remain local-first.
+
+No Internet permission should be introduced unless explicitly approved.
+
+
+============================================================
+10. PRIVACY-FIRST UI
+============================================================
+
+Collapsed and overview UI must NOT expose private message content.
+
+Do not show:
+
+- raw WhatsApp messages
+- raw SMS bodies
+- email bodies
+- OTPs
+- sensitive transaction descriptions
+- private URLs
+- sensitive phone numbers
+- live-location content
+- private notification previews
+
+Instead show:
+
+APP
+PERSON / SENDER
+THREAD COUNT
+PRIORITY
+TIME
+WHY IT MATTERS
+
+Example:
+
+BAD:
+
+WhatsApp
+Mom
+"Where are you? Call me urgently."
+
+GOOD:
+
+WhatsApp
+Mom
+2 new messages
+Important
+6:41 PM
+
+The user intentionally opens the thread to reveal private content.
+
+Privacy must apply to:
+
+- Home
+- Spaces
+- Space cards
+- collapsed threads
+- dashboards
+- summaries
+- diagnostics
+- reports
+
+
+============================================================
+11. THREAD-FIRST MODEL
+============================================================
+
+This is a CORE product requirement.
+
+Do NOT present every notification as a separate attention card when multiple notifications belong to the same sender/conversation.
+
+Conceptual model:
+
+APP
+ ↓
+PERSON / SENDER
+ ↓
+CONVERSATION / THREAD
+ ↓
+MESSAGES
+ ↓
+EVENT
+ ↓
+ATTENTION
+
+Thread resolution should prefer:
+
+1. App + conversation identity
+2. App + Android notification group/conversation metadata
+3. App + sender
+4. Individual notification fallback
+
+Example:
+
+BAD:
+
+WhatsApp
+Mom
+Message 1
+
+WhatsApp
+Mom
+Message 2
+
+WhatsApp
+Mom
+Message 3
+
+WhatsApp
+Mom
+Message 4
+
+GOOD:
+
+WhatsApp
+
+Mom
+4 new messages
+Important
+6:41 PM
+
+ONE THREAD.
+
+Underlying notifications may remain individually stored.
+
+Thread grouping is primarily a presentation/aggregation layer.
+
+Do not destroy individual notification history.
+
+Do not destroy event intelligence.
+
+Do not destroy lifecycle state.
+
+Do not merge unrelated events simply because they came from the same sender.
+
+
+============================================================
+12. ATTENTION MODEL
+============================================================
+
+Riyo separates:
+
+ATTENTION
+What currently deserves attention.
+
+HISTORY
+What happened.
+
+HANDLED
+The user dealt with it.
+
+DISMISSED
+The user said it does not deserve attention.
+
+EXPIRED
+The useful time has passed.
+
+Current lifecycle:
+
+OPEN
+HANDLED
+DISMISSED
+EXPIRED
+
+Do not casually introduce new lifecycle states such as:
+
+- READ
+- QUIET
+- HIDDEN
+- IGNORED
+
+Those may be UI/policy concepts, not lifecycle states.
+
+
+============================================================
+13. ATTENTION LIFECYCLE
+============================================================
+
+OPEN:
+Unresolved.
+
+HANDLED:
+User dealt with it.
+
+DISMISSED:
+User explicitly said it is not important.
+
+EXPIRED:
+Its useful time has passed.
+
+No state should delete the underlying notification.
+
+User decisions must remain stronger than automatic expiry where applicable.
+
+
+============================================================
+14. ATTENTION BUCKETS
+============================================================
+
+Riyo uses:
+
+NOW
+TODAY
+LATER
+
+
+NOW:
+
+Requires attention now.
+
+
+TODAY:
+
+Important today but not immediately urgent.
+
+
+LATER:
+
+Relevant but can wait.
+
+
+============================================================
+15. NOW FLOOD PROTECTION
+============================================================
+
+Riyo must NOT become another anxiety machine.
+
+Normal NOW capacity:
+
+MAXIMUM 3 ITEMS.
+
+Safety-critical items remain protected.
+
+Other urgent items are ordered by urgency.
+
+Overflow moves to the top of TODAY.
+
+Nothing important should silently disappear.
+
+Safety-critical examples include:
+
+- suspicious transaction
+- failed payment
+- security/account alert
+
+
+============================================================
+16. PRIORITY ENGINE
+============================================================
+
+Priority must remain explainable.
+
+Potential factors:
+
+- Space
+- Safety
+- Financial
+- Event
+- Time sensitivity
+- Work / people
+- Noise
+- Frequency
+- Time of day
+- Learned behaviour
+- User rules
+
+Then:
+
+OTP CAP
+↓
+USER RULES
+↓
+SAFETY FLOOR
+
+Never expose a raw score as the primary user experience.
+
+Users should see:
+
+"Why is this here?"
+
+rather than:
+
+"Priority = 72."
+
+
+============================================================
+17. WHY RIYO SHOWED THIS
+============================================================
+
+Every surfaced item should eventually be explainable.
+
+Examples:
+
+"Payment is due tomorrow."
+
+"Mom sent you a message."
+
+"Your driver is arriving."
+
+"This is important because you marked this sender as priority."
+
+"This normally matters to you during work hours."
+
+Do not create mysterious AI decisions.
+
+
+============================================================
+18. USER RULE PRECEDENCE
+============================================================
+
+Space precedence:
+
+Per-item override
+↓
+Sender Space rule
+↓
+App Space rule
+↓
+System classifier
+
+
+Priority precedence:
+
+Space base
+↓
+Scoring factors
+↓
+Learned behaviour
+↓
+OTP cap
+↓
+User Mute / Prioritize
+↓
+Safety floor
+
+Most specific user rule wins where applicable.
+
+User rules must not silently disappear.
+
+Safety floor remains protected according to the established policy.
+
+
+============================================================
+19. QUIET VS IGNORE
+============================================================
+
+These are different concepts.
+
+QUIET:
+
+Riyo continues collecting/understanding the notification but does not bring it into immediate attention.
+
+DON'T COLLECT / IGNORE:
+
+The user explicitly asks Riyo not to process/capture the source according to the applicable privacy policy.
+
+Do NOT create "QUIET" as a fake attention lifecycle state.
+
+
+============================================================
+20. HOME
+============================================================
+
+HOME = ATTENTION.
+
+Home should answer:
+
+"Do I need to do anything right now?"
+
+Home should NOT become:
+
+- notification history
+- Spaces dashboard
+- screen-time dashboard
+- data dump
+
+
+============================================================
+21. HOME FINAL DIRECTION
+============================================================
+
+Top-to-bottom:
+
+HEADER
+↓
+ATTENTION HERO
+(+ "Happening now": events in progress — amended v1.1)
+↓
+WAITING / NOT URGENT
+(+ "Coming up": dues and appointments — amended v1.1)
+↓
+QUIETLY HELD
+(+ one proposal slot: "Riyo noticed" or the calm-summary offer — amended v1.1)
+↓
+ATTENTION IMPACT
+↓
+QUICK ENVIRONMENT CONTROLS
+
+
+============================================================
+22. HOME HEADER
+============================================================
+
+Header may contain:
+
+- greeting
+- current mode
+- mode switcher
+- history/activity
+- protection status
+
+Keep it calm.
+
+Do not overload the header with controls.
+
+
+============================================================
+23. HOME HERO
+============================================================
+
+QUIET STATE:
+
+"All clear"
+
+"Nothing needs your attention right now."
+
+Secondary information can say:
+
+"1 item is waiting, nothing urgent."
+
+The hero should feel alive.
+
+Visual direction (amended v1.1: the LIVING SKY):
+
+- follows the real clock: sunrise and day in light tones, dark OLED-friendly night
+- soft gradient
+- ambient glow
+- subtle radial aura
+- calm wave/ring movement
+- subtle breathing animation
+- no aggressive motion
+- no bright red alert treatment
+
+The visual should communicate:
+
+"You are safe. Everything is under control."
+
+
+============================================================
+24. HOME ACTIVE STATE
+============================================================
+
+If something genuinely requires attention:
+
+Show the important thread/event.
+
+Example:
+
+Payment
+Needs your attention
+Due today
+
+OR:
+
+WhatsApp
+Mom
+2 new messages
+Important
+
+Do not automatically expose private message content.
+
+
+============================================================
+25. HOME WAITING STATE
+============================================================
+
+Use:
+
+"Waiting, not urgent"
+
+Example:
+
+"1 item for today or later"
+
+This prevents the user from feeling that everything is urgent.
+
+
+============================================================
+26. QUIETLY HELD / NOISE BUFFER
+============================================================
+
+Riyo may show something like:
+
+"238 items held quietly"
+
+But only when this number has a real, defined meaning.
+
+Do not fabricate numbers.
+
+Do not call something "blocked" if Android did not actually block it.
+
+Use accurate language:
+
+- held quietly
+- kept out of attention
+- filtered from attention
+- waiting for review
+
+
+============================================================
+27. HOME ATTENTION IMPACT
+============================================================
+
+Eventually Home may show:
+
+- attention protected
+- notifications held quietly
+- time reclaimed
+- focus protected
+- meaningful interruptions avoided
+
+BUT:
+
+Do not calculate "time saved" merely because a notification was filtered.
+
+Reclaimed time must eventually be based on actual behavioural evidence.
+
+No fake metrics.
+
+
+============================================================
+28. HOME QUICK ENVIRONMENT CONTROLS
+============================================================
+
+Potential controls:
+
+- Focus
+- Wind down
+- Pause distractions
+- Focus Block
+- contextual mode
+
+Examples:
+
+[ 45m Focus ]
+[ Wind Down ]
+[ Pause Social ]
+
+Active modes should have a clear visual state.
+
+Only show controls that actually function.
+
+
+============================================================
+29. SPACES
+============================================================
+
+SPACES = DIGITAL LIFE.
+
+Spaces answer:
+
+"What is happening across my digital life?"
+
+They do NOT answer:
+
+"What needs my attention right now?"
+
+Core Spaces:
+
+- Money
+- Work
+- Personal
+- Social
+- Shopping
+- Entertainment
+- Travel
+- Calendar
+- News
+
+Future possibilities:
+
+- Family
+- Health
+- Learning
+- Investments
+- Custom Spaces
+- Other
+
+
+============================================================
+30. SPACES MUST BE STATS-FIRST
+============================================================
+
+Do NOT expose individual message content on Space overview cards.
+
+Example:
+
+Money
+8 notifications
+3 transactions
+1 needs attention
+
+Work
+14 notifications
+5 conversations
+2 need attention
+
+Shopping
+9 notifications
+4 orders
+1 delivery
+
+Personal
+18 notifications
+5 conversations
+2 need attention
+
+Spaces are about activity and statistics.
+
+Home is about attention.
+
+
+============================================================
+31. SPACE DETAIL
+============================================================
+
+Space Detail can contain:
+
+- summary
+- attention
+- activity
+- events
+- conversations
+- statistics
+- people
+- rules/settings where appropriate
+
+Still privacy-first.
+
+Do not expose sensitive content in summary cards.
+
+
+============================================================
+32. CUSTOM SPACES
+============================================================
+
+Future capability:
+
+Users can create custom Spaces.
+
+Examples:
+
+- Family
+- Investments
+- Side Business
+- Freelance
+- College
+- Fitness
+- Personal Projects
+
+Custom Spaces must integrate with:
+
+- classification
+- rules
+- learning
+- statistics
+- attention
+
+
+============================================================
+33. PEOPLE / SENDER / CONVERSATION
+============================================================
+
+Riyo must understand:
+
+APP ≠ PERSON ≠ CONVERSATION
+
+Example:
+
+WhatsApp:
+
+Mom
+Work Group
+College Group
+Business Contact
+
+These must not automatically receive the same treatment.
+
+
+============================================================
+34. MESSAGE INTELLIGENCE
+============================================================
+
+Message content may influence attention.
+
+Examples:
+
+Work group:
+"Good morning"
+→ Normal
+
+Work group:
+"Please review the proposal."
+→ Important / TODAY
+
+Work group:
+"Client meeting moved to 3 PM."
+→ Important / NOW
+
+College group:
+"Anyone coming for cricket?"
+→ Normal / Low
+
+College group:
+"Tomorrow's exam moved to 9 AM."
+→ Important
+
+Groups must NOT automatically be treated as low priority.
+
+Message content, sender, conversation, time and event context matter.
+
+
+============================================================
+35. APP-LEVEL DEFAULTS
+============================================================
+
+Eventually users can configure an app's default treatment:
+
+PRIORITY
+NORMAL
+LOW / QUIET
+IGNORE / DON'T COLLECT
+
+These are defaults, NOT absolute truth.
+
+More specific intelligence can override app defaults.
+
+Conceptually:
+
+APP
+↓
+SENDER
+↓
+CONVERSATION
+↓
+MESSAGE
+↓
+EVENT
+
+Safety remains protected.
+
+
+============================================================
+36. CONTEXT MODES
+============================================================
+
+Future modes:
+
+NORMAL
+WORK
+FOCUS
+SLEEP
+WEEKEND
+
+Context changes attention treatment.
+
+It should NOT fundamentally rewrite classification.
+
+Example:
+
+WhatsApp message:
+
+Normal:
+Important
+
+Focus:
+Held unless urgent
+
+Sleep:
+Held unless safety-critical
+
+Do not automatically control Android DND unless technically supported and explicitly approved.
+
+
+============================================================
+37. EVENT INTELLIGENCE
+============================================================
+
+This is a major future layer.
+
+Riyo should understand:
+
+"What is actually happening?"
+
+Instead of treating every notification as an isolated object.
+
+Example:
+
+Uber:
+
+Promo
+→ Low
+
+Ride booked
+→ Useful
+
+Driver assigned
+→ Important
+
+Driver arriving
+→ NOW
+
+Trip completed
+→ Normal
+
+
+============================================================
+38. EVENT LINKING
+============================================================
+
+Future:
+
+ONE EVENT can have many notifications.
+
+Example:
+
+Amazon:
+
+Order placed
+↓
+Shipped
+↓
+Out for delivery
+↓
+Delivered
+
+This should become:
+
+ONE EVENT
+
+not four unrelated attention items.
+
+Event state must be separate from notification lifecycle.
+
+
+============================================================
+39. EVENT LEDGER
+============================================================
+
+Long-term Riyo should maintain an event model.
+
+Events can:
+
+- start
+- update
+- change
+- complete
+- expire
+- cancel
+
+Examples:
+
+- payment
+- delivery
+- flight
+- trip
+- meeting
+- appointment
+- subscription
+- order
+- bill
+
+This becomes the bridge:
+
+NOTIFICATION
+→ EVENT
+→ ATTENTION
+
+
+============================================================
+40. HISTORY
+============================================================
+
+History answers:
+
+"What happened?"
+
+It can include:
+
+- handled
+- dismissed
+- expired
+- completed events
+- previous attention items
+
+History should not compete with Home.
+
+
+============================================================
+41. DIGEST
+============================================================
+
+Digest was part of the earlier product.
+
+However, Home is now the primary Attention surface.
+
+A future Digest should NOT simply duplicate Home.
+
+If retained, it should summarize held activity intelligently.
+
+Example:
+
+"You had 42 non-urgent notifications today. Nothing required immediate attention."
+
+Digest should be useful, not another inbox.
+
+
+============================================================
+42. LEARNING
+============================================================
+
+Riyo should learn from:
+
+- Not important
+- Handled
+- Move to Space
+- priority changes
+- repeated decisions
+- sender behaviour
+- conversation behaviour
+
+But:
+
+LEARNING MUST NOT SILENTLY TAKE CONTROL.
+
+After repeated behaviour:
+
+"You usually move messages from this sender to Work. Make this permanent?"
+
+User explicitly accepts.
+
+Only then create a permanent rule.
+
+
+============================================================
+43. PERSONAL ATTENTION PROFILE
+============================================================
+
+Long-term Riyo should understand:
+
+- important people
+- important senders
+- important conversations
+- important apps
+- important Spaces
+- important times
+- common distractions
+- work patterns
+- attention patterns
+
+But the user remains the authority.
+
+
+============================================================
+44. PHASE 3 — SRIO
+============================================================
+
+Srio = Behaviour.
+
+This is about HUMAN BEHAVIOUR.
+
+It is NOT:
+
+"Riyo's behaviour."
+
+The question is:
+
+"What are you doing with your attention?"
+
+
+============================================================
+45. PHASE 3 PHILOSOPHY
+============================================================
+
+The phone has become part of daily life.
+
+Screen time alone is not enough.
+
+Two people can spend five hours on a phone with completely different behaviour.
+
+One may be:
+
+- working
+- learning
+- communicating
+- navigating
+
+Another may be:
+
+- repeatedly checking
+- context switching
+- reacting to notifications
+- losing focus
+
+Therefore:
+
+SCREEN TIME ALONE IS INSUFFICIENT.
+
+Srio should be a MIRROR, not a judge.
+
+COACH, not controller.
+
+GUIDE, not dictator.
+
+
+============================================================
+46. SRIO CORE LOOP
+============================================================
+
+OBSERVE
+↓
+UNDERSTAND
+↓
+MEASURE
+↓
+IDENTIFY PATTERN
+↓
+EXPLAIN
+↓
+SUGGEST
+↓
+USER DECIDES
+↓
+CHANGE BEHAVIOUR
+↓
+MEASURE RESULT
+↓
+LEARN
+
+
+============================================================
+47. PHASE 3A — MEASUREMENT FOUNDATION
+============================================================
+
+Start with measurement.
+
+Potential Android sources:
+
+- UsageStatsManager
+- UsageEvents
+- NotificationListenerService
+- screen/device state where available
+- Riyo notification data
+- Riyo Spaces
+- Riyo modes
+
+Do NOT jump directly to AI insights.
+
+First create trustworthy measurement.
+
+
+============================================================
+48. SRIO MEASUREMENTS
+============================================================
+
+Eventually measure:
+
+PHONE USAGE
+- screen time
+- app usage
+- sessions
+
+CHECKING
+- phone checks where measurable
+- notification-linked checks
+- repeated checking
+
+BEHAVIOUR
+- app switching
+- context switching
+- time of day
+- weekday/weekend differences
+
+ATTENTION
+- focus periods
+- interruptions
+- notification-driven usage
+
+
+============================================================
+49. INTENTIONAL VS UNPLANNED USAGE
+============================================================
+
+Do not arbitrarily label usage:
+
+"productive"
+
+"unproductive"
+
+"wasted"
+
+Only infer intentional/unplanned behaviour when evidence supports it.
+
+Use uncertainty and confidence.
+
+
+============================================================
+50. PERSONAL BASELINE
+============================================================
+
+Riyo compares:
+
+USER VS USER
+
+Never:
+
+USER VS EVERYONE ELSE
+
+Separate:
+
+- weekday baseline
+- weekend baseline
+
+If there is insufficient history:
+
+"Your picture is still forming."
+
+Do not manufacture a baseline.
+
+
+============================================================
+51. SRIO UI
+============================================================
+
+Long-term Srio should contain:
+
+TODAY
+↓
+ATTENTION RHYTHM
+↓
+WHERE TIME WENT
+↓
+PATTERNS
+↓
+INSIGHTS
+↓
+PROGRESS
+
+Potential metrics:
+
+- screen time
+- sessions
+- checks
+- notification-linked checks
+- context switches
+- focus periods
+- app usage
+- repeated checking
+- time of day
+
+
+============================================================
+52. SRIO INSIGHTS
+============================================================
+
+Example:
+
+Observed:
+
+18 WhatsApp checks between 9 PM and 11 PM.
+
+Pattern:
+
+Most sessions were under 2 minutes.
+
+Insight:
+
+"You tend to make repeated short checks during this period."
+
+Suggestion:
+
+"Want to keep non-urgent notifications quiet during this period?"
+
+User decides.
+
+Never present unsupported conclusions.
+
+
+============================================================
+53. CORRELATION ≠ CAUSATION
+============================================================
+
+Riyo must distinguish observation from inference.
+
+Do not say:
+
+"WhatsApp caused you to lose 40 minutes."
+
+Prefer:
+
+"You often opened WhatsApp shortly after receiving a notification."
+
+Evidence first.
+
+
+============================================================
+54. RECLAIMED TIME
+============================================================
+
+Long-term goal:
+
+Not simply LESS PHONE.
+
+Instead:
+
+MORE INTENTIONAL LIFE.
+
+Potential future output:
+
+"47 minutes reclaimed."
+
+But only when supported by actual behavioural evidence.
+
+The conceptual chain:
+
+PHONE TIME
+↓
+ATTENTION
+↓
+BEHAVIOUR
+↓
+RECLAIMED TIME
+↓
+REAL-LIFE OUTCOME
+
+
+============================================================
+55. REWARD PHILOSOPHY
+============================================================
+
+Do NOT reward the user for opening Riyo.
+
+Reward:
+
+- intentional behaviour
+- reclaimed attention
+- focus
+- real-world progress
+
+Possible concepts:
+
+- Attention Streak
+- Morning Shield
+- Focus Builder
+- Night Protector
+- Time Reclaimer
+
+Avoid:
+
+- endless points
+- leaderboards
+- aggressive streak pressure
+- guilt
+- excessive notifications
+- dopamine loops
+
+Ultimate reward:
+
+THE USER NEEDS RIYO LESS.
+
+
+============================================================
+56. PHONE IS INPUT, LIFE IS OUTPUT
+============================================================
+
+The fundamental Behaviour model:
+
+PHONE
+↓
+ATTENTION
+↓
+BEHAVIOUR
+↓
+TIME
+↓
+HABITS
+↓
+REAL LIFE
+
+Riyo should eventually measure outcomes, not only usage.
+
+
+============================================================
+57. HINGLISH / MULTILINGUAL INTELLIGENCE
+============================================================
+
+Future capability:
+
+Understand real-world notification language.
+
+Examples:
+
+"kal meeting 3 baje hai"
+
+"bhai payment kar dena"
+
+"aaj delivery aa jayegi"
+
+"kitne baje aa raha hai?"
+
+Eventually support multilingual signals.
+
+Do not prioritize this ahead of the core architecture.
+
+
+============================================================
+58. REMINDERS
+============================================================
+
+Future:
+
+EVENT
+↓
+DUE DATE
+↓
+REMINDER DECISION
+↓
+USER APPROVAL
+↓
+RIYO NOTIFICATION
+
+Example:
+
+"Your credit card payment is due tomorrow."
+
+Potential future:
+
+"Want me to remind you at 7 PM?"
+
+Keep reminders sparse and useful.
+
+
+============================================================
+59. RIYO-GENERATED NOTIFICATIONS
+============================================================
+
+Eventually Riyo becomes proactive.
+
+Example:
+
+RIYO
+
+"Your electricity bill is due tomorrow.
+
+You usually handle it in the evening."
+
+But Riyo must NOT become another notification spam source.
+
+Riyo-generated notifications should be:
+
+- useful
+- sparse
+- contextual
+- explainable
+- user-controlled
+
+
+============================================================
+60. ACTION LAYER
+============================================================
+
+Future:
+
+UNDERSTAND
+↓
+DECIDE
+↓
+ACT
+
+Potential actions:
+
+- open app
+- open deep link
+- open calendar
+- open booking
+- open navigation
+- create reminder
+- prepare response
+- execute approved workflows
+
+Never assume Riyo can:
+
+- approve payments
+- approve UPI requests
+- send risky replies
+- perform sensitive actions automatically
+
+User control is mandatory.
+
+
+============================================================
+61. SETTINGS
+============================================================
+
+SETTINGS = CONTROL.
+
+Primary areas:
+
+ATTENTION
+- priorities
+- Spaces
+- people
+- conversations
+- rules
+- quiet periods
+- modes
+
+BEHAVIOUR
+- measurement
+- Usage Access
+- history
+- experiments
+- clear Behaviour data
+
+PRIVACY
+- Notification Access
+- sensitive content
+- retention
+- data control
+- Don't collect
+- erase/clear controls
+
+APPEARANCE
+- theme
+- display
+- navigation
+
+DATA & STORAGE
+- history
+- retention
+- export/delete where supported
+
+DIAGNOSTICS
+- validation
+- pipeline counts
+- privacy-safe metrics
+
+ABOUT
+- version
+- product philosophy
+- Android limitations
+
+
+============================================================
+62. ANDROID REALITY
+============================================================
+
+Riyo must never claim capabilities Android does not provide.
+
+NotificationListenerService:
+
+- sees notifications after they are posted
+- cannot reliably stop original sound/vibration
+
+OTP:
+
+- Android may redact sensitive content
+
+UPI:
+
+- Riyo cannot independently approve payments
+
+Replies:
+
+- Riyo cannot assume every application supports replying
+
+Screen time:
+
+- Usage Access is required for UsageStats
+
+OEM:
+
+- battery management may affect notification listening
+
+Do not design product promises around capabilities that are unavailable.
+
+
+============================================================
+63. DO NOT DO THESE THINGS
+============================================================
+
+Never:
+
+- fake metrics
+- fake behavioural insights
+- expose private messages
+- call filtering "blocking" when Android did not block it
+- claim notification filtering equals reclaimed time
+- make everything urgent
+- use bright red anxiety counters everywhere
+- create endless dashboards
+- create features simply because UI space is available
+- silently change user rules
+- silently create permanent learned rules
+- create addictive gamification
+- turn Riyo into a generic AI chatbot
+- introduce cloud processing without approval
+- sacrifice privacy for intelligence
+
+
+============================================================
+64. PRODUCT NAVIGATION
+============================================================
+
+The primary product navigation is:
+
+HOME
+SPACES
+SRIO
+SETTINGS
+
+
+HOME
+= Attention
+
+SPACES
+= Digital Life
+
+SRIO
+= Behaviour
+
+SETTINGS
+= Control
+
+
+============================================================
+65. FINAL PRODUCT MODEL
+============================================================
+
+                RIYO
+                  |
+        +---------+---------+
+        |         |         |
+    ATTENTION  ACTIVITY  BEHAVIOUR
+        |         |         |
+       HOME     SPACES     SRIO
+        |         |         |
+        +---------+---------+
+                  |
+               CONTROL
+                  |
+               SETTINGS
+
+
+Behind the UI:
+
+NOTIFICATIONS
+      ↓
+UNDERSTANDING
+      ↓
+PEOPLE / CONVERSATIONS
+      ↓
+EVENTS
+      ↓
+ATTENTION
+      ↓
+BEHAVIOUR
+      ↓
+ASSISTANCE
+      ↓
+ACTION
+
+
+============================================================
+66. DEVELOPMENT PHASES
+============================================================
+
+PHASE 1 — SEE
+
+Question:
+"What happened?"
+
+Build:
+
+- notification capture
+- basic classification
+- Spaces
+- basic events
+- priority foundation
+- privacy foundation
+
+STATUS:
+DONE
+
+
+------------------------------------------------------------
+
+PHASE 2 — ATTENTION
+
+Question:
+"What matters?"
+
+Build:
+
+- NOW
+- TODAY
+- LATER
+- priority engine
+- reason codes
+- attention lifecycle
+- learning foundation
+- user rules
+- Space organization
+- Home
+- History
+- privacy
+
+STATUS:
+CORE IMPLEMENTED
+
+
+------------------------------------------------------------
+
+PHASE 2B — PERSONALIZATION
+
+Question:
+"What matters to me?"
+
+Build:
+
+- Custom Spaces
+- Move to Space
+- app rules
+- sender rules
+- conversation rules
+- personal priority
+- learned preferences
+- corrections
+- explicit confirmation before permanent learned rules
+
+
+------------------------------------------------------------
+
+PHASE 2C — CONTEXT + MESSAGE INTELLIGENCE
+
+Question:
+"Does it matter right now?"
+
+Build:
+
+- sender intelligence
+- person intelligence
+- conversation intelligence
+- message intelligence
+- app defaults
+- context modes
+- Normal
+- Work
+- Focus
+- Sleep
+- Weekend
+- quiet collection
+- Uber-style event intelligence
+- WhatsApp-style conversation intelligence
+
+
+------------------------------------------------------------
+
+PHASE 2D — EVENT INTELLIGENCE
+
+Question:
+"What is actually happening?"
+
+Build:
+
+- event linking
+- event state
+- event updates
+- event lifecycle
+- cross-notification event grouping
+- event ledger foundation
+- improved explanations
+
+
+------------------------------------------------------------
+
+PHASE 3A — BEHAVIOUR MEASUREMENT
+
+Question:
+"What am I doing with my attention?"
+
+Build:
+
+- UsageStats
+- screen time
+- app usage
+- sessions
+- baseline
+- phone checks where measurable
+- notification interactions
+- notification-linked checks
+- time of day
+- weekday/weekend
+- attention timeline
+
+
+------------------------------------------------------------
+
+PHASE 3B — BEHAVIOUR INTELLIGENCE
+
+Question:
+"What patterns are emerging?"
+
+Build:
+
+- repeated checking
+- context switching
+- notification-driven behaviour
+- focus interruptions
+- behavioural patterns
+- confidence
+- explainable insights
+- user corrections
+- behaviour experiments
+
+
+------------------------------------------------------------
+
+PHASE 3C — BEHAVIOUR CHANGE
+
+Question:
+"What can I change?"
+
+Build:
+
+- goals
+- experiments
+- suggestions
+- reclaimed time
+- progress
+- real-life outcomes
+- longitudinal learning
+
+
+------------------------------------------------------------
+
+PHASE 4 — ASSISTANCE
+
+Question:
+"What can Riyo help me with?"
+
+Build:
+
+- reminders
+- proactive summaries
+- Riyo-generated notifications
+- contextual suggestions
+- next-best-action suggestions
+
+
+------------------------------------------------------------
+
+PHASE 5 — ACTION
+
+Question:
+"Can Riyo help me do it?"
+
+Build where technically and safely possible:
+
+- deep links
+- app opening
+- calendar actions
+- navigation
+- reminders
+- prepared replies
+- approved workflows
+- controlled action execution
+
+
+============================================================
+67. CURRENT VALIDATED BASELINE
+============================================================
+CURRENT BASELINE (amended v1.1, 2026-10-01):
+
+Riyo 0.15.1 · Room v10 · 573 unit/Robolectric tests, 0 failures.
+The text below records the historical Phase 2 baseline.
+
+The validated Phase 2 baseline is:
+
+Riyo 0.3.0
+
+Current technical baseline includes:
+
+- Room v3
+- Attention lifecycle
+- OTP lifecycle
+- NOW flood guard
+- Home attention model
+- reason/explanation system
+- Space summaries
+- Attention vs History
+- Move to Space
+- personal learning foundation
+- diagnostics
+- migration safety
+
+Validation baseline:
+
+135 tests run
+134 passed
+0 failed
+1 skipped opt-in real-device migration test
+
+The real device migration preserved the existing notification data.
+
+Do NOT break this baseline casually.
+
+Any schema changes must use additive migration unless there is an explicitly reviewed reason otherwise.
+
+
+============================================================
+68. WHAT PHASE 2 DELIBERATELY DID NOT IMPLEMENT
+============================================================
+
+These were deliberately left for future phases:
+
+- Custom Spaces
+- Work / Focus / Sleep / Weekend modes
+- DND control
+- multi-notification event linking
+- reminders
+- Riyo-generated notifications
+- Hinglish / multilingual signals
+- on-device AI
+- action execution
+- long-term event ledger
+
+These are NOT forgotten.
+
+They are roadmap items.
+
+
+============================================================
+69. CURRENT BUILD REVIEW CHECKLIST
+============================================================
+
+Before saying a feature is complete, verify:
+
+ARCHITECTURE
+[ ] Fits existing architecture
+[ ] No duplicated domain logic
+[ ] No unnecessary coupling
+
+PRODUCT
+[ ] Supports the Riyo North Star
+[ ] Belongs to the correct phase
+[ ] Does not duplicate another screen
+
+PRIVACY
+[ ] No private content leaked
+[ ] No raw message content in overview UI
+[ ] No unnecessary telemetry
+[ ] Sensitive information handled correctly
+
+ATTENTION
+[ ] Correct lifecycle
+[ ] Correct NOW/TODAY/LATER behaviour
+[ ] Correct precedence
+[ ] No accidental urgency inflation
+
+THREADS
+[ ] Related notifications group correctly
+[ ] Underlying notifications remain available
+[ ] Event relationships are preserved
+
+SPACES
+[ ] Stats-first
+[ ] No unnecessary message previews
+[ ] Space-specific statistics are real
+
+BEHAVIOUR
+[ ] Metrics are based on real measurements
+[ ] No fake insights
+[ ] No unsupported causation claims
+[ ] User remains in control
+
+ANDROID
+[ ] Capability is actually supported
+[ ] Limitations documented
+[ ] No false product promise
+
+DATABASE
+[ ] Migration considered
+[ ] Existing data preserved
+[ ] Tests added
+
+UI
+[ ] Calm
+[ ] Privacy-safe
+[ ] No unnecessary visual clutter
+[ ] No anxiety-driven design
+[ ] No fake metrics
+
+TESTING
+[ ] Unit tests
+[ ] Integration tests where needed
+[ ] Build succeeds
+[ ] Real-device validation
+[ ] Regression check
+
+DOCUMENTATION
+[ ] Implementation documented
+[ ] Known limitations documented
+[ ] Future work documented
+
+
+============================================================
+70. RIYO ALIGNMENT CHECK
+============================================================
+
+Before every major phase or feature, Claude MUST answer:
+
+1. What original Riyo principle does this support?
+
+2. Which phase does it belong to?
+
+3. Was it already planned?
+
+4. Is it already implemented somewhere?
+
+5. What existing architecture can be reused?
+
+6. Does it introduce a new domain concept?
+
+7. Does it affect privacy?
+
+8. Does it affect the attention lifecycle?
+
+9. Does it affect Spaces?
+
+10. Does it affect Threads / Conversations?
+
+11. Does it affect Behaviour / Srio?
+
+12. Does Android actually support it?
+
+13. Does it require a database migration?
+
+14. What tests are required?
+
+15. What real-device validation is required?
+
+16. Does it move Riyo closer to:
+
+LESS NOISE. MORE LIFE.
+
+If not, question whether the feature belongs in Riyo.
+
+
+============================================================
+71. DEVELOPMENT PROCESS
+============================================================
+
+For every major phase:
+
+STEP 1
+Audit the existing repository.
+
+STEP 2
+Read this Master Product & Build Contract.
+
+STEP 3
+Identify what already exists.
+
+STEP 4
+Identify what is missing.
+
+STEP 5
+Identify architectural conflicts.
+
+STEP 6
+Write the implementation plan.
+
+STEP 7
+Explain the minimum required changes.
+
+STEP 8
+Implement incrementally.
+
+STEP 9
+Run tests.
+
+STEP 10
+Build APK.
+
+STEP 11
+Validate on the real Android device.
+
+STEP 12
+Document results.
+
+STEP 13
+Update the phase status.
+
+STEP 14
+STOP.
+
+Do not automatically start the next phase.
+
+
+============================================================
+72. NO FEATURE DRIFT
+============================================================
+
+If the user requests something that appears different from this document:
+
+DO NOT blindly implement it.
+
+First classify it:
+
+A. Existing requirement
+B. New requirement that fits
+C. Future roadmap feature
+D. Scope creep
+E. Architectural conflict
+F. Android limitation
+G. Product philosophy conflict
+
+Then explain the classification.
+
+The goal is not to reject new ideas.
+
+The goal is to prevent accidental product drift.
+
+
+============================================================
+73. RIYO'S FOUR QUESTIONS
+============================================================
+
+Everything in Riyo should ultimately answer one of these questions:
+
+HOME:
+
+"What deserves my attention?"
+
+SPACES:
+
+"What is happening in my digital life?"
+
+SRIO:
+
+"What am I doing with my attention?"
+
+FUTURE RIYO:
+
+"How can Riyo help me live the life I actually want?"
+
+
+============================================================
+74. RIYO'S LONG-TERM EVOLUTION
+============================================================
+
+DAY 1
+↓
+SEE
+"What happened?"
+
+↓
+UNDERSTAND
+"What does it mean?"
+
+↓
+ATTENTION
+"What matters?"
+
+↓
+PERSONALIZE
+"What matters to me?"
+
+↓
+CONTEXT
+"Does it matter right now?"
+
+↓
+EVENTS
+"What is actually happening?"
+
+↓
+BEHAVIOUR
+"What am I doing with my attention?"
+
+↓
+PATTERNS
+"What keeps happening?"
+
+↓
+CHANGE
+"What can I change?"
+
+↓
+RECLAIM
+"What time am I getting back?"
+
+↓
+ASSIST
+"How can Riyo help?"
+
+↓
+ACTION
+"Can Riyo help me do it?"
+
+
+============================================================
+75. THE CORE HUMAN MODEL
+============================================================
+
+PHONE
+↓
+ATTENTION
+↓
+BEHAVIOUR
+↓
+TIME
+↓
+HABITS
+↓
+REAL LIFE
+
+
+The phone is INPUT.
+
+Life is OUTPUT.
+
+
+============================================================
+76. ULTIMATE PRODUCT PHILOSOPHY
+============================================================
+
+Riyo does not exist to make the user spend more time with Riyo.
+
+Riyo exists to help the user spend their attention where they actually want it.
+
+The ultimate reward is not:
+
+"More Riyo usage."
+
+The ultimate reward is:
+
+"More intentional life."
+
+And eventually:
+
+"The user needs Riyo less because their relationship with technology has improved."
+
+
+============================================================
+77. ULTIMATE SUCCESS METRIC
+============================================================
+
+The deepest product question is:
+
+"Did Riyo help the user give their attention to what actually mattered?"
+
+Then:
+
+"Did Riyo help the user reclaim time?"
+
+And eventually:
+
+"Did Riyo help the user build a healthier, more intentional relationship with technology?"
+
+
+============================================================
+78. FINAL RIYO NORTH STAR
+============================================================
+
+Your phone receives everything.
+
+Riyo helps you decide what deserves your attention.
+
+Riyo understands your digital life.
+
+Riyo protects your attention.
+
+Riyo learns what matters to you.
+
+Riyo helps you understand your behaviour.
+
+Riyo helps you reclaim your time.
+
+Riyo helps you use technology intentionally.
+
+Riyo does not try to become your life.
+
+Riyo helps you live it.
+
+LESS NOISE.
+MORE LIFE.
+
+RECLAIM YOUR ATTENTION.
+RECLAIM YOUR TIME.
+
+USE TECHNOLOGY.
+DON'T LET TECHNOLOGY USE YOU.

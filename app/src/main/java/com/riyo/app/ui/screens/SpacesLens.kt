@@ -181,11 +181,11 @@ internal fun SpaceLensHeader(l: SpaceLens, onVolume: (SpaceVolume) -> Unit, onQu
                 RiyoIconTile(l.glyph(), tint, size = 52.dp)
                 Spacer(Modifier.width(RiyoSpacing.m))
                 Column(Modifier.weight(1f)) {
-                    Text(l.lens ?: l.summary.stateLine, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    Text(listOfNotNull(
-                        if (l.summary.needsAttention > 0) "${l.summary.needsAttention} need${if (l.summary.needsAttention == 1) "s" else ""} you" else null,
-                        l.summary.notificationsLine + " today",
-                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Text("Today", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                    l.statLines().forEachIndexed { i, line ->
+                        com.riyo.app.ui.design.RiyoStatLine(line, numberColor = if (i == l.statLines().lastIndex && l.summary.needsAttention > 0) c.attention else c.teal)
+                    }
+                    l.lens?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) }
                 }
             }
             Spacer(Modifier.height(RiyoSpacing.m))
@@ -196,6 +196,38 @@ internal fun SpaceLensHeader(l: SpaceLens, onVolume: (SpaceVolume) -> Unit, onQu
             Spacer(Modifier.height(RiyoSpacing.m))
             VolumeDial(l.volume, onVolume)
             if (l.suggestQuiet) QuietSuggestion(l, onQuiet, onDecline)
+        }
+    }
+}
+
+/** The real stats for a Space, most telling first (contract §30): activity, then what needs attention. */
+internal fun SpaceLens.statLines(): List<String> =
+    listOf(summary.notificationsLine) + summary.stats.map { it.text } +
+        listOfNotNull(summary.attentionLine.takeIf { summary.needsAttention > 0 })
+
+/**
+ * A Space card, STATS FIRST (contract §29–30): real counts lead; the Space's own headline is a quiet
+ * secondary line; the 7-day pulse shows its rhythm. Activity, never message content.
+ */
+@Composable
+internal fun SpaceStatsCard(l: SpaceLens, modifier: Modifier, onOpen: () -> Unit) {
+    val c = RiyoTheme.colors
+    val tint = l.tint()
+    RiyoSurface(modifier, onClick = onOpen, padding = PaddingValues(RiyoSpacing.m)) {
+        Column {
+            Row(verticalAlignment = Alignment.Top) {
+                RiyoIconTile(l.glyph(), tint, size = 36.dp)
+                Spacer(Modifier.weight(1f))
+                SpacePulse(l.pulse, tint, height = 22)
+            }
+            Spacer(Modifier.height(RiyoSpacing.s))
+            Text(l.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            l.statLines().forEachIndexed { i, line ->
+                com.riyo.app.ui.design.RiyoStatLine(line, numberColor = if (i == l.statLines().lastIndex && l.summary.needsAttention > 0) c.attention else c.teal)
+            }
+            l.lens?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)) }
+            if (l.volume != SpaceVolume.SMART) Text(l.volume.label, style = MaterialTheme.typography.labelSmall, color = c.teal, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

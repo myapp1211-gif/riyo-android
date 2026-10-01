@@ -154,13 +154,13 @@ object SpaceLenses {
         }
     }
 
-    /** Spaces tab subtitle: what the Spaces add up to right now. */
+    /** Spaces tab subtitle: activity across the Spaces today (stats, not attention). */
     fun overview(lenses: List<SpaceLens>): String {
-        val active = lenses.count { it.tier == SpaceTier.ACTIVE }
-        val quiet = lenses.count { it.tier == SpaceTier.QUIET }
-        return listOfNotNull(
-            when (active) { 0 -> "Nothing needs you in any Space"; 1 -> "1 Space needs you"; else -> "$active Spaces need you" },
-            if (quiet > 0) "$quiet quiet today" else null,
-        ).joinToString(" · ")
+        val total = lenses.sumOf { it.summary.total }
+        val active = lenses.count { it.summary.total > 0 }
+        return when {
+            total == 0 -> "Quiet across your Spaces today"
+            else -> "$total notification${if (total == 1) "" else "s"} today across $active Space${if (active == 1) "" else "s"}"
+        }
     }
 }

@@ -1,7 +1,7 @@
 # Riyo v0.2 — Personal Attention Dashboard
 
 **Your phone receives everything. Riyo helps you decide what deserves your attention.**
-*Less noise. More meaning.*
+*Less noise. More life.*
 
 Riyo reads Android notifications (with explicit permission), understands them, sorts them into **Spaces**, identifies **events** (a bill due, a debit, a changed flight), ranks what deserves attention, and groups it into **NOW / TODAY / LATER**, so you can stop reacting to every buzz. Everything runs on the phone; the app has no Internet permission.
 

@@ -88,27 +88,13 @@ fun SpacesScreen(nav: Nav) {
     var creating by remember { mutableStateOf(false) }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
-    fun quiet(l: com.riyo.app.domain.engine.SpaceLens) {
-        vm.setVolume(l.id, l.label, com.riyo.app.domain.engine.SpaceVolume.QUIET)
-        scope.launch {
-            val r = snackbar.showSnackbar("${l.label} will be held quietly", actionLabel = "Undo", withDismissAction = true)
-            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.setVolume(l.id, l.label, l.volume)
-        }
-    }
-
-    RiyoScaffold(title = "Spaces", onBack = null, subtitle = state.overview.ifEmpty { "Your digital life, by what it needs from you." }, snackbar = snackbar) {
-        val active = state.lenses.filter { it.tier == com.riyo.app.domain.engine.SpaceTier.ACTIVE }
-            .sortedWith(compareByDescending<com.riyo.app.domain.engine.SpaceLens> { it.summary.needsAttention }.thenByDescending { it.summary.latestAt ?: 0L })
-        val calm = state.lenses.filter { it.tier == com.riyo.app.domain.engine.SpaceTier.CALM }.sortedByDescending { it.summary.latestAt ?: 0L }
-        val quiet = state.lenses.filter { it.tier == com.riyo.app.domain.engine.SpaceTier.QUIET }
-        items(active, key = { "a-${it.id}" }) { l ->
-            Box(Modifier.padding(vertical = 6.dp)) {
-                ActiveSpaceCard(l, onOpen = { nav.space(l.id) }, onQuiet = { quiet(l) }, onDecline = { vm.declineQuiet(l.id) })
-            }
-        }
-        items(calm.chunked(2), key = { row -> "c-" + row.joinToString { it.id } }) { row ->
+    RiyoScaffold(title = "Spaces", onBack = null, subtitle = state.overview.ifEmpty { "Your digital life, as activity. Never message text." }, snackbar = snackbar) {
+        // Stats-first and in a stable order (contract §29–30): Spaces show what is happening, not what needs you now.
+        val busy = state.lenses.filter { it.summary.total > 0 }
+        val quiet = state.lenses.filter { it.summary.total == 0 }
+        items(busy.chunked(2), key = { row -> "s-" + row.joinToString { it.id } }) { row ->
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { l -> CalmSpaceCard(l, Modifier.weight(1f)) { nav.space(l.id) } }
+                row.forEach { l -> SpaceStatsCard(l, Modifier.weight(1f)) { nav.space(l.id) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }

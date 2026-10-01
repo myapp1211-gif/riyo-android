@@ -426,3 +426,9 @@ All 15 required cases are covered, including:
 2. **Steps:** add the optional ACTIVITY_RECOGNITION permission for the on-device step counter (off until the user taps)?
 3. **Sunrise:** optional coarse location (one tap) or the time-zone approximation only?
 4. **Age for the life scale:** allow an optional age (off by default; generic path without it)?
+
+### Owner decisions (2026-10-01)
+1. **Navigation:** yes. Contract amendment v1.2: the bottom bar becomes Home / Spaces / Srio / Life Tree, and Settings becomes a top-right icon (applied in Phase H).
+2. **Steps:** yes, an optional on-device step counter (ACTIVITY_RECOGNITION), off until the user taps.
+3. **Sunrise:** optional coarse location (one tap, rounded, never a trail). Without it, an approximation from the time zone, labelled approximate.
+4. **Age:** optional, off by default. Without it the life scale is generic. Never a lifespan prediction.

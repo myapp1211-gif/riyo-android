@@ -132,6 +132,8 @@ fun HomeScreen(nav: Nav) {
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
+    val life by vm.life.collectAsStateWithLifecycle()
+    val forecast by vm.forecast.collectAsStateWithLifecycle()
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -270,7 +272,11 @@ fun HomeScreen(nav: Nav) {
                 }
             }
             // 5. Attention impact (only real, non-zero facts), and Riyo checking itself.
-            if (ui.impact != null || ui.selfCheck != null) item(key = "impact") { ImpactCard(ui.impact, ui.selfCheck) }
+            val lifeText = life?.let { com.riyo.app.ui.lifeLine(it) }
+            val forecastText = forecast?.takeIf { java.time.LocalTime.now().hour >= 18 }?.headline
+            if (ui.impact != null || ui.selfCheck != null || lifeText != null || forecastText != null) item(key = "impact") {
+                ImpactCard(ui.impact, ui.selfCheck, lifeText, forecastText)
+            }
             // 6. Quick environment controls (only modes that exist).
             if (ui.actions.isNotEmpty()) item(key = "actions") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = RiyoSpacing.xs),
@@ -331,7 +337,7 @@ private fun HeldCard(h: HeldActivity, onPeek: () -> Unit) {
 
 /** Today's facts. "Stayed out of your attention", never "saved"; time only from the behaviour baseline. */
 @Composable
-private fun ImpactCard(i: AttentionImpact?, selfCheck: String?) {
+private fun ImpactCard(i: AttentionImpact?, selfCheck: String?, life: String? = null, forecast: String? = null) {
     val c = RiyoTheme.colors
     RiyoSurface {
         Row(verticalAlignment = Alignment.Top) {
@@ -341,7 +347,9 @@ private fun ImpactCard(i: AttentionImpact?, selfCheck: String?) {
                 Text("Today", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
                 if (i != null && i.keptOutToday > 0) Text(HomeUiModel.keptOutLine(i.keptOutToday), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 i?.belowUsualMs?.let { Text(HomeUiModel.belowUsualLine(it, i.dayType), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
+                life?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
                 selfCheck?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.xxs)) }
+                forecast?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.xxs)) }
             }
         }
     }

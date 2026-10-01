@@ -96,5 +96,8 @@
         <receiver
             android:name=".service.ReminderReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.FocusNudgeReceiver"
+            android:exported="false" />
     </application>
 </manifest>

@@ -219,3 +219,57 @@ class ReminderReceiver : BroadcastReceiver() {
         app.container.appScope.launch { try { ReminderAlerts.fire(context) } finally { pending.finish() } }
     }
 }
+
+/**
+ * Phase 5C: "Plan Focus for my calm stretch." One alarm at the stretch's start; the notification has a
+ * "Start Focus" button, so Focus begins only when the user taps it.
+ */
+object FocusNudge {
+    private const val REQUEST = 4404
+    private const val NOTIFICATION_ID = 4405
+    const val ACTION_START = "com.riyo.app.START_FOCUS"
+
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, FocusNudgeReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun schedule(context: Context, at: Long) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(intent(context))
+        am.setWindow(AlarmManager.RTC_WAKEUP, at, 5 * 60_000L, intent(context))
+    }
+
+    fun post(context: Context) {
+        if (!Digest.canPost(context)) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel(ReminderAlerts.CHANNEL, "Reminders you set", NotificationManager.IMPORTANCE_DEFAULT))
+        val start = PendingIntent.getBroadcast(context, REQUEST + 1, Intent(context, FocusNudgeReceiver::class.java).setAction(ACTION_START),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(context, REQUEST + 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        nm.notify(NOTIFICATION_ID, NotificationCompat.Builder(context, ReminderAlerts.CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile_mode)
+            .setContentTitle("Your calm stretch is starting")
+            .setContentText("You planned to protect it. Start Focus?")
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, "Start Focus", start)
+            .build())
+    }
+
+    fun cancelPosted(context: Context) { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
+}
+
+class FocusNudgeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext as RiyoApplication
+        app.container.appScope.launch {
+            try {
+                if (intent.action == FocusNudge.ACTION_START) {
+                    app.container.settings.setMode(com.riyo.app.domain.model.AttentionMode.FOCUS)
+                    FocusNudge.cancelPosted(context)
+                } else FocusNudge.post(context)
+            } finally { pending.finish() }
+        }
+    }
+}

@@ -63,8 +63,8 @@ object HomeMoments {
     fun dateOnly(at: Long, zone: ZoneId): Boolean = Instant.ofEpochMilli(at).atZone(zone).toLocalTime().let { it.hour == 23 && it.minute == 59 }
 
     /** Today's timed moments (open, with a real time of day), soonest first. */
-    fun dayMarks(all: List<RiyoNotification>, now: Long, zone: ZoneId, max: Int = 4): List<DayMark> {
-        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    fun dayMarks(all: List<RiyoNotification>, now: Long, zone: ZoneId, max: Int = 4, day: LocalDate? = null): List<DayMark> {
+        val today = day ?: Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         return all.asSequence()
             .filter { it.state == AttentionState.OPEN && it.event?.type in TIMED && it.event?.dueAt != null }
             .map { it to it.event!!.dueAt!! }

@@ -250,3 +250,62 @@ internal fun WeekQuestion(hasIdea: Boolean, onYes: () -> Unit, onNotQuite: () ->
         }
     }
 }
+
+/**
+ * Phase 5C — LIFE MINUTES: the time away from the phone, measured. "Reclaimed" only above the user's own
+ * usual by this time (≥ 3 comparable days), so the number is evidence, not a guess.
+ */
+@Composable
+internal fun LifeMinutesCard(l: com.riyo.app.domain.behaviour.LifeMinutes) {
+    val c = RiyoTheme.colors
+    RiyoSurface {
+        Row(verticalAlignment = Alignment.Top) {
+            RiyoIconTile(RiyoGlyphs.Personal, c.olive, size = 44.dp)
+            Spacer(Modifier.width(RiyoSpacing.s))
+            Column(Modifier.weight(1f)) {
+                Text("Life minutes", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                Text("${SrioText.duration(l.awayMs)} away from your phone", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                if (l.longestFrom != null && l.longestTo != null && l.longestMs >= 15 * 60_000L) {
+                    Text("Longest stretch: ${SrioText.duration(l.longestMs)} (${com.riyo.app.ui.components.formatTime(l.longestFrom)} – ${com.riyo.app.ui.components.formatTime(l.longestTo)})",
+                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
+                l.reclaimedMs?.let { RiyoDeltaPill("${SrioText.duration(it)} more than your usual ${l.type.label} by now", Modifier.padding(top = 6.dp)) }
+                    ?: if (l.usualByNowMs == null) Text("Your usual is still forming.", style = MaterialTheme.typography.bodySmall, color = c.textMuted) else Unit
+                Text("Waking hours, gaps of 5 minutes or more between screen-on times.", style = MaterialTheme.typography.labelSmall, color = c.textMuted,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+/** Phase 5C — tomorrow's attention weather, with one tap to plan Focus for the calmest stretch. */
+@Composable
+internal fun ForecastCard(f: com.riyo.app.domain.behaviour.Forecast, onPlan: ((Int) -> Unit)?) {
+    val c = RiyoTheme.colors
+    RiyoSurface {
+        Column {
+            Text("Tomorrow's attention forecast", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+            Text(f.headline, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Spacer(Modifier.height(RiyoSpacing.s))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
+                f.parts.forEach { p ->
+                    val tone = when (p.weather) { com.riyo.app.domain.behaviour.Weather.CALM -> c.aquaContainer; com.riyo.app.domain.behaviour.Weather.BUSY -> c.sandContainer
+                        com.riyo.app.domain.behaviour.Weather.STORMY -> c.attention.copy(alpha = 0.18f) }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(tone).padding(10.dp)) {
+                        Text(p.name, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                        Text(p.weather.label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text(if (p.expected == 1) "~1 interruption" else "~${p.expected} interruptions", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                        p.known.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1) }
+                    }
+                }
+            }
+            f.calmest?.let { (a, b) ->
+                Row(Modifier.fillMaxWidth().padding(top = RiyoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Calmest stretch: ${SrioText.window(a, b)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f))
+                    if (onPlan != null) TextButton(onClick = { onPlan(a) }) { Text("Plan Focus") }
+                }
+            }
+            Text("From your own last ${f.days} similar days and what's already known for tomorrow.", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+        }
+    }
+}

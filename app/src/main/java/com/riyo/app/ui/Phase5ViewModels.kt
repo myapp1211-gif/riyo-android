@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,3 +41,37 @@ class WorthItViewModel(private val c: AppContainer) : ViewModel() {
         c.repository.setAttentionFor(if (group != null) RuleScope.CONVERSATION else RuleScope.SENDER, row.packageName, row.appName, who, action)
     }
 }
+
+/**
+ * Phase 5C: Life Minutes for today, from Android's screen-on records (only when Behaviour measurement
+ * is on and Usage access granted). Refreshed every five minutes.
+ */
+fun lifeMinutesFlow(c: AppContainer, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): kotlinx.coroutines.flow.Flow<com.riyo.app.domain.behaviour.LifeMinutes?> =
+    kotlinx.coroutines.flow.flow {
+        while (true) {
+            val b = c.settings.current().behaviour
+            emit(if (!b.enabled || !c.behaviour.hasAccess()) null else runCatching {
+                val now = System.currentTimeMillis()
+                val today = java.time.LocalDate.now(zone)
+                fun start(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+                val todays = c.behaviour.checks(start(today), now).second
+                val past = (1L..13L).map { i -> val d = today.minusDays(i); d to c.behaviour.checks(start(d), start(d.plusDays(1))).second }
+                com.riyo.app.domain.behaviour.LifeMinutesCalc.of(todays, past, now, zone, b.firstMeasuredAt, b.lastCollectedAt)
+            }.getOrNull())
+            kotlinx.coroutines.delay(5 * 60_000L)
+        }
+    }.flowOn(Dispatchers.Default)
+
+/** Phase 5C: tomorrow's attention forecast from Riyo's own notifications and tomorrow's known moments. */
+fun forecastFlow(c: AppContainer, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): kotlinx.coroutines.flow.Flow<com.riyo.app.domain.behaviour.Forecast?> =
+    c.repository.observeAll().map { all ->
+        val now = System.currentTimeMillis()
+        val tomorrow = java.time.LocalDate.now(zone).plusDays(1)
+        val known = com.riyo.app.domain.engine.HomeMoments.dayMarks(all, now, zone, max = 6, day = tomorrow).map { it.hour to "${it.time} ${it.label.lowercase()}" }
+        com.riyo.app.domain.behaviour.AttentionForecast.tomorrow(all, known, now, zone)
+    }.flowOn(Dispatchers.Default)
+
+/** "3h 40m away from your phone today". */
+fun lifeLine(l: com.riyo.app.domain.behaviour.LifeMinutes): String =
+    "${com.riyo.app.domain.behaviour.SrioText.duration(l.awayMs)} away from your phone today" +
+        (l.reclaimedMs?.let { ", ${com.riyo.app.domain.behaviour.SrioText.duration(it)} more than your usual ${l.type.label} by now." } ?: ".")

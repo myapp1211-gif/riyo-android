@@ -143,6 +143,10 @@ data class HomeState(
  * ✓ handled and "Not important" on every item, then Spaces.
  */
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
+    /** Phase 5C: time away from the phone today (measured), and tomorrow's forecast. */
+    val life = lifeMinutesFlow(c).stateIn(viewModelScope, WhileSubscribed, null)
+    val forecast = forecastFlow(c).stateIn(viewModelScope, WhileSubscribed, null)
+
     /** Phase 3C: an active experiment, only if you chose to see it on Home (off by default). */
     val activeExperiment: StateFlow<com.riyo.app.domain.behaviour.Experiment?> =
         combine(c.settings.settings, c.change.observeExperiments()) { s, e ->

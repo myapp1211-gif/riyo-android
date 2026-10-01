@@ -295,6 +295,10 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         )
     })
 
+    // ---- Phase 5C: life minutes and tomorrow's forecast ----
+    val life = lifeMinutesFlow(c).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val forecast = forecastFlow(c).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     // ---- Phase 4E: from insight to action, one tap each ----
 
     /** Apps whose routine notifications are held quietly (an APP rule: Quiet or Mute). */

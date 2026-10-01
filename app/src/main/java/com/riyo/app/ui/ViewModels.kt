@@ -258,6 +258,10 @@ class SpacesViewModel(private val c: AppContainer) : ViewModel() {
     /** Why the last create was refused, shown in the Create Space dialog. */
     val createProblem = MutableStateFlow<String?>(null)
 
+    /** The volume dial: Always through / Smart / Quiet for one Space (one tap; undo = set it back). */
+    fun setVolume(spaceId: String, label: String, v: com.riyo.app.domain.engine.SpaceVolume) = viewModelScope.launch { setSpaceVolume(c, spaceId, label, v) }
+    fun declineQuiet(spaceId: String) = viewModelScope.launch { c.settings.declineNoticed("space:$spaceId") }
+
     /** "+ Create Space" on the Spaces grid: name and icon; the colour is picked from the palette. */
     fun createSpace(name: String, icon: String, onCreated: () -> Unit) = viewModelScope.launch {
         val (check, _) = c.repository.createSpace(name, icon)
@@ -269,13 +273,19 @@ class SpacesViewModel(private val c: AppContainer) : ViewModel() {
         val spaces: List<SpaceSummary> = emptyList(),
         val attentionCount: Int = 0,
         val filteredCount: Int = 0,
+        /** Phase 4D: each Space as a lens (headline, pulse, volume), in the order they matter now. */
+        val lenses: List<com.riyo.app.domain.engine.SpaceLens> = emptyList(),
+        val overview: String = "",
+        val loaded: Boolean = false,
     )
 
-    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker) { all, catalog, now ->
+    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.repository.observeRules(), c.settings.settings) { all, catalog, now, rules, prefs ->
         // Same window as Home: what is happening in each Space now (History has everything older).
         val live = all.filter { now - it.postedAt <= DAY }
+        val summaries = Dashboard.summarizeSpaces(live, now, catalog = catalog)
+        val lenses = com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive)
         State(
-            spaces = Dashboard.summarizeSpaces(live, now, catalog = catalog),
+            spaces = summaries, lenses = lenses, overview = com.riyo.app.domain.engine.SpaceLenses.overview(lenses), loaded = true,
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
             filteredCount = live.count { !it.needsAttention && it.level.isFiltered },
         )
@@ -410,6 +420,16 @@ object VirtualCategory {
     const val ALL = "ALL"
 }
 
+/** Phase 4D: one Space's volume, through the existing Space rules (Prioritize / Quiet / none). */
+suspend fun setSpaceVolume(c: AppContainer, spaceId: String, label: String, v: com.riyo.app.domain.engine.SpaceVolume) {
+    c.repository.clearRulesFor(RuleScope.CATEGORY, spaceId = spaceId)
+    when (v) {
+        com.riyo.app.domain.engine.SpaceVolume.ALWAYS -> c.repository.addRule(RuleScope.CATEGORY, RuleAction.PRIORITIZE, label = label, spaceId = spaceId)
+        com.riyo.app.domain.engine.SpaceVolume.QUIET -> c.repository.addRule(RuleScope.CATEGORY, RuleAction.QUIET, label = label, spaceId = spaceId)
+        com.riyo.app.domain.engine.SpaceVolume.SMART -> {}
+    }
+}
+
 class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
     val key: String = handle.get<String>("key") ?: VirtualCategory.ALL
     val category: Category? = Category.entries.firstOrNull { it.name == key }
@@ -463,6 +483,17 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
      * The Space as activity: counts, then THREADS (a conversation, an event, or an app's notifications)
      * split into those needing attention and the rest. Messages appear only when a thread is opened.
      */
+    /** Phase 4D: this Space's lens (headline, pulse, volume, quiet suggestion). */
+    val lens: StateFlow<com.riyo.app.domain.engine.SpaceLens?> = combine(c.repository.observeAll(), catalogOf(c), c.repository.observeRules(), c.settings.settings) { all, catalog, rules, prefs ->
+        if (!isSpace) return@combine null
+        val now = System.currentTimeMillis()
+        val summaries = Dashboard.summarizeSpaces(all.filter { now - it.postedAt <= 24 * 3_600_000L }, now, catalog = catalog)
+        com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive).firstOrNull { it.id == key }
+    }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun setVolume(v: com.riyo.app.domain.engine.SpaceVolume) = viewModelScope.launch { setSpaceVolume(c, key, title.value, v) }
+    fun declineQuiet() = viewModelScope.launch { c.settings.declineNoticed("space:$key") }
+
     val overview: StateFlow<SpaceOverview?> = c.repository.observeAll().map { all ->
         val now = System.currentTimeMillis()
         val scoped = all.filter { inScope(it) }

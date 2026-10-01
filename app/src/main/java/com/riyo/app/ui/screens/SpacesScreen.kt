@@ -86,31 +86,47 @@ fun SpacesScreen(nav: Nav) {
     val createProblem by vm.createProblem.collectAsStateWithLifecycle()
     val colors = LocalRiyoColors.current
     var creating by remember { mutableStateOf(false) }
+    val snackbar = rememberSnackbar()
+    val scope = rememberCoroutineScope()
+    fun quiet(l: com.riyo.app.domain.engine.SpaceLens) {
+        vm.setVolume(l.id, l.label, com.riyo.app.domain.engine.SpaceVolume.QUIET)
+        scope.launch {
+            val r = snackbar.showSnackbar("${l.label} will be held quietly", actionLabel = "Undo", withDismissAction = true)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.setVolume(l.id, l.label, l.volume)
+        }
+    }
 
-    RiyoScaffold(title = "Spaces", onBack = null, subtitle = "Your digital life, organized. The last 24 hours, as counts, never message text.") {
-        // Riyo's Spaces, then yours, then "+ Create Space": one grid, one card style.
-        val cells: List<SpaceSummary?> = state.spaces + null
-        items(cells.chunked(2), key = { row -> row.joinToString { it?.id ?: "create" } }) { row ->
+    RiyoScaffold(title = "Spaces", onBack = null, subtitle = state.overview.ifEmpty { "Your digital life, by what it needs from you." }, snackbar = snackbar) {
+        val active = state.lenses.filter { it.tier == com.riyo.app.domain.engine.SpaceTier.ACTIVE }
+            .sortedWith(compareByDescending<com.riyo.app.domain.engine.SpaceLens> { it.summary.needsAttention }.thenByDescending { it.summary.latestAt ?: 0L })
+        val calm = state.lenses.filter { it.tier == com.riyo.app.domain.engine.SpaceTier.CALM }.sortedByDescending { it.summary.latestAt ?: 0L }
+        val quiet = state.lenses.filter { it.tier == com.riyo.app.domain.engine.SpaceTier.QUIET }
+        items(active, key = { "a-${it.id}" }) { l ->
+            Box(Modifier.padding(vertical = 6.dp)) {
+                ActiveSpaceCard(l, onOpen = { nav.space(l.id) }, onQuiet = { quiet(l) }, onDecline = { vm.declineQuiet(l.id) })
+            }
+        }
+        items(calm.chunked(2), key = { row -> "c-" + row.joinToString { it.id } }) { row ->
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { s ->
-                    if (s != null) SpaceCard(s, Modifier.weight(1f)) { nav.space(s.id) }
-                    else CreateSpaceCard(Modifier.weight(1f)) { vm.createProblem.value = null; creating = true }
-                }
+                row.forEach { l -> CalmSpaceCard(l, Modifier.weight(1f)) { nav.space(l.id) } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp)) }
+        if (quiet.isNotEmpty()) item(key = "quiet") { Box(Modifier.padding(vertical = 6.dp)) { QuietSpacesRow(quiet) { nav.space(it.id) } } }
+        item { SectionLabel("Across all Spaces", Modifier.padding(start = 4.dp, top = 8.dp)) }
         item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Important, colors.critical, "Needs attention", "${state.attentionCount} open") { nav.tab(Routes.HOME) }
-        }
-        item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Quiet, colors.low, "Low priority & filtered", "${state.filteredCount} held back") {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Quiet, colors.low, "Held quietly", "${state.filteredCount} low-priority items today") {
                 nav.space(VirtualCategory.FILTERED)
             }
         }
         item {
             ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.History, colors.low, "History", "Everything Riyo kept, including handled") {
                 nav.to(Routes.HISTORY)
+            }
+        }
+        item {
+            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Add, colors.low, "Create a Space", "For a part of your life Riyo doesn't have yet") {
+                vm.createProblem.value = null; creating = true
             }
         }
     }
@@ -142,6 +158,7 @@ fun SpaceDetailScreen(nav: Nav) {
     val position by vm.customPosition.collectAsStateWithLifecycle()
     val editProblem by vm.editProblem.collectAsStateWithLifecycle()
     val overview by vm.overview.collectAsStateWithLifecycle()
+    val lens by vm.lens.collectAsStateWithLifecycle()
     /** Threads the user opened (their notifications are shown only then). */
     val expanded = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val snackbar = rememberSnackbar()
@@ -175,19 +192,6 @@ fun SpaceDetailScreen(nav: Nav) {
         onBack = nav::back,
         snackbar = snackbar,
         actions = {
-            if (vm.isSpace) {
-                IconButton(onClick = {
-                    vm.toggleCategoryMute()
-                    scope.launch {
-                        snackbar.showSnackbar(if (muted) "$title unmuted" else "$title muted: new items here will be filtered")
-                    }
-                }) {
-                    Icon(
-                        if (muted) RiyoIcons.Quiet else RiyoIcons.Notification,
-                        contentDescription = if (muted) "Unmute Space" else "Mute Space",
-                    )
-                }
-            }
             // Only your own Spaces can be renamed, reordered or deleted; Riyo's Spaces are fixed.
             if (custom != null) {
                 Box {
@@ -243,14 +247,6 @@ fun SpaceDetailScreen(nav: Nav) {
                         com.riyo.app.ui.design.RiyoChip(f.label, filter == f, onClick = { vm.filter.value = f })
                     }
                 }
-                if (muted) {
-                    Text(
-                        "This Space is muted: new notifications here are filtered.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                }
             }
         },
     ) {
@@ -259,12 +255,18 @@ fun SpaceDetailScreen(nav: Nav) {
         val ov = overview
         if (vm.isSpace && query.isBlank() && filter == ListFilter.ALL && ov != null) {
             item {
-                SpaceHero(
-                    glyph = custom?.let { com.riyo.app.ui.components.spaceGlyph(it.icon) } ?: (vm.category ?: com.riyo.app.domain.model.Category.OTHER).glyph(),
-                    tint = custom?.let { com.riyo.app.ui.components.spaceAccent(it.accent) } ?: (vm.category ?: com.riyo.app.domain.model.Category.OTHER).tint(),
-                    attention = SpaceStats.attentionLine(ov.open, ov.total), needs = ov.open > 0,
-                    lines = listOf(SpaceStats.notificationsLine(ov.total)) + ov.stats.map { it.text },
-                )
+                val l = lens
+                if (l != null) SpaceLensHeader(l,
+                    onVolume = { v ->
+                        val before = l.volume
+                        vm.setVolume(v)
+                        scope.launch {
+                            val r = snackbar.showSnackbar("$title: ${v.label}", actionLabel = "Undo", withDismissAction = true)
+                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.setVolume(before)
+                        }
+                    },
+                    onQuiet = { vm.setVolume(com.riyo.app.domain.engine.SpaceVolume.QUIET) },
+                    onDecline = { vm.declineQuiet() })
             }
             if (ov.total == 0) {
                 item { EmptyState("Nothing here", "Quiet is good.") }

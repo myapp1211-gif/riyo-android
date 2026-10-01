@@ -166,7 +166,8 @@ object EventThreads {
                 T_BOOKED.containsMatchIn(all) -> return EventStage.TRAVEL_BOOKED
             }
         }
-        if (n.category == Category.SHOPPING || n.category == Category.TRAVEL_DELIVERY || type == EventType.DELIVERY) {
+        // Only a real delivery update (order evidence or a courier), never a shopping app's ad that says "delivered".
+        if ((n.category == Category.SHOPPING || n.category == Category.TRAVEL_DELIVERY || type == EventType.DELIVERY) && s.deliveryUpdate) {
             when {
                 DELIVERED.containsMatchIn(all) -> return EventStage.DELIVERED
                 OUT_FOR_DELIVERY.containsMatchIn(all) -> return EventStage.OUT_FOR_DELIVERY

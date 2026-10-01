@@ -72,6 +72,11 @@ data class TextSignals(
         private val PROMO = Regex("""(\b(offer|sale|discount|cashback|coupon|deal|deals|limited[- ]time|hurry|shop now|exclusive|flat \d+|buy \d+|free delivery|lowest price|grab|don't miss|last chance|win|reward points|recommended for you|trending)\b|\d+\s?% ?off)""", opts)
         private val SCHEDULE = Regex("""\b(rescheduled|moved to|postponed|cancel(l)?ed|delayed|gate (change|changed)|platform (change|changed)|time changed|new time|updated to|boarding)\b""", opts)
         private val DELIVERY = Regex("""\b(out for delivery|arriving|arrives|delivered|shipped|dispatched|on the way|on its way|picked up|driver|rider|reached|order (is )?(ready|confirmed|placed)|eta)\b""", opts)
+        /** Real order evidence: a delivery word only counts with one of these (or a courier/rider), never alone. */
+        private val ORDER_EVIDENCE = Regex("""\b(your order|order (id|no|number|#)|order\s*#?\s*[a-z]*\d[a-z0-9-]{4,}|package|parcel|shipment|consignment|awb|tracking (id|number|no)|your (item|items|purchase|shipment|package|parcel)|items? (has|have|was|were) (been )?(shipped|delivered|dispatched))\b""", opts)
+        private val CARRIER = Regex("""\b(driver|rider|captain|delivery (partner|executive|agent|boy)|courier|valet)\b""", opts)
+        /** Marketing that merely talks about delivery: "free delivery", "delivered to your door", "get it delivered in 2 hours". */
+        private val MARKETING_DELIVERY = Regex("""\b(free|fast|express|same[- ]day|next[- ]day|quick|instant) delivery\b|\bdelivered (to|at) your (door|doorstep|home)\b|\b(get (it |them )?|gets? )delivered\b|\bdelivered in (under )?\d+|\bdelivery in (under )?\d+""", opts)
         private val WORK_ACTION = Regex("""\b(replied|mentioned you|@you|assigned|review (requested|your)|approve|approval|invited you|meeting|invoice|proposal|deadline|client|shared (a|the) (doc|file)|pull request|pr #|ticket)\b""", opts)
         private val SOCIAL_LOW = Regex("""\b(liked|reacted|started following|new followers?|is live|went live|posted (a|new)|new (post|story|reel|video)|suggested for you|people you may know|you have \d+ new|see what|memories)\b""", opts)
         private val BANK = Regex("""\b(sbi|hdfc|icici|axis|kotak|yes bank|pnb|bank of baroda|canara|idfc|indusind|federal bank|au bank|rbl|citi|hsbc|amex|a/c|acct|account no|upi|neft|imps|rtgs|credit card|debit card|bank|$BANK_SENDER_CODES)\b""", opts)
@@ -141,7 +146,10 @@ data class TextSignals(
                 isOtp = OTP.containsMatchIn(all),
                 isPromotional = PROMO.containsMatchIn(all),
                 scheduleChange = SCHEDULE.containsMatchIn(all) || HI_SCHEDULE.containsMatchIn(all),
-                deliveryUpdate = DELIVERY.containsMatchIn(all),
+                // A delivery update needs real order evidence or a courier/rider; promotions and delivery-flavoured ads don't count.
+                deliveryUpdate = DELIVERY.containsMatchIn(all) && (ORDER_EVIDENCE.containsMatchIn(all) || CARRIER.containsMatchIn(all)) &&
+                    !(MARKETING_DELIVERY.containsMatchIn(all) && !ORDER_EVIDENCE.containsMatchIn(all)) &&
+                    !(PROMO.containsMatchIn(all) && !ORDER_EVIDENCE.containsMatchIn(all)),
                 workAction = WORK_ACTION.containsMatchIn(all) || HI_ACTION.containsMatchIn(all),
                 socialLowValue = SOCIAL_LOW.containsMatchIn(all),
                 bankMentioned = BANK.containsMatchIn(all),

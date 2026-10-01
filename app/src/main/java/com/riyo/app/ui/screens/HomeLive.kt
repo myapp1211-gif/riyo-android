@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,14 +68,38 @@ import com.riyo.app.ui.theme.RiyoTheme
 
 /** The Attention Center on the living sky. */
 @Composable
-internal fun SkyCenter(ui: HomeUiState, onCatchUp: () -> Unit) {
+internal fun SkyCenter(ui: HomeUiState, onCatchUp: () -> Unit, onWindDown: () -> Unit = {}) {
     val c = RiyoTheme.colors
     val active = ui.mood == AttentionMood.ACTIVE
-    val sky = skyPalette(DayPart.of(ui.hour), c)
+    val still = com.riyo.app.ui.design.reducedMotion()
+    // Once a day the sky rises (morning) or sets (evening) into the real time, then stays put.
+    val start = when (ui.ritual?.kind) {
+        com.riyo.app.domain.engine.RitualKind.MORNING -> 4.6f
+        com.riyo.app.domain.engine.RitualKind.EVENING -> 18.4f
+        null -> ui.hour
+    }
+    val shown = androidx.compose.runtime.remember(ui.ritual?.key) { androidx.compose.animation.core.Animatable(if (still) ui.hour else start) }
+    androidx.compose.runtime.LaunchedEffect(ui.ritual?.key, ui.hour) {
+        if (still) shown.snapTo(ui.hour) else shown.animateTo(ui.hour, tween(2_600))
+    }
+    val hour = shown.value
+    val sky = skyPalette(DayPart.of(hour), c)
     val accent by animateColorAsState(if (active) c.sun else c.aqua, tween(RiyoMotion.LONG), label = "accent")
+    val boats = ui.live.filter { it.kind == EventKind.DELIVERY || it.kind == EventKind.RIDE || it.kind == EventKind.TRAVEL }.map { e ->
+        val p = e.stepIndex?.let { i -> if (e.steps.size > 1) i / (e.steps.size - 1f) else 0.5f } ?: 0.5f
+        com.riyo.app.ui.design.SkyBoat(p, e.done, e.kind == EventKind.DELIVERY)
+    }
+    val marks = ui.marks.map { com.riyo.app.ui.design.SkyMark(it.hour, "${it.time} · ${it.label}") }
+    val skyWords = listOfNotNull(
+        if (ui.lanterns > 0) "${ui.lanterns} held quietly" else null,
+        if (boats.isNotEmpty()) "${boats.size} on the way" else null,
+        if (marks.isNotEmpty()) "Today: " + ui.marks.joinToString { "${it.time} ${it.label}" } else null,
+    ).joinToString(". ")
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.hero)).semantics(mergeDescendants = true) {}) {
-        RiyoSky(ui.hour, active, Modifier.matchParentSize())
-        Column(Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.l, bottom = RiyoSpacing.huge * 2 + RiyoSpacing.s)) {
+        RiyoSky(hour, active, Modifier.matchParentSize().semantics { if (skyWords.isNotEmpty()) contentDescription = skyWords },
+            tide = ui.tide, lanterns = ui.lanterns, boats = boats, marks = marks, nowHour = ui.hour)
+        Column(Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.l,
+            bottom = RiyoSpacing.huge * 2 + RiyoSpacing.s + if (marks.isNotEmpty()) RiyoSpacing.l else 0.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
                 Spacer(Modifier.width(RiyoSpacing.xs))
@@ -87,18 +112,63 @@ internal fun SkyCenter(ui: HomeUiState, onCatchUp: () -> Unit) {
             }
             ui.subline?.let {
                 Spacer(Modifier.height(RiyoSpacing.xxs))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = sky.textMuted, modifier = Modifier.padding(end = RiyoSpacing.xxxl))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = sky.textMuted, modifier = Modifier.padding(end = RiyoSpacing.huge * 2))
             }
-            if (ui.catchUp.size >= 2) {
+            val evening = ui.ritual?.kind == com.riyo.app.domain.engine.RitualKind.EVENING && ui.mode != com.riyo.app.domain.model.AttentionMode.SLEEP
+            if (ui.catchUp.size >= 2 || evening) {
                 Spacer(Modifier.height(RiyoSpacing.s))
-                Row(
-                    Modifier.clip(CircleShape).background(sky.text.copy(alpha = 0.12f)).clickable(onClick = onCatchUp)
-                        .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
+                Row(horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
+                    if (ui.catchUp.size >= 2) SkyPill(RiyoGlyphs.Handled, "Catch up · ${ui.catchUp.size}", sky.text, onCatchUp)
+                    if (evening) SkyPill(RiyoGlyphs.Quiet, "Wind down", sky.text, onWindDown)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkyPill(glyph: RiyoGlyph, text: String, ink: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(ink.copy(alpha = 0.12f)).clickable(onClick = onClick)
+            .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(glyph.vector, null, tint = ink, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = ink)
+    }
+}
+
+/** "Waiting on you": people and chats as initials; each ring fills with how long they've waited, at your own pace. */
+@Composable
+internal fun PeopleWaitingRow(people: List<com.riyo.app.domain.engine.PersonWaiting>, onOpen: (com.riyo.app.domain.engine.PersonWaiting) -> Unit) {
+    val c = RiyoTheme.colors
+    Column {
+        Text("Waiting on you", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.padding(start = 4.dp, bottom = RiyoSpacing.xs))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
+            people.forEach { p ->
+                val ring = androidx.compose.ui.graphics.lerp(c.teal, c.sun, p.progress)
+                val waited = com.riyo.app.domain.behaviour.SrioText.duration(p.waitedMs)
+                Column(
+                    Modifier.width(68.dp).clip(RoundedCornerShape(RiyoRadius.medium)).clickable { onOpen(p) }
+                        .semantics(mergeDescendants = true) { contentDescription = "${p.name} on ${p.appName}, waiting $waited" }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(RiyoGlyphs.Handled.vector, null, tint = sky.text, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Catch up · ${ui.catchUp.size}", style = MaterialTheme.typography.labelLarge, color = sky.text)
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            val s = 3.dp.toPx()
+                            drawArc(c.chartTrack, -90f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(s),
+                                topLeft = androidx.compose.ui.geometry.Offset(s / 2, s / 2), size = androidx.compose.ui.geometry.Size(size.width - s, size.height - s))
+                            drawArc(ring, -90f, 360f * p.progress, false, style = androidx.compose.ui.graphics.drawscope.Stroke(s, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                                topLeft = androidx.compose.ui.geometry.Offset(s / 2, s / 2), size = androidx.compose.ui.geometry.Size(size.width - s, size.height - s))
+                        }
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(c.aquaContainer), contentAlignment = Alignment.Center) {
+                            Text(p.initial, style = MaterialTheme.typography.titleMedium, color = if (c.isDark) c.cream else c.deepTeal)
+                        }
+                    }
+                    Text(p.name, style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(waited, style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
                 }
             }
         }

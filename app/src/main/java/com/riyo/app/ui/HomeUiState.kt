@@ -99,12 +99,25 @@ data class HomeUiState(
     val learnedToWait: Int = 0,
     /** Phase 4F: offer the calm summary at these (inferred) hours, until answered. */
     val digestOffer: List<Int>? = null,
+    /** Phase 4H: how high the water stands (0 clear … 1 a lot waiting). */
+    val tide: Float = 0f,
+    /** Held quietly, drawn as lanterns on the horizon (the real count). */
+    val lanterns: Int = 0,
+    /** Today's timed moments on the day line. */
+    val marks: List<com.riyo.app.domain.engine.DayMark> = emptyList(),
+    /** "You're clear until your 3 PM meeting." (quiet only, known moments only). */
+    val clearUntil: String? = null,
+    /** People and chats waiting on the user. */
+    val people: List<com.riyo.app.domain.engine.PersonWaiting> = emptyList(),
+    /** Once-a-day morning / evening moment. */
+    val ritual: com.riyo.app.domain.engine.Ritual? = null,
 ) {
     val catchUp: List<HomeThread> get() = urgent + waiting
     /** Every string Home may render from notification data (for privacy tests). */
     val strings: List<String> get() = (urgent + waiting).flatMap {
         listOfNotNull(it.summary.title, it.summary.appName, it.summary.countLine, it.summary.timeLine, it.summary.levelLabel, it.summary.why)
     } + listOfNotNull(headline, subline, since, noticed?.line, selfCheck) +
+        people.flatMap { listOf(it.name, it.initial) } + marks.map { it.label } + listOfNotNull(clearUntil, ritual?.line) +
         live.flatMap { listOf(it.title, it.stage.label, it.appName) } + upcoming.flatMap { listOf(it.label, it.whenLine, it.appName) }
 }
 
@@ -175,8 +188,14 @@ object HomeUiModel {
             local.hour in 19..23 && waiting.isNotEmpty() -> "${things(waiting.size)} can wait till tomorrow."
             else -> null
         }
+        val marks = com.riyo.app.domain.engine.HomeMoments.dayMarks(all, now, zone)
+        val untimedDueToday = upcoming.any { (it.whenLine == "Today" || it.overdue) && com.riyo.app.domain.engine.HomeMoments.dateOnly(it.dueAt, zone) }
+        val clearUntil = if (mood == AttentionMood.QUIET) com.riyo.app.domain.engine.HomeMoments.clearUntil(marks, untimedDueToday, now, zone) else null
+        val ritual = com.riyo.app.domain.engine.HomeMoments.ritual(all, now, zone, lastSeenAt, declined, urgent.size, held?.count ?: 0, snap.filteredToday)
         val subline = when {
+            ritual != null -> ritual.line
             brief != null -> brief
+            clearUntil != null -> clearUntil
             mood == AttentionMood.QUIET && waiting.isNotEmpty() -> "${things(waiting.size)} ${if (waiting.size == 1) "is" else "are"} waiting, nothing urgent."
             mood == AttentionMood.QUIET -> "You can put your phone down. If something important arrives, it will be here."
             waiting.isNotEmpty() -> "${things(waiting.size)} can wait."
@@ -196,6 +215,9 @@ object HomeUiModel {
             live = LiveEvents.of(all, now), upcoming = upcoming, since = sinceLine(urgent, waiting, lastSeenAt, now, time), hour = hour,
             noticed = Noticing.of(all, model, rules, declined, now), selfCheck = SelfCheck.of(all, now).line,
             learnedToWait = learnedWait.size,
+            tide = com.riyo.app.domain.engine.HomeMoments.tide(urgent.size, waiting.size), lanterns = held?.count ?: 0, marks = marks,
+            clearUntil = clearUntil, ritual = ritual,
+            people = com.riyo.app.domain.engine.HomeMoments.peopleWaiting((urgent + waiting).map { it.thread }, model, now),
         )
     }
 

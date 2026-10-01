@@ -200,7 +200,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun dismissProfilePrompt() = viewModelScope.launch { c.settings.setProfilePromptDone() }
 
     /** Home was left: "since you last looked" counts from now. */
-    fun markSeen() = viewModelScope.launch { c.settings.setLastSeen(System.currentTimeMillis()) }
+    fun markSeen() = viewModelScope.launch {
+        // The morning / evening moment is shown once: leaving Home marks it seen.
+        ui.value.ritual?.let { c.settings.declineNoticed(it.key) }
+        c.settings.setLastSeen(System.currentTimeMillis())
+    }
 
     /** "Riyo noticed": one tap does it (undo = [undoNoticed]); "Not now" means not asked again. */
     fun acceptNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch {

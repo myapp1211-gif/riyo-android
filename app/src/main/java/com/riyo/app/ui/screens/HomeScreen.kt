@@ -214,7 +214,10 @@ fun HomeScreen(nav: Nav) {
 
             // Contract §21 order: Header → Attention hero → Waiting → Quietly held → Impact → Controls.
             // 2. Attention hero on the living sky, then what needs you now (events in progress belong to attention).
-            item(key = "center") { SkyCenter(ui) { nav.to(Routes.CATCH_UP) } }
+            item(key = "center") { SkyCenter(ui, onCatchUp = { nav.to(Routes.CATCH_UP) }, onWindDown = { changeMode(com.riyo.app.domain.model.AttentionMode.SLEEP) }) }
+            if (ui.people.isNotEmpty()) item(key = "people") {
+                PeopleWaitingRow(ui.people) { p -> if (p.isConversation) nav.thread(p.threadId) else nav.notification(p.leadId) }
+            }
             if (ui.live.isNotEmpty()) item(key = "live") { HappeningNow(ui.live) { nav.notification(it.leadId) } }
             items(ui.urgent, key = { "u${it.lead.id}" }) { h -> Thread(h) }
             // 3. Waiting, not urgent: what's coming up (always visible), then the waiting threads (folded).

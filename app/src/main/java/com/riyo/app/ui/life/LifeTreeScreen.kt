@@ -116,18 +116,44 @@ fun LifeTreeScreen(nav: Nav) {
     val todayDay = ui.days.lastOrNull { it.day == today }
     val activity = if (replaying) todayDay?.hourScreenMin?.let { h -> val mx = (h.maxOrNull() ?: 0).coerceAtLeast(1); h[replay.value.toInt().coerceIn(0, 23)] / mx.toFloat() } ?: 0f else 0f
 
-    Box(Modifier.fillMaxSize().background(c.background)) {
+    // The page is a place: the tree's world fills the screen; words float over its sky and ground.
+    val immersive = model != null && zoom != LifeZoom.YEAR && zoom != LifeZoom.LIFE
+    val sky = treeSky(if (replaying) replay.value else model?.sun?.hour ?: 12f)
+    val ink = if (immersive) sky.ink else c.textPrimary
+    val inkMuted = if (immersive) sky.inkMuted else c.textMuted
+    val ground = if (sky.night) Color(0xFF071417) else Color(0xFF4E5B3E)
+
+    Box(Modifier.fillMaxSize().background(if (immersive) sky.bottom else c.background)) {
+        if (immersive) {
+            val highlight = when (zoom) {
+                LifeZoom.DAY -> setOf(today)
+                LifeZoom.WEEK -> (0L..6L).map { today.minusDays(it) }.toSet()
+                else -> null
+            }
+            LifeTreeCanvas(model!!, Modifier.fillMaxSize(), highlight, if (replaying) replay.value else null, activity) { hit ->
+                val r = ui.reading ?: return@LifeTreeCanvas
+                sheet = when (hit) {
+                    is TreeHit.Leaf -> Sheet.Part(LifeExplain.leaf(hit.day, ui.states.firstOrNull { it.day == hit.day }, ui.days.firstOrNull { it.day == hit.day }), false)
+                    is TreeHit.Branch -> Sheet.Part(LifeExplain.branch(hit.domain, r), false)
+                    is TreeHit.Part -> when (hit.part) {
+                        TreePart.ROOTS -> Sheet.Part(LifeExplain.roots(r, ui.days, zone), true)
+                        TreePart.TRUNK -> Sheet.Part(LifeExplain.trunk(r), true)
+                        else -> Sheet.Part(LifeExplain.sky(r, model.sun, zone), false)
+                    }
+                }
+            }
+        }
         Column(Modifier.fillMaxSize().padding(top = top)) {
-            // Header: title, demo label, Settings at the top right (it left the bottom bar), Explore.
+            // Header: title, demo label, Explore, and Settings at the top right (it left the bottom bar).
             Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter, end = RiyoSpacing.s, top = RiyoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Life Tree", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                    Text("Life Tree", style = MaterialTheme.typography.headlineSmall, color = ink)
                     ui.demo?.let { d ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.clip(CircleShape).background(c.sandContainer).padding(horizontal = 8.dp, vertical = 2.dp)) {
                                 Text("Demo · ${d.label}", style = MaterialTheme.typography.labelMedium, color = if (c.isDark) c.cream else c.brown)
                             }
-                            TextButton(onClick = { vm.demo(null) }) { Text("Back to my tree") }
+                            TextButton(onClick = { vm.demo(null) }) { Text("Back to my tree", color = ink) }
                         }
                     }
                 }
@@ -138,50 +164,41 @@ fun LifeTreeScreen(nav: Nav) {
                 horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
                 LifeZoom.entries.forEach { z -> RiyoChip(z.label, zoom == z, onClick = { zoom = z }) }
             }
-            // The tree.
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = RiyoSpacing.s).clip(RoundedCornerShape(28.dp))) {
-                if (model == null) {
-                    Text("Your tree is waking up…", style = MaterialTheme.typography.bodyMedium, color = c.textMuted, modifier = Modifier.align(Alignment.Center))
-                } else when (zoom) {
-                    LifeZoom.YEAR -> GrowthRings(ui.states, Modifier.fillMaxSize())
-                    LifeZoom.LIFE -> LifePath(ui.birthYear, Modifier.fillMaxSize())
-                    else -> {
-                        val highlight = when (zoom) {
-                            LifeZoom.DAY -> setOf(today)
-                            LifeZoom.WEEK -> (0L..6L).map { today.minusDays(it) }.toSet()
-                            else -> null
-                        }
-                        LifeTreeCanvas(model, Modifier.fillMaxSize(), highlight, if (replaying) replay.value else null, activity) { hit ->
-                            val r = ui.reading ?: return@LifeTreeCanvas
-                            sheet = when (hit) {
-                                is TreeHit.Leaf -> Sheet.Part(LifeExplain.leaf(hit.day, ui.states.firstOrNull { it.day == hit.day }, ui.days.firstOrNull { it.day == hit.day }), false)
-                                is TreeHit.Branch -> Sheet.Part(LifeExplain.branch(hit.domain, r), false)
-                                is TreeHit.Part -> when (hit.part) {
-                                    TreePart.ROOTS -> Sheet.Part(LifeExplain.roots(r, ui.days, zone), true)
-                                    TreePart.TRUNK -> Sheet.Part(LifeExplain.trunk(r), true)
-                                    else -> Sheet.Part(LifeExplain.sky(r, model.sun, zone), false)
-                                }
-                            }
-                        }
+            Row(Modifier.padding(horizontal = RiyoSpacing.gutter), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
+                model?.season?.let { s ->
+                    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = if (sky.night && immersive) 0.14f else 0.55f))
+                        .clickable { ui.reading?.let { sheet = Sheet.Part(LifeExplain.season(it.state), false) } }.padding(horizontal = 10.dp, vertical = 3.dp)) {
+                        Text("${s.label} season", style = MaterialTheme.typography.labelMedium, color = if (sky.night && immersive) ink else Color(0xFF1B2628))
                     }
                 }
-                if (replaying) Text("${replay.value.toInt().coerceIn(0, 23)}:00", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 10.dp, vertical = 2.dp))
-                model?.season?.let { s ->
-                    Box(Modifier.align(Alignment.TopStart).padding(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f))
-                        .clickable { ui.reading?.let { sheet = Sheet.Part(LifeExplain.season(it.state), false) } }.padding(horizontal = 10.dp, vertical = 3.dp)) {
-                        Text(s.label, style = MaterialTheme.typography.labelMedium, color = Color(0xFF1B2628))
-                    }
+                if (replaying) Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                    Text("${replay.value.toInt().coerceIn(0, 23)}:00", style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }
-            // One sentence, and two quiet actions. Nothing else.
-            Column(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(model?.sentence ?: "", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, textAlign = TextAlign.Center)
-                model?.completeness?.sentence?.takeIf { it.isNotEmpty() && it != model.sentence }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted, textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    model == null -> Text("Your tree is waking up…", style = MaterialTheme.typography.bodyMedium, color = c.textMuted, modifier = Modifier.align(Alignment.Center))
+                    zoom == LifeZoom.YEAR -> GrowthRings(ui.states, Modifier.fillMaxSize().padding(horizontal = RiyoSpacing.s).clip(RoundedCornerShape(28.dp)))
+                    zoom == LifeZoom.LIFE -> LifePath(ui.birthYear, Modifier.fillMaxSize().padding(horizontal = RiyoSpacing.s).clip(RoundedCornerShape(28.dp)))
                 }
+            }
+            // One sentence, and two quiet actions, over the ground. Nothing else: the tree breathes.
+            Column(Modifier.fillMaxWidth()
+                .background(if (immersive) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, ground.copy(alpha = 0.78f), ground.copy(alpha = 0.92f)))
+                    else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.background, c.background)))
+                .padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s), horizontalAlignment = Alignment.CenterHorizontally) {
+                val sentenceInk = if (immersive) Color(0xFFFDF6EB) else c.textPrimary
+                Text(model?.sentence ?: "", style = MaterialTheme.typography.titleMedium, color = sentenceInk, textAlign = TextAlign.Center)
+                val note = when {
+                    model == null -> null
+                    model.stage == com.riyo.app.domain.life.TreeStage.SEED || model.stage == com.riyo.app.domain.life.TreeStage.SAPLING ->
+                        "The soft outline is the tree your days can grow. It fills in as Riyo measures them."
+                    else -> model.completeness.sentence.takeIf { it.isNotEmpty() && it != model.sentence }
+                }
+                note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (immersive) Color(0xFFE3E9E2) else inkMuted, textAlign = TextAlign.Center) }
                 Row(horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
-                    TextButton(onClick = { sheet = Sheet.Changed }) { Text("See what changed") }
+                    val action = if (immersive) Color(0xFF9FF0DE) else c.teal
+                    TextButton(onClick = { sheet = Sheet.Changed }) { Text("See what changed", color = action) }
                     if (todayDay?.hourScreenMin != null && !still) TextButton(onClick = {
                         scope.launch {
                             val now = java.time.LocalTime.now(zone).let { it.hour + it.minute / 60f }
@@ -190,12 +207,13 @@ fun LifeTreeScreen(nav: Nav) {
                             replay.snapTo(-1f)
                             ui.reading?.let { sheet = Sheet.Replayed(LifeExplain.leaf(today, it.state, todayDay)) }
                         }
-                    }) { Text(if (replaying) "Replaying…" else "Replay today") }
+                    }) { Text(if (replaying) "Replaying…" else "Replay today", color = action) }
                 }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+
 
     sheet?.let { s ->
         ModalBottomSheet(onDismissRequest = { sheet = null }) {

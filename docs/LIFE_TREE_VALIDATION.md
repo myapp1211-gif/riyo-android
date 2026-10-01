@@ -116,3 +116,20 @@ This takes days of real life. Only the build is done today. Procedure:
 5. **Day 7:** baselines form and patterns may appear. The tree should differ from day 1, and every change should be explainable from its "See why" sheet.
 6. **Battery:** keep the page open for 5 minutes, then check that animation stops in the background. The listener batches steps every 10 minutes.
 7. Record the results here. No screenshots of private screens.
+
+## 0.18.1: visual redesign (owner feedback: "pale, needs wow")
+The redesign keeps the same data basis; only the drawing changed. Unit tests are unchanged, and the full suite still has 626 tests with 0 failures.
+- **Full-bleed living world.**
+  - Hills and a water pool.
+  - Real sun with rays by day.
+  - Moon and stars by night.
+  - Aurora only on calm nights, which needs steady roots.
+  - Violet haze on restless nights.
+- **The potential tree.** The full-grown tree is a soft silhouette, drawn as one layer at one alpha. The measured tree grows into it.
+- **Days as luminous strands.** Each day hangs from its domain's branch:
+  - the leaf's colour follows the day type;
+  - the veins follow that day's rhythm.
+- **Recursive limbs.** Unknown branches are dashed, with no invented foliage.
+- **Organic roots.** They are tapered and glow at night in proportion to rest steadiness.
+- **Glows are gradients.** Every glow is a radial gradient, never a solid disc.
+- **Review.** The demo weeks (day and night) and the real page were reviewed from `-PriyoScreens=true` renders.

@@ -176,10 +176,10 @@ internal fun PeopleWaitingRow(people: List<com.riyo.app.domain.engine.PersonWait
 }
 
 private fun EventKind.glyph(): RiyoGlyph = when (this) {
-    EventKind.RIDE, EventKind.TRAVEL -> RiyoGlyphs.Travel
-    EventKind.DELIVERY -> RiyoGlyphs.Delivery
+    EventKind.RIDE, EventKind.TRAVEL, EventKind.STAY -> RiyoGlyphs.Travel
+    EventKind.DELIVERY, EventKind.FOOD, EventKind.RETURN -> RiyoGlyphs.Delivery
     EventKind.PAYMENT, EventKind.TRANSACTION -> RiyoGlyphs.Money
-    EventKind.MEETING -> RiyoGlyphs.Calendar
+    EventKind.MEETING, EventKind.SERVICE, EventKind.APPLICATION -> RiyoGlyphs.Calendar
 }
 
 /** "Happening now": events in progress as small tracks that fill as each update arrives. */

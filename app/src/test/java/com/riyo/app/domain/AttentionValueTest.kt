@@ -130,17 +130,16 @@ class AttentionValueTest {
         val live = LiveEvents.of(listOf(shipped, out), now).single()
         assertEquals(EventKind.DELIVERY, live.kind)
         assertEquals("Out for delivery", live.stage.label)
-        assertEquals(2, live.stepIndex)
+        assertEquals(3, live.stepIndex)                       // Placed → Shipped → In transit → Out for delivery
         assertFalse(live.done)
         assertFalse(live.steps.any { it.contains("402") })
     }
 
-    @Test fun aDeliveredParcelLeavesAfterAShortWhile() {
+    @Test fun aDeliveredParcelLeavesAtOnce() {
+        // Active Event Intelligence: Home is the current world; a finished event is History.
         val amazon = "in.amazon.mShop.android.shopping"
         val delivered = run(Msg.app(amazon, "Amazon", "Delivered", "Your package was delivered. Order #402-5551234-7654321", 10))
-        assertTrue(LiveEvents.of(listOf(delivered), now).single().done)
-        val later = run(Msg.app(amazon, "Amazon", "Delivered", "Your package was delivered. Order #402-5551234-7654321", 120))
-        assertTrue(LiveEvents.of(listOf(later), now).isEmpty())
+        assertTrue(LiveEvents.of(listOf(delivered), now).isEmpty())
     }
 
     @Test fun comingUpListsOpenDuesInOrderWithoutAmounts() {

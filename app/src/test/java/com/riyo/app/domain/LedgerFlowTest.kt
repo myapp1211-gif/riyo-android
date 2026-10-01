@@ -33,7 +33,7 @@ class LedgerFlowTest {
         val lines = m.lines.associate { it.kind to it.label }
         assertEquals("2 parcels · 1 delivered", lines[EventKind.DELIVERY])
         assertEquals("1 ride", lines[EventKind.RIDE])
-        assertEquals("2 payment problems · 1 sorted out", lines[EventKind.PAYMENT])
+        assertEquals("2 payments followed · 1 sorted out", lines[EventKind.PAYMENT])
         assertFalse(lines.containsKey(EventKind.TRAVEL))
     }
 

@@ -196,6 +196,19 @@ class NotificationLifecycleTest {
         assertTrue(homeLeads().isEmpty())
     }
 
+    @Test fun completedEventStaysGoneAfterRestart() = runBlocking {
+        val amazon = "in.amazon.mShop.android.shopping"
+        fun parcel(key: String, title: String, text: String, minAgo: Long) =
+            RawNotification(key, amazon, "Amazon", title, text, postedAt = System.currentTimeMillis() - minAgo * 60_000L)
+        ingest(parcel("a1", "Out for delivery", "Your package with order #402-3334445 is out for delivery.", 90))
+        assertEquals(1, com.riyo.app.domain.engine.LiveEvents.of(all(), now()).size)
+        ingest(parcel("a2", "Delivered", "Your package with order #402-3334445 was delivered.", 5))
+        db.close(); db = open(); repo = repoOn(db)                                   // restart
+        assertTrue(com.riyo.app.domain.engine.LiveEvents.of(all(), now()).isEmpty())
+        assertTrue(homeLeads().isEmpty())
+        assertEquals("both updates kept in History", 2, History.select(all(), HistoryFilter.ALL, "", now()).size)
+    }
+
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {
         // This repository has no usage source at all: the notification lifecycle alone is enough.
         val id = ingest(mom("Call me now, it's urgent", 0))

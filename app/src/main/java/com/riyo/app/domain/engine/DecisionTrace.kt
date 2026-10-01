@@ -145,6 +145,8 @@ object DecisionTracer {
         when {
             thread != null && EventThreads.isSuperseded(n, threads) ->
                 step(TraceLayer.EVENT, "${thread.kind.label}: replaced by a newer update (${thread.stage.label})")
+            thread != null && EventThreads.isSettled(n, threads) ->
+                step(TraceLayer.EVENT, "${thread.kind.label}: finished (${thread.stage.label})")
             thread != null && thread.updates > 1 -> step(TraceLayer.EVENT, "${thread.kind.label}: latest of ${thread.updates} updates (${thread.stage.label})")
             n.event != null -> step(TraceLayer.EVENT, n.event.type.label)
             else -> step(TraceLayer.EVENT, "No event")
@@ -173,6 +175,7 @@ object DecisionTracer {
             bucket != null -> bucket.label.uppercase() + if (bucket == AttentionBucket.TODAY && n in plan[AttentionBucket.TODAY].take(plan.movedToToday)) " (moved from NOW to keep NOW short)" else ""
             state != AttentionState.OPEN -> "Not in Attention: ${state.label.lowercase()}"
             thread != null && EventThreads.isSuperseded(n, threads) -> "Not in Attention: a newer update speaks for this event"
+            thread != null && EventThreads.isSettled(n, threads) -> "Not in Attention: the ${thread.kind.label.lowercase()} has finished"
             n in plan.heldBack -> "Held back by ${mode.mode.label}"
             n.level.isFiltered -> "Quiet (${n.level.label})"
             n.level == PriorityLevel.NORMAL -> "Useful, not in Attention"

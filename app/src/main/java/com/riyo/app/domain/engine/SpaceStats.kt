@@ -63,13 +63,13 @@ object SpaceStats {
                 SpaceStat(people(items), "person", "people"),
             )
             Category.SHOPPING -> listOf(
-                SpaceStat(distinctEvents(items, threads, setOf(EventKind.DELIVERY), setOf(EventType.DELIVERY)), "order", "orders"),
+                SpaceStat(distinctEvents(items, threads, setOf(EventKind.DELIVERY, EventKind.FOOD), setOf(EventType.DELIVERY)), "order", "orders"),
                 SpaceStat(items.count { Reason.PROMOTIONAL in it.reasonCodes }, "offer", "offers"),
             )
             Category.TRAVEL_DELIVERY -> listOf(
-                SpaceStat(distinctEvents(items, threads, setOf(EventKind.TRAVEL), setOf(EventType.TRAVEL_CHANGE)), "trip", "trips"),
+                SpaceStat(distinctEvents(items, threads, setOf(EventKind.TRAVEL, EventKind.STAY), setOf(EventType.TRAVEL_CHANGE)), "trip", "trips"),
                 SpaceStat(distinctEvents(items, threads, setOf(EventKind.RIDE), setOf(EventType.RIDE)), "ride", "rides"),
-                SpaceStat(distinctEvents(items, threads, setOf(EventKind.DELIVERY), setOf(EventType.DELIVERY)), "delivery", "deliveries"),
+                SpaceStat(distinctEvents(items, threads, setOf(EventKind.DELIVERY, EventKind.FOOD), setOf(EventType.DELIVERY)), "delivery", "deliveries"),
             )
             Category.CALENDAR -> listOf(
                 SpaceStat(items.count { it.event?.type == EventType.APPOINTMENT }, "event", "events"),

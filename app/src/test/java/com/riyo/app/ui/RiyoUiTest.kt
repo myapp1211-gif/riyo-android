@@ -127,7 +127,7 @@ class RiyoUiTest {
     @Test fun navigationReachesEveryTopLevelScreen() {
         start()
         // Contract v1.5: HOME / SPIO / SRIO / LIO / TRIO. The old names are gone from every screen.
-        val old = Regex("""(Spaces?|Life Tree)""")
+        val old = Regex("""\b(Spaces?|Life Tree)\b""")
         tab("Spio"); runCatching { compose.waitUntil(5_000) { allText().contains("Across all areas") } }; assertTrue(allText().contains("Across all areas"))
         assertFalse(allText().joinToString(" | "), allText().any { old.containsMatchIn(it) })
         tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))

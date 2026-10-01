@@ -43,24 +43,35 @@ data class LiveEvent(
 object LiveEvents {
     private const val MIN = 60_000L
     private const val HOUR = 60 * MIN
-    private const val DONE_FOR = 45 * MIN
+    /** A cancellation stays in view briefly so it isn't missed; a completed event leaves at once. */
+    private const val CANCELLED_FOR = 6 * HOUR
 
     private val PATHS = mapOf(
         EventKind.RIDE to listOf(EventStage.RIDE_BOOKED, EventStage.RIDE_ASSIGNED, EventStage.RIDE_ARRIVING, EventStage.RIDE_STARTED, EventStage.RIDE_COMPLETED),
-        EventKind.DELIVERY to listOf(EventStage.ORDER_PLACED, EventStage.SHIPPED, EventStage.OUT_FOR_DELIVERY, EventStage.DELIVERED),
-        EventKind.TRAVEL to listOf(EventStage.TRAVEL_BOOKED, EventStage.CHECK_IN_OPEN, EventStage.BOARDING),
+        EventKind.FOOD to listOf(EventStage.FOOD_CONFIRMED, EventStage.FOOD_PREPARING, EventStage.FOOD_ON_THE_WAY, EventStage.FOOD_ARRIVING, EventStage.FOOD_DELIVERED),
+        EventKind.DELIVERY to listOf(EventStage.ORDER_PLACED, EventStage.SHIPPED, EventStage.IN_TRANSIT, EventStage.OUT_FOR_DELIVERY, EventStage.DELIVERED),
+        EventKind.TRAVEL to listOf(EventStage.TRAVEL_BOOKED, EventStage.CHECK_IN_OPEN, EventStage.BOARDING, EventStage.DEPARTED, EventStage.ARRIVED),
+        EventKind.STAY to listOf(EventStage.STAY_BOOKED, EventStage.STAY_CHECKED_IN, EventStage.STAY_CHECKED_OUT),
+        EventKind.RETURN to listOf(EventStage.RETURN_REQUESTED, EventStage.RETURN_APPROVED, EventStage.RETURN_PICKUP, EventStage.REFUND_PROCESSING, EventStage.REFUND_DONE),
+        EventKind.SERVICE to listOf(EventStage.SERVICE_REQUESTED, EventStage.SERVICE_ASSIGNED, EventStage.SERVICE_SCHEDULED, EventStage.SERVICE_IN_PROGRESS, EventStage.SERVICE_DONE),
+        EventKind.APPLICATION to listOf(EventStage.APP_SUBMITTED, EventStage.APP_PROCESSING, EventStage.APP_APPROVED),
     )
     private val ALERTS = setOf(
         EventStage.TRAVEL_CHANGED, EventStage.GATE_CHANGED, EventStage.DELAYED, EventStage.TRAVEL_CANCELLED,
-        EventStage.MEETING_CHANGED, EventStage.MEETING_CANCELLED, EventStage.PAYMENT_FAILED,
+        EventStage.MEETING_CHANGED, EventStage.MEETING_CANCELLED,
     )
 
-    /** How long an unfinished event stays "live" after its last update. */
+    /** How long an unfinished event stays "live" after its last update (no update for longer = it went quiet). */
     private fun liveFor(kind: EventKind): Long = when (kind) {
         EventKind.RIDE -> 3 * HOUR
+        EventKind.FOOD -> 4 * HOUR
         EventKind.DELIVERY -> 3 * 24 * HOUR
         EventKind.TRAVEL -> 2 * 24 * HOUR
+        EventKind.STAY -> 7 * 24 * HOUR
         EventKind.PAYMENT -> 3 * 24 * HOUR
+        EventKind.RETURN -> 10 * 24 * HOUR
+        EventKind.SERVICE -> 7 * 24 * HOUR
+        EventKind.APPLICATION -> 14 * 24 * HOUR
         EventKind.MEETING -> 12 * HOUR
         EventKind.TRANSACTION -> 0
     }
@@ -72,11 +83,12 @@ object LiveEvents {
             .mapNotNull { t ->
                 val age = now - t.latest.postedAt
                 val done = t.isComplete
-                if (age < 0 || (done && age > DONE_FOR) || (!done && age > liveFor(t.kind))) return@mapNotNull null
+                // Home is the current world: a finished event leaves; a cancellation lingers a little.
+                if (age < 0 || t.isSettled || (done && age > CANCELLED_FOR) || (!done && age > liveFor(t.kind))) return@mapNotNull null
                 val path = PATHS[t.kind].orEmpty()
                 LiveEvent(
                     key = t.key, kind = t.kind, stage = t.stage, steps = path.map { it.label },
-                    stepIndex = path.indexOf(t.stage).takeIf { it >= 0 }, alert = t.stage in ALERTS, done = done,
+                    stepIndex = path.indexOf(t.stage).takeIf { it >= 0 }, alert = t.stage in ALERTS || t.stage.phase.needsAction, done = done,
                     appName = t.latest.appName, packageName = t.latest.packageName, updatedAt = t.latest.postedAt,
                     leadId = t.latest.id, updates = t.updates,
                 )

@@ -47,7 +47,8 @@ class DeliveryPromoTest {
         assertEquals(EventStage.DELIVERED, EventThreads.stageOf(done))
         assertEquals(EventStage.OUT_FOR_DELIVERY, EventThreads.stageOf(out))
         val live = LiveEvents.of(listOf(shipped, out, done), now)
-        assertEquals(1, live.size); assertTrue(live.single().done)
+        assertTrue("delivered: the order is finished, so it leaves Home", live.isEmpty())
+        assertEquals(EventStage.DELIVERED, EventThreads.link(listOf(shipped, out, done)).getValue(done.id).stage)
     }
 
     @Test fun ridersAndCouriersStillCount() {

@@ -13,11 +13,21 @@ import com.riyo.app.domain.model.RiyoNotification
  * when its *stage* is read from its own text, and only with the same app, the same kind, a
  * compatible identifier and within a time window. When in doubt, it stays on its own.
  */
+/**
+ * What kind of real-world thing an event is. The architecture is the event type, never the app:
+ * any app whose notifications carry these signals works without a new branch.
+ */
 enum class EventKind(val label: String, val windowMs: Long) {
     RIDE("Ride", 3 * HOUR),
+    /** A meal or grocery order on its way: minutes to hours, one at a time per app. */
+    FOOD("Food order", 6 * HOUR),
     DELIVERY("Package delivery", 4 * DAY),
     TRAVEL("Trip", 3 * DAY),
+    STAY("Stay", 14 * DAY),
     PAYMENT("Payment", 10 * DAY),
+    RETURN("Return or refund", 30 * DAY),
+    SERVICE("Service request", 21 * DAY),
+    APPLICATION("Application", 90 * DAY),
     MEETING("Meeting", 1 * DAY),
     /**
      * One money movement reported by several apps (bank SMS, bank app, UPI app, email). The only
@@ -31,37 +41,92 @@ enum class EventKind(val label: String, val windowMs: Long) {
 private const val HOUR = 3_600_000L
 private const val DAY = 24 * HOUR
 
+/**
+ * The general state of an event, shared by every kind. Only states the notifications actually show
+ * are used; nothing is forced through every step. COMPLETED and CANCELLED close the event.
+ * ACTION_REQUIRED and FAILED keep it open and put it in front of the user.
+ */
+enum class EventPhase(val label: String) {
+    CREATED("Created"), CONFIRMED("Confirmed"), SCHEDULED("Scheduled"), PENDING("Pending"), PROCESSING("Processing"),
+    IN_PROGRESS("In progress"), PREPARING("Preparing"), SHIPPED("Shipped"), IN_TRANSIT("In transit"),
+    OUT_FOR_DELIVERY("Out for delivery"), ARRIVING("Arriving"), BOARDING("Boarding"), DEPARTED("Departed"), ACTIVE("Active"),
+    DELAYED("Delayed"), ACTION_REQUIRED("Needs action"), COMPLETED("Completed"), CANCELLED("Cancelled"), FAILED("Failed"), EXPIRED("Expired");
+
+    val closes: Boolean get() = this == COMPLETED || this == CANCELLED
+    /** Something new the user may need to do: kept in front, never folded away by completion. */
+    val needsAction: Boolean get() = this == ACTION_REQUIRED || this == FAILED
+}
+
 /** Where a real-world event is. [terminal] closes the thread: the next update starts a new one. */
-enum class EventStage(val kind: EventKind, val label: String, val terminal: Boolean = false) {
-    RIDE_BOOKED(EventKind.RIDE, "Ride booked"),
-    RIDE_ASSIGNED(EventKind.RIDE, "Driver assigned"),
-    RIDE_ARRIVING(EventKind.RIDE, "Driver arriving"),
-    RIDE_STARTED(EventKind.RIDE, "Trip started"),
-    RIDE_COMPLETED(EventKind.RIDE, "Trip completed", terminal = true),
+enum class EventStage(val kind: EventKind, val label: String, val phase: EventPhase, val terminal: Boolean = phase.closes) {
+    RIDE_BOOKED(EventKind.RIDE, "Ride booked", EventPhase.CONFIRMED),
+    RIDE_ASSIGNED(EventKind.RIDE, "Driver assigned", EventPhase.CONFIRMED),
+    RIDE_ARRIVING(EventKind.RIDE, "Driver arriving", EventPhase.ARRIVING),
+    RIDE_STARTED(EventKind.RIDE, "Trip started", EventPhase.IN_PROGRESS),
+    RIDE_COMPLETED(EventKind.RIDE, "Trip completed", EventPhase.COMPLETED),
 
-    ORDER_PLACED(EventKind.DELIVERY, "Order placed"),
-    SHIPPED(EventKind.DELIVERY, "Shipped"),
-    OUT_FOR_DELIVERY(EventKind.DELIVERY, "Out for delivery"),
-    DELIVERED(EventKind.DELIVERY, "Delivered", terminal = true),
+    FOOD_CONFIRMED(EventKind.FOOD, "Order confirmed", EventPhase.CONFIRMED),
+    FOOD_PREPARING(EventKind.FOOD, "Preparing", EventPhase.PREPARING),
+    FOOD_ON_THE_WAY(EventKind.FOOD, "Out for delivery", EventPhase.OUT_FOR_DELIVERY),
+    FOOD_ARRIVING(EventKind.FOOD, "Arriving", EventPhase.ARRIVING),
+    FOOD_DELIVERED(EventKind.FOOD, "Delivered", EventPhase.COMPLETED),
+    FOOD_PROBLEM(EventKind.FOOD, "Needs a look", EventPhase.ACTION_REQUIRED),
 
-    TRAVEL_BOOKED(EventKind.TRAVEL, "Booked"),
-    TRAVEL_CHANGED(EventKind.TRAVEL, "Schedule changed"),
-    CHECK_IN_OPEN(EventKind.TRAVEL, "Check-in open"),
-    GATE_CHANGED(EventKind.TRAVEL, "Gate changed"),
-    DELAYED(EventKind.TRAVEL, "Delayed"),
-    BOARDING(EventKind.TRAVEL, "Boarding"),
-    TRAVEL_CANCELLED(EventKind.TRAVEL, "Cancelled", terminal = true),
+    ORDER_PLACED(EventKind.DELIVERY, "Order placed", EventPhase.CONFIRMED),
+    SHIPPED(EventKind.DELIVERY, "Shipped", EventPhase.SHIPPED),
+    IN_TRANSIT(EventKind.DELIVERY, "In transit", EventPhase.IN_TRANSIT),
+    OUT_FOR_DELIVERY(EventKind.DELIVERY, "Out for delivery", EventPhase.OUT_FOR_DELIVERY),
+    DELIVERED(EventKind.DELIVERY, "Delivered", EventPhase.COMPLETED),
+    DELIVERY_PROBLEM(EventKind.DELIVERY, "Delivery problem", EventPhase.ACTION_REQUIRED),
 
-    PAYMENT_FAILED(EventKind.PAYMENT, "Payment failed"),
-    PAYMENT_REVERSED(EventKind.PAYMENT, "Reversed", terminal = true),
-    PAYMENT_REFUNDED(EventKind.PAYMENT, "Refunded", terminal = true),
+    TRAVEL_BOOKED(EventKind.TRAVEL, "Booked", EventPhase.SCHEDULED),
+    TRAVEL_CHANGED(EventKind.TRAVEL, "Schedule changed", EventPhase.SCHEDULED),
+    CHECK_IN_OPEN(EventKind.TRAVEL, "Check-in open", EventPhase.SCHEDULED),
+    GATE_CHANGED(EventKind.TRAVEL, "Gate changed", EventPhase.ACTIVE),
+    DELAYED(EventKind.TRAVEL, "Delayed", EventPhase.DELAYED),
+    BOARDING(EventKind.TRAVEL, "Boarding", EventPhase.BOARDING),
+    DEPARTED(EventKind.TRAVEL, "Departed", EventPhase.DEPARTED),
+    ARRIVED(EventKind.TRAVEL, "Arrived", EventPhase.COMPLETED),
+    TRAVEL_CANCELLED(EventKind.TRAVEL, "Cancelled", EventPhase.CANCELLED),
+    TRAVEL_PROBLEM(EventKind.TRAVEL, "Needs a look", EventPhase.ACTION_REQUIRED),
 
-    MEETING_SCHEDULED(EventKind.MEETING, "Scheduled"),
-    MEETING_CHANGED(EventKind.MEETING, "Changed"),
-    MEETING_CANCELLED(EventKind.MEETING, "Cancelled", terminal = true),
+    STAY_BOOKED(EventKind.STAY, "Booked", EventPhase.SCHEDULED),
+    STAY_CHECKED_IN(EventKind.STAY, "Checked in", EventPhase.ACTIVE),
+    STAY_CHECKED_OUT(EventKind.STAY, "Checked out", EventPhase.COMPLETED),
+    STAY_CANCELLED(EventKind.STAY, "Cancelled", EventPhase.CANCELLED),
 
-    TXN_DEBITED(EventKind.TRANSACTION, "Money debited"),
-    TXN_CREDITED(EventKind.TRANSACTION, "Money credited"),
+    PAYMENT_PROCESSING(EventKind.PAYMENT, "Processing", EventPhase.PROCESSING),
+    PAYMENT_FAILED(EventKind.PAYMENT, "Payment failed", EventPhase.FAILED),
+    PAYMENT_SUCCEEDED(EventKind.PAYMENT, "Completed", EventPhase.COMPLETED),
+    PAYMENT_REVERSED(EventKind.PAYMENT, "Reversed", EventPhase.COMPLETED),
+    PAYMENT_REFUNDED(EventKind.PAYMENT, "Refunded", EventPhase.COMPLETED),
+
+    RETURN_REQUESTED(EventKind.RETURN, "Return requested", EventPhase.PENDING),
+    RETURN_APPROVED(EventKind.RETURN, "Return approved", EventPhase.CONFIRMED),
+    RETURN_PICKUP(EventKind.RETURN, "Pickup", EventPhase.IN_PROGRESS),
+    REFUND_PROCESSING(EventKind.RETURN, "Refund processing", EventPhase.PROCESSING),
+    REFUND_DONE(EventKind.RETURN, "Refunded", EventPhase.COMPLETED),
+    REFUND_FAILED(EventKind.RETURN, "Refund problem", EventPhase.ACTION_REQUIRED),
+
+    SERVICE_REQUESTED(EventKind.SERVICE, "Requested", EventPhase.CREATED),
+    SERVICE_ASSIGNED(EventKind.SERVICE, "Assigned", EventPhase.CONFIRMED),
+    SERVICE_SCHEDULED(EventKind.SERVICE, "Visit scheduled", EventPhase.SCHEDULED),
+    SERVICE_ARRIVING(EventKind.SERVICE, "Technician arriving", EventPhase.ARRIVING),
+    SERVICE_IN_PROGRESS(EventKind.SERVICE, "In progress", EventPhase.IN_PROGRESS),
+    SERVICE_DONE(EventKind.SERVICE, "Resolved", EventPhase.COMPLETED),
+
+    APP_SUBMITTED(EventKind.APPLICATION, "Submitted", EventPhase.CREATED),
+    APP_PROCESSING(EventKind.APPLICATION, "Under review", EventPhase.PROCESSING),
+    APP_ACTION(EventKind.APPLICATION, "Needs something from you", EventPhase.ACTION_REQUIRED),
+    APP_APPROVED(EventKind.APPLICATION, "Approved", EventPhase.COMPLETED),
+    APP_REJECTED(EventKind.APPLICATION, "Not approved", EventPhase.FAILED, terminal = true),
+
+    MEETING_SCHEDULED(EventKind.MEETING, "Scheduled", EventPhase.SCHEDULED),
+    MEETING_CHANGED(EventKind.MEETING, "Changed", EventPhase.SCHEDULED),
+    MEETING_CANCELLED(EventKind.MEETING, "Cancelled", EventPhase.CANCELLED),
+
+    TXN_DEBITED(EventKind.TRANSACTION, "Money debited", EventPhase.COMPLETED, terminal = false),
+    TXN_CREDITED(EventKind.TRANSACTION, "Money credited", EventPhase.COMPLETED, terminal = false),
 }
 
 /** One real-world event and every notification that updated it, oldest first. */
@@ -84,13 +149,19 @@ data class EventThread(
     /** The event in context, for "Why Riyo surfaced this": "Active ride", "Same payment reported by 2 apps". */
     val context: String
         get() = when (kind) {
-            EventKind.RIDE -> if (isComplete) "Ride finished" else "Active ride"
-            EventKind.DELIVERY -> if (isComplete) "Parcel delivered" else "Parcel on its way"
-            EventKind.TRAVEL -> if (isComplete) "Trip cancelled" else "Upcoming trip"
-            EventKind.PAYMENT -> "A payment being sorted out"
-            EventKind.MEETING -> "Meeting updated"
             EventKind.TRANSACTION -> "Same payment reported by ${items.map { it.packageName }.toSet().size} apps"
+            EventKind.RIDE -> if (isComplete) "Ride finished" else "Active ride"
+            EventKind.DELIVERY -> if (stage.phase.needsAction) "Parcel: needs a look" else if (isComplete) "Parcel delivered" else "Parcel on its way"
+            else -> when {
+                stage.phase.needsAction -> "${kind.label}: needs a look"
+                stage.phase == EventPhase.CANCELLED -> "${kind.label} cancelled"
+                isComplete -> "${kind.label} finished"
+                else -> "${kind.label} in progress"
+            }
         }
+
+    /** The event is over and nothing about it asks anything more of the user. */
+    val isSettled: Boolean get() = isComplete && stage.phase == EventPhase.COMPLETED && kind != EventKind.TRANSACTION
 
     /** "Driver assigned → Driver arriving (3 updates)". */
     val progress: String?
@@ -103,7 +174,10 @@ object EventThreads {
     // Delivery
     private val DELIVERED = Regex("""\b(delivered|has been delivered|was delivered)\b""", opts)
     private val OUT_FOR_DELIVERY = Regex("""\b(out for delivery|arriving today|will be delivered today|delivery today)\b""", opts)
-    private val SHIPPED = Regex("""\b(shipped|dispatched|in transit|on (its|the) way|picked up by (the )?courier)\b""", opts)
+    private val SHIPPED = Regex("""\b(shipped|dispatched|picked up by (the )?courier)\b""", opts)
+    private val IN_TRANSIT = Regex("""\b(in transit|on (its|the) way|(reached|arrived at) (the |a )?(hub|facility|sorting centre|sorting center|delivery centre|delivery center))\b""", opts)
+    private val ORDER_WORDS = Regex("""\b(your order|order (id|no\.?|number|#)|order\s*#?\s*[a-z]*\d[a-z0-9-]{4,}|package|parcel|shipment|consignment|your (item|items|product|purchase))\b""", opts)
+    private val CAB_WORDS = Regex("""\b(cab|ride|trip|captain)\b""", opts)
     private val PLACED = Regex("""\b(order (is |has been )?(placed|confirmed|received)|thanks? for (your )?order|we('ve| have) received your order)\b""", opts)
 
     // Travel
@@ -124,12 +198,65 @@ object EventThreads {
     // Meetings
     private val M_CANCELLED = Regex("""\b(cancel(l)?ed|called off)\b""", opts)
 
+    // Something new went wrong: the event may be over, but this asks for action.
+    private val PROBLEM = Regex("""\b(wrong address|incorrect address|delivery (attempt )?(failed|unsuccessful)|(could not|couldn.?t|unable to) (be )?deliver(ed)?|undelivered|returned to (the )?(sender|seller|origin)|address (issue|not found)|damaged|missing items?|item missing|not received|lost)\b""", opts)
+    private val BAGGAGE = Regex("""\b(baggage|luggage|checked bag)\b.{0,40}\b(delayed|lost|missing|mishandled|not (arrived|loaded))\b|\bmissed (your |the )?connection\b""", opts)
+
+    // Travel progress after boarding.
+    private val T_DEPARTED = Regex("""\b(has departed|departed|took off|has taken off|left the station|is on (its )?way to)\b""", opts)
+    private val T_ARRIVED = Regex("""\b(has landed|landed|has arrived at|arrived at (the )?(destination|station|airport)|reached (the )?destination)\b""", opts)
+
+    // Food: an order of a meal (context words), never an ad (promotions are dropped first).
+    private val FOOD_CONTEXT = Regex("""\b(restaurant|food|meal|kitchen|dish|dishes|order from|delivery partner|valet|groceries|grocery)\b""", opts)
+    private val F_DELIVERED = Regex("""\b(delivered|enjoy your (meal|food|order))\b""", opts)
+    private val F_ARRIVING = Regex("""\b(arriving (in|now|shortly|soon)|\d+ ?(min|mins|minutes?) away|(reached|at) your (location|door|doorstep|gate)|has arrived|is (at|near) your)\b""", opts)
+    private val F_ON_WAY = Regex("""\b(out for delivery|picked up (your )?(order|food)|on (the|its|their|his|her) way|is coming)\b""", opts)
+    private val F_PREPARING = Regex("""\b(preparing|being prepared|is cooking|accepted your order|(restaurant|kitchen) (has )?(accepted|confirmed))\b""", opts)
+    private val F_CONFIRMED = Regex("""\b(order (is |has been )?(placed|confirmed|received)|thanks? for (your )?order)\b""", opts)
+
+    // Stays.
+    private val STAY_CONTEXT = Regex("""\b(hotel|resort|homestay|hostel|stay|room|guest ?house|villa|airbnb)\b""", opts)
+    private val S_OUT = Regex("""\b(checked out|check-?out (is )?(complete|completed|done)|thank(s| you) for staying)\b""", opts)
+    private val S_IN = Regex("""\b(checked in|check-?in (is )?(complete|completed|successful)|welcome to|enjoy your stay)\b""", opts)
+
+    // Payments being processed.
+    private val P_PENDING = Regex("""\b(pending|processing|in process|under process|being processed|awaiting confirmation)\b""", opts)
+    private val PAY_WORDS = Regex("""\b(payment|transaction|transfer)\b""", opts)
+    private val P_SUCCESS =Regex("""\b(successful|successfully|completed|success)\b""", opts)
+
+    // Returns and refunds of an order.
+    private val RETURN_CONTEXT = Regex("""\b(return|refund|replacement|exchange)\b""", opts)
+    private val R_FAILED = Regex("""\brefund (has )?(failed|could not be processed|unsuccessful|rejected)\b""", opts)
+    private val R_DONE = Regex("""\b(refund (of .{1,45})?(has been |is )?(credited|completed|successful|processed successfully)|refunded|amount (has been )?refunded)\b""", opts)
+    private val R_PROCESSING = Regex("""\brefund (of .{1,45})?(is |has been )?(initiated|processed|being processed|in progress|on (its|the) way|will be credited)\b""", opts)
+    private val R_PICKUP = Regex("""\b(pick-?up (is )?(scheduled|confirmed|done|completed)|picked up (your )?(return|item|product)|return (has been )?picked up)\b""", opts)
+    private val R_APPROVED = Regex("""\b(return|replacement|exchange) (request )?(is |has been )?(approved|accepted)\b""", opts)
+    private val R_REQUESTED = Regex("""\b(return|replacement|exchange) (request )?(is |has been )?(placed|initiated|requested|raised|received|created)\b""", opts)
+
+    // Service and repair (technician visits, installations, support cases).
+    private val SERVICE_CONTEXT = Regex("""\b(technician|engineer|repair|servicing|installation|service request|complaint|support (ticket|case|request)|case (id|no|number))\b""", opts)
+    private val SV_DONE = Regex("""\b((request|complaint|ticket|case) (has been |is )?(resolved|closed|completed)|repair (is |has been )?(complete|completed|done)|service (is |has been )?completed|installation (is |has been )?(complete|completed|done))\b""", opts)
+    private val SV_IN_PROGRESS = Regex("""\b(repair (is )?in progress|work (is )?in progress|being repaired|under repair)\b""", opts)
+    private val SV_ARRIVING = Regex("""\b(technician|engineer) (is )?(on (the|his|her|their) way|arriving|reaching|will reach)\b""", opts)
+    private val SV_SCHEDULED = Regex("""\b(visit|appointment|installation) (is |has been )?(scheduled|confirmed|fixed)\b""", opts)
+    private val SV_ASSIGNED = Regex("""\b((technician|engineer) (has been |is )?assigned|assigned (a |to )?(technician|engineer))\b""", opts)
+    private val SV_REQUESTED = Regex("""\b((service )?request|complaint|ticket|case) (has been |is )?(raised|registered|created|received|logged)\b""", opts)
+
+    // Applications and approvals.
+    private val APP_CONTEXT = Regex("""\bapplication\b""", opts)
+    private val A_ACTION = Regex("""\b(documents? (required|pending|needed)|additional (information|documents?) (is |are )?(required|needed)|action (is )?required)\b""", opts)
+    private val A_APPROVED = Regex("""\bapplication (has been |is )?(approved|accepted|sanctioned)\b""", opts)
+    private val A_REJECTED = Regex("""\bapplication (has been |is )?(rejected|declined|not approved|unsuccessful)\b""", opts)
+    private val A_PROCESSING = Regex("""\bapplication (is )?(under review|being processed|in process|in progress|pending)\b""", opts)
+    private val A_SUBMITTED = Regex("""\bapplication (has been |is )?(submitted|received|registered)\b""", opts)
+
     // Identifiers: what makes two notifications the *same* order / trip / payment. An identifier must
     // contain a digit, so words ("Order placed", "PNR status") are never mistaken for one.
     private val ORDER_ID = Regex("""\b(?:order|awb|tracking|shipment)\s*(?:id|no\.?|number)?\s*[:#]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{5,})""", opts)
     private val PNR = Regex("""\bpnr\s*(?:no\.?|number)?\s*[:#-]?\s*((?=[A-Z0-9]*\d)[A-Z0-9]{6,10})\b""", opts)
     private val FLIGHT = Regex("""\b(6E|AI|UK|SG|QP|IX|G8|I5|EK|QR|SQ)\s?-?(\d{2,4})\b""")
-    private val TXN_REF = Regex("""\b(?:ref|txn|utr|rrn)\s*(?:no\.?|id|#)?\s*[:#.]?\s*((?=[A-Z0-9]*\d)[A-Z0-9]{6,})""", opts)
+    private val REQUEST_ID = Regex("""\b(?:booking|reservation|confirmation|request|complaint|ticket|case|application|return|sr)\s*(?:id|no\.?|number|ref)?\s*[:#]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,})""", opts)
+    private val TXN_REF =Regex("""\b(?:ref|txn|utr|rrn)\s*(?:no\.?|id|#)?\s*[:#.]?\s*((?=[A-Z0-9]*\d)[A-Z0-9]{6,})""", opts)
 
     /** Where [n] is in its real-world event, read from its own text; null = not part of any thread. */
     fun stageOf(n: RiyoNotification): EventStage? {
@@ -137,8 +264,37 @@ object EventThreads {
         if (s.contentHidden || s.isPromotional) return null
         val all = "${n.title}\n${n.text}"
         val type = n.event?.type
+        if (type == EventType.OTP || s.isOtp) return null                       // codes keep their own lifecycle
+        val food = FOOD_CONTEXT.containsMatchIn(all) && !CAB_WORDS.containsMatchIn(all)
+        val orderish = ORDER_WORDS.containsMatchIn(all) || s.deliveryUpdate
 
-        if (n.category == Category.TRAVEL_DELIVERY && s.rideStage != RideStage.NONE) return when (s.rideStage) {
+        // Applications, service requests and returns name themselves; read them before generic delivery words.
+        if (APP_CONTEXT.containsMatchIn(all)) when {
+            A_ACTION.containsMatchIn(all) -> return EventStage.APP_ACTION
+            A_REJECTED.containsMatchIn(all) -> return EventStage.APP_REJECTED
+            A_APPROVED.containsMatchIn(all) -> return EventStage.APP_APPROVED
+            A_PROCESSING.containsMatchIn(all) -> return EventStage.APP_PROCESSING
+            A_SUBMITTED.containsMatchIn(all) -> return EventStage.APP_SUBMITTED
+        }
+        if (SERVICE_CONTEXT.containsMatchIn(all)) when {
+            SV_DONE.containsMatchIn(all) -> return EventStage.SERVICE_DONE
+            SV_IN_PROGRESS.containsMatchIn(all) -> return EventStage.SERVICE_IN_PROGRESS
+            SV_ARRIVING.containsMatchIn(all) -> return EventStage.SERVICE_ARRIVING
+            SV_SCHEDULED.containsMatchIn(all) -> return EventStage.SERVICE_SCHEDULED
+            SV_ASSIGNED.containsMatchIn(all) -> return EventStage.SERVICE_ASSIGNED
+            SV_REQUESTED.containsMatchIn(all) -> return EventStage.SERVICE_REQUESTED
+        }
+        // A return or a refund of an order (a bank's own refund SMS stays a payment).
+        if (RETURN_CONTEXT.containsMatchIn(all) && (orderish || R_REQUESTED.containsMatchIn(all) || R_APPROVED.containsMatchIn(all))) when {
+            R_FAILED.containsMatchIn(all) -> return EventStage.REFUND_FAILED
+            R_DONE.containsMatchIn(all) -> return EventStage.REFUND_DONE
+            R_PROCESSING.containsMatchIn(all) -> return EventStage.REFUND_PROCESSING
+            R_PICKUP.containsMatchIn(all) -> return EventStage.RETURN_PICKUP
+            R_APPROVED.containsMatchIn(all) -> return EventStage.RETURN_APPROVED
+            R_REQUESTED.containsMatchIn(all) -> return EventStage.RETURN_REQUESTED
+        }
+
+        if (n.category == Category.TRAVEL_DELIVERY && s.rideStage != RideStage.NONE && !food) return when (s.rideStage) {
             RideStage.BOOKED -> EventStage.RIDE_BOOKED
             RideStage.ASSIGNED -> EventStage.RIDE_ASSIGNED
             RideStage.ARRIVING -> EventStage.RIDE_ARRIVING
@@ -152,10 +308,22 @@ object EventThreads {
                 type == EventType.PAYMENT_FAILED && P_FAILED.containsMatchIn(all) -> return EventStage.PAYMENT_FAILED
             }
         }
+        // A payment still going through (a later "successful" from the same app closes it, see link()).
+        if (s.hasMoney && (n.category == Category.FINANCE || s.bankMentioned || type?.isFinancial == true || PAY_WORDS.containsMatchIn(all)) && P_PENDING.containsMatchIn(all) && !P_FAILED.containsMatchIn(all)) return EventStage.PAYMENT_PROCESSING
         // A plain debit or credit: linked only to the same transaction reported by another app.
         if (type == EventType.DEBIT && s.hasMoney) return EventStage.TXN_DEBITED
         if (type == EventType.CREDIT && s.hasMoney) return EventStage.TXN_CREDITED
-        if (TRAVEL_WORDS.containsMatchIn(all) && (n.category == Category.TRAVEL_DELIVERY || type == EventType.TRAVEL_CHANGE)) {
+        // A stay (before travel: hotels also "check in").
+        if (STAY_CONTEXT.containsMatchIn(all) && (n.category == Category.TRAVEL_DELIVERY || T_BOOKED.containsMatchIn(all) || S_IN.containsMatchIn(all) || S_OUT.containsMatchIn(all))) when {
+            T_CANCELLED.containsMatchIn(all) -> return EventStage.STAY_CANCELLED
+            S_OUT.containsMatchIn(all) -> return EventStage.STAY_CHECKED_OUT
+            S_IN.containsMatchIn(all) -> return EventStage.STAY_CHECKED_IN
+            T_BOOKED.containsMatchIn(all) -> return EventStage.STAY_BOOKED
+        }
+        val travelling = n.category == Category.TRAVEL_DELIVERY || type == EventType.TRAVEL_CHANGE
+        // "Landed — baggage delayed": the trip may be over, the bag is a new thing to sort out.
+        if (BAGGAGE.containsMatchIn(all) && (travelling || TRAVEL_WORDS.containsMatchIn(all))) return EventStage.TRAVEL_PROBLEM
+        if (TRAVEL_WORDS.containsMatchIn(all) && travelling) {
             when {
                 T_CANCELLED.containsMatchIn(all) -> return EventStage.TRAVEL_CANCELLED
                 T_BOARDING.containsMatchIn(all) -> return EventStage.BOARDING
@@ -164,13 +332,26 @@ object EventThreads {
                 T_CHANGED.containsMatchIn(all) -> return EventStage.TRAVEL_CHANGED
                 T_CHECK_IN.containsMatchIn(all) -> return EventStage.CHECK_IN_OPEN
                 T_BOOKED.containsMatchIn(all) -> return EventStage.TRAVEL_BOOKED
+                T_ARRIVED.containsMatchIn(all) -> return EventStage.ARRIVED
+                T_DEPARTED.containsMatchIn(all) -> return EventStage.DEPARTED
             }
         }
+        // A meal or grocery order. Words of a state only; a menu or an offer never matches (promotions left above).
+        if (food) when {
+            PROBLEM.containsMatchIn(all) && orderish -> return EventStage.FOOD_PROBLEM
+            F_DELIVERED.containsMatchIn(all) && orderish -> return EventStage.FOOD_DELIVERED
+            F_ARRIVING.containsMatchIn(all) -> return EventStage.FOOD_ARRIVING
+            F_ON_WAY.containsMatchIn(all) && orderish -> return EventStage.FOOD_ON_THE_WAY
+            F_PREPARING.containsMatchIn(all) -> return EventStage.FOOD_PREPARING
+            F_CONFIRMED.containsMatchIn(all) -> return EventStage.FOOD_CONFIRMED
+        }
         // Only a real delivery update (order evidence or a courier), never a shopping app's ad that says "delivered".
-        if ((n.category == Category.SHOPPING || n.category == Category.TRAVEL_DELIVERY || type == EventType.DELIVERY) && s.deliveryUpdate) {
+        if ((n.category == Category.SHOPPING || n.category == Category.TRAVEL_DELIVERY || type == EventType.DELIVERY) && (s.deliveryUpdate || orderish && (PROBLEM.containsMatchIn(all) || IN_TRANSIT.containsMatchIn(all)))) {
             when {
+                PROBLEM.containsMatchIn(all) -> return EventStage.DELIVERY_PROBLEM
                 DELIVERED.containsMatchIn(all) -> return EventStage.DELIVERED
                 OUT_FOR_DELIVERY.containsMatchIn(all) -> return EventStage.OUT_FOR_DELIVERY
+                IN_TRANSIT.containsMatchIn(all) -> return EventStage.IN_TRANSIT
                 SHIPPED.containsMatchIn(all) -> return EventStage.SHIPPED
                 PLACED.containsMatchIn(all) -> return EventStage.ORDER_PLACED
             }
@@ -191,8 +372,10 @@ object EventThreads {
     fun identifiersOf(n: RiyoNotification, kind: EventKind): Set<String> {
         val all = "${n.title}\n${n.text}"
         return when (kind) {
-            EventKind.RIDE -> emptySet()               // one active ride per app at a time
+            EventKind.RIDE, EventKind.FOOD -> emptySet()            // one active ride / meal order per app at a time
             EventKind.DELIVERY -> setOfNotNull(ORDER_ID.find(all)?.groupValues?.get(1)?.uppercase())
+            EventKind.RETURN -> setOfNotNull(ORDER_ID.find(all)?.groupValues?.get(1)?.uppercase(), REQUEST_ID.find(all)?.groupValues?.get(1)?.uppercase())
+            EventKind.STAY, EventKind.SERVICE, EventKind.APPLICATION -> setOfNotNull(REQUEST_ID.find(all)?.groupValues?.get(1)?.uppercase())
             EventKind.TRAVEL -> setOfNotNull(
                 PNR.find(all)?.groupValues?.get(1)?.uppercase(),
                 FLIGHT.find(all)?.let { "${it.groupValues[1]}${it.groupValues[2]}".uppercase() },
@@ -225,7 +408,14 @@ object EventThreads {
         val done = mutableListOf<Open>()
         val open = mutableListOf<Open>()
         for (n in items.sortedWith(compareBy<RiyoNotification> { it.postedAt }.thenBy { it.id })) {
-            val stage = stageOf(n) ?: continue
+            var stage = stageOf(n) ?: continue
+            // "Payment successful" from the app whose payment was processing closes that payment.
+            if (stage.kind == EventKind.TRANSACTION) {
+                val pay = identifiersOf(n, EventKind.PAYMENT)
+                val waiting = open.firstOrNull { t -> t.kind == EventKind.PAYMENT && t.pkg == n.packageName && t.stages.last() == EventStage.PAYMENT_PROCESSING &&
+                    t.ids.any { it in pay } && n.postedAt - t.items.last().postedAt <= EventKind.PAYMENT.windowMs }
+                if (waiting != null && P_SUCCESS.containsMatchIn("${n.title}\n${n.text}")) stage = EventStage.PAYMENT_SUCCEEDED
+            }
             val kind = stage.kind
             val ids = identifiersOf(n, kind)
             val candidates = open.filter { t ->
@@ -259,4 +449,20 @@ object EventThreads {
         val t = threads[n.id] ?: return false
         return t.updates > 1 && t.latest.id != n.id && !n.isPinned && !AttentionPlanner.isSafetyCritical(n)
     }
+
+    /**
+     * Part of an event that has finished (delivered, trip completed, refunded…): it leaves Attention
+     * and "Happening now" and stays in History. Never something pinned, safety-critical, or itself a
+     * new problem ("delivered to the wrong address"). Cancellations and failures are not finished:
+     * the user may need to act. A treatment, like [isSuperseded], not a lifecycle state.
+     */
+    fun isSettled(n: RiyoNotification, threads: Map<Long, EventThread>): Boolean {
+        val t = threads[n.id] ?: return false
+        if (!t.isSettled || n.isPinned || AttentionPlanner.isSafetyCritical(n)) return false
+        val i = t.items.indexOfFirst { it.id == n.id }
+        return i < 0 || !t.stages[i].phase.needsAction
+    }
+
+    /** Out of Attention because the event moved on or finished. */
+    fun isPast(n: RiyoNotification, threads: Map<Long, EventThread>): Boolean = isSuperseded(n, threads) || isSettled(n, threads)
 }

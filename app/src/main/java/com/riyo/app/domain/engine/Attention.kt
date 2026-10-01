@@ -52,6 +52,8 @@ object AttentionPlanner {
             type in PLAN_CHANGES && age <= 12 * HOUR -> AttentionBucket.NOW
             // "Your driver is 2 minutes away" matters now, and only for a little while.
             com.riyo.app.domain.model.Reason.RIDE_ARRIVING in n.reasonCodes && age <= 30 * 60_000L -> AttentionBucket.NOW
+            // An event that needs something from you now (a problem, a failure), or is arriving or boarding.
+            EventThreads.stageOf(n)?.phase?.let { it.needsAction && age <= DAY || (it == EventPhase.ARRIVING || it == EventPhase.BOARDING) && age <= 45 * 60_000L } == true -> AttentionBucket.NOW
             n.level == PriorityLevel.CRITICAL && age <= 6 * HOUR -> AttentionBucket.NOW
             due != null && due <= endOfTomorrow -> AttentionBucket.TODAY          // "due tomorrow" → deal with it today
             due != null -> AttentionBucket.LATER
@@ -87,6 +89,7 @@ object AttentionPlanner {
         // are one attention object. The newest update speaks for it; older ones stay in History.
         val threads = EventThreads.link(items)
         var superseded = 0
+        var completed = 0
         // Your reminders: a reminder follows its event to the newest update. A due one brings the item
         // to the top of NOW (you asked); a snooze keeps it out of Attention until its time.
         val byTarget = reminders.values.associateBy { r ->
@@ -99,6 +102,8 @@ object AttentionPlanner {
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
             .filter { it.id !in snoozed }
             .filter { n -> n.id in due || !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
+            // A finished event (delivered, trip completed, refunded) leaves Attention; a new problem in it stays.
+            .filter { n -> n.id in due || !EventThreads.isSettled(n, threads).also { if (it && n.needsAttention) completed++ } }
             .toList()
         val qualified = active.mapNotNull { n ->
             val treatment = ModePolicy.decide(n, mode, now).treatment
@@ -144,7 +149,7 @@ object AttentionPlanner {
         return AttentionPlan(
             buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode, threads = threads, superseded = superseded,
             reminded = keptNow.filter { hasDue(it) }.map { it.id }.toSet(), snoozed = snoozed.size,
-            attentionThreads = threadOfLead,
+            attentionThreads = threadOfLead, completed = completed,
         )
     }
 
@@ -154,7 +159,7 @@ object AttentionPlanner {
      */
     fun openIds(items: List<RiyoNotification>, now: Long): Set<Long> {
         val threads = EventThreads.link(items)
-        return items.filter { isOpen(it, now) && !EventThreads.isSuperseded(it, threads) }.map { it.id }.toSet()
+        return items.filter { isOpen(it, now) && !EventThreads.isPast(it, threads) }.map { it.id }.toSet()
     }
 
     /** At most this many items in NOW, unless more of them are safety-critical. */
@@ -201,6 +206,8 @@ data class AttentionPlan(
     val threads: Map<Long, EventThread> = emptyMap(),
     /** Older updates that left Attention because their event moved on (still in History). */
     val superseded: Int = 0,
+    /** Updates of events that finished (delivered, completed, refunded): out of Attention, still in History. */
+    val completed: Int = 0,
     /** Items in NOW because a reminder you set is due. */
     val reminded: Set<Long> = emptySet(),
     /** Items you snoozed that are out of Attention until their time. */

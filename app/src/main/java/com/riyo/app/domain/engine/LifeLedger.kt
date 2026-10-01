@@ -36,8 +36,13 @@ object LifeLedger {
                 EventKind.DELIVERY -> plural(list.size, "parcel", "parcels") + list.count { it.stage == EventStage.DELIVERED }.let { d -> if (d > 0) " · $d delivered" else "" }
                 EventKind.RIDE -> plural(list.size, "ride", "rides")
                 EventKind.TRAVEL -> plural(list.size, "trip", "trips") + list.count { it.stage == EventStage.TRAVEL_CANCELLED }.let { d -> if (d > 0) " · $d cancelled" else "" }
-                EventKind.PAYMENT -> plural(list.size, "payment problem", "payment problems") +
+                EventKind.PAYMENT -> plural(list.size, "payment followed", "payments followed") +
                     list.count { it.done }.let { d -> if (d > 0) " · $d sorted out" else "" }
+                EventKind.FOOD -> plural(list.size, "food order", "food orders")
+                EventKind.STAY -> plural(list.size, "stay", "stays")
+                EventKind.RETURN -> plural(list.size, "return or refund", "returns and refunds")
+                EventKind.SERVICE -> plural(list.size, "service request", "service requests")
+                EventKind.APPLICATION -> plural(list.size, "application", "applications")
                 EventKind.MEETING -> plural(list.size, "meeting change", "meeting changes")
                 EventKind.TRANSACTION -> plural(list.size, "money movement", "money movements")
             }

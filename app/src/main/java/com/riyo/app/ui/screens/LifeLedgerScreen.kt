@@ -78,10 +78,10 @@ fun LifeLedgerScreen(nav: Nav) {
 }
 
 private fun EventKind.ledgerGlyph(): RiyoGlyph = when (this) {
-    EventKind.DELIVERY -> RiyoGlyphs.Delivery
-    EventKind.RIDE, EventKind.TRAVEL -> RiyoGlyphs.Travel
+    EventKind.DELIVERY, EventKind.FOOD, EventKind.RETURN -> RiyoGlyphs.Delivery
+    EventKind.RIDE, EventKind.TRAVEL, EventKind.STAY -> RiyoGlyphs.Travel
     EventKind.PAYMENT, EventKind.TRANSACTION -> RiyoGlyphs.Money
-    EventKind.MEETING -> RiyoGlyphs.Calendar
+    EventKind.MEETING, EventKind.SERVICE, EventKind.APPLICATION -> RiyoGlyphs.Calendar
 }
 
 @Composable

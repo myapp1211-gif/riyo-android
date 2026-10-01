@@ -157,6 +157,7 @@ object InterruptionPolicy {
         if (state != AttentionState.OPEN) return InterruptionDecision.no("Not open ($state)")
         if (n.isRead) return InterruptionDecision.no("Already seen")
         if (EventThreads.isSuperseded(n, threads)) return InterruptionDecision.no("An older update; the event has moved on")
+        if (EventThreads.isSettled(n, threads)) return InterruptionDecision.no("The event has finished")
         if (keyFor(n, threads) in alreadyInterrupted) return InterruptionDecision.no("Already interrupted for this")
 
         if (AttentionPlanner.isSafetyCritical(n)) return InterruptionDecision.yes("May affect your money or account")

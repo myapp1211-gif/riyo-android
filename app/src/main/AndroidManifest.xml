@@ -110,6 +110,16 @@
         <receiver
             android:name=".service.FocusNudgeReceiver"
             android:exported="false" />
+        <!-- Pilot: lets the tester share the counts-only report file they chose to send. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/pilot_paths" />
+        </provider>
         <receiver
             android:name=".service.MomentAlertReceiver"
             android:exported="false" />

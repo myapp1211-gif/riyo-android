@@ -207,6 +207,7 @@ object ReminderAlerts {
                     .build())
             }
         }
+        if (due.isNotEmpty()) PilotLog.event("reminder_alert", due.size.toString())
         due.forEach { c.settings.declineNoticed("rem:${it.id}") }
         schedule(context, reminders, now)
     }
@@ -323,6 +324,7 @@ object MomentAlerts {
                     .build())
             }
         }
+        if (due.isNotEmpty()) PilotLog.event("moment_alert", due.size.toString())
         due.forEach { c.settings.declineNoticed(com.riyo.app.domain.people.LifeMoments.alertKey(it.moment, it.date)) }
         schedule(context, now + 60_000L)
     }

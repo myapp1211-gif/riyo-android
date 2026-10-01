@@ -136,6 +136,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     val start = remember { if (startAtHome) Routes.HOME else Routes.ONBOARDING }
     val backStack by controller.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    // Pilot: which screens are visited (route patterns only).
+    androidx.compose.runtime.LaunchedEffect(currentRoute) { com.riyo.app.service.PilotUsage.screen(currentRoute) }
     val showBar = topLevel.any { it.route == currentRoute }
 
     Scaffold(

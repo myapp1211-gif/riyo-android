@@ -63,6 +63,9 @@ data class RiyoSettings(
     val stepsEnabled: Boolean = false,
     /** Life 4A: a gentle alert on the day of a moment you remembered (on; per-moment and global off). */
     val momentAlerts: Boolean = true,
+    /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
+    val pilotId: String = "",
+    val pilotName: String = "",
     val lifeSeed: Long = 0L,
     val lastStepCount: Long = -1L,
 )
@@ -164,6 +167,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val birthYear = intPreferencesKey("life_birth_year")
         val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
         val momentAlerts = booleanPreferencesKey("moment_alerts")
+        val pilotId = stringPreferencesKey("pilot_id")
+        val pilotName = stringPreferencesKey("pilot_name")
         val lifeSeed = longPreferencesKey("life_seed")
         val lastStepCount = longPreferencesKey("life_last_step_count")
     }
@@ -199,6 +204,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
             momentAlerts = p[Keys.momentAlerts] ?: true,
+            pilotId = p[Keys.pilotId] ?: "",
+            pilotName = p[Keys.pilotName] ?: "",
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
             lastStepCount = p[Keys.lastStepCount] ?: -1L,
             behaviour = BehaviourSettings(
@@ -278,6 +285,14 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         else { it[Keys.lifeLat] = (Math.round(lat * 10) / 10.0).toString(); it[Keys.lifeLon] = (Math.round(lon * 10) / 10.0).toString() }
     }
     suspend fun setBirthYear(y: Int?) = store.edit { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
+    suspend fun setPilotName(name: String) = store.edit { it[Keys.pilotName] = name.trim().take(30) }
+    /** Created once; random, so it identifies the install, not the person or the phone. */
+    suspend fun pilotId(): String {
+        current().pilotId.takeIf { it.isNotEmpty() }?.let { return it }
+        val id = java.util.UUID.randomUUID().toString()
+        store.edit { it[Keys.pilotId] = id }
+        return id
+    }
     suspend fun setMomentAlerts(on: Boolean) = store.edit { it[Keys.momentAlerts] = on }
     suspend fun setStepsEnabled(on: Boolean) = store.edit { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
     suspend fun setLastStepCount(v: Long) = store.edit { it[Keys.lastStepCount] = v }

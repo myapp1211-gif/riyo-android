@@ -46,6 +46,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         connected = true
+        PilotLog.event("listener_connected")
         Log.i(TAG, "Listener connected")
         scope.launch {
             val prefs = container.settings.current()
@@ -59,6 +60,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         connected = false
+        PilotLog.event("listener_disconnected")
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
     }

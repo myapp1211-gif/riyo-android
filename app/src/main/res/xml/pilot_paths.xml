@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the pilot report folder in the app cache can be shared (the tester chooses where to). -->
+<paths>
+    <cache-path name="pilot" path="pilot/" />
+</paths>

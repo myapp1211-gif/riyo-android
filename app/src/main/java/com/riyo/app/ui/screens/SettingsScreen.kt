@@ -32,6 +32,8 @@ import com.riyo.app.ui.SettingsViewModel
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.components.SectionLabel
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 
 @Composable
 fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
@@ -44,6 +46,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
     fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
+    var pilotName by remember { mutableStateOf(s.pilotName) }
+    var pilotPreview by remember { mutableStateOf<String?>(null) }
 
     var contactsGranted by remember {
         mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) ==
@@ -191,6 +195,25 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
             }
         }
 
+        // Pilot: a counts-only report the tester looks at and shares themselves (Riyo has no Internet permission).
+        item {
+            RiyoCard {
+                Text("Pilot report", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Help whoever gave you Riyo see how it's working on this phone. The report is counts only: how many notifications, " +
+                        "what Riyo held or surfaced, minutes in Riyo, crashes, which permissions are on. Never your messages, names, numbers, contacts or places. " +
+                        "Riyo can't send it; you see it first and share it yourself.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(pilotName, { pilotName = it.take(30) }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                    label = { Text("Name on your reports (optional)") }, placeholder = { Text("e.g. Arjun") })
+                androidx.compose.foundation.layout.Row(Modifier.padding(top = 4.dp)) {
+                    TextButton(onClick = { vm.setPilotName(pilotName); scope.launch { pilotPreview = vm.pilotPreview() } }) { Text("See what's in it") }
+                    TextButton(onClick = { vm.setPilotName(pilotName); vm.sharePilot { ok -> if (!ok) say("Couldn't open sharing") } }) { Text("Share report") }
+                }
+            }
+        }
+
         // Life 4A: one quiet notification on the day of a moment you asked Riyo to remember.
         item {
             RiyoCard {
@@ -276,5 +299,18 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                 }
             }
         }
+    }
+    // Exactly what the pilot report contains, before anything is shared.
+    pilotPreview?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pilotPreview = null },
+            title = { Text("What's in the report") },
+            text = {
+                Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    modifier = Modifier.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()))
+            },
+            confirmButton = { TextButton(onClick = { pilotPreview = null; vm.sharePilot { ok -> if (!ok) say("Couldn't open sharing") } }) { Text("Share") } },
+            dismissButton = { TextButton(onClick = { pilotPreview = null }) { Text("Close") } },
+        )
     }
 }

@@ -38,6 +38,8 @@ class AppContainer(context: Context) {
     val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change)
     /** Life 4A: people and the moments that matter (confirmed by the user; contacts read only on request). */
     val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
+    /** Pilot: the counts-only report the tester can look at and share themselves. */
+    val pilot: com.riyo.app.data.repository.PilotReporter by lazy { com.riyo.app.data.repository.PilotReporter(context.applicationContext, this) }
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
     // Background upkeep (ledger, widget, alarms) must never crash the app: failures are logged and contained.
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
@@ -51,6 +53,8 @@ class RiyoApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.riyo.app.service.PilotLog.init(this)
+        com.riyo.app.service.PilotUsage.init(this)
         container = AppContainer(this)
         container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
@@ -98,5 +102,6 @@ class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. Keep in sync with app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.19.0"
+    const val VERSION = "0.19.1"
+    const val VERSION_CODE = 24
 }

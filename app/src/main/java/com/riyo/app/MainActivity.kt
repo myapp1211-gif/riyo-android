@@ -26,4 +26,8 @@ class MainActivity : ComponentActivity() {
             RiyoTheme(dark = dark) { RiyoApp() }
         }
     }
+
+    // Pilot: opens and minutes in Riyo (counts only).
+    override fun onStart() { super.onStart(); com.riyo.app.service.PilotUsage.started() }
+    override fun onStop() { com.riyo.app.service.PilotUsage.stopped(); super.onStop() }
 }

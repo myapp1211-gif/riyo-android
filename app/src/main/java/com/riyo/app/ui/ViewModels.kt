@@ -920,6 +920,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val storageConversionFailed: Boolean get() = c.storage.lastConversionFailed
     fun requestEncryption(on: Boolean) { c.storage.encryptionRequested = on }
 
+    /** Pilot report: preview exactly what would be shared, then share it (the tester does). */
+    suspend fun pilotPreview(): String = c.pilot.text()
+    fun sharePilot(onDone: (Boolean) -> Unit) = viewModelScope.launch { onDone(c.pilot.share()) }
+    fun setPilotName(name: String) = viewModelScope.launch { c.settings.setPilotName(name) }
+
     /** Life 4A. */
     fun setMomentAlerts(on: Boolean) = viewModelScope.launch { c.settings.setMomentAlerts(on) }
     fun clearPeople() = viewModelScope.launch { c.people.clearAll() }

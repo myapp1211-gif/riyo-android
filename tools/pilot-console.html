@@ -1,0 +1,395 @@
+<title>Riyo Pilot Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a calm horizon header, then summary → trend → testers → quality → health, read top to bottom. */
+:root {
+  --bg: #F7F2EA; --surface: #FFFBF5; --surface-2: #F1E9DD; --line: #E3D8C8;
+  --fg: #1E2A2B; --fg-2: #4E5B5C; --muted: #7D8786;
+  --teal: #1F7F7D; --teal-soft: #D5ECEA; --sun: #E8913C; --sun-soft: #FBE6CF;
+  --good: #2E8C5A; --warn: #C27A1A; --bad: #C2452D;
+  --good-soft: #DDF0E4; --warn-soft: #F8E9CF; --bad-soft: #F6DCD5;
+  --display: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F1A1C; --surface: #152427; --surface-2: #1B2E31; --line: #26393C;
+  --fg: #E8EFEC; --fg-2: #B6C4C1;
+  --muted: #879894;
+  --teal: #6FD3CB; --teal-soft: #173B3B; --sun: #F5A451; --sun-soft: #3A2A18;
+  --good: #6CCB94; --warn: #E8B060; --bad: #F0876F;
+  --good-soft: #17352A; --warn-soft: #3A2D16; --bad-soft: #3E1F19; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0F1A1C; --surface: #152427; --surface-2: #1B2E31; --line: #26393C;
+  --fg: #E8EFEC; --fg-2: #B6C4C1; --muted: #879894;
+  --teal: #6FD3CB; --teal-soft: #173B3B; --sun: #F5A451; --sun-soft: #3A2A18;
+  --good: #6CCB94; --warn: #E8B060; --bad: #F0876F;
+  --good-soft: #17352A; --warn-soft: #3A2D16; --bad-soft: #3E1F19; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; margin: 0 }
+.wrap { max-width: 1180px; margin: 0 auto; padding-inline: 20px; padding-block: 24px 64px; display: grid; gap: 28px }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance }
+h1 { font-size: clamp(26px, 4vw, 34px); font-weight: 800; letter-spacing: -0.02em }
+h2 { font-size: 19px; font-weight: 700 }
+.eyebrow { font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700 }
+.sub { color: var(--fg-2); max-width: 66ch; margin: 6px 0 0 }
+.num { font-variant-numeric: tabular-nums }
+.mono { font-family: var(--mono); font-size: 12.5px }
+
+/* Header: a horizon band in Riyo's sunrise colours. */
+header.hero { position: relative; border-radius: 26px; overflow: hidden; padding: 26px 24px 22px;
+  background: linear-gradient(180deg, var(--teal-soft), var(--surface) 70%); border: 1px solid var(--line); display: grid; gap: 14px }
+header.hero::after { content: ""; position: absolute; right: -40px; top: -60px; width: 220px; height: 220px; border-radius: 50%;
+  background: radial-gradient(circle, var(--sun-soft), transparent 70%); pointer-events: none }
+.hero-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; position: relative; z-index: 1 }
+.actions { display: flex; flex-wrap: wrap; gap: 8px }
+button, .btn { font: 600 14px var(--body); border-radius: 999px; padding: 9px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer }
+button.primary, .btn.primary { background: var(--teal); color: var(--bg); border-color: transparent }
+button:hover, .btn:hover { filter: brightness(1.05) }
+button:focus-visible, .btn:focus-visible, select:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px }
+.privacy { display: flex; flex-wrap: wrap; gap: 8px; position: relative; z-index: 1 }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--fg-2) }
+.chip.sample { background: var(--sun-soft); color: var(--warn) }
+.drop { border: 2px dashed var(--line); border-radius: 18px; padding: 14px; text-align: center; color: var(--muted); font-size: 13.5px; position: relative; z-index: 1 }
+.drop.over { border-color: var(--teal); color: var(--teal); background: var(--teal-soft) }
+#status { font-size: 13px; color: var(--fg-2); min-height: 1.2em; position: relative; z-index: 1 }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; display: grid; gap: 2px; min-width: 0 }
+.kpi .v { font-size: 28px; font-weight: 800; font-family: var(--display); letter-spacing: -0.02em }
+.kpi .l { font-size: 12.5px; color: var(--muted); font-weight: 600 }
+.kpi .d { font-size: 12px; color: var(--fg-2) }
+
+section { display: grid; gap: 12px; min-width: 0 }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; min-width: 0 }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--fg-2) }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+svg text { fill: var(--muted); font-family: var(--body); font-size: 11px }
+
+/* Testers table */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--surface) }
+table { border-collapse: collapse; width: 100%; min-width: 940px; font-size: 13.5px }
+th { text-align: left; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 11px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); white-space: nowrap }
+td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+tr:last-child td { border-bottom: 0 }
+td.r, th.r { text-align: right }
+.who { font-weight: 700 }
+.dev { color: var(--muted); font-size: 12.5px }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap }
+.ok { background: var(--good-soft); color: var(--good) } .warn { background: var(--warn-soft); color: var(--warn) } .bad { background: var(--bad-soft); color: var(--bad) }
+.perms { display: flex; gap: 4px; flex-wrap: wrap }
+.perm { font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); color: var(--muted) }
+.perm.on { background: var(--teal-soft); color: var(--teal) }
+.spark { display: block }
+
+/* Bars */
+.bars { display: grid; gap: 8px }
+.bar { display: grid; grid-template-columns: minmax(90px, 160px) 1fr 54px; gap: 10px; align-items: center; font-size: 13px }
+.bar .track { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden }
+.bar .fill { height: 100%; border-radius: 99px; background: var(--teal) }
+.bar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2) }
+
+.crash { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.crash:last-child { border-bottom: 0 }
+.empty { color: var(--muted); font-size: 13.5px }
+details summary { cursor: pointer; font-weight: 700 }
+footer { color: var(--muted); font-size: 13px; display: grid; gap: 6px }
+@media (prefers-reduced-motion: no-preference) { .fill { transition: width .4s ease } }
+</style>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-top">
+      <div>
+        <div class="eyebrow">Riyo pilot · 30 days</div>
+        <h1>Riyo Pilot Console</h1>
+        <p class="sub">How Riyo is working on your testers' phones. Add the pilot reports they share with you (Settings › Pilot report › Share report). Reports hold counts only, and they never leave this browser.</p>
+      </div>
+      <div class="actions">
+        <label class="btn primary" for="files">Add reports</label>
+        <input id="files" type="file" accept=".json,application/json" multiple hidden>
+        <button id="sample" type="button">Show example data</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+    </div>
+    <div class="privacy">
+      <span class="chip">No message text</span><span class="chip">No names or numbers</span><span class="chip">No contacts or places</span><span class="chip">Nothing uploaded</span>
+      <span class="chip sample" id="sampleChip" hidden>Example data, not real testers</span>
+    </div>
+    <div class="drop" id="drop">Drop report files here (riyo-pilot-….json). Newer reports from the same phone replace older ones.</div>
+    <div id="status" role="status"></div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section>
+    <div class="sec-head"><h2>Daily use, last 30 days</h2>
+      <div class="legend"><span><i class="sw" style="background:var(--teal)"></i>Testers who opened Riyo</span><span><i class="sw" style="background:var(--sun)"></i>Minutes in Riyo (all testers)</span></div></div>
+    <div class="panel"><svg id="trend" viewBox="0 0 1100 240" width="100%" role="img" aria-label="Daily active testers and minutes in Riyo"></svg></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Testers</h2><span class="dev">Averages are per day over the last 30 days of each report.</span></div>
+    <div class="tablewrap"><table id="testers"></table></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Where people spend time in Riyo</h2>
+      <div class="panel"><div class="bars" id="screens"></div></div>
+    </section>
+    <section>
+      <h2>Attention quality</h2>
+      <div class="panel"><div class="bars" id="quality"></div>
+        <p class="dev" style="margin:12px 0 0">Handled means the tester acted on what Riyo surfaced. "Not important" and "less like this" mean Riyo got it wrong. Missed means the tester pulled up something Riyo had held.</p></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section>
+      <h2>Phone health</h2>
+      <div class="panel"><div class="bars" id="health"></div></div>
+    </section>
+    <section>
+      <h2>Crashes</h2>
+      <div class="panel" id="crashes"></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Permissions and versions</h2>
+    <div class="grid2">
+      <div class="panel"><div class="bars" id="perms"></div></div>
+      <div class="panel"><div class="bars" id="versions"></div></div>
+    </div>
+  </section>
+
+  <footer>
+    <details><summary>What is inside a pilot report?</summary>
+      <p>App version, device model, Android version, a random install ID and an optional nickname the tester chose. Permission switches. Per day: notifications captured, received and surfaced, phone screen minutes and unlocks, how often and how long Riyo was open, and which Riyo screens were visited (screen names only). Totals for handled, dismissed and corrected items. Crash locations in Riyo's own code (never the error text). People and moment counts, with no names or dates.</p>
+      <p>Riyo has no Internet permission. The tester sees the report before sharing it, and sends it to you themselves.</p>
+    </details>
+    <div>Users are counted by install: one phone = one tester. Phones that never shared a report aren't counted.</div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const KEY = "riyo-pilot-reports-v1";
+  let reports = {};          // installId -> merged report
+  let isSample = false;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (n, d = 0) => (n == null || !isFinite(n)) ? "–" : Number(n).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const pct = (a, b) => b > 0 ? Math.round(100 * a / b) : null;
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ reports, isSample })); } catch (e) {} }
+  function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && v.reports) { reports = v.reports; isSample = !!v.isSample; return true; } } catch (e) {} return false; }
+
+  // Merge: per phone keep the newest report's summary; days are merged so older reports fill earlier days.
+  function add(r) {
+    if (!r || r.schema !== 1 || !r.meta || !r.meta.installId) return false;
+    const id = r.meta.installId, prev = reports[id];
+    const days = {};
+    (prev ? prev.days : []).forEach((d) => { days[d.day] = d; });
+    const newer = !prev || r.meta.generatedAt >= prev.meta.generatedAt;
+    (r.days || []).forEach((d) => { if (newer || !days[d.day]) days[d.day] = d; });
+    const base = newer ? r : prev;
+    reports[id] = Object.assign({}, base, { days: Object.values(days).sort((a, b) => a.day.localeCompare(b.day)) });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- example data (clearly marked)
+  function sample() {
+    const phones = [["Arjun", "samsung SM-A546E", 34, 0.9], ["Meera", "Xiaomi 23053RN02I", 33, 0.6], ["Kabir", "Google Pixel 7", 35, 1.0], ["Sana", "OnePlus CPH2449", 34, 0.4], ["Dev", "vivo V2250", 33, 0.75]];
+    const today = new Date(); let seed = 7;
+    const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    phones.forEach(([nick, dev, sdk, eng], i) => {
+      const days = [];
+      for (let k = 29; k >= 0; k--) {
+        const d = new Date(today); d.setDate(d.getDate() - k);
+        const installed = k <= 26 - i * 2;
+        const opened = installed && rnd() < eng;
+        const received = installed ? Math.round(60 + rnd() * 90) : 0;
+        days.push({ day: d.toISOString().slice(0, 10), captured: received, received, mattered: Math.round(received * (0.12 + rnd() * 0.1)),
+          sources: Math.round(8 + rnd() * 12), personSources: Math.round(3 + rnd() * 5),
+          screenMinutes: installed ? Math.round(180 + rnd() * 160 - k * 1.2 * eng) : null, unlocks: installed ? Math.round(50 + rnd() * 40) : null,
+          lifeCoverage: installed ? 90 : null, riyoOpens: opened ? Math.round(2 + rnd() * 5) : 0, riyoMinutes: opened ? Math.round(2 + rnd() * 9) : 0,
+          crashes: installed && rnd() < 0.02 ? 1 : 0 });
+      }
+      const crashes = days.filter((d) => d.crashes).map((d) => ({ at: d.day + "T12:00:00Z", where: i % 2 ? "IllegalStateException @ HomeViewModel.ui:211" : "SQLiteException @ LedgerRepository.sync:27" }));
+      const s = days.filter((d) => d.riyoOpens > 0);
+      add({ schema: 1, meta: { appVersion: i === 3 ? "0.19.0" : "0.19.1", versionCode: i === 3 ? 23 : 24, installId: "example-" + i, nickname: nick, device: dev, androidSdk: sdk,
+          daysSinceInstall: 26 - i * 2, generatedAt: new Date(today.getTime() - i * 3600e3 * (i === 3 ? 30 : 3)).toISOString(), utcOffsetMinutes: 330 },
+        permissions: { notificationAccess: true, usageAccess: i !== 3, postNotifications: true, contacts: i % 2 === 0, activityRecognition: i === 2, approximateLocation: i < 2, batteryUnrestricted: i !== 1 },
+        settings: { mode: "NORMAL" },
+        health: { listenerConnectedNow: i !== 1, hoursSinceLastNotification: i === 1 ? 30 : 1, daysWithNotificationsLast14: i === 1 ? 9 : 14, appStarts: 20, listenerDisconnects: i === 1 ? 6 : 0, crashCount: crashes.length, crashes, alertsPosted: { moment_alert: 2 } },
+        attention: { stored: 1400, handled: Math.round(120 + rnd() * 80), dismissed: Math.round(20 + rnd() * 30), expired: 300, moreLikeThis: 9, lessLikeThis: Math.round(4 + rnd() * 8), corrections: Math.round(rnd() * 6),
+          falsePositiveCandidates: Math.round(5 + rnd() * 10), falseNegativeCandidates: Math.round(1 + rnd() * 5), quietedByMode: 40 },
+        riyo: { daysOpenedLast30: s.length, opensLast30: s.reduce((a, d) => a + d.riyoOpens, 0), minutesLast30: s.reduce((a, d) => a + d.riyoMinutes, 0),
+          screensLast30: { home: 60 + i * 10, spaces: 14, srio: 22 - i, lifetree: 12 + i * 3, people: 4 + i, settings: 6, "notification/{id}": 30, "thread/{tid}": 18 } },
+        lifeOs: { people: 3 + i, moments: 2 + i }, days });
+    });
+  }
+
+  // ---------------------------------------------------------------- derived numbers
+  function stats() {
+    const list = Object.values(reports);
+    const allDays = [...new Set(list.flatMap((r) => r.days.map((d) => d.day)))].sort();
+    const last30 = allDays.slice(-30);
+    const latest = last30[last30.length - 1];
+    const last7 = new Set(last30.slice(-7));
+    return { list, last30, latest, last7 };
+  }
+
+  function per(r, last30) {
+    const days = r.days.filter((d) => last30.includes(d.day));
+    const active = days.filter((d) => d.riyoOpens > 0);
+    const withNotif = days.filter((d) => d.received > 0);
+    const sum = (f, arr = days) => arr.reduce((a, d) => a + (d[f] || 0), 0);
+    const a = r.attention || {};
+    const ageH = (Date.now() - Date.parse(r.meta.generatedAt)) / 3600e3;
+    let status = ["ok", "Healthy"];
+    if ((r.health || {}).listenerConnectedNow === false || ((r.permissions || {}).notificationAccess === false)) status = ["bad", "Listener off"];
+    else if ((r.health || {}).crashCount > 0) status = ["warn", (r.health.crashCount) + " crash" + (r.health.crashCount > 1 ? "es" : "")];
+    else if (ageH > 72) status = ["warn", "Report " + Math.round(ageH / 24) + "d old"];
+    return {
+      r, days, activeDays: active.length,
+      opensPerDay: active.length ? sum("riyoOpens", active) / active.length : 0,
+      minPerDay: active.length ? sum("riyoMinutes", active) / active.length : 0,
+      notifPerDay: withNotif.length ? sum("received", withNotif) / withNotif.length : null,
+      surfaced: pct(sum("mattered"), sum("received")),
+      screenPerDay: (() => { const s = days.filter((d) => d.screenMinutes != null); return s.length ? sum("screenMinutes", s) / s.length : null; })(),
+      handled: a.handled || 0, dismissed: (a.dismissed || 0), less: a.lessLikeThis || 0, fp: a.falsePositiveCandidates || 0, fn: a.falseNegativeCandidates || 0,
+      status, ageH, spark: last30.map((day) => (r.days.find((d) => d.day === day) || {}).riyoMinutes || 0),
+    };
+  }
+
+  // ---------------------------------------------------------------- render
+  function render() {
+    $("sampleChip").hidden = !isSample;
+    const { list, last30, last7 } = stats();
+    const rows = list.map((r) => per(r, last30)).sort((a, b) => b.activeDays - a.activeDays);
+    const n = rows.length;
+    const active7 = list.filter((r) => r.days.some((d) => last7.has(d.day) && d.riyoOpens > 0)).length;
+    const activeRows = rows.filter((x) => x.activeDays > 0);
+    const avg = (f) => activeRows.length ? activeRows.reduce((a, x) => a + x[f], 0) / activeRows.length : null;
+    const handled = rows.reduce((a, x) => a + x.handled, 0), wrong = rows.reduce((a, x) => a + x.dismissed + x.less, 0);
+    const crashes = list.reduce((a, r) => a + ((r.health || {}).crashCount || 0), 0);
+    const healthy = rows.filter((x) => x.status[0] === "ok").length;
+    const retention = n ? pct(rows.filter((x) => x.activeDays >= 10).length, n) : null;
+    const kpis = [
+      ["Testers", fmt(n), "phones that shared a report"],
+      ["Active last 7 days", fmt(active7), n ? pct(active7, n) + "% of testers" : ""],
+      ["Minutes in Riyo / day", fmt(avg("minPerDay"), 1), "on days they opened it"],
+      ["Opens / day", fmt(avg("opensPerDay"), 1), "on days they opened it"],
+      ["Opened 10+ of 30 days", retention == null ? "–" : retention + "%", "a stickiness signal"],
+      ["Riyo got it right", pct(handled, handled + wrong) == null ? "–" : pct(handled, handled + wrong) + "%", "handled vs marked wrong"],
+      ["Crashes (30 days)", fmt(crashes), crashes ? "see below" : "none reported"],
+      ["Phones healthy", n ? healthy + " / " + n : "–", "listener on, no crashes, fresh report"],
+    ];
+    $("kpis").innerHTML = kpis.map(([l, v, d]) => `<div class="kpi"><span class="l">${esc(l)}</span><span class="v num">${esc(v)}</span><span class="d">${esc(d)}</span></div>`).join("");
+
+    drawTrend(list, last30);
+
+    $("testers").innerHTML = n === 0 ? `<tr><td class="empty">No reports yet. Ask a tester to open Riyo › Settings › Pilot report › Share report, then add the file here.</td></tr>` :
+      `<thead><tr><th>Tester</th><th>Status</th><th>Version</th><th class="r">Days opened</th><th class="r">Opens/day</th><th class="r">Min/day</th><th>Riyo minutes, 30 days</th><th class="r">Notifs/day</th><th class="r">Surfaced</th><th class="r">Phone screen/day</th><th>Permissions</th></tr></thead><tbody>` +
+      rows.map((x) => {
+        const m = x.r.meta, p = x.r.permissions || {};
+        const perms = [["N", "notificationAccess", "Notification access"], ["U", "usageAccess", "Usage access"], ["P", "postNotifications", "Riyo notifications"], ["C", "contacts", "Contacts"], ["A", "activityRecognition", "Steps"], ["L", "approximateLocation", "Approximate location"], ["B", "batteryUnrestricted", "Battery unrestricted"]];
+        return `<tr><td><div class="who">${esc(m.nickname || m.installId.slice(0, 8))}</div><div class="dev">${esc(m.device)} · Android ${esc(sdkName(m.androidSdk))} · ${fmt(m.daysSinceInstall)}d installed</div></td>
+          <td><span class="pill ${x.status[0]}">${esc(x.status[1])}</span></td>
+          <td class="mono">${esc(m.appVersion)}</td>
+          <td class="r num">${x.activeDays}</td><td class="r num">${fmt(x.opensPerDay, 1)}</td><td class="r num">${fmt(x.minPerDay, 1)}</td>
+          <td>${spark(x.spark)}</td>
+          <td class="r num">${fmt(x.notifPerDay)}</td><td class="r num">${x.surfaced == null ? "–" : x.surfaced + "%"}</td><td class="r num">${x.screenPerDay == null ? "–" : fmt(x.screenPerDay) + " min"}</td>
+          <td><div class="perms">${perms.map(([k, key, t]) => `<span class="perm ${p[key] ? "on" : ""}" title="${esc(t)}: ${p[key] ? "on" : "off"}">${k}</span>`).join("")}</div></td></tr>`;
+      }).join("") + `</tbody>`;
+
+    // Screens
+    const screens = {};
+    list.forEach((r) => Object.entries((r.riyo || {}).screensLast30 || {}).forEach(([k, v]) => { const name = screenName(k); screens[name] = (screens[name] || 0) + v; }));
+    bars("screens", Object.entries(screens).sort((a, b) => b[1] - a[1]).slice(0, 10), (v) => fmt(v), "visits");
+
+    // Quality per tester
+    bars("quality", rows.map((x) => [x.r.meta.nickname || x.r.meta.installId.slice(0, 8), pct(x.handled, x.handled + x.dismissed + x.less) ?? 0, `${x.fp} wrong · ${x.fn} missed`]), (v) => v + "%", "right", 100);
+
+    // Health
+    bars("health", rows.map((x) => { const h = x.r.health || {}; return [x.r.meta.nickname || x.r.meta.installId.slice(0, 8), h.daysWithNotificationsLast14 ?? 0, `${h.listenerDisconnects || 0} disconnects`]; }), (v) => v + "/14", "days receiving", 14);
+
+    // Crashes
+    const cl = list.flatMap((r) => ((r.health || {}).crashes || []).map((c) => ({ who: r.meta.nickname || r.meta.installId.slice(0, 8), v: r.meta.appVersion, ...c }))).sort((a, b) => b.at.localeCompare(a.at));
+    $("crashes").innerHTML = cl.length ? cl.slice(0, 25).map((c) => `<div class="crash"><span class="mono">${esc(c.where)}</span><span class="dev">${esc(c.who)} · ${esc(c.v)} · ${esc(c.at.slice(0, 16).replace("T", " "))}</span></div>`).join("") : `<p class="empty">No crashes reported.</p>`;
+
+    // Permissions + versions
+    const permKeys = [["notificationAccess", "Notification access"], ["usageAccess", "Usage access"], ["postNotifications", "Riyo notifications"], ["contacts", "Contacts"], ["activityRecognition", "Steps"], ["approximateLocation", "Approximate location"], ["batteryUnrestricted", "Battery unrestricted"]];
+    bars("perms", permKeys.map(([k, t]) => [t, list.filter((r) => (r.permissions || {})[k]).length]), (v) => v + "/" + n, "phones", Math.max(n, 1));
+    const vers = {}; list.forEach((r) => { vers[r.meta.appVersion] = (vers[r.meta.appVersion] || 0) + 1; });
+    bars("versions", Object.entries(vers).sort((a, b) => b[0].localeCompare(a[0])).map(([v, c]) => ["Riyo " + v, c]), (v) => v + (v === 1 ? " phone" : " phones"), "phones", Math.max(n, 1));
+  }
+
+  function sdkName(s) { return ({ 26: "8", 27: "8.1", 28: "9", 29: "10", 30: "11", 31: "12", 32: "12L", 33: "13", 34: "14", 35: "15", 36: "16" })[s] || s; }
+  function screenName(r) { return ({ home: "Home", spaces: "Spaces", srio: "Srio", lifetree: "Life Tree", people: "People", settings: "Settings", "notification/{id}": "A notification", "thread/{tid}": "A conversation", "space/{key}": "A Space", history: "History", privacy: "Privacy", catchup: "Catch up", ledger: "Life ledger", worth: "Worth it", diagnostics: "Diagnostics", onboarding: "Onboarding" })[r] || r; }
+
+  function bars(id, items, label, unit, max) {
+    const m = max || Math.max(1, ...items.map((x) => x[1]));
+    $(id).innerHTML = items.length ? items.map(([name, v, note]) => `<div class="bar"><span class="name" title="${esc(name)}">${esc(name)}</span><span class="track"><span class="fill" style="width:${Math.max(2, 100 * v / m)}%"></span></span><span class="num" style="text-align:right">${esc(label(v))}</span></div>${note ? `<div class="dev" style="margin:-4px 0 2px">${esc(note)}</div>` : ""}`).join("") : `<p class="empty">Nothing yet.</p>`;
+  }
+
+  function spark(vals) {
+    const w = 120, h = 26, m = Math.max(1, ...vals), step = w / Math.max(1, vals.length - 1);
+    const pts = vals.map((v, i) => `${(i * step).toFixed(1)},${(h - 3 - (h - 6) * v / m).toFixed(1)}`).join(" ");
+    const last = vals.length - 1;
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polygon points="0,${h} ${pts} ${w},${h}" fill="var(--teal-soft)"/><polyline points="${pts}" fill="none" stroke="var(--teal)" stroke-width="1.6"/><circle cx="${(last * step).toFixed(1)}" cy="${(h - 3 - (h - 6) * vals[last] / m).toFixed(1)}" r="2.4" fill="var(--sun)"/></svg>`;
+  }
+
+  function drawTrend(list, days) {
+    const svg = $("trend");
+    if (!days.length) { svg.innerHTML = `<text x="20" y="120">Add reports to see daily use.</text>`; return; }
+    const W = 1100, H = 240, L = 44, R = 50, T = 14, B = 30, iw = W - L - R, ih = H - T - B;
+    const act = days.map((d) => list.filter((r) => r.days.some((x) => x.day === d && x.riyoOpens > 0)).length);
+    const mins = days.map((d) => list.reduce((a, r) => a + ((r.days.find((x) => x.day === d) || {}).riyoMinutes || 0), 0));
+    const maxA = Math.max(1, list.length), maxM = Math.max(10, ...mins);
+    const niceM = Math.ceil(maxM / 10) * 10;
+    const bw = iw / days.length;
+    const y = (v, m) => T + ih - ih * v / m;
+    let g = "";
+    for (let k = 0; k <= 4; k++) { const yy = T + ih * k / 4; g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)" stroke-width="1"/>`;
+      g += `<text x="${L - 8}" y="${yy + 4}" text-anchor="end">${fmt(maxA * (4 - k) / 4, maxA < 4 ? 1 : 0)}</text><text x="${W - R + 8}" y="${yy + 4}">${fmt(niceM * (4 - k) / 4)}</text>`; }
+    const barsSvg = act.map((v, i) => `<rect x="${(L + i * bw + bw * 0.18).toFixed(1)}" y="${y(v, maxA).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(T + ih - y(v, maxA)).toFixed(1)}" rx="3" fill="var(--teal)" opacity="0.85"><title>${days[i]}: ${v} testers opened Riyo, ${mins[i]} min</title></rect>`).join("");
+    const pts = mins.map((v, i) => `${(L + i * bw + bw / 2).toFixed(1)},${y(v, niceM).toFixed(1)}`).join(" ");
+    const lbl = days.map((d, i) => (i % 5 === 0 || i === days.length - 1) ? `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${d.slice(5)}</text>` : "").join("");
+    const li = mins.length - 1;
+    svg.innerHTML = g + barsSvg + `<polyline points="${pts}" fill="none" stroke="var(--sun)" stroke-width="2.4" stroke-linejoin="round"/><circle cx="${(L + li * bw + bw / 2).toFixed(1)}" cy="${y(mins[li], niceM).toFixed(1)}" r="4" fill="var(--sun)"/>` + lbl +
+      `<text x="${L}" y="${T - 2}" text-anchor="start" font-size="10">testers</text><text x="${W - R + 8}" y="${T - 2}" font-size="10">min</text>`;
+  }
+
+  // ---------------------------------------------------------------- input
+  async function readFiles(files) {
+    let ok = 0, bad = 0;
+    if (isSample) { reports = {}; isSample = false; }
+    for (const f of files) {
+      try { const r = JSON.parse(await f.text()); if (add(r)) ok++; else bad++; } catch (e) { bad++; }
+    }
+    save(); render();
+    $("status").textContent = `${ok} report${ok === 1 ? "" : "s"} added` + (bad ? `, ${bad} file${bad === 1 ? "" : "s"} skipped (not a Riyo pilot report)` : "") + ".";
+  }
+  $("files").addEventListener("change", (e) => { readFiles([...e.target.files]); e.target.value = ""; });
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (e) => readFiles([...e.dataTransfer.files]));
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => { if (e.target !== drop) { e.preventDefault(); if (e.dataTransfer.files.length) readFiles([...e.dataTransfer.files]); } });
+  $("sample").addEventListener("click", () => { reports = {}; sample(); isSample = true; save(); render(); $("status").textContent = "Showing example data. Add real reports to replace it."; });
+  $("clear").addEventListener("click", () => { reports = {}; isSample = false; save(); render(); $("status").textContent = "Cleared. Reports are only ever in this browser."; });
+
+  if (!load() || !Object.keys(reports).length) { sample(); isSample = true; }
+  render();
+})();
+</script>

@@ -71,6 +71,8 @@ object Routes {
     const val MODES = "modes"
     const val PROFILE = "profile"
     const val SRIO = "srio"
+    const val SRIO_EXPERIMENTS = "srio/experiments"
+    const val SRIO_NOTICED = "srio/noticed"
     const val BEHAVIOUR = "behaviour"
     const val CATCH_UP = "catchup"
     const val WORTH = "worth"
@@ -188,6 +190,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.MODES) { ModesScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.SRIO) { SrioScreen(nav) }
+            composable(Routes.SRIO_EXPERIMENTS) { com.riyo.app.ui.screens.SrioExperimentsScreen(nav) }
+            composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
             composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
             composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
         }

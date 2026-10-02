@@ -275,7 +275,8 @@ fun RiyoChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
     ) {
         val icon = if (selected) RiyoGlyphs.Check else glyph
         if (icon != null) { androidx.compose.material3.Icon(icon.vector, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
+        // Always one line at its natural width; a row of chips scrolls rather than squeezing a word apart.
+        Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false)
     }
 }
 

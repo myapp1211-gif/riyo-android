@@ -18,6 +18,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -487,7 +489,7 @@ internal fun WhyBars(unit: String, series: List<Pair<java.time.LocalDate, Long>>
  * Focus) and its busiest window is named; tap the ribbon for any hour.
  */
 @Composable
-internal fun BehaviourMap(lanes: List<RhythmLane>) {
+internal fun BehaviourMap(lanes: List<RhythmLane>, categories: List<com.riyo.app.domain.behaviour.CategoryLine> = emptyList(), onApps: () -> Unit = {}) {
     val c = RiyoTheme.colors
     val shown = lanes.filter { it.total > 0 }
     if (shown.isEmpty()) return
@@ -502,8 +504,26 @@ internal fun BehaviourMap(lanes: List<RhythmLane>) {
         LaneKind.SWITCHING -> "$v ${if (v == 1) "switch" else "switches"}"
     }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            shown.take(4).forEachIndexed { i, l -> RiyoChip(l.label, i == layer, onClick = { layer = i; hour = -1 }) }
+        // One line of chips at their natural width; the row scrolls sideways when they don't fit. Never "Soci / al".
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            shown.forEachIndexed { i, l -> RiyoChip(l.label, i == layer, onClick = { layer = i; hour = -1 }) }
+        }
+        // The chosen one, right here: how much, how often, when.
+        val cat = categories.firstOrNull { it.category.label == lane.label }
+        val total = lane.values.sum()
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(lane.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.4.sp)
+                Text(when (lane.kind) {
+                    LaneKind.CATEGORY, LaneKind.FOCUS -> SrioText.duration((cat?.foregroundMs ?: total * 60_000L))
+                    else -> amount(total)
+                }, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                cat?.let { k ->
+                    val sessions = k.apps.sumOf { it.sessions }
+                    Text("$sessions ${if (sessions == 1) "session" else "sessions"} · ${k.apps.size} ${if (k.apps.size == 1) "app" else "apps"}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
+            }
+            if (cat != null) TextButton(onClick = onApps) { Text("See apps", color = c.teal) }
         }
         Canvas(Modifier.fillMaxWidth().height(40.dp)
             .semantics { contentDescription = "${lane.label} through the day. " + (SrioGlance.peak(lane.values)?.let { (a, b) -> "Most ${SrioText.window(a, b)}." } ?: "") }

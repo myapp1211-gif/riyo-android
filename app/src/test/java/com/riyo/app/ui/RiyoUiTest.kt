@@ -130,7 +130,7 @@ class RiyoUiTest {
         val old = Regex("""\b(Spaces?|Life Tree)\b""")
         tab("Spio"); runCatching { compose.waitUntil(5_000) { allText().contains("Your digital world, at a glance.") } }; assertTrue(allText().joinToString(" | "), allText().contains("Your digital world, at a glance."))
         assertFalse(allText().joinToString(" | "), allText().any { old.containsMatchIn(it) })
-        tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))
+        tab("Srio"); assertTrue(allText().contains("How your attention moved today."))
         tab("Lio"); assertTrue(allText().contains("Real-life moments, remembered only when you say so."))
         assertFalse(allText().any { old.containsMatchIn(it) })
         tab("Trio"); runCatching { compose.waitUntil(10_000) { allText().none { it == "Your tree is waking up…" } } }

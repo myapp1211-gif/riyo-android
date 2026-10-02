@@ -114,7 +114,7 @@ An item is **seen** (and leaves Riyo's notifications and Attention, as inferred 
 
 - **S1** you open it in Riyo (detail or thread): it leaves Riyo's notifications; it stays in Attention until handled, like any item;
 - **S1b** you tap Riyo's alert and go to the chat: that chat's waiting items are recorded as opened from your notifications (inferred HANDLED);
-- **S2** you open its app for at least 3 s after it arrived (`SeenInApp`, needs usage access);
+- **S2** you open its app for at least 3 s after it arrived (`SeenInApp`, needs usage access). While the screen is on and something relayed waits, Riyo checks every 90 s, so it clears within about a minute and a half of leaving the app;
 - **S3** you mark it Handled or Not important;
 - **S4** the app clears it, and the original was still in the shade (`CLEARED_BY_APP`; only for items not relayed).
 

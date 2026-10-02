@@ -85,7 +85,8 @@ class RelayPoster(private val context: Context, private val repository: Notifica
                 lastAlert[chatId(n.packageName, source)] = now
                 synchronized(alertTimes) { alertTimes.addLast(now) }
             }
-            refreshLocked(n.packageName)
+            // Android may not list the alert as active yet: tell the refresh, so that chat isn't in the bundle too.
+            refreshLocked(n.packageName, justAlerted = if (kind == RelayKind.ALERT) RelayBundle.source(n) else null)
             true
         }.getOrDefault(false)
     }
@@ -93,13 +94,13 @@ class RelayPoster(private val context: Context, private val repository: Notifica
     /** §5: something was seen or handled: Riyo's notifications for [pkgs] show only what still waits. */
     fun refreshLater(pkgs: Set<String>) { scope.launch { pkgs.forEach { p -> runCatching { lock.withLock { refreshLocked(p) } } } } }
 
-    private suspend fun refreshLocked(pkg: String) {
+    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null) {
         val m = nm ?: return
         val waiting = repository.relayWaiting(pkg)
         val bySource = waiting.groupBy(RelayBundle::source)
         val mine = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
         // Alerts: updated quietly with their chat's latest, or gone once nothing from it waits.
-        val alerted = HashSet<String>()
+        val alerted = HashSet<String>().apply { justAlerted?.takeIf { bySource.containsKey(it) }?.let { add(it) } }
         mine.filter { it.tag?.startsWith("$ALERT_PREFIX$pkg:") == true }.forEach { sbn ->
             val source = sbn.notification.extras.getString(EXTRA_SOURCE)
             val items = source?.let { bySource[it] }

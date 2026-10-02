@@ -63,7 +63,9 @@ class RelayRepositoryTest {
 
     @Test fun relayedIsNotHandled_itWaits_andSeenInTheAppClearsIt_evenWithRelayAll() = runBlocking {
         val id = msg("k1", "Asha", "Are we still on for dinner?", ago = 5 * 60_000L)
+        assertFalse(repo.hasRelayWaiting())
         repo.markRelayed("k1")
+        assertTrue("the seen-in-app watcher has work", repo.hasRelayWaiting())
         assertEquals("relayed never completes anything", AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(id)!!, now))
         assertEquals(listOf(id), repo.relayWaiting(wa).map { it.id })
         // WhatsApp isn't a chosen app; relay-all still lets opening it mark what was relayed as seen.

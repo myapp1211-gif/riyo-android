@@ -399,6 +399,10 @@ class NotificationRepository(
                 (!com.riyo.app.domain.engine.RelayPolicy.isQuiet(it) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(it, null))
         }.sortedByDescending { it.postedAt }
 
+    /** Something relayed still waits in Riyo's notifications (the seen-in-app watcher runs only then). */
+    suspend fun hasRelayWaiting(now: Long = System.currentTimeMillis()): Boolean =
+        dao.countWithReaction(ShadeReaction.RELAYED_BY_RIYO.ordinal, now - 2 * DAY) > 0
+
     /** Keys of relayed items Android still shows (Riyo stopped between posting and cancelling, §4): cancel them now. */
     suspend fun relayedStillShowing(keys: Collection<String>): List<String> =
         keys.filter { k -> dao.latestByKey(k)?.let { it.shadeReaction == ShadeReaction.RELAYED_BY_RIYO.ordinal } == true }

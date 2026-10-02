@@ -46,12 +46,14 @@ class RiyoNotificationListener : NotificationListenerService() {
     private val clearedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
     /** Keys Riyo relayed (its own notification carries them): already recorded, nothing to learn. */
     private val relayedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private var seenWatch: kotlinx.coroutines.Job? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
+        seenWatch?.cancel(); seenWatch = watchSeenInApp()
         Log.i(TAG, "Listener connected")
         scope.launch {
             val prefs = container.settings.current()
@@ -68,6 +70,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         super.onListenerDisconnected()
         connected = false
         live = null
+        seenWatch?.cancel(); seenWatch = null
         PilotLog.event("listener_disconnected")
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
@@ -126,6 +129,24 @@ class RiyoNotificationListener : NotificationListenerService() {
         if (!posted) { repo.unmarkRelayed(marked); return false }
         takeAway(listOf(sbn.key))
         return true
+    }
+
+    /**
+     * §5 S2 without waiting for the next notification: while the screen is on and something relayed still waits,
+     * catch up on usage every [SEEN_CHECK_MS] so opening the app clears it from Riyo's notifications within about a
+     * minute and a half. Nothing runs while the screen is off or nothing waits; nothing at all without usage access.
+     */
+    private fun watchSeenInApp() = scope.launch {
+        val power = getSystemService(android.os.PowerManager::class.java)
+        while (true) {
+            kotlinx.coroutines.delay(SEEN_CHECK_MS)
+            runCatching {
+                if (power?.isInteractive != true || !container.behaviour.hasAccess() || !container.repository.hasRelayWaiting()) return@runCatching
+                container.behaviour.collectIfDue(SEEN_CHECK_MS - 5_000L)
+                val now = System.currentTimeMillis()
+                container.repository.reconcileSeenInApp(container.behaviour.sessions(now - 2 * 86_400_000L, now), now)
+            }
+        }
     }
 
     /** Take relayed originals out of the shade (already recorded as RELAYED_BY_RIYO), and any summary left empty. */
@@ -298,6 +319,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         private const val TAG = "RiyoListener"
         /** Flow Guard holds for this long; Android shows the notification again then. */
         private const val FLOW_HOLD_MS = 25 * 60_000L
+        private const val SEEN_CHECK_MS = 90_000L
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set

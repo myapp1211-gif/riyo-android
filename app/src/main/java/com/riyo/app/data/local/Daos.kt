@@ -81,6 +81,10 @@ interface NotificationDao {
     @Query("UPDATE notifications SET removedFromShade = 0, shadeReaction = 0, reactedAt = NULL WHERE id = :id")
     suspend fun restoreToShade(id: Long)
 
+    /** How many relayed items still wait (cheap check for the seen-in-app watcher). */
+    @Query("SELECT COUNT(*) FROM notifications WHERE shadeReaction = :reaction AND attentionState = 'OPEN' AND isRead = 0 AND postedAt >= :since")
+    suspend fun countWithReaction(reaction: Int, since: Long): Int
+
     /** Rows still showing under this Android notification (a chat's messages share one). */
     @Query("SELECT * FROM notifications WHERE sbnKey = :key AND removedFromShade = 0")
     suspend fun inShadeByKey(key: String): List<NotificationEntity>

@@ -455,7 +455,7 @@ private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<
     val shown = if (all) ordered else ordered.take(maxOf(8, chosen.size))
     Spacer(Modifier.height(16.dp))
     Text("Straight to Riyo", style = MaterialTheme.typography.titleSmall)
-    Text("Choose apps to read in Riyo instead of on your phone. Their notifications leave your notification shade as they arrive and wait here. " +
+    Text("Choose apps to read in Riyo instead of on your phone. Their notifications leave your notification shade and wait here; Riyo tells you about them (at once for your priority people, otherwise one quiet line per app). " +
         (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Srio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
         "Codes, calls, money and security always stay on your phone.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

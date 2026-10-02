@@ -97,6 +97,8 @@ class NotificationRepository(
     private val contacts: ContactLookup = ContactLookup { null },
     /** Takes notifications out of the phone's shade (the listener); only ever called with the user's switch on. */
     private val shade: (Collection<String>) -> Unit = {},
+    /** Riyo relay: refresh Riyo's own notifications for these apps after something was seen or handled. */
+    private val relayRefresh: (Set<String>) -> Unit = {},
 ) {
     private val dao = db.notifications()
     private val ruleDao = db.rules()
@@ -291,14 +293,12 @@ class NotificationRepository(
     suspend fun tidyKeysFor(id: Long, androidCategory: String?): List<String> {
         val s = settings.current()
         val e = dao.getById(id) ?: return emptyList()
-        // An app you keep in Riyo only: its notification leaves the shade as it arrives (never a protected one).
-        val riyoOnly = e.packageName in s.riyoOnlyApps && !e.isDemo
-        if (!s.autoClearNoise && !riyoOnly) return emptyList()
+        // Apps you send straight to Riyo go through the relay (which tells you before it removes anything), not here.
+        if (!s.autoClearNoise) return emptyList()
         val recent = dao.getSince(e.postedAt - 7 * DAY).map { it.toDomain() }
         val threads = EventThreads.link(recent)
         val out = ArrayList<String>()
-        if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory, seenInRiyo = riyoOnly) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey
-        if (!s.autoClearNoise) return out
+        if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey
         threads[id]?.takeIf { it.isSettled }?.items?.filter { it.id != id && it.reaction == ShadeReaction.NONE &&
             com.riyo.app.domain.engine.ShadeTidy.decide(it, threads[it.id], true) == com.riyo.app.domain.engine.Disposition.DISMISS }?.forEach { out += it.key }
         return out.distinct()
@@ -332,21 +332,116 @@ class NotificationRepository(
      * records; never "read"). It leaves Attention like anything handled at its source. Returns how many.
      */
     suspend fun reconcileSeenInApp(sessions: List<com.riyo.app.domain.behaviour.UsageSession>, now: Long = System.currentTimeMillis()): Int {
-        val only = settings.current().riyoOnlyApps
-        if (only.isEmpty() || sessions.isEmpty()) return 0
+        val s = settings.current()
+        if ((!s.relayAll && s.riyoOnlyApps.isEmpty()) || sessions.isEmpty()) return 0
         val recent = dao.getSince(now - 2 * DAY).map { it.toDomain() }
-        return com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, only)
-            .entries.sumOf { (id, at) -> dao.markSeenById(id, ShadeReaction.SEEN_IN_APP.ordinal, at) }
+        // Apps whose notifications no longer show on the phone: the ones you chose, and (relay all) any app Riyo relayed.
+        val apps = s.riyoOnlyApps + (if (s.relayAll) recent.filter { it.reaction == ShadeReaction.RELAYED_BY_RIYO }.map { it.packageName } else emptyList())
+        val seen = com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, apps)
+        val changed = seen.entries.sumOf { (id, at) -> dao.markSeenById(id, ShadeReaction.SEEN_IN_APP.ordinal, at) }
+        if (changed > 0) relayChanged(seen.keys)
+        return changed
     }
 
-    /** Keeping [pkg] in Riyo only: what it already has in the shade leaves too (protected ones stay). */
-    suspend fun clearAppFromShade(pkg: String) {
-        val keys = dao.getSince(System.currentTimeMillis() - 2 * DAY).map { it.toDomain() }
-            .filter { it.packageName == pkg && !it.isDemo && it.reaction == ShadeReaction.NONE &&
-                com.riyo.app.domain.engine.ShadeTidy.decide(it, null, true, seenInRiyo = true) == com.riyo.app.domain.engine.Disposition.DISMISS }
-            .map { it.key }.distinct()
-        if (keys.isNotEmpty()) runCatching { shade(keys) }
+
+    // ── Riyo relay (docs/RIYO_RELAY_ALGORITHM.md). Changes where a notification is shown, never how it ranks. ──
+
+    /** The relay covers [pkg]: every app with "Relay all", else the apps you send straight to Riyo. */
+    suspend fun relayCovers(pkg: String): Boolean = settings.current().let { it.relayAll || pkg in it.riyoOnlyApps }
+
+    /**
+     * §2: what to do with stored item [id] that just arrived. [canNotify] = Riyo can post its own notifications;
+     * [limits] gives (alerts this hour, when this chat last alerted). Null when the item is gone.
+     */
+    suspend fun relayDecision(
+        id: Long, androidCategory: String?, ongoing: Boolean, canNotify: Boolean,
+        limits: (RiyoNotification) -> Pair<Int, Long?> = { 0 to null },
+    ): Pair<RiyoNotification, com.riyo.app.domain.engine.RelayDecision>? {
+        val s = settings.current()
+        val e = dao.getById(id) ?: return null
+        val n = e.toDomain()
+        val covered = s.relayAll || n.packageName in s.riyoOnlyApps
+        // Cancelling a notification takes every message showing under it: never when one of them is protected.
+        val shares = covered && dao.inShadeByKey(e.sbnKey).any { it.id != id &&
+            com.riyo.app.domain.behaviour.HoldProtection.isProtected(it.toDomain(), it.androidCategory) }
+        val (alerts, lastForChat) = limits(n)
+        val c = com.riyo.app.domain.engine.RelayContext(
+            relayAll = s.relayAll, apps = s.riyoOnlyApps, missedCalls = s.relayMissedCalls, canNotify = canNotify,
+            mode = s.mode.mode, rules = if (covered) ruleDao.getAll().map { it.toDomain() } else emptyList(),
+            androidCategory = androidCategory, ongoing = ongoing, sharesWithProtected = shares,
+            alertsThisHour = alerts, lastAlertForChatAt = lastForChat,
+        )
+        return n to com.riyo.app.domain.engine.RelayPolicy.decide(n, c)
     }
+
+    /**
+     * §4 step 3: every row still showing under [key] becomes RELAYED_BY_RIYO (it is about to leave the shade, and
+     * Riyo's own notification now carries it). Returns the ids, so a failed post can put them back ([unmarkRelayed]).
+     */
+    suspend fun markRelayed(key: String, now: Long = System.currentTimeMillis()): List<Long> {
+        val ids = dao.inShadeByKey(key).map { it.id }
+        if (ids.isNotEmpty()) dao.markShadeReaction(key, ShadeReaction.RELAYED_BY_RIYO.ordinal, now)
+        return ids
+    }
+
+    /** Riyo couldn't post: the original stays in the shade, so these are back to "still there". */
+    suspend fun unmarkRelayed(ids: List<Long>) = ids.forEach { dao.restoreToShade(it) }
+
+    /**
+     * What Riyo's notifications for [pkg] show: relayed, still open in Attention, not yet seen or opened in Riyo,
+     * and not quiet (noise waits in Riyo and the summary). Most recent first.
+     */
+    suspend fun relayWaiting(pkg: String, now: Long = System.currentTimeMillis()): List<RiyoNotification> =
+        dao.getByPackageSince(pkg, now - 2 * DAY).map { it.toDomain() }.filter {
+            it.reaction == ShadeReaction.RELAYED_BY_RIYO && !it.isDemo && !it.isRead &&
+                AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN &&
+                (!com.riyo.app.domain.engine.RelayPolicy.isQuiet(it) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(it, null))
+        }.sortedByDescending { it.postedAt }
+
+    /** Keys of relayed items Android still shows (Riyo stopped between posting and cancelling, §4): cancel them now. */
+    suspend fun relayedStillShowing(keys: Collection<String>): List<String> =
+        keys.filter { k -> dao.latestByKey(k)?.let { it.shadeReaction == ShadeReaction.RELAYED_BY_RIYO.ordinal } == true }
+
+    /**
+     * You tapped (OPENED) or swiped away (DISMISSED) Riyo's notification carrying [ids]: the same as doing that to the
+     * originals in the shade, so they leave Attention as an inferred HANDLED. Only what still waited is touched.
+     */
+    suspend fun reactedToRelay(pkg: String, ids: Collection<Long>, reaction: ShadeReaction, now: Long = System.currentTimeMillis()) {
+        val waiting = relayWaiting(pkg, now).map { it.id }.toSet()
+        ids.filter { it in waiting }.forEach { dao.markSeenById(it, reaction.ordinal, now) }
+        relayRefresh(setOf(pkg))
+    }
+
+    /** Something changed for these items (seen, handled, reopened): Riyo's notifications for their apps catch up. */
+    private suspend fun relayChanged(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val s = settings.current()
+        if (!s.relayAll && s.riyoOnlyApps.isEmpty()) return
+        val pkgs = ids.mapNotNull { dao.getById(it) }.filter { it.shadeReaction != ShadeReaction.NONE.ordinal }.map { it.packageName }.toSet()
+        if (pkgs.isNotEmpty()) runCatching { relayRefresh(pkgs) }
+    }
+
+
+    /**
+     * §8 Priority people and chats: who talked to you in the last 30 days (from Riyo's own notification history; no
+     * call log), the ones you open most first, then the busiest. [PriorityCandidate.priority] = a Prioritize rule
+     * already exists: the rules ARE the list.
+     */
+    suspend fun priorityCandidates(now: Long = System.currentTimeMillis()): List<PriorityCandidate> {
+        val rules = ruleDao.getAll().map { it.toDomain() }
+        return dao.getSince(now - 30 * DAY).map { it.toDomain() }.filter { !it.isDemo && it.conversation != null }
+            .groupBy { Triple(it.packageName, it.conversation!!.name, it.conversation!!.isGroup) }
+            .map { (k, items) ->
+                PriorityCandidate(k.first, items.first().appName, k.second, k.third, items.size,
+                    engaged = items.count { it.isRead || it.reaction == ShadeReaction.OPENED || it.reaction == ShadeReaction.SEEN_IN_APP || it.state == AttentionState.HANDLED },
+                    priority = com.riyo.app.domain.engine.RelayPolicy.isPriority(items.first(), rules))
+            }
+            .sortedWith(compareByDescending<PriorityCandidate> { it.priority }.thenBy { it.group }.thenByDescending { it.engaged }.thenByDescending { it.count })
+    }
+
+    /** Tick or untick a person (SENDER rule) or a group (CONVERSATION rule) as priority. */
+    suspend fun setPriority(c: PriorityCandidate, on: Boolean) =
+        setAttentionFor(if (c.group) RuleScope.CONVERSATION else RuleScope.SENDER, c.pkg, c.appName, c.name, if (on) RuleAction.PRIORITIZE else null)
 
     /** Every app that notified you this week (for "Straight to Riyo"): package, name, how many, busiest first. Never Riyo itself. */
     suspend fun notifyingApps(ownPackage: String, now: Long = System.currentTimeMillis()): List<Triple<String, String, Int>> =
@@ -375,6 +470,7 @@ class NotificationRepository(
         if (e.isRead) return
         dao.markRead(id)
         if (!e.isDemo) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(opened = opened + 1) }
+        relayChanged(listOf(id))
     }
 
     /**
@@ -422,6 +518,7 @@ class NotificationRepository(
         val e = dao.getById(id) ?: return
         dao.setPinned(id, false)
         if (e.feedback == -1) applyAction(e, AttentionAction.DISMISS) else setFeedback(id, -1)
+        relayChanged(listOf(id))
     }
 
     /**
@@ -435,6 +532,7 @@ class NotificationRepository(
             rescore(dao.getByPackageSince(e.packageName, 0))
         }
         tidyHandled(listOf(id))
+        relayChanged(listOf(id))
     }
 
     /**
@@ -445,6 +543,7 @@ class NotificationRepository(
         val entities = ids.mapNotNull { dao.getById(it) }
         val changed = entities.filter { applyAction(it, AttentionAction.HANDLE) }
         tidyHandled(changed.map { it.id })
+        relayChanged(ids)
         val lead = changed.maxByOrNull { it.postedAt } ?: return
         if (!lead.isDemo) {
             bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = handled + 1) }
@@ -457,6 +556,7 @@ class NotificationRepository(
         ids.forEach { dao.setPinned(it, false) }
         markNotImportant(leadId)                                                  // 👎 once, on the lead
         ids.filter { it != leadId }.mapNotNull { dao.getById(it) }.forEach { applyAction(it, AttentionAction.DISMISS) }
+        relayChanged(ids)
     }
 
     /** Undo a thread action: reopen them all (undoing ✓ takes back its one learning signal). */
@@ -464,6 +564,7 @@ class NotificationRepository(
         val entities = ids.mapNotNull { dao.getById(it) }
         val wasHandled = entities.filter { AttentionState.fromStored(it.attentionState) == AttentionState.HANDLED }
         entities.forEach { applyAction(it, AttentionAction.REOPEN) }
+        relayChanged(ids)
         val lead = wasHandled.maxByOrNull { it.postedAt } ?: return
         if (!lead.isDemo) {
             bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
@@ -1095,3 +1196,15 @@ fun RuleEntity.toDomain() = Rule(
 )
 
 private fun ReminderEntity.toDomain() = Reminder(id, notificationId, threadKey, remindAt, ReminderKind.fromName(kind))
+
+/** A person or chat you might mark as priority (Settings → Notifications → Priority people & chats). */
+data class PriorityCandidate(
+    val pkg: String,
+    val appName: String,
+    val name: String,
+    val group: Boolean,
+    /** Messages in the last 30 days, and how many of them you opened, saw or handled. */
+    val count: Int,
+    val engaged: Int,
+    val priority: Boolean,
+)

@@ -13,8 +13,8 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.27.3"
+        versionCode = 38
+        versionName = "0.28.0"
     }
 
     buildTypes {

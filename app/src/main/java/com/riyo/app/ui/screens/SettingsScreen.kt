@@ -53,6 +53,9 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
     fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
     var pilotName by remember { mutableStateOf(s.pilotName) }
     var pilotPreview by remember { mutableStateOf<String?>(null) }
+    var confirmRelay by remember { mutableStateOf(false) }
+    var showAllPriority by remember { mutableStateOf(false) }
+    val candidates by vm.priorityCandidates.collectAsStateWithLifecycle()
 
     fun contactsCheck() = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -85,6 +88,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
     val (title, subtitle) = when (section) {
         SettingsSection.NOTIFICATIONS -> "Notifications" to "What reaches your phone, and what waits in Riyo."
         SettingsSection.SYSTEM -> "System" to "Keeping Riyo running, your setup, and trying it out."
+        SettingsSection.PRIORITY -> "Priority people & chats" to "Who reaches you at once when Riyo relays your notifications."
         null -> "Settings" to "How Riyo behaves. Everything you see lives on its own page."
     }
     RiyoScaffold(title = title, onBack = nav::back, snackbar = snackbar, subtitle = subtitle) {
@@ -171,6 +175,44 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         }
 
         if (section == SettingsSection.NOTIFICATIONS) {
+        // RIYO RELAY (docs/RIYO_RELAY_ALGORITHM.md): notifications live in Riyo, and Riyo tells you what matters.
+        item {
+            RiyoCard {
+                val relaying = s.relayAll || s.riyoOnlyApps.isNotEmpty()
+                var canNotify by remember { mutableStateOf(vm.relayCanNotify()) }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { canNotify = vm.relayCanNotify(); onPauseOrDispose { } }
+                ToggleRow(
+                    title = "Riyo relay",
+                    body = "Off by default. When on, notifications leave your phone's shade and wait in Riyo, and Riyo tells you once: " +
+                        "priority people and what needs you at once, everything else in one quiet line per app, the rest in the evening summary. " +
+                        "Opening the app or the chat clears it in Riyo too. Calls, codes, money, security and alarms always stay on your phone.",
+                    checked = s.relayAll,
+                    onChange = { on -> if (on) confirmRelay = true else vm.setRelayAll(false) },
+                )
+                if (relaying && !canNotify) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Relay paused: Riyo can't notify you, so everything stays on your phone.", style = MaterialTheme.typography.bodySmall, color = c.attention)
+                    TextButton(onClick = { com.riyo.app.service.AccessReader.openSettings(context, com.riyo.app.domain.access.AccessKind.ALERTS, false) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Allow Riyo's notifications", color = c.teal) }
+                }
+                if (relaying) {
+                    Spacer(Modifier.height(8.dp))
+                    ToggleRow(
+                        title = "Missed calls too",
+                        body = "Off: missed calls stay on your phone. On: they wait in Riyo, and a missed call from a priority person still alerts you. " +
+                            "A call that is ringing or in progress always stays on your phone.",
+                        checked = s.relayMissedCalls,
+                        onChange = vm::setRelayMissedCalls,
+                    )
+                }
+            }
+        }
+        item {
+            RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Priority people & chats",
+                    "Who reaches you at once. Everyone else waits, bundled") { nav.to(Routes.settings(SettingsSection.PRIORITY)) }
+            }
+        }
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 val digestOn = s.digestEnabled
@@ -200,7 +242,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                 if (apps.isNotEmpty()) StraightToRiyo(apps, s.riyoOnlyApps, usage = s.behaviour.enabled, onToggle = vm::setRiyoOnly)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Riyo never sends notifications of its own. Open it when you choose to; what matters will be waiting on Home.",
+                    "Riyo sends notifications of its own only for the relay, the summaries and reminders you turned on. It never asks you to open it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -237,6 +279,44 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
+        }
+
+        if (section == SettingsSection.PRIORITY) {
+            item { LaunchedEffect(Unit) { vm.loadPriority() } }
+            val list = candidates
+            when {
+                list == null -> Unit
+                list.isEmpty() -> item {
+                    RiyoCard { Text("No conversations yet. People and chats who message you will appear here.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary) }
+                }
+                else -> {
+                    val shown = if (showAllPriority) list else list.take(maxOf(20, list.count { it.priority }))
+                    item {
+                        Text("Tick the people and chats who should reach you at once. Groups wait, bundled, unless you tick them or someone mentions you. " +
+                            "Riyo suggests from the messages it has seen (never your call log), and may ask about a chat you always open; it never changes this list by itself.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                    items(shown.size) { i ->
+                        val p = shown[i]
+                        RiyoCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                com.riyo.app.ui.components.AppIcon(p.pkg, p.appName, 32.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("${if (p.group) "Group · " else ""}${p.appName} · ${p.count} in 30 days" + (if (p.engaged > 0) " · you opened ${p.engaged}" else ""),
+                                        style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                                }
+                                androidx.compose.material3.Switch(p.priority, { v -> vm.setPriority(p, v) },
+                                    modifier = Modifier.semantics { contentDescription = "${p.name} is a priority" })
+                            }
+                        }
+                    }
+                    if (!showAllPriority && list.size > shown.size) item {
+                        TextButton(onClick = { showAllPriority = true }) { Text("Show all ${list.size}", color = c.teal) }
+                    }
+                }
+            }
         }
 
         if (section == SettingsSection.SYSTEM) {
@@ -319,6 +399,29 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
 
         }
     }
+    // The relay says what it can't undo before it starts (docs/RIYO_RELAY_ALGORITHM.md §1.7).
+    if (confirmRelay) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmRelay = false },
+            title = { Text("Let Riyo relay your notifications?") },
+            text = {
+                Text("Notifications will leave your phone's shade and wait in Riyo. Riyo tells you about priority people and what needs you at once, " +
+                    "and bundles the rest, one line per app.\n\n" +
+                    "• Calls, codes, money, security and alarms always stay on your phone.\n" +
+                    "• If Riyo can't notify you, nothing is moved.\n" +
+                    "• Android doesn't let Riyo put another app's notification back: turning this off stops relaying, but what already moved stays in Riyo.\n" +
+                    "• The app's own sound may still play once; make it Silent in its settings if you like.",
+                    style = MaterialTheme.typography.bodySmall)
+            },
+            confirmButton = { TextButton(onClick = {
+                confirmRelay = false
+                vm.setRelayAll(true)
+                if (!vm.relayCanNotify()) say("Allow Riyo's notifications first; until then everything stays on your phone")
+                nav.to(Routes.settings(SettingsSection.PRIORITY))
+            }) { Text("Turn on") } },
+            dismissButton = { TextButton(onClick = { confirmRelay = false }) { Text("Not now") } },
+        )
+    }
     // Exactly what the pilot report contains, before anything is shared.
     pilotPreview?.let { text ->
         androidx.compose.material3.AlertDialog(
@@ -383,7 +486,7 @@ private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<
 }
 
 /** The sub-pages of Settings. Null is the index. */
-enum class SettingsSection { NOTIFICATIONS, SYSTEM }
+enum class SettingsSection { NOTIFICATIONS, SYSTEM, PRIORITY }
 
 /** About Riyo: the approved stacked logo (emblem only on dark), version, tagline. */
 @Composable

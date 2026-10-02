@@ -117,7 +117,8 @@ object AttentionLifecycle {
      * meeting or a security alert is not done just because its notification went away.
      */
     fun clearedAtSource(n: RiyoNotification): Boolean =
-        n.reaction != ShadeReaction.NONE && n.reaction != ShadeReaction.CLEARED_BY_RIYO && n.reactedAt != null && !SourceRemoval.outlivesSource(n)
+        n.reaction != ShadeReaction.NONE && n.reaction != ShadeReaction.CLEARED_BY_RIYO && n.reaction != ShadeReaction.RELAYED_BY_RIYO &&
+            n.reactedAt != null && !SourceRemoval.outlivesSource(n)
 }
 
 /**
@@ -182,6 +183,7 @@ object SourceRemoval {
         ShadeReaction.CLEARED_IN_BULK -> "Cleared with your other notifications"
         ShadeReaction.CLEARED_BY_RIYO -> "Tidied from your notifications by Riyo"
         ShadeReaction.SEEN_IN_APP -> "You opened ${n.appName} after it arrived"
+        ShadeReaction.RELAYED_BY_RIYO -> "Moved from your notifications into Riyo"
         ShadeReaction.NONE -> "Cleared"
     }
 }

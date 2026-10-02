@@ -277,7 +277,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
         c.settings.setRiyoOnly(pkg, on)
-        if (on) c.repository.clearAppFromShade(pkg)
+        if (on) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
     }
     fun enableDigest(hours: List<Int>) = viewModelScope.launch { c.settings.setDigest(true, hours) }
     fun declineDigest() = viewModelScope.launch { c.settings.declineNoticed("digest") }
@@ -942,7 +942,28 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     init { loadApps() }
     fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
         c.settings.setRiyoOnly(pkg, on)
-        if (on) c.repository.clearAppFromShade(pkg)
+        if (on) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
+    }
+    /**
+     * Riyo relay (docs/RIYO_RELAY_ALGORITHM.md). On: what is already in the shade goes through the relay too, and
+     * the evening summary comes on at 9 PM unless you already chose its times.
+     */
+    fun setRelayAll(on: Boolean) = viewModelScope.launch {
+        c.settings.setRelayAll(on)
+        if (!on) return@launch
+        val s = c.settings.current()
+        if (!s.digestEnabled) c.settings.setDigest(true, s.digestHours.ifEmpty { listOf(21) })
+        com.riyo.app.service.RiyoNotificationListener.adopt(null)
+    }
+    fun setRelayMissedCalls(on: Boolean) = viewModelScope.launch { c.settings.setRelayMissedCalls(on) }
+    /** R2: whether Riyo can post its own notifications right now (else the relay keeps everything on the phone). */
+    fun relayCanNotify(): Boolean = c.relay.canNotify()
+    /** §8 Priority people and chats. */
+    val priorityCandidates = MutableStateFlow<List<com.riyo.app.data.repository.PriorityCandidate>?>(null)
+    fun loadPriority() = viewModelScope.launch { priorityCandidates.value = runCatching { c.repository.priorityCandidates() }.getOrDefault(emptyList()) }
+    fun setPriority(p: com.riyo.app.data.repository.PriorityCandidate, on: Boolean) = viewModelScope.launch {
+        c.repository.setPriority(p, on)
+        priorityCandidates.value = priorityCandidates.value?.map { if (it == p) it.copy(priority = on) else it }
     }
     fun setThemeMode(mode: String) = viewModelScope.launch { c.settings.setThemeMode(mode) }
     fun setRetentionDays(days: Int) = viewModelScope.launch {

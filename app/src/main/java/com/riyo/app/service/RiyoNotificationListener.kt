@@ -44,6 +44,8 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     /** Keys Riyo itself removed, so they are not learned as "user dismissed". */
     private val clearedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    /** Keys Riyo relayed (its own notification carries them): already recorded, nothing to learn. */
+    private val relayedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -57,6 +59,8 @@ class RiyoNotificationListener : NotificationListenerService() {
             // Backfill whatever is currently in the shade (dedupe makes this idempotent).
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
             active.forEach { handle(it) }
+            // Relayed before Riyo stopped, but the original is still showing (§4): finish taking it away.
+            runCatching { container.repository.relayedStillShowing(active.map { it.key }).takeIf { it.isNotEmpty() }?.let { takeAway(it) } }
         }
     }
 
@@ -77,6 +81,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         val removed = sbn ?: return
         ActiveNotificationCache.remove(removed.key)
+        if (relayedByRiyo.remove(removed.key)) return
         // Riyo tidied it (switch on): recorded as Riyo's, never as you handling it, never an event finishing.
         if (clearedByRiyo.remove(removed.key)) {
             scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, com.riyo.app.domain.model.ShadeReaction.CLEARED_BY_RIYO) } }
@@ -103,6 +108,33 @@ class RiyoNotificationListener : NotificationListenerService() {
         PilotLog.event("shade_tidied", (keys.size + orphans.size).toString())
     }
 
+
+    /**
+     * RIYO RELAY (docs/RIYO_RELAY_ALGORITHM.md §4): decide → mark → post Riyo's own notification → only then take
+     * the original away. If Riyo can't post, the original stays (never a loss). True = the original was relayed.
+     */
+    private suspend fun relay(sbn: StatusBarNotification, id: Long): Boolean {
+        val repo = container.repository
+        if (!repo.relayCovers(sbn.packageName)) return false
+        val poster = container.relay
+        val (n, decision) = repo.relayDecision(id, sbn.notification?.category, sbn.isOngoing, poster.canNotify(), poster::limits) ?: return false
+        PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
+        if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) return false
+        sbn.notification.contentIntent?.let { ActiveNotificationCache.retain(sbn.key, it) }
+        val marked = repo.markRelayed(sbn.key)
+        val posted = runCatching { poster.deliver(n, decision.kind) }.getOrDefault(false)
+        if (!posted) { repo.unmarkRelayed(marked); return false }
+        takeAway(listOf(sbn.key))
+        return true
+    }
+
+    /** Take relayed originals out of the shade (already recorded as RELAYED_BY_RIYO), and any summary left empty. */
+    private fun takeAway(keys: List<String>) {
+        keys.forEach { k -> relayedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { relayedByRiyo.remove(k) } }
+        val orphans = summariesLeft(keys.toSet(), keys.mapNotNull { GroupSummaries.pkgOf(it) }.toSet())
+        if (orphans.isNotEmpty()) dismiss(orphans)
+    }
+
     /** Summaries of [pkgs] with no message left under them once [removing] is gone. Identity only. */
     private fun summariesLeft(removing: Set<String>, pkgs: Set<String>): List<String> {
         if (pkgs.isEmpty()) return emptyList()
@@ -117,7 +149,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         val raw = if (shouldCapture(sbn)) toRaw(sbn) else null
         if (raw == null) {
             // A summary re-posted by an app you send straight to Riyo, with no message left under it: it goes too.
-            if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && runCatching { sbn.packageName in container.settings.current().riyoOnlyApps }.getOrDefault(false))
+            if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && runCatching { container.repository.relayCovers(sbn.packageName) }.getOrDefault(false))
                 summariesLeft(emptySet(), setOf(sbn.packageName)).takeIf { it.isNotEmpty() }?.let { dismiss(it) }
             if (live && sbn.packageName != packageName) runCatching { container.repository.countFilteredAtSource(sbn.postTime) }
             return
@@ -142,11 +174,14 @@ class RiyoNotificationListener : NotificationListenerService() {
             .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }
             .getOrNull() ?: return
 
+        val relayed = runCatching { relay(sbn, result.id) }.onFailure { Log.w(TAG, "Relay failed", it) }.getOrDefault(false)
+
         // Tidy the shade (only with the user's switch on): this one if Riyo is done with it, and the earlier
         // notifications of an event it just finished. Protected and uncertain ones always stay.
         val tidy = runCatching { container.repository.tidyKeysFor(result.id, sbn.notification?.category) }.getOrDefault(emptyList())
+            .filter { !relayed || it != sbn.key }
         if (tidy.isNotEmpty()) dismiss(tidy)
-        if (sbn.key !in tidy) runCatching {
+        if (!relayed && sbn.key !in tidy) runCatching {
             val held = holdIfApproved(sbn, result.id, result.level)
             if (!held) flowGuard(sbn, result.id, result.level)
         }
@@ -271,6 +306,8 @@ class RiyoNotificationListener : NotificationListenerService() {
 
         /** Take these notifications out of the shade, through the running listener. Nothing happens if it isn't connected. */
         fun tidy(keys: Collection<String>) { live?.get()?.dismiss(keys) }
+        /** You just sent [pkg] (null: every app) to Riyo: what it already has in the shade goes through the relay too (Riyo tells you first). */
+        fun adopt(pkg: String?) { live?.get()?.let { l -> l.scope.launch { runCatching { l.activeNotifications }.getOrNull().orEmpty().filter { pkg == null || it.packageName == pkg }.forEach { l.handle(it) } } } }
         private val IGNORED_CATEGORIES = setOf(
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,

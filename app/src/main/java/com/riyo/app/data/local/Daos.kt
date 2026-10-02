@@ -81,6 +81,10 @@ interface NotificationDao {
     @Query("UPDATE notifications SET removedFromShade = 0, shadeReaction = 0, reactedAt = NULL WHERE id = :id")
     suspend fun restoreToShade(id: Long)
 
+    /** Rows still showing under this Android notification (a chat's messages share one). */
+    @Query("SELECT * FROM notifications WHERE sbnKey = :key AND removedFromShade = 0")
+    suspend fun inShadeByKey(key: String): List<NotificationEntity>
+
     /** Rows whose event fields were produced by an older extractor (or before v2 existed). */
     @Query("SELECT * FROM notifications WHERE eventVersion < :version")
     suspend fun needingEventExtraction(version: Int): List<NotificationEntity>

@@ -13,6 +13,7 @@ import com.riyo.app.domain.engine.History
 import com.riyo.app.domain.engine.HistoryFilter
 import com.riyo.app.domain.engine.NotificationProcessor
 import com.riyo.app.domain.engine.Reminders
+import com.riyo.app.domain.engine.RelayKind
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
 import com.riyo.app.domain.engine.SourceRemoval
 import com.riyo.app.domain.model.AttentionState
@@ -264,15 +265,19 @@ class NotificationLifecycleTest {
         riyoOnly = setOf("com.whatsapp")
         val t0 = now()
         val chat = ingest(RawNotification("w1", "com.whatsapp", "WhatsApp", "Asha", "Are we still on for dinner tonight?", sender = "Asha", postedAt = t0 - 10 * 60_000L))
-        assertEquals("leaves the shade on arrival, even with tidying off", listOf("w1"), repo.tidyKeysFor(chat, null))
-        repo.recordSourceRemoved("w1", ShadeReaction.CLEARED_BY_RIYO)
+        // Tidying never takes it silently any more: the relay does, and only once Riyo can tell you (R2).
+        assertTrue(repo.tidyKeysFor(chat, null).isEmpty())
+        assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(chat, null, false, canNotify = false)!!.second.kind)
+        assertNotEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(chat, null, false, canNotify = true)!!.second.kind)
+        assertEquals(listOf(chat), repo.markRelayed("w1"))
         assertEquals("still waiting in Riyo", com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(chat)!!, t0))
+        assertEquals(listOf(chat), repo.relayWaiting("com.whatsapp", t0).map { it.id })
         // Codes and calls from the same app stay on the phone.
         val code = ingest(RawNotification("w2", "com.whatsapp", "WhatsApp", "WhatsApp", "Your WhatsApp code is 482-913. Don't share it.", postedAt = t0 - 5 * 60_000L))
-        assertTrue(repo.tidyKeysFor(code, null).isEmpty())
+        assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(code, null, false, canNotify = true)!!.second.kind)
         // Other apps are untouched.
         val other = ingest(RawNotification("t1", "org.telegram.messenger", "Telegram", "Ravi", "Call me when free", sender = "Ravi", postedAt = t0 - 9 * 60_000L))
-        assertTrue(repo.tidyKeysFor(other, null).isEmpty())
+        assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(other, null, false, canNotify = true)!!.second.kind)
         // A visit before the message, or a flicker through the app, says nothing.
         val app = { s: Long, e: Long -> com.riyo.app.domain.behaviour.UsageSession("com.whatsapp", s, e) }
         assertEquals(0, repo.reconcileSeenInApp(listOf(app(t0 - 30 * 60_000L, t0 - 20 * 60_000L), app(t0 - 2 * 60_000L, t0 - 2 * 60_000L + 1_000L)), t0))
@@ -285,10 +290,10 @@ class NotificationLifecycleTest {
         assertEquals(AttentionLifecycle.Basis.INFERRED, AttentionLifecycle.basis(seen, t0))
         assertEquals("You opened WhatsApp after it arrived", com.riyo.app.domain.engine.SourceRemoval.note(seen))
         assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(other)!!, t0))
-        // Turning it on clears what the app already has in the shade (codes stay).
-        tidied.clear(); riyoOnly = setOf("com.whatsapp", "org.telegram.messenger")
-        repo.clearAppFromShade("org.telegram.messenger")
-        assertEquals(listOf("t1"), tidied)
+        assertTrue("seen: no longer in Riyo's notifications", repo.relayWaiting("com.whatsapp", t0).isEmpty())
+        // Turning it on for Telegram: what it already has goes through the relay, bundled (it arrived a while ago, no ping).
+        riyoOnly = setOf("com.whatsapp", "org.telegram.messenger")
+        assertEquals(RelayKind.BUNDLE, repo.relayDecision(other, null, false, canNotify = true)!!.second.kind)
     }
 
     @Test fun everyAppThatNotifiedCanGoStraightToRiyoButNeverRiyoItself() = runBlocking {
@@ -299,10 +304,10 @@ class NotificationLifecycleTest {
         assertEquals(listOf("com.instagram.android", "in.amazon.mShop.android.shopping"), apps.map { it.first })
         assertEquals("never the app itself", listOf("com.instagram.android"), repo.notifyingApps("in.amazon.mShop.android.shopping").map { it.first })
         assertEquals(3, apps.first().third)
-        // Chosen: Instagram leaves the shade on arrival like any Riyo-only app.
+        // Chosen: Instagram is relayed like any Riyo-only app (routine posts wait quietly, no Riyo ping).
         riyoOnly = setOf("com.instagram.android")
         val post = ingest(RawNotification("i9", "com.instagram.android", "Instagram", "New post", "someone posted", postedAt = t0))
-        assertEquals(listOf("i9"), repo.tidyKeysFor(post, null))
+        assertNotEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(post, null, false, canNotify = true)!!.second.kind)
     }
 
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {

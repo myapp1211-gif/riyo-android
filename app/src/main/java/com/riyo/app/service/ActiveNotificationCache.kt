@@ -17,14 +17,21 @@ import java.util.concurrent.ConcurrentHashMap
 object ActiveNotificationCache {
     private val intents = ConcurrentHashMap<String, PendingIntent>()
 
+    /** Tap actions of notifications Riyo relayed (the original left the shade; Riyo's alert still opens the chat). Newest kept. */
+    private val relayed = object : java.util.LinkedHashMap<String, PendingIntent>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PendingIntent>?) = size > 300
+    }
+
     fun put(key: String, intent: PendingIntent) { intents[key] = intent }
+    /** Keep [key]'s tap action after its notification leaves the shade (Riyo relayed it). */
+    fun retain(key: String, intent: PendingIntent) { synchronized(relayed) { relayed[key] = intent } }
     fun remove(key: String) { intents.remove(key) }
     fun clear() = intents.clear()
 
     enum class OpenResult { OPENED_ORIGINAL, OPENED_APP, UNAVAILABLE }
 
     fun open(context: Context, key: String, packageName: String): OpenResult {
-        intents[key]?.let { pi ->
+        (intents[key] ?: synchronized(relayed) { relayed[key] })?.let { pi ->
             val sent = runCatching {
                 val options = if (Build.VERSION.SDK_INT >= 34) {
                     // Android 14+: the sender must explicitly allow the target to start an activity.
@@ -35,7 +42,7 @@ object ActiveNotificationCache {
                 pi.send(context, 0, null, null, null, null, options)
             }.isSuccess
             if (sent) return OpenResult.OPENED_ORIGINAL
-            intents.remove(key)
+            intents.remove(key); synchronized(relayed) { relayed.remove(key) }
         }
         val launch = context.packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

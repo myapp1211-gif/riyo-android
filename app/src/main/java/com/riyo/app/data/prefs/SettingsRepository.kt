@@ -51,6 +51,10 @@ data class RiyoSettings(
     val noticedDeclined: Set<String> = emptySet(),
     /** Apps kept in Riyo only: their notifications leave the phone's shade on arrival (protected ones never). */
     val riyoOnlyApps: Set<String> = emptySet(),
+    /** Riyo relay (docs/RIYO_RELAY_ALGORITHM.md): every app's notifications move into Riyo, which tells you what matters. Off by default. */
+    val relayAll: Boolean = false,
+    /** Missed calls may be relayed too (never a ringing or ongoing call). Off by default. */
+    val relayMissedCalls: Boolean = false,
     /** Phase 4F: the optional calm summary (off until the user turns it on), and its hours. */
     val digestEnabled: Boolean = false,
     val digestHours: List<Int> = emptyList(),
@@ -177,6 +181,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
         val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
+        val relayAll = booleanPreferencesKey("relay_all")
+        val relayMissedCalls = booleanPreferencesKey("relay_missed_calls")
         val digestEnabled = booleanPreferencesKey("digest_enabled")
         val digestHours = stringPreferencesKey("digest_hours")
         val flowGuard = booleanPreferencesKey("flow_guard")
@@ -219,6 +225,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             noticedDeclined = p[Keys.noticedDeclined] ?: emptySet(),
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
+            relayAll = p[Keys.relayAll] ?: false,
+            relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
             digestEnabled = p[Keys.digestEnabled] ?: false,
             digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
             flowGuard = p[Keys.flowGuard] ?: false,
@@ -342,6 +350,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         it[Keys.flowHeldCount] = (if (same) it[Keys.flowHeldCount] ?: 0 else 0) + 1
     }
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
+    suspend fun setRelayAll(on: Boolean) = write { it[Keys.relayAll] = on }
+    suspend fun setRelayMissedCalls(on: Boolean) = write { it[Keys.relayMissedCalls] = on }
     suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
     suspend fun declineNoticed(key: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
     /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */

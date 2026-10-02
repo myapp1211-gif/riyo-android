@@ -26,7 +26,7 @@ object SeenInApp {
         val out = HashMap<Long, Long>()
         items.forEach { n ->
             if (n.packageName !in riyoOnly || n.isDemo || n.state != AttentionState.OPEN) return@forEach
-            if (n.reaction != ShadeReaction.NONE && n.reaction != ShadeReaction.CLEARED_BY_RIYO) return@forEach
+            if (n.reaction != ShadeReaction.NONE && n.reaction != ShadeReaction.CLEARED_BY_RIYO && n.reaction != ShadeReaction.RELAYED_BY_RIYO) return@forEach
             if (SourceRemoval.outlivesSource(n)) return@forEach
             byApp[n.packageName]?.filter { it.start >= n.postedAt }?.minByOrNull { it.start }?.let { out[n.id] = it.start }
         }

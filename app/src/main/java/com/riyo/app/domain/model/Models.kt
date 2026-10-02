@@ -56,7 +56,7 @@ typealias Space = Category
  *   the user handling it, never a learning signal, never an event completing.
  */
 /** How a notification left the shade, or was seen. Stored by ordinal: only ever append. */
-enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK, CLEARED_BY_RIYO, SEEN_IN_APP }
+enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK, CLEARED_BY_RIYO, SEEN_IN_APP, RELAYED_BY_RIYO }
 
 /**
  * Where an item is in its attention life. Every stored notification has exactly one state.

@@ -31,7 +31,10 @@ class HorizonTest {
         assertEquals(PulseLevel.STILL, withNext.pulse)
         assertEquals("opens where something is", HorizonLayer.NEXT, withNext.start)
         assertEquals("2 coming up next. Nothing urgent.", withNext.sub)
-        assertEquals(40, withNext.later)
+        assertEquals("kept quietly is not attention", 0, withNext.later)
+        assertEquals("40 kept out of your way", withNext.keptLine)
+        assertEquals(2, Horizon.of(0, 0, emptyList(), 0, 0, 0, worth = 2).later)
+        assertEquals(null, v.keptLine)
     }
 
     @Test fun thePulseFollowsWhatDeservesYou() {

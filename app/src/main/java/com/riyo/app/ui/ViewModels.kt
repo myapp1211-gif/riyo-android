@@ -211,6 +211,43 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         com.riyo.app.domain.people.LifeMoments.forHome(p, m, java.time.LocalDate.now(), now)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 
+    /** Habits change slowly: recomputed at most every 30 minutes (usage records, never content). */
+    private var habitCache: Pair<Long, List<Pair<com.riyo.app.domain.behaviour.Habit, String>>>? = null
+    private suspend fun habits(now: Long, forgotten: Set<String>, usageOn: Boolean): List<Pair<com.riyo.app.domain.behaviour.Habit, String>> {
+        if (!usageOn) return emptyList()
+        habitCache?.takeIf { now - it.first < 30 * 60_000L }?.let { return it.second.filter { (h, _) -> h.key !in forgotten } }
+        val zone = java.time.ZoneId.systemDefault()
+        val found = runCatching {
+            com.riyo.app.domain.behaviour.Habits.find(c.behaviour.sessions(now - 14 * DAY, now), zone, java.time.LocalDate.now(zone),
+                label = { c.apps.label(it) }, forgotten = forgotten, exclude = setOf(c.apps.ownPackage)).map { it to c.apps.label(it.packageName) }
+        }.getOrDefault(emptyList())
+        habitCache = now to found
+        return found
+    }
+
+    /** Home's glimpses (Signal, Rhythm, Life today, Your world) and at most one observation. Real data only. */
+    val glimpses: StateFlow<com.riyo.app.domain.engine.HomeGlimpsesView?> = combine(
+        c.repository.observeAll(), catalogOf(c), minuteTicker, c.settings.settings,
+        combine(c.behaviour.observeDays(1), c.life.observeStates()) { d, l -> d to l },
+    ) { all, catalog, now, prefs, (days, states) ->
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        val usageOn = prefs.behaviour.enabled && c.behaviour.hasAccess()
+        val day = days.firstOrNull { it.day == today }.takeIf { usageOn }
+        val v: com.riyo.app.domain.engine.HomeGlimpsesView? = com.riyo.app.domain.engine.HomeGlimpses.of(all, now, zone,
+            spaceOf = { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) },
+            screenTimeMs = day?.screenTimeMs, unlocks = day?.unlocks,
+            lifeMood = states.firstOrNull { it.day == today }?.mood?.takeIf { it != com.riyo.app.domain.life.LifeMood.FORMING }?.label,
+            habits = habits(now, prefs.forgottenLearning, usageOn))
+        v
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** The relay is on but nobody is a priority yet: Riyo offers the list once (it never picks for you). */
+    val priorityOffer: StateFlow<Boolean> = combine(c.settings.settings, c.repository.observeRules()) { s, rules ->
+        (s.relayAll || s.riyoOnlyApps.isNotEmpty()) && "priority_offer" !in s.noticedDeclined &&
+            rules.none { it.action == RuleAction.PRIORITIZE && (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) }
+    }.catch { emit(false) }.stateIn(viewModelScope, WhileSubscribed, false)
+
     /** Call / Message / Plan: this occurrence was acted on, so it leaves Home (undo brings it back). */
     fun momentHandled(v: com.riyo.app.domain.people.MomentView) = viewModelScope.launch { c.people.markHandled(v.moment.id, v.date.toString()) }
     fun momentUndo(v: com.riyo.app.domain.people.MomentView) = viewModelScope.launch { c.people.unhandle(v.moment.id) }
@@ -270,7 +307,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             val access = s0.behaviour.enabled && c.behaviour.hasAccess()
             riyoOnlyOffer.value = if (access) c.repository.conversationApps()
                 .firstOrNull { (pkg, _) -> pkg !in s0.riyoOnlyApps && "riyo_only:$pkg" !in s0.noticedDeclined } else null
-            if (s0.riyoOnlyApps.isEmpty() || !access) return@runCatching
+            if ((s0.riyoOnlyApps.isEmpty() && !s0.relayAll) || !access) return@runCatching
             c.behaviour.collectIfDue(minIntervalMs = 20_000L)
             val now = System.currentTimeMillis()
             c.repository.reconcileSeenInApp(c.behaviour.sessions(now - 2 * 86_400_000L, now), now)

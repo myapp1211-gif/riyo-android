@@ -95,7 +95,9 @@ class RiyoUiTest {
 
     @Test fun homeRendersThreadCardsWithoutMessageText() {
         start()
-        assertTrue(allText().any { it == "Handled" })
+        // The surface and live events can fill the first screen: the first thread card may be just below the fold.
+        runCatching { compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Handled")) }
+        assertTrue(allText().joinToString(" | "), allText().any { it == "Handled" })
         assertTrue(allText().any { it == "Not important" })
         assertNoContent("Home")
         runCatching { compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Today")) }

@@ -132,6 +132,8 @@ fun HomeScreen(nav: Nav) {
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val prefs by settingsVm.settings.collectAsStateWithLifecycle()
     val riyoOnlyOffer by vm.riyoOnlyOffer.collectAsStateWithLifecycle()
+    val priorityOffer by vm.priorityOffer.collectAsStateWithLifecycle()
+    val glimpses by vm.glimpses.collectAsStateWithLifecycle()
     // Back from WhatsApp (or any Riyo-only app): what you saw there leaves Attention.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.reconcileSeen(); onPauseOrDispose { } }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -190,9 +192,12 @@ fun HomeScreen(nav: Nav) {
     val approaching = ui.live.filter { !com.riyo.app.domain.engine.Horizon.isNow(it) }
     val critical = ui.urgent.count { com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(it.lead) }
     val nextCount = ui.upcoming.size + ui.asks.size + ui.waiting.size + approaching.size
+    // LATER counts things worth knowing (one each), never what Riyo kept out of your way.
+    val shadeOffer = prefs?.autoClearNoise == false && granted && "shade_offer" !in prefs?.noticedDeclined.orEmpty()
+    val worth = listOf(riyoOnlyOffer != null, shadeOffer, ui.noticed != null, ui.noticed == null && ui.digestOffer != null, priorityOffer).count { it }
     val urgent = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).map { ui.urgent[it] }
     val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, nextCount, ui.held?.count ?: 0, folded = ui.urgent.size - urgent.size,
-        invites = (if (lifeMoment != null) 1 else 0) + (if (lio.open.isNotEmpty() || lioRate != null) 1 else 0))
+        invites = (if (lifeMoment != null) 1 else 0) + (if (lio.open.isNotEmpty() || lioRate != null) 1 else 0), worth = worth)
     // Something new arriving in NOW brings you back to NOW, whichever layer you were looking at.
     val nowKeys = urgent.map { it.lead.id.toString() } + current.map { it.key }
     var seenNow by remember { mutableStateOf(nowKeys.toSet()) }
@@ -276,6 +281,7 @@ fun HomeScreen(nav: Nav) {
                     if (ui.people.isNotEmpty()) item(key = "you") {
                         WaitingObject(ui.people) { p -> if (p.isConversation) nav.thread(p.threadId) else nav.notification(p.leadId) }
                     }
+                    if (urgent.isNotEmpty()) item(key = "needs-label") { LayerLabel("Needs you", RiyoTheme.colors.sun) }
                     items(urgent, key = { "u${it.lead.id}" }) { h -> Thread(h) }
                     if (horizon.now == 0 && horizon.next > 0) item(key = "now-quiet") { LayerNote("${horizon.next} coming up next. Swipe the field to see.") }
                     // Focus and Wind down only when they'd help: something is asking for you.
@@ -304,8 +310,7 @@ fun HomeScreen(nav: Nav) {
                     }
                     if (ui.waiting.isNotEmpty()) {
                         item(key = "waiting-label") {
-                            Text("For today or later" + if (ui.learnedToWait > 0) " · ${ui.learnedToWait} you usually let wait" else "",
-                                style = MaterialTheme.typography.labelLarge, color = RiyoTheme.colors.textMuted, modifier = Modifier.padding(start = 4.dp, top = RiyoSpacing.s))
+                            LayerLabel("Waiting · no rush" + if (ui.learnedToWait > 0) " · ${ui.learnedToWait} you usually let wait" else "", RiyoTheme.colors.teal)
                         }
                         items(ui.waiting, key = { "w${it.lead.id}" }) { h -> Thread(h) }
                     }
@@ -324,7 +329,12 @@ fun HomeScreen(nav: Nav) {
                         }
                     }
                     // One tap to let Riyo clear what you've seen here from the phone's shade (asked once; Settings can change it).
-                    if (prefs?.autoClearNoise == false && granted && "shade_offer" !in prefs?.noticedDeclined.orEmpty()) item(key = "shade-offer") {
+                    if (priorityOffer) item(key = "priority-offer") {
+                        SuggestionCompact("Who should reach you at once?", "Riyo moves your notifications out of the shade and tells you about them. " +
+                            "Tick the people and chats who should alert you right away; everyone else waits, bundled, one quiet line per app. Riyo suggests from the messages it has seen.",
+                            "Choose people", onAccept = { nav.to(Routes.settings(SettingsSection.PRIORITY)) }, onDecline = { vm.declineNoticedKey("priority_offer") })
+                    }
+                    if (shadeOffer) item(key = "shade-offer") {
                         SuggestionCompact("Clear what you've seen here from your phone?", "Once you open something in Riyo, mark it Handled, or its order or trip finishes, " +
                             "its notification leaves your phone's shade. Codes, money, security, calls and anything still needing you always stay. Riyo keeps its own record.",
                             "Turn on", onAccept = { settingsVm.setAutoClearNoise(true); say("Done. What you've dealt with in Riyo leaves your notification shade") { settingsVm.setAutoClearNoise(false) } },
@@ -352,6 +362,17 @@ fun HomeScreen(nav: Nav) {
                     // Riyo checking itself, honestly. Phone-use facts belong to Srio, not Home.
                     ui.selfCheck?.let { s -> item(key = "self-check") { LayerNote(s) } }
                     if (ui.held == null && ui.noticed == null && ui.digestOffer == null && prefs?.autoClearNoise != false) item(key = "later-quiet") { LayerNote("Nothing is being held. Riyo has nothing to keep from you.") }
+                }
+            }
+            // Glimpses into each world, and at most one observation. Real data only; a world with none is left out.
+            glimpses?.takeIf { it.glimpses.isNotEmpty() || it.observation != null }?.let { g ->
+                item(key = "glimpses") {
+                    HomeGlimpseRow(g) { k -> nav.to(when (k) {
+                        com.riyo.app.domain.engine.GlimpseKind.SIGNAL -> Routes.SPIO_SIGNAL
+                        com.riyo.app.domain.engine.GlimpseKind.RHYTHM -> Routes.SRIO
+                        com.riyo.app.domain.engine.GlimpseKind.LIFE -> Routes.TRIO
+                        com.riyo.app.domain.engine.GlimpseKind.WORLD -> Routes.SPIO
+                    }) }
                 }
             }
         }

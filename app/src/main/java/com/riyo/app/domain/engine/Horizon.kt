@@ -6,7 +6,8 @@ package com.riyo.app.domain.engine
  *
  *   NOW    happening now, or genuinely needs you (open urgent threads, live events, people waiting)
  *   NEXT   approaching: due soon, open asks, things for today
- *   LATER  what Riyo is holding quietly so you don't have to think about it yet
+ *   LATER  things worth knowing, not urgent (a suggestion, an offer, something Riyo noticed). What Riyo
+ *          kept out of your way is said separately: "212 kept out of your way", never counted as attention.
  *
  * The pulse is how much attention Riyo believes should reach you: never a score, never a grade.
  * Built only from items that are current (LiveEvents already excludes finished and stale events).
@@ -23,16 +24,21 @@ data class HorizonView(
     val pulse: PulseLevel,
     val now: Int,
     val next: Int,
+    /** Things worth knowing (LATER). */
     val later: Int,
     /** Which layer opens first: the closest one with anything in it. */
     val start: HorizonLayer,
     /** The words in the middle of the surface. */
     val centre: String,
     val sub: String?,
+    /** Low-priority notifications Riyo kept out of your way (not attention; said once, quietly). */
+    val kept: Int = 0,
 ) {
+    /** "212 kept out of your way", or null. */
+    val keptLine: String? get() = if (kept > 0) "$kept kept out of your way" else null
     fun count(l: HorizonLayer) = when (l) { HorizonLayer.NOW -> now; HorizonLayer.NEXT -> next; HorizonLayer.LATER -> later }
     /** For a screen reader: the whole surface in one sentence. */
-    val description: String get() = "$centre ${sub ?: ""} Now $now, next $next, later $later.".replace("  ", " ").trim()
+    val description: String get() = "$centre ${sub ?: ""} Now $now, next $next, later $later. ${keptLine ?: ""}".replace("  ", " ").trim()
 }
 
 object Horizon {
@@ -42,10 +48,11 @@ object Horizon {
      * @param live real-world events in progress (current and fresh only)
      * @param waitingPeople people or chats waiting on you
      * @param next things approaching (due soon, open asks, waiting for today)
-     * @param held items Riyo is holding quietly
+     * @param held items Riyo kept out of your way (said as [HorizonView.keptLine], not counted in LATER)
+     * @param worth things worth knowing in LATER (suggestions, offers, an observation)
      * @param folded of [urgent], threads shown as the live event they belong to
      */
-    fun of(urgent: Int, critical: Int, live: List<LiveEvent>, waitingPeople: Int, next: Int, held: Int, folded: Int = 0, invites: Int = 0): HorizonView {
+    fun of(urgent: Int, critical: Int, live: List<LiveEvent>, waitingPeople: Int, next: Int, held: Int, folded: Int = 0, invites: Int = 0, worth: Int = 0): HorizonView {
         val current = live.filter { !it.done }
         // [folded] urgent threads are shown as their event: they still move the pulse, but are one object.
         // [invites]: a life moment or one Lio question. They sit in NOW (gentle), but never move the pulse.
@@ -69,7 +76,7 @@ object Horizon {
             next > 0 -> HorizonLayer.NEXT
             else -> HorizonLayer.NOW
         }
-        return HorizonView(pulse, nowCount, next, held, start, centre, sub)
+        return HorizonView(pulse, nowCount, next, worth, start, centre, sub, kept = held)
     }
 
     /**

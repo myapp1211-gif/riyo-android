@@ -1102,7 +1102,7 @@ class NotificationRepository(
         db.withTransaction {
             val now = System.currentTimeMillis()
             listOfNotNull("", sender?.takeIf { it.isNotBlank() }, conversationKey).forEach { s ->
-                val current = behaviorDao.get(pkg, s) ?: BehaviorEntity(packageName = pkg, sender = s, appName = appName)
+                val current = behaviorDao.get(pkg, s)?.decayed(now) ?: BehaviorEntity(packageName = pkg, sender = s, appName = appName)
                 behaviorDao.upsert(current.change().copy(updatedAt = now, appName = appName))
             }
         }
@@ -1219,3 +1219,16 @@ data class PriorityCandidate(
     val engaged: Int,
     val priority: Boolean,
 )
+
+/**
+ * DECAY (docs/RIYO_PERSONAL_INTELLIGENCE_ARCHITECTURE.md §4): what you did with someone's notifications fades with a
+ * 30-day half-life, so a pattern you've left behind stops steering Riyo. Applied when the row is next touched, after a
+ * week of quiet. Your explicit 👍 / 👎 never fade: they are your words, not Riyo's inference.
+ */
+internal fun BehaviorEntity.decayed(now: Long): BehaviorEntity {
+    val age = now - updatedAt
+    if (updatedAt <= 0 || age < 7 * 86_400_000L) return this
+    val f = Math.pow(0.5, age / (30 * 86_400_000.0))
+    fun Int.fade() = (this * f).toInt()
+    return copy(posted = posted.fade(), opened = opened.fade(), dismissed = dismissed.fade(), handled = handled.fade())
+}

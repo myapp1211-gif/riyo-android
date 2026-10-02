@@ -18,6 +18,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -83,11 +84,25 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * HOME 2.0 — THE ATTENTION SURFACE. Not a dashboard, not a list: a calm field with a pulse in the
- * middle and three rings of proximity around it. Now is closest, Next a little further, Later at the
- * edge. Points of light on the rings are real items. When nothing needs you the pulse is still and
- * the words say so. Swipe the field sideways to move through the horizon; tap the pulse for Now.
+ * HOME — THE ATTENTION HORIZON. Not a dashboard, not rings: one path from you to the horizon. Now is close
+ * (bottom left, where the pulse is), Next further along, Later far off where the path thins into the distance.
+ * Points of light on the path are real items, smaller the further they are. When nothing needs you the pulse
+ * is still and the words say so. Swipe sideways or tap a stretch of the path to move along the horizon.
  */
+
+/** A point on the path, t in 0..1 (0 = you, 1 = the horizon): one cubic curve, gently S-shaped. */
+private fun pathPoint(t: Float, w: Float, h: Float): Offset {
+    val p0 = Offset(0.10f * w, 0.74f * h); val p1 = Offset(0.42f * w, 0.90f * h)
+    val p2 = Offset(0.52f * w, 0.12f * h); val p3 = Offset(0.94f * w, 0.20f * h)
+    val u = 1 - t
+    return Offset(
+        u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+        u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+    )
+}
+
+/** Where each layer lives on the path. */
+private val STRETCH = mapOf(HorizonLayer.NOW to (0.04f to 0.30f), HorizonLayer.NEXT to (0.38f to 0.64f), HorizonLayer.LATER to (0.72f to 0.97f))
 
 /** The field itself. No card: it lives on the background. */
 @Composable
@@ -100,13 +115,13 @@ internal fun AttentionSurface(v: HorizonView, layer: HorizonLayer, onLayer: (Hor
     val breath = if (still) remember { mutableStateOf(0.5f) } else rememberInfiniteTransition(label = "pulse")
         .animateFloat(0f, 1f, infiniteRepeatable(tween((4200 - 1600 * depth).toInt(), easing = LinearEasing), RepeatMode.Reverse), label = "breath")
     var started by remember { mutableStateOf(calm) }
-    val appear by animateFloatAsState(if (started) 1f else 0f, tween(1100, easing = FastOutSlowInEasing), label = "appear")
+    val appear by animateFloatAsState(if (started) 1f else 0f, tween(1300, easing = FastOutSlowInEasing), label = "appear")
     LaunchedEffect(Unit) { started = true }
     val warm by animateColorAsState(when (v.pulse) { PulseLevel.STRONG, PulseLevel.PRESENT -> c.sun; PulseLevel.GENTLE -> c.teal; PulseLevel.STILL -> c.aqua }, tween(800), label = "warm")
     val pickNow by rememberUpdatedState(onLayer)
     val ring = layer.ordinal
 
-    Box(Modifier.fillMaxWidth().aspectRatio(1.25f)
+    Box(Modifier.fillMaxWidth().aspectRatio(1.75f)
         .semantics {
             contentDescription = v.description
             liveRegion = LiveRegionMode.Polite
@@ -120,51 +135,61 @@ internal fun AttentionSurface(v: HorizonView, layer: HorizonLayer, onLayer: (Hor
             }) { _, d -> dx += d }
         }
         .pointerInput(Unit) {
+            // A tap picks the stretch of the path nearest to it.
             detectTapGestures { o ->
-                val cx = size.width / 2f; val cy = size.height / 2f
-                val r = kotlin.math.hypot(o.x - cx, o.y - cy) / (minOf(size.width, size.height) / 2f)
-                pickNow(when { r < 0.42f -> HorizonLayer.NOW; r < 0.7f -> HorizonLayer.NEXT; else -> HorizonLayer.LATER })
+                val w = size.width.toFloat(); val h = size.height.toFloat()
+                val t = (0..40).map { it / 40f }.minBy { (pathPoint(it, w, h) - o).getDistance() }
+                pickNow(when { t < 0.34f -> HorizonLayer.NOW; t < 0.68f -> HorizonLayer.NEXT; else -> HorizonLayer.LATER })
             }
         }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val unit = size.minDimension / 2f
-            val radii = listOf(0.34f, 0.58f, 0.82f).map { it * unit }
-            // The field: a soft light at the centre, stronger when something deserves you.
-            val glowR = unit * (0.55f + 0.18f * depth + 0.06f * depth * breath.value)
-            drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = (0.10f + 0.22f * depth) * appear), Color.Transparent), center = center, radius = glowR), radius = glowR, center = center)
-            // Three rings of proximity; the chosen one is a little brighter.
-            radii.forEachIndexed { i, r ->
-                val on = i == ring
-                drawCircle(c.textMuted.copy(alpha = (if (on) 0.35f else 0.12f) * appear), radius = r * (0.92f + 0.08f * appear), center = center,
-                    style = Stroke(if (on) 1.4.dp.toPx() else 1.dp.toPx()))
+            val w = size.width; val h = size.height
+            val you = pathPoint(0f, w, h)
+            // The field: a soft light where you are, stronger when something deserves you.
+            val glowR = size.minDimension * (0.38f + 0.14f * depth + 0.05f * depth * breath.value)
+            drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = (0.10f + 0.22f * depth) * appear), Color.Transparent), center = you, radius = glowR), radius = glowR, center = you)
+            // The path: drawn as it appears, thinning and fading into the distance; the stretch you're on is brighter.
+            val steps = 60
+            val drawn = (steps * appear).toInt()
+            for (i in 0 until drawn) {
+                val t0 = i / steps.toFloat(); val t1 = (i + 1) / steps.toFloat()
+                val on = STRETCH.getValue(layer).let { (a, b) -> t0 >= a - 0.03f && t1 <= b + 0.03f }
+                val fade = 1f - 0.75f * t0
+                val col = when { t0 < 0.34f -> warm; t0 < 0.68f -> c.teal; else -> c.textMuted }
+                drawLine(col.copy(alpha = (if (on) 0.85f else 0.32f) * fade), pathPoint(t0, w, h), pathPoint(t1, w, h),
+                    strokeWidth = ((if (on) 3.2f else 2f) * (1f - 0.6f * t0)).dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
-            // Points of light: one per real item, on its ring (capped so a busy day stays readable).
-            fun lights(count: Int, r: Float, col: Color, phase: Float, size: Float) {
-                val n = count.coerceAtMost(12)
+            // Points of light: one per real item, on its stretch (capped so a busy day stays readable), smaller further off.
+            fun lights(count: Int, l: HorizonLayer, col: Color, base: Float) {
+                val n = count.coerceAtMost(9)
+                val (a, b) = STRETCH.getValue(l)
                 for (k in 0 until n) {
-                    val a = phase + 2 * PI.toFloat() * k / n.coerceAtLeast(1)
-                    val p = Offset(center.x + r * cos(a), center.y + r * sin(a))
-                    drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.45f * appear), Color.Transparent), center = p, radius = size * 3.2f), radius = size * 3.2f, center = p)
-                    drawCircle(col.copy(alpha = appear), radius = size, center = p)
+                    val t = a + (b - a) * (k + 0.5f) / n
+                    if (t > appear) continue
+                    val p = pathPoint(t, w, h)
+                    val r = base * (1f - 0.5f * t)
+                    drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.45f), Color.Transparent), center = p, radius = r * 3.2f), radius = r * 3.2f, center = p)
+                    drawCircle(col, radius = r, center = p)
                 }
             }
-            lights(v.now, radii[0], c.sun, -PI.toFloat() / 2, 4.dp.toPx())
-            lights(v.next, radii[1], c.teal, -PI.toFloat() / 3, 3.dp.toPx())
-            lights(v.later.coerceAtMost(12), radii[2], c.textMuted, -PI.toFloat() / 5, 2.dp.toPx())
-            // The pulse.
+            lights(v.next, HorizonLayer.NEXT, c.teal, 4.dp.toPx())
+            lights(v.later, HorizonLayer.LATER, c.textSecondary, 3.5.dp.toPx())
+            lights((v.now - 1).coerceAtLeast(0), HorizonLayer.NOW, c.sun, 4.5.dp.toPx())
+            // The pulse, where you are.
             val core = (7f + 5f * depth + 3f * depth * breath.value).dp.toPx()
-            drawCircle(warm.copy(alpha = 0.22f * (1f - breath.value) * depth), radius = core * (2.2f + 1.6f * breath.value), center = center)
-            drawCircle(warm, radius = core, center = center)
-            drawCircle(Color.White.copy(alpha = 0.7f), radius = core * 0.35f, center = center)
+            drawCircle(warm.copy(alpha = 0.22f * (1f - breath.value) * depth), radius = core * (2.2f + 1.6f * breath.value), center = you)
+            drawCircle(warm, radius = core, center = you)
+            drawCircle(Color.White.copy(alpha = 0.7f), radius = core * 0.35f, center = you)
         }
     }
     // The words sit under the field, never over its light.
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(v.centre, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         v.sub?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+        v.keptLine?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
+
 
 /** Now · Next · Later, with how many in each. The horizon, as words. */
 @Composable
@@ -239,8 +264,8 @@ internal fun WaitingObject(people: List<com.riyo.app.domain.engine.PersonWaiting
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface.copy(alpha = 0.55f)).animateContentSize()) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (open) "Hide who is waiting" else "Show who is waiting") { open = !open }
             .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(c.sun.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Text("YOU", style = MaterialTheme.typography.labelSmall, color = c.sun, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.teal.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Text("YOU", style = MaterialTheme.typography.labelSmall, color = c.teal, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -263,7 +288,7 @@ internal fun KeptQuietly(count: Int, byMode: Int, onPeek: () -> Unit) {
         .background(Brush.linearGradient(listOf(c.olive.copy(alpha = if (c.isDark) 0.16f else 0.12f), c.surface.copy(alpha = 0.4f))))
         .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("$count kept quietly", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text("$count kept out of your way", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
             Text(if (byMode > 0) "Riyo kept non-urgent activity out of your attention, $byMode of it because of your mode."
                 else "Riyo kept non-urgent activity out of your attention.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
@@ -295,4 +320,49 @@ internal fun SuggestionCompact(title: String, line: String, action: String, onAc
 internal fun LayerNote(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = RiyoTheme.colors.textSecondary, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).semantics { heading() })
+}
+
+/** "NEEDS YOU" (warm) or "WAITING · NO RUSH" (calm): the two kinds of attention never look alike. */
+@Composable
+internal fun LayerLabel(text: String, tone: Color) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 2.dp).semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(tone))
+        Spacer(Modifier.width(8.dp))
+        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = tone, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Glimpses into each world (one tap away), and at most one observation: a mirror, never a verdict. */
+@Composable
+internal fun HomeGlimpseRow(g: com.riyo.app.domain.engine.HomeGlimpsesView, onOpen: (com.riyo.app.domain.engine.GlimpseKind) -> Unit) {
+    val c = RiyoTheme.colors
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        g.observation?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+        }
+        if (g.glimpses.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            g.glimpses.forEach { gl ->
+                val tone = when (gl.kind) {
+                    com.riyo.app.domain.engine.GlimpseKind.SIGNAL -> c.terracotta
+                    com.riyo.app.domain.engine.GlimpseKind.RHYTHM -> c.teal
+                    com.riyo.app.domain.engine.GlimpseKind.LIFE -> c.olive
+                    com.riyo.app.domain.engine.GlimpseKind.WORLD -> c.sun
+                }
+                Column(Modifier.width(148.dp).clip(RoundedCornerShape(20.dp)).background(c.surface.copy(alpha = 0.5f))
+                    .clickable(role = Role.Button, onClickLabel = "Open ${gl.kind.label}") { onOpen(gl.kind) }
+                    .semantics(mergeDescendants = true) { contentDescription = "${gl.kind.label}: ${gl.value}, ${gl.line}" }
+                    .padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(tone))
+                        Spacer(Modifier.width(6.dp))
+                        Text(gl.kind.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.2.sp, maxLines = 1)
+                    }
+                    Text(gl.value, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    Text(gl.line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }

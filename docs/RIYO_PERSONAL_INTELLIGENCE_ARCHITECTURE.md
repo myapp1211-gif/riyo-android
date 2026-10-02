@@ -51,7 +51,7 @@ A lower layer never overrides a higher one. For example, a learned "you ignore t
 
 - Notifications age out with retention.
 - Usage sessions are kept for 14 days, so habits are always recomputed from the last two weeks. A habit you stopped disappears by itself.
-- Behaviour counts persist until you reset or Forget them. Turning time-weighted decay on for them is *future work* (§8).
+- Behaviour counts (posted, opened, dismissed, handled) fade with a 30-day half-life once a row has been quiet for a week (0.29.0). Your explicit 👍 / 👎 never fade.
 
 ## 5. Proactive notifications (the relay)
 
@@ -85,10 +85,16 @@ Habits are **not** pushed as notifications. Riyo has no evidence yet that a habi
 - What Riyo has learned, with evidence and Forget.
 - Missed-calls opt-in. Ringing and ongoing calls never leave the phone.
 
+**Implemented (0.29.0)**
+
+- Home: the Attention Horizon path (Now close, Next along the way, Later at the horizon), "Needs you" vs "Waiting · no rush", LATER counts things worth knowing, "N kept out of your way" said separately.
+- Home glimpses (Signal, Rhythm, Life today, Your world; real data only) and one observation: a habit that fits this moment, shown on Home, never pushed.
+- Decay for behaviour counts (30-day half-life).
+
 **Partial**
 
 - **"Ask the first time" for groups.** Riyo uses the existing suggestion flow (≥ 60 % opened of ≥ 8 → offer priority; 0 of ≥ 15 → offer quiet), asked once per person or chat, rather than a separate first-run questionnaire.
-- **First-run priority list.** It is offered when you turn the relay on (the Priority page opens), not inside onboarding.
+- **First-run priority list.** It is offered when you turn the relay on (the Priority page opens), and Home offers it once in LATER while the relay is on and nobody is a priority yet; not inside onboarding.
 - **Contacts.** These are marked only if "Recognise saved contacts" is on.
 
 **Not possible on Android (documented, not faked)**
@@ -101,7 +107,5 @@ Habits are **not** pushed as notifications. Riyo has no evidence yet that a habi
 
 **Future (needs evidence or your go-ahead)**
 
-- Time-weighted decay for behaviour counts (half-life of about 30 days).
-- Highlighting a habit at its time ("Friday, 8 PM: usually Swiggy") as a Home glimpse, never as a notification.
 - Merging one person across apps (WhatsApp + SMS). This is unreliable without contacts, so it is not done.
 - Learning the evening-summary time from when you actually read it.

@@ -164,7 +164,7 @@ class ScreenshotTest {
         runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasText("What Lio may use")).fetchSemanticsNodes().isNotEmpty() } }
         shot("lio_$t")
         back()
-        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(1_500)
+        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Your Riyo: settings")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(1_500)
         shot("settings_$t"); scroll(2); shot("settings2_$t")
         tab("Home"); compose.mainClock.advanceTimeBy(1_000)
         runCatching { compose.onAllNodes(hasText("new messages", substring = true)).onFirst().performClick() }

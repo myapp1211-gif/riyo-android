@@ -56,7 +56,7 @@ open class TrioScreenShots {
         compose.onAllNodes(hasText("Trio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
         shot("trio_empty_" + if (dark) "dark" else "light")
-        compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
+        compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.onAllNodes(hasText("A restorative week")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(3_000)

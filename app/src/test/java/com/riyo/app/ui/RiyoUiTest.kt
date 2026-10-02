@@ -89,7 +89,7 @@ class RiyoUiTest {
 
     /** Settings left the bottom bar (contract v1.2): it opens from the top-right icon. */
     private fun settings() {
-        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick()
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Your Riyo: settings")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
     }
 
@@ -135,7 +135,11 @@ class RiyoUiTest {
         assertFalse(allText().any { old.containsMatchIn(it) })
         tab("Trio"); runCatching { compose.waitUntil(10_000) { allText().none { it == "Your tree is waking up…" } } }
         assertTrue(allText().contains("Trio")); assertFalse(allText().any { old.containsMatchIn(it) })
-        tab("Home"); settings(); assertTrue(allText().contains("Control how Riyo works for you."))
+        // PAGES = EXPERIENCE, SETTINGS = CONTROL: no settings icon on any of the five pages.
+        listOf("Spio", "Srio", "Lio", "Trio", "Home").forEach { t ->
+            tab(t); assertTrue("$t has no settings icon", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).fetchSemanticsNodes().isEmpty())
+        }
+        tab("Home"); settings(); assertTrue(allText().contains("How Riyo behaves. Everything you see lives on its own page."))
         compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
         tab("Home"); assertTrue(allText().contains("NOW") && allText().contains("NEXT") && allText().contains("LATER"))
         assertFalse(allText().any { it.contains("last 24 hours") })   // Home V3: no Spaces grid on Home

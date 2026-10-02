@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -98,7 +99,6 @@ fun LioScreen(nav: Nav) {
     var why by remember { mutableStateOf<MomentCandidate?>(null) }
     var open by remember { mutableStateOf<Long?>(null) }
     var rateFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    var confirmForget by remember { mutableStateOf(false) }
     var capturing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
@@ -111,27 +111,17 @@ fun LioScreen(nav: Nav) {
         LazyColumn(Modifier.fillMaxSize().then(if (capturing) Modifier.clearAndSetSemantics { } else Modifier), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
             item(key = "header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 4.dp)) {
                         Text("Lio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
                         Text("Real-life moments, remembered only when you say so.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                    }
-                    RiyoIconButton(RiyoGlyphs.Settings, "Settings") { nav.to(com.riyo.app.ui.Routes.SETTINGS) }
                 }
             }
             if (!ui.loaded) return@LazyColumn
             // Log a moment: works whether or not Lio's questions are on. Only what you choose is kept.
             item(key = "log") { LogMomentInvite(firstTime = ui.memories.isEmpty()) { capturing = true } }
+            // Lio's questions are set up in Settings (pages show moments; Settings holds the controls).
             if (!ui.enabled) item(key = "intro") {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(LioGreen.copy(alpha = 0.12f)).padding(18.dp)) {
-                    Text("Riyo does the remembering. You give it meaning.", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Text("When a payment at a café, restaurant, cinema or park lines up with a quiet stretch on your phone, Lio asks one small question. " +
-                        "Only what you confirm is remembered. Health places and online shopping are never asked about, amounts are never shown, " +
-                        "and nothing leaves your phone.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                    Spacer(Modifier.height(12.dp))
-                    RiyoPrimaryButton("Turn on Lio", { vm.enable(true) })
-                }
+                TextButton(onClick = { nav.to(com.riyo.app.ui.Routes.LIO_SETTINGS) }) { Text("Lio can also notice possible moments for you. Set it up in Settings", color = c.teal) }
             }
             rateFor?.let { (id, place) ->
                 item(key = "rate") { LioRateCard(place, onRate = { r -> vm.rate(id, r); rateFor = null }, onSkip = { rateFor = null }) }
@@ -150,30 +140,6 @@ fun LioScreen(nav: Nav) {
                 Text("Nothing to ask about right now. Lio looks again whenever Riyo opens.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
             if (ui.memories.isNotEmpty()) item(key = "moments") { MomentConstellation(ui.memories) { m -> open = m.id } }
-            item(key = "privacy") {
-                Text("Your privacy controls", style = MaterialTheme.typography.labelLarge, color = c.textMuted,
-                    modifier = Modifier.padding(start = 4.dp, top = RiyoSpacing.l).semantics { heading() })
-            }
-            item(key = "signals") {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) {
-                    Text("What Lio may use", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    SignalLine("Payments in your notifications", "The place and time of a payment. Never the amount, account or message.", ui.payments, ui.enabled) { vm.setSignals(payments = it) }
-                    SignalLine("Quiet stretches on your phone", if (ui.behaviourOn) "From Srio: how long the phone stayed mostly idle around then."
-                        else "Needs Behaviour measurement (Srio) to be on.", ui.idle, ui.enabled) { vm.setSignals(idle = it) }
-                    SignalLine("Calendar", "Whether an event lines up, and its kind (dinner, meeting…). Titles are never kept.", ui.calendar, ui.enabled) { on ->
-                        // Calendar access is given only on the Riyo access screen: Lio never asks itself.
-                        if (!on) vm.setSignals(calendar = false)
-                        else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.setSignals(calendar = true)
-                        else nav.to(com.riyo.app.ui.Routes.ACCESS)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("Location isn't used. Telling one café from the next needs precise location all the time, which Lio doesn't ask for.",
-                        style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                    if (ui.mutedPlaces > 0) RiyoTertiaryButton("Ask again about ${ui.mutedPlaces} muted ${if (ui.mutedPlaces == 1) "place" else "places"}", { vm.unmutePlaces() })
-                    if (ui.enabled) RiyoTertiaryButton("Turn off Lio", { vm.enable(false) })
-                    if (ui.memories.isNotEmpty() || ui.open.isNotEmpty()) RiyoTertiaryButton("Forget all Lio moments", { confirmForget = true })
-                }
-            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         if (capturing) MomentCapture(onBack = { capturing = false }, onRemember = { m, words, again -> vm.log(m, words, again) })
@@ -187,11 +153,6 @@ fun LioScreen(nav: Nav) {
             MemorySheet(m, vm) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
         }
     }
-    if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false },
-        title = { Text("Forget all Lio moments?") },
-        text = { Text("Every remembered moment and every possible moment is deleted from this phone.") },
-        confirmButton = { TextButton(onClick = { confirmForget = false; vm.forgetAll() }) { Text("Forget all", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
 }
 
 @Composable
@@ -276,4 +237,65 @@ private fun <T> Chips(items: List<T>, selected: (T) -> Boolean, label: (T) -> St
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { t -> com.riyo.app.ui.design.RiyoChip(label(t), selected(t), onClick = { onPick(t) }) }
     }
+}
+
+/**
+ * SETTINGS → LIO: everything about how Lio works, out of the moments page. Its questions on or off,
+ * what it may use (each signal its own switch), muted places, and forgetting everything. Logging a
+ * moment and forgetting one moment stay on Lio itself (actions, not configuration).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LioSettingsScreen(nav: Nav) {
+    val vm: LioViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val c = RiyoTheme.colors
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var confirmForget by remember { mutableStateOf(false) }
+    com.riyo.app.ui.screens.RiyoScaffold(title = "Lio", onBack = nav::back, subtitle = "Data & privacy for your real-life moments.") {
+        if (!ui.loaded) return@RiyoScaffold
+        item(key = "questions") {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Possible moments", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                        Text("When a payment at a café, restaurant, cinema or park lines up with a quiet stretch on your phone, Lio asks one small question. " +
+                            "Only what you confirm is remembered. Health places and online shopping are never asked about, amounts are never shown.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    }
+                    Switch(ui.enabled, { vm.enable(it) }, modifier = Modifier.semantics { contentDescription = "Lio's questions" })
+                }
+            }
+        }
+        item(key = "signals") {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) {
+                Text("What Lio may use", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                SignalLine("Payments in your notifications", "The place and time of a payment. Never the amount, account or message.", ui.payments, ui.enabled) { vm.setSignals(payments = it) }
+                SignalLine("Quiet stretches on your phone", if (ui.behaviourOn) "From Srio: how long the phone stayed mostly idle around then."
+                    else "Needs Behaviour measurement (Srio) to be on.", ui.idle, ui.enabled) { vm.setSignals(idle = it) }
+                SignalLine("Calendar", "Whether an event lines up, and its kind (dinner, meeting…). Titles are never kept.", ui.calendar, ui.enabled) { on ->
+                    // Calendar access is given only on the Riyo access screen: Lio never asks itself.
+                    if (!on) vm.setSignals(calendar = false)
+                    else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.setSignals(calendar = true)
+                    else nav.to(com.riyo.app.ui.Routes.ACCESS)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Location isn't used. Telling one café from the next needs precise location all the time, which Lio doesn't ask for.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                if (ui.mutedPlaces > 0) RiyoTertiaryButton("Ask again about ${ui.mutedPlaces} muted ${if (ui.mutedPlaces == 1) "place" else "places"}", { vm.unmutePlaces() })
+            }
+        }
+        item(key = "forget") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text("Moments you log yourself are kept whether or not Lio's questions are on. Forget one from its own page in Lio.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                RiyoTertiaryButton("Forget all Lio moments", { confirmForget = true }, Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+    if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false },
+        title = { Text("Forget all Lio moments?") },
+        text = { Text("Every remembered moment, including the ones you logged, and every possible moment is deleted from this phone.") },
+        confirmButton = { TextButton(onClick = { confirmForget = false; vm.forgetAll() }) { Text("Forget all", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
 }

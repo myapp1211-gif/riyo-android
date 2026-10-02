@@ -72,6 +72,10 @@ object Routes {
     const val PROFILE = "profile"
     const val SRIO = "srio"
     const val SRIO_EXPERIMENTS = "srio/experiments"
+    const val SETTINGS_SECTION = "settings/{section}"
+    fun settings(s: com.riyo.app.ui.screens.SettingsSection) = "settings/${s.name}"
+    const val LIO_SETTINGS = "lio/settings"
+    const val TRIO_SETTINGS = "trio/settings"
     const val SRIO_NOTICED = "srio/noticed"
     const val BEHAVIOUR = "behaviour"
     const val CATCH_UP = "catchup"
@@ -186,6 +190,11 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.APPS) { AppRulesScreen(nav) }
             composable(Routes.PRIVACY) { PrivacyCenterScreen(nav, settingsVm) }
             composable(Routes.SETTINGS) { SettingsScreen(nav, settingsVm) }
+            composable(Routes.SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { e ->
+                SettingsScreen(nav, settingsVm, runCatching { com.riyo.app.ui.screens.SettingsSection.valueOf(e.arguments?.getString("section").orEmpty()) }.getOrNull())
+            }
+            composable(Routes.LIO_SETTINGS) { com.riyo.app.ui.lio.LioSettingsScreen(nav) }
+            composable(Routes.TRIO_SETTINGS) { com.riyo.app.ui.life.TrioSettingsScreen(nav) }
             composable(Routes.INSIGHTS) { InsightsScreen(nav) }
             composable(Routes.MODES) { ModesScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }

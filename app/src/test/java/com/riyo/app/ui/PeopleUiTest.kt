@@ -65,8 +65,8 @@ class PeopleUiTest {
         compose.waitUntil(5_000) { allText().none { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
         compose.onAllNodes(hasText("Trio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(1_500)
-        // People now lives in Trio's Explore sheet (the top controls are Settings, How Trio works, Explore).
-        compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
+        // People is reached from Read your tree (the tree page has no control icons).
+        compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("People in your life")).fetchSemanticsNodes().isNotEmpty() }
         compose.mainClock.advanceTimeBy(1_000)

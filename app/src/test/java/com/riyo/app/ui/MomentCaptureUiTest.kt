@@ -97,6 +97,7 @@ class MomentCaptureUiTest {
         compose.waitUntil(5_000) { allText().contains("Log a moment") && !allText().contains("Capture a moment") }
         assertTrue("cancel saves nothing", runBlocking { app.container.lio.memories() }.isEmpty())
         // The privacy controls are still there and still work as before.
-        assertTrue(allText().contains("What Lio may use")); assertTrue(allText().contains("Your privacy controls"))
+        // Lio is moments only: its controls live in Settings → Lio, linked from here.
+        assertFalse(allText().contains("What Lio may use")); assertFalse(allText().contains("Forget all Lio moments"))
     }
 }

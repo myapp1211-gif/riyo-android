@@ -434,6 +434,9 @@ class ModesViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setSpaceTreatment(mode, spaceId, treatment)
     }
 
+    /** Switch the current mode (Settings is where modes are chosen; Home offers Focus / Wind down in context). */
+    fun switchTo(mode: AttentionMode) = viewModelScope.launch { if (c.settings.setMode(mode)) c.repository.countModeChange() }
+
     fun resetMode(mode: AttentionMode) = viewModelScope.launch {
         (Category.entries.map { it.name } + state.value.catalog.custom.map { it.id }).forEach { c.settings.setSpaceTreatment(mode, it, null) }
     }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,9 +55,13 @@ fun ModesScreen(nav: Nav) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "A mode changes how Riyo arranges your attention inside Riyo: what comes forward, what waits for later, " +
-                        "and what stays quiet. Switch modes from Home.",
+                        "and what stays quiet. Choose one here; Home offers Focus and Wind down when they'd help.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.layout.Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    AttentionMode.entries.forEach { m -> com.riyo.app.ui.design.RiyoChip(m.label, state.current.mode == m, onClick = { vm.switchTo(m) }) }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Riyo does not silence your phone or change Do Not Disturb. Everything is still captured and kept in History.",

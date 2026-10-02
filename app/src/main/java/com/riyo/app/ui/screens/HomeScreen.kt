@@ -210,9 +210,8 @@ fun HomeScreen(nav: Nav) {
         ) {
             // 1. Header: who, and three quiet controls.
             item(key = "header") {
-                HomeHeader(state.greeting, state.userName, state.mode, ui.protection,
-                    onMode = { changeMode(it) }, onHistory = { nav.to(Routes.SETTINGS) },
-                    onProtection = { nav.to(if (ui.protection == Protection.ON || ui.protection == Protection.PAUSED) Routes.PRIVACY else Routes.ACCESS) })
+                HomeHeader(state.greeting, state.userName, state.mode,
+                    onEndMode = { changeMode(com.riyo.app.domain.model.AttentionMode.NORMAL) }, onYou = { nav.to(Routes.SETTINGS) })
             }
             // Only when something is actually wrong with Riyo's ability to help.
             if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
@@ -362,9 +361,13 @@ fun HomeScreen(nav: Nav) {
 
 /** Greeting on the left; Mode, History and Protection as compact icon buttons on the right. */
 @Composable
+/**
+ * Greeting, the day (or the mode you're in, with a way out), and you: your initial opens Settings,
+ * "Your Riyo". No control icons on the page: modes, protection and access live in Settings.
+ */
 private fun HomeHeader(
-    greeting: String, name: String, mode: com.riyo.app.domain.model.AttentionMode, protection: Protection,
-    onMode: (com.riyo.app.domain.model.AttentionMode) -> Unit, onHistory: () -> Unit, onProtection: () -> Unit,
+    greeting: String, name: String, mode: com.riyo.app.domain.model.AttentionMode,
+    onEndMode: () -> Unit, onYou: () -> Unit,
 ) {
     val c = RiyoTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -376,11 +379,13 @@ private fun HomeHeader(
             Text(listOfNotNull(if (name.isNotBlank() && greeting != "Hello") greeting else null,
                     if (mode == com.riyo.app.domain.model.AttentionMode.NORMAL) day else "${mode.label} mode").joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            if (mode != com.riyo.app.domain.model.AttentionMode.NORMAL) TextButton(onClick = onEndMode, contentPadding = PaddingValues(0.dp)) { Text("Back to Normal", color = c.teal) }
         }
-        ModeButton(mode, onMode)
-        RiyoIconButton(RiyoGlyphs.Settings, "Settings", onClick = onHistory)
-        RiyoIconButton(if (protection == Protection.ON) RiyoGlyphs.Safety else RiyoGlyphs.Important, "Protection: ${protection.label}",
-            tint = if (protection == Protection.ON) c.teal else c.attention, onClick = onProtection)
+        val initial = name.trim().firstOrNull()?.uppercase() ?: "R"
+        Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open settings", onClick = onYou)
+            .semantics { contentDescription = "Your Riyo: settings" }, contentAlignment = Alignment.Center) {
+            Text(initial, style = MaterialTheme.typography.titleMedium, color = c.teal)
+        }
     }
 }
 

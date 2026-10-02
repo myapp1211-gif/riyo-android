@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
@@ -60,10 +62,10 @@ class AccessUiTest {
 
     @Test fun settingsHasOnePlaceForAccessByPurpose() {
         start()
-        compose.onAllNodes(hasContentDescription("Settings")).onFirst().performClick()
+        compose.onAllNodes(hasContentDescription("Your Riyo: settings")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
-        compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText("Riyo access"))
-        compose.onAllNodes(hasText("Riyo access")).onFirst().performClick()
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText("Permissions & access"))
+        compose.onAllNodes(hasText("Permissions & access")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().contains("Your notifications") }
         val t = allText()
@@ -82,9 +84,15 @@ class AccessUiTest {
         val t = allText()
         assertTrue(t.contains("Grow your Trio")); assertTrue(t.contains("Read your tree"))
         assertFalse("one action under the tree", t.any { it.startsWith("See what changed") || it.startsWith("Replay today") })
-        compose.onAllNodes(hasContentDescription("Explore your tree")).onFirst().performClick()
+        // No controls on the tree page: its settings live in Settings → Trio, reached from Read your tree.
+        assertTrue("no control icons on Trio", compose.onAllNodes(hasContentDescription("Explore your tree")).fetchSemanticsNodes().isEmpty())
+        compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
-        assertTrue(allText().any { it.startsWith("Use my location") })
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodes(hasText("What Trio uses, and its settings")).onFirst().performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1_500)
+        runCatching { compose.waitUntil(5_000) { allText().any { it.startsWith("Use my location") } } }
+        assertTrue(allText().joinToString(" | "), allText().any { it.startsWith("Use my location") })
         assertTrue("Trio asked for nothing", requested().isEmpty())
         assertFalse("no score anywhere on Trio", allText().any { Regex("(?i)\\bscore\\b").containsMatchIn(it) })
     }

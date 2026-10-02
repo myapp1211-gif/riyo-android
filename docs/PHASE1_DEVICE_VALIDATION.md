@@ -164,3 +164,54 @@ notifications 1323 (real, 0 demo), rules 23, behavior 167, usage_sessions 5527, 
 
 **Stopped here per instruction.** No code changed. Riyo on this device is in its storage error state (not capturing)
 until this is resolved; the user's data is intact on disk and in the local backup.
+
+### Fix for the session-2 failure: 0.32.2 (not yet on any device)
+
+**Root cause.** `DatabaseStorage.encryptExisting` opened the plaintext database with SQLCipher using `OPEN_READWRITE`
+only, then ran `ATTACH DATABASE '<db>.convert' AS target KEY …` to create the encrypted copy. SQLite gives an ATTACHed
+database the main connection's open flags, so without `SQLITE_OPEN_CREATE` it cannot create the new file:
+`SQLITE_CANTOPEN (14)`. Reproduced in real SQLite (`SqliteAttachFlagsTest`, Robolectric native mode). The old tests
+could not see it: Robolectric's default SQLite ignores open flags, and SQLCipher's native library cannot load in the JVM,
+so the only conversion path ever exercised was "SQLCipher failed to load".
+
+**Fix (0.32.2).** `SqlCipherConverter` opens its source with `OPEN_READWRITE | CREATE_IF_NECESSARY`. The conversion now
+works from a snapshot copy (`<db>.source`) so the original is never opened; checks the encrypted copy on its own
+(`cipher_integrity_check`, `integrity_check`, user_version and every table's row count) before anything moves; sets
+the original aside with its WAL; moves the checked copy in and checks it again; only then deletes the plaintext.
+Interrupted conversions are finished or undone on the next start; ambiguous states stop Riyo with every file kept.
+
+**Validated so far: JVM only.** The real-SQLCipher test (`EncryptedConversionDeviceTest`, androidTest) is built but
+**has not run**: there is no emulator on this machine, and the phone may not be used without explicit permission.
+
+### Retry plan for the SAME database state (to run only when explicitly authorised)
+
+Reference: on-device `riyo.db` after session 2 has SHA-256
+`1bd7a436a18078a25947d1308d76228d04e1d91cf45e17eaabaaa3dfd2864f64` (the 0.30.0 data plus the 4 usage rows written
+before the upgrade; schema 16, plaintext). Build to install: `app-debug.apk` 0.32.2 (versionCode 44), SHA-256
+`b84b966a5d69ab96030f59aa3aa73ad6328906d6bcfd8de331201b6a0f03ce3a`. The local 0.30.0 backup is read-only, has its
+hashes in `backup-0.30.0-20261003-013814.sha256`, and is never written to the phone by this plan.
+
+1. `adb devices -l` lists CPH2691 as `device`; record the build and patch level.
+2. Confirm the starting state is unchanged: `adb shell am force-stop com.riyo.app`, pull `databases/riyo.db` with
+   `adb exec-out run-as com.riyo.app cat databases/riyo.db > before.db`, and check its SHA-256 equals the reference.
+   If it differs, stop and record why.
+3. Record the before counts from `before.db` (counts only): notifications, rules, behavior, usage_sessions,
+   source_days, plus person rows and how many are hashed.
+4. `adb logcat -c`, then `adb install -r app-debug.apk` (0.32.2). Check `dumpsys package com.riyo.app`
+   shows versionName 0.32.2.
+5. Open Riyo, wait 15 s, take a screenshot. **Expected:** no storage error screen; Home appears.
+6. `adb logcat -d -s RiyoStorage` must show **no** "Encrypting the existing database failed" line.
+7. `run-as … ls -la databases`: `riyo.db` present; **no** `.source`, `.convert`, `.previous`, `.previous-wal`.
+   `head -c 16 riyo.db` must **not** be `SQLite format 3` (A5).
+8. In the app: History count and rules match the before counts (I2). Pulled DB cannot be read without the key, which is
+   expected; counts are compared in the app, and with `MigrationTest -PriyoRealDb` on the local copy (I5).
+9. Erase nothing. Then continue with A1–A4 (reboot, lock/unlock, lock-screen change, OEM battery) on this now-encrypted
+   database, and I3/I4 (per-sender rows hashed: confirm via the app's diagnostics or a key-holding debug export, never by
+   committing data).
+10. If step 5 or 6 fails: stop, keep the phone as is, collect `logcat -s RiyoStorage` and the `databases` listing.
+
+Alternative: retry from the exact backup state (byte-identical 0.30.0 files) requires first restoring the backup copy
+to the phone with `run-as`. That changes the phone and needs separate explicit permission.
+
+On an emulator (when one is installed), the real-SQLCipher test: `./gradlew :app:connectedDebugAndroidTest`
+(`EncryptedConversionDeviceTest`). **Never run that on a phone with Riyo data: it uninstalls the app afterwards.**

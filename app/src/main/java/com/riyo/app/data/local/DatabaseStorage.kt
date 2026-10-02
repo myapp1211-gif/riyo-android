@@ -13,11 +13,30 @@ import java.security.SecureRandom
  *   FAILED    the key is unavailable or the conversion failed: Riyo stops in an explicit error state, nothing unencrypted
  *   LOST      the key is gone for good (the sealed passphrase can't be opened): the old data is unrecoverable, so Riyo
  *             starts clean and says what was lost
+ *
+ * Converting a plaintext database is crash-safe. The original is never opened: its files (with the WAL) are copied to
+ * `<db>.source` and the encrypted copy is written from that snapshot to `<db>.convert` and checked (opened on its own,
+ * page and integrity checks, every table's row count equal to the snapshot) before anything else moves. Only
+ * then is the original set aside, together with its WAL, as `<db>.previous`, and the checked copy moved into place. A
+ * `.convert` file is never used unless it passes the same check, and the original is deleted only once the encrypted
+ * database is in place and opens. An interruption at any step is finished or undone on the next start; anything
+ * ambiguous stops Riyo with every file kept.
+ *
+ * [name] and [keyFileName] exist so the on-device conversion test works on its own files, never the app's.
  */
-class DatabaseStorage(private val context: Context, private val cipher: SecretCipher = KeystoreCipher(ALIAS)) {
+class DatabaseStorage(
+    private val context: Context,
+    private val cipher: SecretCipher = KeystoreCipher(ALIAS),
+    private val converter: DatabaseConverter = SqlCipherConverter,
+    private val name: String = RiyoDatabase.NAME,
+    private val keyFileName: String = KEY_FILE,
+) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val dbFile: File get() = context.getDatabasePath(RiyoDatabase.NAME)
-    private val keyFile: File get() = File(context.filesDir, KEY_FILE)
+    private val dbFile: File get() = context.getDatabasePath(name)
+    private val keyFile: File get() = File(context.filesDir, keyFileName)
+    private val tmp: File get() = File(dbFile.path + CONVERT)
+    private val previous: File get() = File(dbFile.path + PREVIOUS)
+    private val snapshot: File get() = File(dbFile.path + SOURCE)
 
     sealed class Opened {
         class Ready(val passphrase: ByteArray) : Opened()
@@ -41,46 +60,97 @@ class DatabaseStorage(private val context: Context, private val cipher: SecretCi
             Log.w(TAG, "Database key unavailable", t)
             return Opened.Failed("Riyo's encryption key is unavailable right now.")
         }
-        if (dbFile.exists() && isPlaintextSqlite(dbFile) && dbFile.length() > 0) {
+        if (!recoverInterruptedConversion(pass)) return Opened.Failed("Riyo couldn't finish encrypting its stored data, so it won't open it.")
+        if (dbFile.exists() && dbFile.length() > 0 && isPlaintextSqlite(dbFile)) {
             if (!encryptExisting(pass)) return Opened.Failed("Riyo couldn't encrypt its stored data, so it won't open it.")
         }
         return Opened.Ready(pass.toByteArray(Charsets.US_ASCII))
     }
 
-    /** Every file of the database (for erase and key loss). */
-    fun files(): List<File> = listOf("", "-wal", "-shm", "-journal", ".convert", ".previous").map { File(dbFile.path + it) }
+    /** Every file of the database (for erase and key loss), including a conversion's working and set-aside files. */
+    fun files(): List<File> = listOf("", SOURCE, CONVERT, PREVIOUS).flatMap { base -> SIDE.map { File(dbFile.path + base + it) } }
 
-    /** Converts a plaintext database from an older version; only after success does the encrypted file replace it. */
+    private fun deleteWithWal(f: File) { SIDE.forEach { File(f.path + it).delete() } }
+
+    /** Moves a database together with its WAL, shared-memory and journal files, so it stays a consistent set. */
+    private fun moveWithWal(from: File, to: File): Boolean {
+        deleteWithWal(to)
+        if (!from.renameTo(to)) return false
+        SIDE.drop(1).forEach { s -> File(from.path + s).takeIf { it.exists() }?.renameTo(File(to.path + s)) }
+        return true
+    }
+
+    private fun verified(f: File, pass: String, expect: DatabaseCensus? = null): Boolean = runCatching {
+        if (!f.exists() || f.length() == 0L || isPlaintextSqlite(f)) return false
+        val census = converter.verify(f, pass)
+        expect == null || census == expect
+    }.getOrElse { Log.w(TAG, "Encrypted database failed its check", it); false }
+
+    /**
+     * Converts a plaintext database from an older version. Order: write and check the encrypted copy; set the original
+     * (with its WAL) aside; move the checked copy in and check it again; delete the original. A failure before the
+     * copy is in place leaves the original exactly where it was.
+     */
     private fun encryptExisting(pass: String): Boolean {
-        val tmp = File(dbFile.path + ".convert")
-        val old = File(dbFile.path + ".previous")
-        return try {
-            System.loadLibrary("sqlcipher")
-            listOf(tmp, File(tmp.path + "-journal")).forEach { it.delete() }
-            val source = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
-                dbFile.path, "", null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE, null, null,
-            )
-            try {
-                val version = source.rawQuery("PRAGMA user_version", null).use { c -> c.moveToFirst(); c.getInt(0) }
-                source.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
-                source.execSQL("ATTACH DATABASE '${tmp.path}' AS target KEY '$pass'")
-                source.rawQuery("SELECT sqlcipher_export('target')", null).use { it.moveToFirst() }
-                source.execSQL("PRAGMA target.user_version = $version")
-                source.execSQL("DETACH DATABASE target")
-            } finally {
-                source.close()
-            }
-            listOf("-wal", "-shm").forEach { File(dbFile.path + it).delete() }
-            old.delete()
-            check(dbFile.renameTo(old)) { "could not set the old database aside" }
-            if (!tmp.renameTo(dbFile)) { old.renameTo(dbFile); error("could not move the encrypted database in place") }
-            old.delete()                                    // the plaintext copy is removed
-            true
+        deleteWithWal(tmp)                                                  // never reuse an unfinished copy
+        deleteWithWal(snapshot)
+        try {
+            // Work from a copy: opening the original would let SQLite fold its WAL in and change its files.
+            SIDE.forEach { s -> File(dbFile.path + s).takeIf { it.exists() }?.copyTo(File(snapshot.path + s), overwrite = true) }
+            val census = converter.export(snapshot, tmp, pass)
+            check(verified(tmp, pass, census)) { "the encrypted copy failed its check" }
         } catch (t: Throwable) {
-            Log.w(TAG, "Encrypting the existing database failed; Riyo will not open it unencrypted", t)
-            tmp.delete()
-            if (!dbFile.exists() && old.exists()) old.renameTo(dbFile)
-            false
+            Log.w(TAG, "Encrypting the existing database failed; the original is untouched and Riyo will not open it unencrypted", t)
+            deleteWithWal(tmp)
+            return false
+        } finally {
+            deleteWithWal(snapshot)                                         // a plaintext copy never outlives the attempt
+        }
+        return promote(pass)
+    }
+
+    /** [tmp] is a checked encrypted copy of [dbFile]: put it in place and retire the plaintext original. */
+    private fun promote(pass: String): Boolean {
+        if (!moveWithWal(dbFile, previous)) {
+            Log.w(TAG, "Could not set the plaintext database aside; nothing changed")
+            deleteWithWal(tmp)
+            return false
+        }
+        if (!tmp.renameTo(dbFile)) {
+            Log.w(TAG, "Could not move the encrypted database in place; restoring the original")
+            moveWithWal(previous, dbFile)
+            deleteWithWal(tmp)
+            return false
+        }
+        deleteWithWal(tmp)                                                  // the copy's own side files, if any
+        if (!verified(dbFile, pass)) {
+            Log.w(TAG, "The encrypted database in place failed its check; restoring the original")
+            deleteWithWal(dbFile)
+            moveWithWal(previous, dbFile)
+            return false
+        }
+        deleteWithWal(previous)                                             // the plaintext copy is removed
+        return true
+    }
+
+    /**
+     * Finishes or undoes a conversion that was interrupted (the app was killed between steps):
+     * - original set aside, nothing in place: a checked copy is moved in; otherwise the original goes back;
+     * - original set aside and a checked encrypted database in place: the original is removed;
+     * - no conversion was running: a stray working copy is removed.
+     * Anything else keeps every file and returns false, so Riyo stops in its explicit error state.
+     */
+    private fun recoverInterruptedConversion(pass: String): Boolean {
+        deleteWithWal(snapshot)                                             // only ever a copy of the original
+        if (!previous.exists()) { deleteWithWal(tmp); return true }
+        Log.w(TAG, "Recovering an interrupted database conversion")
+        if (dbFile.exists() && dbFile.length() == 0L) dbFile.delete()
+        return when {
+            !dbFile.exists() && verified(tmp, pass) ->
+                tmp.renameTo(dbFile).also { ok -> if (ok) { deleteWithWal(tmp); deleteWithWal(previous) } }
+            !dbFile.exists() -> { deleteWithWal(tmp); moveWithWal(previous, dbFile) }
+            !isPlaintextSqlite(dbFile) && verified(dbFile, pass) -> { deleteWithWal(previous); deleteWithWal(tmp); true }
+            else -> false
         }
     }
 
@@ -111,6 +181,11 @@ class DatabaseStorage(private val context: Context, private val cipher: SecretCi
         private const val KEY_LOST = "data_lost_at"
         const val KEY_FILE = "riyo_db.key"
         private const val ALIAS = "riyo_db_key"
+        const val CONVERT = ".convert"
+        const val PREVIOUS = ".previous"
+        const val SOURCE = ".source"
+        /** A database file and the files SQLite keeps beside it. */
+        private val SIDE = listOf("", "-wal", "-shm", "-journal")
         private val HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 
         /** A plain SQLite file starts with a fixed 16-byte header; an encrypted one looks random. */

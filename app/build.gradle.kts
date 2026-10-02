@@ -13,8 +13,10 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.32.1"
+        versionCode = 44
+        versionName = "0.32.2"
+        // On-device storage tests start a bare Application, never the app's own storage (see StorageTestRunner).
+        testInstrumentationRunner = "com.riyo.app.StorageTestRunner"
     }
 
     buildTypes {
@@ -35,6 +37,7 @@ android {
     // Room migration tests run on the JVM (Robolectric) and read the exported schemas as assets.
     // The schema JSON is table/column definitions only, no user data.
     sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Opt-in real-device migration check: ./gradlew :app:testDebugUnitTest -PriyoRealDb=<path to a pulled riyo.db>
@@ -101,6 +104,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    // On-device test of the real SQLCipher conversion (EncryptedConversionDeviceTest); run on an emulator.
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.5.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.room:room-testing:$room")
     // Test-only: JVM Room migration tests. Not packaged into the app.
     testImplementation("androidx.room:room-testing:$room")
     testImplementation("org.robolectric:robolectric:4.14.1")
@@ -109,4 +117,26 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Robolectric's native SQLite (real SQLite, honours open flags) crashes the JVM on Windows when it shares a JVM with the
+// legacy-mode suite. The one class that needs it (SqliteAttachFlagsTest: the encryption-conversion root cause) runs in
+// its own JVM, automatically after the main unit tests.
+afterEvaluate {
+    val unit = tasks.named<Test>("testDebugUnitTest")
+    val nativeSqlite = "com.riyo.app.data.SqliteAttachFlagsTest"
+    unit.configure { filter.excludeTestsMatching(nativeSqlite); filter.isFailOnNoMatchingTests = false }
+    val native = tasks.register<Test>("testDebugNativeSqlite") {
+        description = "Runs the native-SQLite unit tests in their own JVM."
+        group = "verification"
+        val u = unit.get()
+        testClassesDirs = u.testClassesDirs
+        classpath = u.classpath
+        systemProperties(u.systemProperties)
+        jvmArgs(u.jvmArgs ?: emptyList<String>())
+        filter.includeTestsMatching(nativeSqlite)
+        reports.junitXml.outputLocation.set(layout.buildDirectory.dir("test-results/testDebugNativeSqlite"))
+        reports.html.outputLocation.set(layout.buildDirectory.dir("reports/tests/testDebugNativeSqlite"))
+    }
+    unit.configure { finalizedBy(native) }
 }

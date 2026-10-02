@@ -150,8 +150,8 @@ Exceptions:
 - **Each tick** creates the existing `PRIORITIZE` rule (SENDER for a person, CONVERSATION for a group). There's no second list: the rules are the list.
 - **Edit any time** in Settings → Notifications → Priority people.
 - **Learning** reuses `BehaviorEntity` per person or chat (posted, opened, dismissed, handled):
-  - If you open a chat quickly most of the time (≥ 60 % of ≥ 8 posts), Riyo **offers** "Treat X as priority?" (existing `Noticed` / suggestion flow, asked once).
-  - If a group is never opened (0 of ≥ 15), Riyo offers "Keep X quiet?" (existing MUTE suggestion).
+  - If you open a person or chat quickly almost every time (relevance ≥ 0.72 with enough evidence, last 14 days), or act on them repeatedly (✓ or 👍 at least 3 times), Riyo **offers** "Always let them through?" (`Noticing` / `PriorityLearning`, asked once). See `RIYO_ALGORITHM.md` §15.
+  - If you rarely open an app (≥ 6 in 14 days, relevance ≤ 0.22), Riyo offers "Hold them quietly?" (Quiet rule; real events still come through).
   - It **never** changes priorities by itself.
 - **Groups are BUNDLE by default.** A group ALERTs only if prioritised, or if you were @mentioned.
 

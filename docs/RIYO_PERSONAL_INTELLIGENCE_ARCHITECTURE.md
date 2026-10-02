@@ -93,7 +93,7 @@ Habits are **not** pushed as notifications. Riyo has no evidence yet that a habi
 
 **Partial**
 
-- **"Ask the first time" for groups.** Riyo uses the existing suggestion flow (≥ 60 % opened of ≥ 8 → offer priority; 0 of ≥ 15 → offer quiet), asked once per person or chat, rather than a separate first-run questionnaire.
+- **"Ask the first time" for groups.** Riyo uses the existing suggestion flow (see `RIYO_ALGORITHM.md` §15 for the exact thresholds), asked once per person or chat, rather than a separate first-run questionnaire.
 - **First-run priority list.** It is offered when you turn the relay on (the Priority page opens), and Home offers it once in LATER while the relay is on and nobody is a priority yet; not inside onboarding.
 - **Contacts.** These are marked only if "Recognise saved contacts" is on.
 

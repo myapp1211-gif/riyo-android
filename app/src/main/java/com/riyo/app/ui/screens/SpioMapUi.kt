@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -167,6 +168,7 @@ internal fun DigitalOrbit(nodes: List<AreaNode>, focus: String?, onFocus: (Strin
             val dim = when (n.state) { AreaState.QUIET -> 0.45f; AreaState.STEADY -> 0.85f; else -> 1f }
             Column(Modifier.offset(x = with(density) { p.x.toDp() } - 44.dp, y = with(density) { p.y.toDp() } - size / 2)
                 .width(88.dp).alpha(recede * dim * (0.3f + 0.7f * grow)), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
                 Box(Modifier.size(size).scale(lift).clip(CircleShape)
                     .background(c.background).background(Brush.radialGradient(listOf(n.tint().copy(alpha = if (c.isDark) 0.38f else 0.26f), c.surface)))
                     .then(if (n.state == AreaState.ATTENTION) Modifier.border(2.dp, c.attention, CircleShape)
@@ -175,6 +177,14 @@ internal fun DigitalOrbit(nodes: List<AreaNode>, focus: String?, onFocus: (Strin
                     .clickable(role = Role.Button, onClickLabel = if (on) "Open ${n.label}" else "Focus ${n.label}") { if (on) onOpen(n) else onFocus(n.id) },
                     contentAlignment = Alignment.Center) {
                     RiyoIcon(n.lens.glyph(), n.tint(), size = size * 0.5f)
+                }
+                // Its notification count, read at a glance: a small pill of the orbit, not an Android badge.
+                // Volume is not importance: the warm ring (needs you) is what says this area matters now.
+                if (n.count > 0) Text(com.riyo.app.domain.engine.NotificationSignal.compact(n.count), style = MaterialTheme.typography.labelSmall,
+                    color = if (n.state == AreaState.ATTENTION) c.textPrimary else c.textSecondary,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp).clip(CircleShape)
+                        .background(c.surface).border(1.dp, if (n.state == AreaState.ATTENTION) c.attention.copy(alpha = 0.7f) else c.divider, CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 1.dp).clearAndSetSemantics { })
                 }
                 Text(n.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))

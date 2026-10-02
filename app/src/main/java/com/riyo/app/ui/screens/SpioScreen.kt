@@ -94,6 +94,8 @@ fun SpioScreen(nav: Nav) {
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     val period by vm.period.collectAsStateWithLifecycle()
+    val signalVm: com.riyo.app.ui.SignalViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val signal by signalVm.state.collectAsStateWithLifecycle()
     var focus by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val c = RiyoTheme.colors
     RiyoScaffold(title = "Spio", onBack = null,
@@ -111,6 +113,13 @@ fun SpioScreen(nav: Nav) {
                 Text(com.riyo.app.domain.engine.SpioMap.summary(nodes, state.period), style = MaterialTheme.typography.titleMedium, color = c.textPrimary,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
                 if (focus == null) Text("Touch an area, or drag across the orbit.", style = MaterialTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        // Your signal: the overall count lives here as a line; the orbit says where it came from.
+        signal.counts?.let { sc ->
+            item(key = "signal") {
+                SrioRow("Today's signal", "${sc.received} notifications", "${sc.surfaced} surfaced · ${sc.handled} handled · ${sc.heldQuietly} held quietly",
+                    onClick = { nav.to(Routes.SPIO_SIGNAL) })
             }
         }
         nodes.firstOrNull { it.id == focus }?.let { n ->

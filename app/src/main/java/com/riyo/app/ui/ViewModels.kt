@@ -89,6 +89,7 @@ object RiyoViewModels {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer { HomeViewModel(container()) }
         initializer { SpioViewModel(container()) }
+        initializer { SignalViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
@@ -1062,4 +1063,37 @@ class InsightsViewModel(c: AppContainer) : ViewModel() {
             reactionsPerDay = days.map { d -> d.dayOfWeek.name.take(1) to (reactionsByDay[d]?.size ?: 0) },
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, InsightsState())
+}
+
+// ============================================================== Your signal (notification intelligence)
+
+/** Your signal for Today, 7 Days or 30 Days: received / surfaced / handled / held quietly, by area, and day by day. */
+class SignalViewModel(private val c: AppContainer) : ViewModel() {
+    enum class Period(val label: String, val days: Int) { TODAY("Today", 1), WEEK("7 Days", 7), MONTH("30 Days", 30) }
+    val period = MutableStateFlow(Period.TODAY)
+
+    data class State(
+        val loaded: Boolean = false,
+        val period: Period = Period.TODAY,
+        val counts: com.riyo.app.domain.engine.SignalCounts? = null,
+        /** Received per day for the last 30 days, oldest first (Riyo's 90-day counters). */
+        val days: List<com.riyo.app.domain.engine.SignalDay> = emptyList(),
+        /** Notifications are kept this many days: the breakdown never reaches further back. */
+        val keptDays: Int = 7,
+        val compare: String? = null,
+    )
+
+    private val zone = java.time.ZoneId.systemDefault()
+    private val dayKeyFmt = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE
+
+    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.settings.settings,
+        combine(period, c.database.stats().observeSince(java.time.LocalDate.now().minusDays(29).format(dayKeyFmt))) { p, s -> p to s }) { all, catalog, now, prefs, (per, stats) ->
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        // The same window as Spio and Home ("today" = the last 24 hours), so every count on screen agrees.
+        val from = now - per.days * DAY
+        val counts = com.riyo.app.domain.engine.NotificationSignal.of(all, from, now) { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) }
+        val byDay = stats.associate { it.day to (it.captured + it.grouped) }
+        val days = (29 downTo 0).map { k -> today.minusDays(k.toLong()).let { d -> com.riyo.app.domain.engine.SignalDay(d, byDay[d.format(dayKeyFmt)] ?: 0) } }
+        State(true, per, counts, days, prefs.retentionDays, com.riyo.app.domain.engine.NotificationSignal.compareLine(days))
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 }

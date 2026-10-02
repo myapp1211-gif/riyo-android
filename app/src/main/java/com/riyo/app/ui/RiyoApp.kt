@@ -72,6 +72,7 @@ object Routes {
     const val PROFILE = "profile"
     const val SRIO = "srio"
     const val SRIO_EXPERIMENTS = "srio/experiments"
+    const val SPIO_SIGNAL = "spio/signal"
     const val SETTINGS_SECTION = "settings/{section}"
     fun settings(s: com.riyo.app.ui.screens.SettingsSection) = "settings/${s.name}"
     const val LIO_SETTINGS = "lio/settings"
@@ -199,6 +200,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.MODES) { ModesScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.SRIO) { SrioScreen(nav) }
+            composable(Routes.SPIO_SIGNAL) { com.riyo.app.ui.screens.SpioSignalScreen(nav) }
             composable(Routes.SRIO_EXPERIMENTS) { com.riyo.app.ui.screens.SrioExperimentsScreen(nav) }
             composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
             composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }

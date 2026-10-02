@@ -97,6 +97,15 @@ class HorizonTest {
         assertTrue(Horizon.isNow(ride.single()))
     }
 
+    @Test fun aRideBookedForLaterIsNextAndAnInvitationIsGentle() {
+        val booked = live(listOf(msg("com.ubercab", "Uber", "Ride booked", "Your ride is booked for tomorrow at 6:00 AM. We'll assign a driver closer to the time.", 30)))
+        booked.singleOrNull()?.let { assertFalse("booked for later: NEXT, ${it.stage}", Horizon.isNow(it)) }
+        val invite = Horizon.of(0, 0, emptyList(), 0, 0, 0, invites = 1)
+        assertEquals(1, invite.now)
+        assertEquals(PulseLevel.STILL, invite.pulse)
+        assertEquals("Nothing urgent.", invite.centre)
+    }
+
     @Test fun theWordsNeverGrade() {
         val all = listOf(Horizon.of(0, 0, emptyList(), 0, 0, 0), Horizon.of(5, 2, emptyList(), 4, 3, 100), Horizon.of(0, 0, emptyList(), 2, 1, 0))
         val banned = Regex("(?i)score|points|streak|level|rank|good job|bad|behind|overdue for you|too many")

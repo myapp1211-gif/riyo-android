@@ -248,34 +248,7 @@ private fun ConfidenceDot(c: Confidence) {
     }
 }
 
-/** A titled section that opens on tap (progressive disclosure). */
-@Composable
-private fun Section(title: String, summary: String?, startOpen: Boolean = false, content: @Composable () -> Unit) {
-    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
-    RiyoCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                summary?.let { Muted(it, Modifier) }
-            }
-            Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Column(Modifier.padding(top = 12.dp)) { content() }
-        }
-    }
-}
 
-@Composable
-private fun Tile(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-    }
-}
 
 @Composable
 private fun Line(label: String, value: String) {
@@ -524,7 +497,7 @@ private fun WhySheet(w: Why, s: SrioState, onHide: (BehaviourPattern) -> Unit, o
             Text(i.title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
             Box(Modifier.padding(top = 6.dp)) { QuietConfidence(i.confidence) }
             w.pattern?.let { p ->
-                val (unit, series) = SrioGlance.series(p, s.history.mapNotNull { it.rollup })
+                val (unit, series) = SrioGlance.series(p, s.history.filter { it.complete }.mapNotNull { it.rollup })
                 WhyBars(unit, series, c.teal)
             } ?: Text(i.why, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.padding(top = 12.dp))
             var more by rememberSaveable(i.id) { mutableStateOf(false) }
@@ -552,168 +525,13 @@ private fun WhySheet(w: Why, s: SrioState, onHide: (BehaviourPattern) -> Unit, o
     }
 }
 
-@Composable
-private fun Overview(d: SrioDayModel, r: DayRollup?, analysis: Boolean) {
-    val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    com.riyo.app.ui.design.RiyoSurface(padding = PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xl)) {
-        Column {
-            Text(if (d.isToday) "Your attention today" else "Your attention on ${d.day.format(dayFormat)}",
-                style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-            // The number is the hero.
-            Text(SrioText.duration(d.screenMs), style = com.riyo.app.ui.theme.RiyoType.hero, color = c.textPrimary)
-            (d.comparison ?: d.forming)?.let { com.riyo.app.ui.design.RiyoDeltaPill(it, Modifier.padding(top = com.riyo.app.ui.theme.RiyoSpacing.xxs)) }
-            d.measuredFrom?.let { Muted("Measured since ${formatTime(it)}", Modifier.padding(top = 4.dp)) }
-            Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.l))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                com.riyo.app.ui.design.RiyoStat(r?.checks?.toString() ?: "${d.unlocks}", if (r?.checks != null) "estimated checks" else "unlocks", Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(36.dp).background(c.divider))
-                com.riyo.app.ui.design.RiyoStat(if (!analysis) "off" else r?.linked?.toString() ?: "–", "notification linked", Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(36.dp).background(c.divider))
-                com.riyo.app.ui.design.RiyoStat(r?.switches?.toString() ?: "–", "context switches", Modifier.weight(1f))
-            }
-        }
-    }
-}
 
-/** The day as lanes (where attention went, repeated checking, switching, focus mode), tappable by hour. */
-@Composable
-private fun Rhythm(d: SrioDayModel, lanes: List<RhythmLane>, picked: Int, onPick: (Int) -> Unit) {
-    RiyoCard {
-        Text("Attention rhythm", style = MaterialTheme.typography.titleMedium)
-        SrioText.busiestPart(d.parts)?.let { Muted(it, Modifier) }
-        Spacer(Modifier.height(10.dp))
-        lanes.forEach { lane -> LaneRow(lane, picked) { onPick(if (picked == it) -1 else it) } }
-        HourAxis()
-        AnimatedVisibility(picked >= 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            d.rhythm.getOrNull(picked)?.let { HourDetail(it, lanes) }
-        }
-    }
-}
 
-@Composable
-private fun HourAxis() {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        listOf("12 AM", "6 AM", "12 PM", "6 PM").forEach {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        }
-    }
-}
 
-@Composable
-private fun laneColor(kind: LaneKind, index: Int): Color {
-    val cs = MaterialTheme.colorScheme
-    return when (kind) {
-        LaneKind.CATEGORY -> listOf(cs.primary, cs.tertiary, cs.secondary, cs.outline)[index % 4]
-        LaneKind.REPEATED -> cs.error.copy(alpha = 0.7f)
-        LaneKind.SWITCHING -> cs.secondary
-        LaneKind.FOCUS -> cs.tertiary
-    }
-}
 
-@Composable
-private fun LaneRow(lane: RhythmLane, picked: Int, onPick: (Int) -> Unit) {
-    val color = laneColor(lane.kind, lane.label.hashCode().let { if (it < 0) -it else it })
-    val max = lane.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val track = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-    val ring = MaterialTheme.colorScheme.onSurface
-    Column(Modifier.padding(vertical = 3.dp)) {
-        Text(lane.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Canvas(Modifier.fillMaxWidth().height(12.dp).pointerInput(lane) {
-            detectTapGestures { o -> onPick((o.x / size.width * 24).toInt().coerceIn(0, 23)) }
-        }) {
-            val w = size.width / 24f
-            lane.values.forEachIndexed { h, v ->
-                val a = if (v <= 0) 0f else 0.25f + 0.75f * (v.toFloat() / max)
-                drawRoundRect(track, Offset(h * w + 1f, 0f), Size(w - 2f, size.height), CornerRadius(3f))
-                if (a > 0f) drawRoundRect(color.copy(alpha = a), Offset(h * w + 1f, 0f), Size(w - 2f, size.height), CornerRadius(3f))
-                if (h == picked) drawRoundRect(ring, Offset(h * w + 1f, 0f), Size(w - 2f, size.height), CornerRadius(3f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
-            }
-        }
-    }
-}
 
-@Composable
-private fun HourChart(slots: List<HourSlot>, picked: Int, onPick: (Int) -> Unit) {
-    val max = slots.maxOfOrNull { it.screenMs }?.coerceAtLeast(60_000L) ?: 60_000L
-    val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    var started by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (started) 1f else 0f, tween(com.riyo.app.ui.theme.RiyoMotion.LONG * 2), label = "rhythm")
-    LaunchedEffect(Unit) { started = true }
-    val nowHour = java.time.LocalTime.now().hour
-    // The day as a landscape (the reference board's rhythm): soft hills of attention, bars per hour, the sun at now.
-    Canvas(Modifier.fillMaxWidth().height(120.dp).pointerInput(slots) {
-        detectTapGestures { o -> onPick((o.x / size.width * 24).toInt().coerceIn(0, 23)) }
-    }) {
-        val w = size.width / 24f
-        val base = size.height
-        val hill = androidx.compose.ui.graphics.Path().apply {
-            moveTo(0f, base)
-            val pts = (0 until 24).map { h ->
-                val v = (slots.getOrNull(h - 1)?.screenMs ?: 0L) * 0.25f + (slots.getOrNull(h)?.screenMs ?: 0L) * 0.5f + (slots.getOrNull(h + 1)?.screenMs ?: 0L) * 0.25f
-                Offset(h * w + w / 2, base - (v / max) * base * 0.8f * grow - base * 0.06f)
-            }
-            lineTo(0f, pts.first().y)
-            pts.zipWithNext().forEach { (a, b) -> cubicTo((a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x, b.y) }
-            lineTo(size.width, pts.last().y); lineTo(size.width, base); close()
-        }
-        drawPath(hill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.aqua.copy(alpha = 0.35f), c.aqua.copy(alpha = 0.08f)), startY = 0f, endY = base))
-        slots.forEach { s ->
-            val x = s.hour * w + w * 0.26f
-            val bw = w * 0.48f
-            val h = (s.screenMs.toFloat() / max) * base * 0.9f * grow
-            if (h > 0f) drawRoundRect(
-                if (s.hour == picked) androidx.compose.ui.graphics.SolidColor(c.terracotta)
-                else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.teal, c.teal.copy(alpha = 0.55f)), startY = base - h, endY = base),
-                Offset(x, base - h), Size(bw, h), CornerRadius(bw / 2))
-        }
-        val sx = nowHour * w + w / 2
-        drawCircle(c.sun.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = Offset(sx, 14.dp.toPx()))
-        drawCircle(c.sun, radius = 7.dp.toPx(), center = Offset(sx, 14.dp.toPx()))
-    }
-}
 
-@Composable
-private fun HourDetail(h: HourSlot, lanes: List<RhythmLane>) {
-    val context = LocalContext.current
-    Column(
-        Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(12.dp)
-    ) {
-        Text("${SrioText.window(h.hour, h.hour + 1)} · ${SrioText.duration(h.screenMs)} · ${h.unlocks} unlock${if (h.unlocks == 1) "" else "s"}",
-            style = MaterialTheme.typography.titleSmall)
-        lanes.filter { it.values[h.hour] > 0 }.forEach { l ->
-            val v = l.values[h.hour]
-            Muted(when (l.kind) {
-                LaneKind.CATEGORY, LaneKind.FOCUS -> "${l.label}: ${v}m"
-                LaneKind.REPEATED -> "Repeated checking: $v short session${if (v == 1) "" else "s"} in a run"
-                LaneKind.SWITCHING -> "App switching: $v"
-            }, Modifier)
-        }
-        h.topApps.forEach { (pkg, ms) -> Muted("${appLabel(context, pkg)} ${SrioText.duration(ms)}", Modifier) }
-    }
-}
 
-/** The one observation (if any): templated, with its confidence, opening to the evidence. */
-@Composable
-private fun Observation(i: Insight, onOpen: () -> Unit) {
-    val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    com.riyo.app.ui.design.RiyoSurface(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.Top) {
-            com.riyo.app.ui.design.RiyoIconTile(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.teal, size = 44.dp)
-            Spacer(Modifier.width(com.riyo.app.ui.theme.RiyoSpacing.s))
-            Column(Modifier.weight(1f)) {
-                Text("Something I noticed", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                Text(i.title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                Text(i.summary, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { ConfidenceDot(i.confidence) }
-                    TextButton(onClick = onOpen) { Text("See why") }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun Checking(d: SrioDayModel, r: DayRollup?) {
@@ -882,88 +700,7 @@ private fun RiyoItself(r: AppLine) {
 
 // ====================================================================== PATTERNS
 
-private fun LazyListScope.patterns(s: SrioState, vm: SrioViewModel, onTry: () -> Unit, onInsight: (Insight) -> Unit) {
-    item { Question("What pattern is emerging?") }
-    if (s.suggestions.isNotEmpty()) {
-        item {
-            RiyoCard(onClick = onTry) {
-                Text("Would you like to try something?", style = MaterialTheme.typography.titleSmall)
-                Muted("${s.suggestions.size} experiment${if (s.suggestions.size == 1) "" else "s"} based on these patterns. Nothing starts unless you choose it.", Modifier)
-            }
-        }
-    }
-    s.patternsForming?.let { (have, need) ->
-        item {
-            RiyoCard {
-                Text("Your picture is still forming", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Muted("${SrioText.NOT_ENOUGH} Patterns need $need complete ${DayType.of(LocalDate.now()).plural} measured in detail; " +
-                    "so far there are $have. Srio only describes a pattern once the evidence is there.", Modifier)
-            }
-        }
-    }
-    if (s.patternsForming == null && s.patterns.isEmpty()) {
-        item {
-            RiyoCard {
-                Text("No consistent pattern right now", style = MaterialTheme.typography.titleMedium)
-                Muted("Nothing was consistent enough across your recent comparable days to describe.", Modifier)
-            }
-        }
-    }
-    s.patterns.forEach { (p, i) -> item(key = p.key) { PatternRow(p, i, onOpen = { onInsight(i) }, onHide = { vm.notNow(p) }) } }
-    if (s.todayInsights.isNotEmpty()) {
-        item { SectionLabel("Compared with your usual", Modifier.padding(start = 4.dp, top = 8.dp)) }
-        s.todayInsights.forEach { i ->
-            item(key = i.id) {
-                RiyoCard(onClick = { onInsight(i) }) {
-                    Text(i.title, style = MaterialTheme.typography.titleSmall)
-                    Muted(i.summary, Modifier)
-                    Box(Modifier.padding(top = 6.dp)) { ConfidenceDot(i.confidence) }
-                }
-            }
-        }
-    }
-    item {
-        Muted("Patterns come from your own complete days of the same kind (weekdays or weekends), never from other people. " +
-            "A pattern not seen on your last 3 comparable days is no longer shown.", Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
-    }
-}
 
-@Composable
-private fun PatternRow(p: BehaviourPattern, i: Insight, onOpen: () -> Unit, onHide: () -> Unit) {
-    var open by rememberSaveable(p.key) { mutableStateOf(false) }
-    RiyoCard {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(i.title, style = MaterialTheme.typography.titleMedium)
-                Box(Modifier.padding(top = 4.dp)) { ConfidenceDot(p.confidence) }
-            }
-            Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (p.startHour != null && p.endHour != null) {
-            Spacer(Modifier.height(10.dp))
-            val on = MaterialTheme.colorScheme.primary
-            val off = MaterialTheme.colorScheme.surfaceVariant
-            Canvas(Modifier.fillMaxWidth().height(10.dp)) {
-                val w = size.width / 24f
-                (0 until 24).forEach { h ->
-                    val inside = if (p.startHour < p.endHour) h in p.startHour until p.endHour else h >= p.startHour || h < p.endHour
-                    drawRoundRect(if (inside) on else off, Offset(h * w + 1f, 0f), Size(w - 2f, size.height), CornerRadius(3f))
-                }
-            }
-        }
-        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Column(Modifier.padding(top = 10.dp)) {
-                Text(i.summary, style = MaterialTheme.typography.bodyMedium)
-                Muted("Observed on ${i.observed}.", Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onOpen) { Text("See why") }
-                    OutlinedButton(onClick = onHide) { Text("Hide for a week") }
-                }
-            }
-        }
-    }
-}
 
 // ====================================================================== INSIGHT DETAIL
 

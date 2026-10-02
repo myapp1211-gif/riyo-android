@@ -66,78 +66,7 @@ import com.riyo.app.ui.theme.RiyoTheme
  * coming up is laid out by day, and Riyo proposes (never asks you to configure) one change at a time.
  */
 
-/** The Attention Center on the living sky. */
-@Composable
-internal fun SkyCenter(ui: HomeUiState, onCatchUp: () -> Unit, onWindDown: () -> Unit = {}) {
-    val c = RiyoTheme.colors
-    val active = ui.mood == AttentionMood.ACTIVE
-    val still = com.riyo.app.ui.design.reducedMotion()
-    // Once a day the sky rises (morning) or sets (evening) into the real time, then stays put.
-    val start = when (ui.ritual?.kind) {
-        com.riyo.app.domain.engine.RitualKind.MORNING -> 4.6f
-        com.riyo.app.domain.engine.RitualKind.EVENING -> 18.4f
-        null -> ui.hour
-    }
-    val shown = androidx.compose.runtime.remember(ui.ritual?.key) { androidx.compose.animation.core.Animatable(if (still) ui.hour else start) }
-    androidx.compose.runtime.LaunchedEffect(ui.ritual?.key, ui.hour) {
-        if (still) shown.snapTo(ui.hour) else shown.animateTo(ui.hour, tween(2_600))
-    }
-    val hour = shown.value
-    val sky = skyPalette(DayPart.of(hour), c)
-    val accent by animateColorAsState(if (active) c.sun else c.aqua, tween(RiyoMotion.LONG), label = "accent")
-    val boats = ui.live.filter { it.kind == EventKind.DELIVERY || it.kind == EventKind.RIDE || it.kind == EventKind.TRAVEL }.map { e ->
-        val p = e.stepIndex?.let { i -> if (e.steps.size > 1) i / (e.steps.size - 1f) else 0.5f } ?: 0.5f
-        com.riyo.app.ui.design.SkyBoat(p, e.done, e.kind == EventKind.DELIVERY)
-    }
-    val marks = ui.marks.map { com.riyo.app.ui.design.SkyMark(it.hour, "${it.time} · ${it.label}") }
-    val skyWords = listOfNotNull(
-        if (ui.lanterns > 0) "${ui.lanterns} held quietly" else null,
-        if (boats.isNotEmpty()) "${boats.size} on the way" else null,
-        if (marks.isNotEmpty()) "Today: " + ui.marks.joinToString { "${it.time} ${it.label}" } else null,
-    ).joinToString(". ")
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiyoRadius.hero)).semantics(mergeDescendants = true) {}) {
-        RiyoSky(hour, active, Modifier.matchParentSize().semantics { if (skyWords.isNotEmpty()) contentDescription = skyWords },
-            tide = ui.tide, lanterns = ui.lanterns, boats = boats, marks = marks, nowHour = ui.hour)
-        Column(Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.l,
-            bottom = RiyoSpacing.huge * 2 + RiyoSpacing.s + if (marks.isNotEmpty()) RiyoSpacing.l else 0.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                Spacer(Modifier.width(RiyoSpacing.xs))
-                Text(ui.since ?: if (active) "Needs your attention" else "All clear", style = MaterialTheme.typography.labelMedium,
-                    color = sky.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = RiyoSpacing.huge * 2))
-            }
-            Spacer(Modifier.height(RiyoSpacing.xs))
-            Crossfade(ui.headline, label = "headline") { h ->
-                Text(h, style = MaterialTheme.typography.headlineSmall, color = sky.text, modifier = Modifier.padding(end = RiyoSpacing.huge * 2))
-            }
-            ui.subline?.let {
-                Spacer(Modifier.height(RiyoSpacing.xxs))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = sky.textMuted, modifier = Modifier.padding(end = RiyoSpacing.huge * 2))
-            }
-            val evening = ui.ritual?.kind == com.riyo.app.domain.engine.RitualKind.EVENING && ui.mode != com.riyo.app.domain.model.AttentionMode.SLEEP
-            if (ui.catchUp.size >= 2 || evening) {
-                Spacer(Modifier.height(RiyoSpacing.s))
-                Row(horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
-                    if (ui.catchUp.size >= 2) SkyPill(RiyoGlyphs.Handled, "Catch up · ${ui.catchUp.size}", sky.text, onCatchUp)
-                    if (evening) SkyPill(RiyoGlyphs.Quiet, "Wind down", sky.text, onWindDown)
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun SkyPill(glyph: RiyoGlyph, text: String, ink: Color, onClick: () -> Unit) {
-    Row(
-        Modifier.clip(CircleShape).background(ink.copy(alpha = 0.12f)).clickable(onClick = onClick)
-            .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(glyph.vector, null, tint = ink, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.labelLarge, color = ink)
-    }
-}
 
 /** "Waiting on you": people and chats as initials; each ring fills with how long they've waited, at your own pace. */
 @Composable
@@ -182,48 +111,7 @@ private fun EventKind.glyph(): RiyoGlyph = when (this) {
     EventKind.MEETING, EventKind.SERVICE, EventKind.APPLICATION -> RiyoGlyphs.Calendar
 }
 
-/** "Happening now": events in progress as small tracks that fill as each update arrives. */
-@Composable
-internal fun HappeningNow(live: List<LiveEvent>, onOpen: (LiveEvent) -> Unit) {
-    val c = RiyoTheme.colors
-    Column {
-        Text("Happening now", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.padding(start = 4.dp, bottom = RiyoSpacing.xs))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.s)) {
-            live.forEach { e ->
-                val tone = when { e.done -> c.success; e.alert -> c.attention; else -> c.teal }
-                RiyoSurface(Modifier.width(232.dp), onClick = { onOpen(e) }, padding = PaddingValues(RiyoSpacing.m)) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RiyoIconTile(e.kind.glyph(), tone, size = 36.dp)
-                            Spacer(Modifier.width(RiyoSpacing.s))
-                            Column(Modifier.weight(1f)) {
-                                Text(e.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(e.stage.label, style = MaterialTheme.typography.labelMedium, color = tone, maxLines = 1)
-                            }
-                        }
-                        Spacer(Modifier.height(RiyoSpacing.s))
-                        if (e.steps.isNotEmpty()) StageTrack(e.steps.size, e.stepIndex ?: -1, if (e.done) e.steps.size - 1 else null, tone)
-                        Spacer(Modifier.height(RiyoSpacing.xs))
-                        Text("${e.appName} · ${formatTime(e.updatedAt)}" + if (e.updates > 1) " · ${e.updates} updates" else "",
-                            style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
-}
 
-/** A path of [steps] segments, filled up to [index]. */
-@Composable
-private fun StageTrack(steps: Int, index: Int, doneIndex: Int?, tone: Color) {
-    val c = RiyoTheme.colors
-    val reached = doneIndex ?: index
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(steps) { i ->
-            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(if (i <= reached) tone else c.chartTrack))
-        }
-    }
-}
 
 /** "Coming up": dues and appointments by day. No amounts on Home. */
 @Composable

@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +107,8 @@ fun LioScreen(nav: Nav) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
+        // While capturing, the list underneath is hidden from TalkBack: only the capture surface is reachable.
+        LazyColumn(Modifier.fillMaxSize().then(if (capturing) Modifier.clearAndSetSemantics { } else Modifier), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {

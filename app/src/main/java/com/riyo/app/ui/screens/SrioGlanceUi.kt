@@ -166,13 +166,13 @@ internal fun AttentionOrbit(
                     CustomAccessibilityAction("Close the hour") { pick(-1); true },
                 )
             }
-            .pointerInput(d.day) {
+            .pointerInput(d.day, lastHour) {
                 detectTapGestures { o ->
                     val cx = size.width / 2f; val cy = size.height / 2f
                     if (hypot(o.x - cx, o.y - cy) < size.width * 0.2f) pick(-1) else pick(hourAt(o.x, o.y, cx, cy))
                 }
             }
-            .pointerInput(d.day) {
+            .pointerInput(d.day, lastHour) {
                 detectDragGestures { change, _ ->
                     val cx = size.width / 2f; val cy = size.height / 2f
                     if (hypot(change.position.x - cx, change.position.y - cy) > size.width * 0.2f) pick(hourAt(change.position.x, change.position.y, cx, cy))

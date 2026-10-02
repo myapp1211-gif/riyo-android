@@ -132,8 +132,6 @@ fun HomeScreen(nav: Nav) {
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
-    val life by vm.life.collectAsStateWithLifecycle()
-    val forecast by vm.forecast.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
     val lioVm: com.riyo.app.ui.LioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val lio by lioVm.ui.collectAsStateWithLifecycle()
@@ -181,6 +179,25 @@ fun HomeScreen(nav: Nav) {
         }
     }
 
+    // The horizon, from current evidence only. NOW: events in motion. NEXT: approaching, and ones cancelled
+    // recently (so they aren't missed). Never terminal in NOW. One real thing, one object: threads that are
+    // an event shown in NOW fold into it (and still move the pulse).
+    val current = ui.live.filter { com.riyo.app.domain.engine.Horizon.isNow(it) }
+    val approaching = ui.live.filter { !com.riyo.app.domain.engine.Horizon.isNow(it) }
+    val critical = ui.urgent.count { com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(it.lead) }
+    val nextCount = ui.upcoming.size + ui.asks.size + ui.waiting.size + approaching.size
+    val urgent = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).map { ui.urgent[it] }
+    val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, nextCount, ui.held?.count ?: 0, folded = ui.urgent.size - urgent.size,
+        invites = (if (lifeMoment != null) 1 else 0) + (if (lio.open.isNotEmpty() || lioRate != null) 1 else 0))
+    // Something new arriving in NOW brings you back to NOW, whichever layer you were looking at.
+    val nowKeys = urgent.map { it.lead.id.toString() } + current.map { it.key }
+    var seenNow by remember { mutableStateOf(nowKeys.toSet()) }
+    androidx.compose.runtime.LaunchedEffect(nowKeys) {
+        if ((nowKeys - seenNow).isNotEmpty()) chosen = null
+        seenNow = nowKeys.toSet()
+    }
+    val layer = chosen ?: horizon.start
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -221,16 +238,6 @@ fun HomeScreen(nav: Nav) {
             }
 
             // HOME 2.0: the attention surface, then the one layer of the horizon you're looking at.
-            // NOW: events in motion. NEXT: events approaching, and ones cancelled recently (so they aren't missed). Never terminal in NOW.
-            val current = ui.live.filter { com.riyo.app.domain.engine.Horizon.isNow(it) }
-            val approaching = ui.live.filter { !com.riyo.app.domain.engine.Horizon.isNow(it) }
-            val critical = ui.urgent.count { com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(it.lead) }
-            val nextCount = ui.upcoming.size + ui.asks.size + ui.waiting.size + approaching.size
-            // One real thing, one object: threads that are an event shown in NOW fold into it.
-            val urgent = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).map { ui.urgent[it] }
-            val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, nextCount, ui.held?.count ?: 0, folded = ui.urgent.size - urgent.size,
-                invites = (if (lifeMoment != null) 1 else 0) + (if (lio.open.isNotEmpty() || lioRate != null) 1 else 0))
-            val layer = chosen ?: horizon.start
             item(key = "surface") { Column { AttentionSurface(horizon, layer) { chosen = it } } }
             item(key = "horizon") { HorizonSelector(horizon, layer) { chosen = it } }
             when (layer) {
@@ -353,43 +360,7 @@ private fun HomeHeader(
     }
 }
 
-/** Lower-priority activity Riyo is keeping out of attention. Never "blocked": Android still delivered it. */
-@Composable
-private fun HeldCard(h: HeldActivity, onPeek: () -> Unit) {
-    val c = RiyoTheme.colors
-    RiyoSurface {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RiyoIconTile(RiyoGlyphs.Quiet, c.olive, size = 44.dp)
-            Spacer(Modifier.width(RiyoSpacing.s))
-            Column(Modifier.weight(1f)) {
-                Text("${h.count} ${if (h.count == 1) "item" else "items"} held quietly", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                Text(if (h.heldByMode > 0) "Kept out of your attention, ${h.heldByMode} by your current mode." else "Non-urgent activity is being kept out of your attention.",
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            }
-            TextButton(onClick = onPeek) { Text("Peek") }
-        }
-    }
-}
 
-/** Today's facts. "Stayed out of your attention", never "saved"; time only from the behaviour baseline. */
-@Composable
-private fun ImpactCard(i: AttentionImpact?, selfCheck: String?, life: String? = null, forecast: String? = null) {
-    val c = RiyoTheme.colors
-    RiyoSurface {
-        Row(verticalAlignment = Alignment.Top) {
-            RiyoIconTile(RiyoGlyphs.Pattern, c.teal, size = 44.dp)
-            Spacer(Modifier.width(RiyoSpacing.s))
-            Column(Modifier.weight(1f)) {
-                Text("Today", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
-                if (i != null && i.keptOutToday > 0) Text(HomeUiModel.keptOutLine(i.keptOutToday), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                i?.belowUsualMs?.let { Text(HomeUiModel.belowUsualLine(it, i.dayType), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
-                life?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
-                selfCheck?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.xxs)) }
-                forecast?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.xxs)) }
-            }
-        }
-    }
-}
 
 /** The current mode as a compact icon button with the full menu (a mode changes Riyo, not the phone). */
 @Composable

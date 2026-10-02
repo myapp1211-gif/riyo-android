@@ -198,7 +198,8 @@ fun MomentCapture(onBack: () -> Unit, onRemember: (MomentMeaning, String?, Repea
             }
             Spacer(Modifier.height(RiyoSpacing.l))
             RiyoPrimaryButton("Remember this", {
-                picked?.let { m -> onRemember(m, words.ifBlank { null }, again); saved = m }
+                // Once only: a second tap before the surface changes must not log the moment twice.
+                if (saved == null) picked?.let { m -> saved = m; onRemember(m, words.ifBlank { null }, again) }
             }, Modifier.fillMaxWidth(), enabled = picked != null)
             Text("Only on this phone. Never shared, never posted.", style = MaterialTheme.typography.bodySmall, color = c.textMuted,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = RiyoSpacing.s, bottom = RiyoSpacing.xl))

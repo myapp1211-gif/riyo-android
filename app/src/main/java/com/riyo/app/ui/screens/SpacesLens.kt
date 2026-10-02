@@ -114,28 +114,6 @@ internal fun CalmSpaceCard(l: SpaceLens, modifier: Modifier, onOpen: () -> Unit)
     }
 }
 
-/** Every silent Space in one row. */
-@Composable
-internal fun QuietSpacesRow(quiet: List<SpaceLens>, onOpen: (SpaceLens) -> Unit) {
-    val c = RiyoTheme.colors
-    RiyoSurface(padding = PaddingValues(vertical = RiyoSpacing.m)) {
-        Column {
-            Text("Quiet today", style = MaterialTheme.typography.labelMedium, color = c.textMuted, modifier = Modifier.padding(horizontal = RiyoSpacing.l))
-            Spacer(Modifier.height(RiyoSpacing.xs))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.m),
-                horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
-                quiet.forEach { l ->
-                    Row(Modifier.clip(CircleShape).background(c.surfaceMuted).clickable { onOpen(l) }.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RiyoIconTile(l.glyph(), l.tint(), size = 24.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(l.label, style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun VolumeNote(l: SpaceLens) {
@@ -217,47 +195,3 @@ internal fun SpaceLens.attentionState(): String = if (summary.needsAttention > 0
 internal fun SpaceLens.contextLine(): String? =
     listOfNotNull(volume.takeIf { it != SpaceVolume.SMART }?.label, lens).joinToString(" · ").ifEmpty { null }
 
-/**
- * An area card in Spio, STATS FIRST (contract §29–30), in one fixed frame so every card in the grid
- * has the same height whatever its data:
- *   icon ········ 7-day bars
- *   Name
- *   PRIMARY (notifications today)
- *   secondary stats, side by side (2 lines reserved)
- *   ─────────────
- *   ● attention state
- *   context line (1 line reserved)
- * Every slot reserves its lines (minLines = maxLines), so more stats never make a card taller.
- * ACTIVITY (teal numbers, the bars) and ATTENTION (the terracotta state below the rule) stay visually
- * apart: a busy area is not an urgent one. The bars are real: notifications per day for the last 7
- * days, today last and solid. Counts only, never message content.
- */
-@Composable
-internal fun SpaceStatsCard(l: SpaceLens, modifier: Modifier, onOpen: () -> Unit) {
-    val c = RiyoTheme.colors
-    val tint = l.tint()
-    val needs = l.summary.needsAttention > 0
-    RiyoSurface(modifier, onClick = onOpen, padding = PaddingValues(RiyoSpacing.m)) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.Top) {
-                RiyoIconTile(l.glyph(), tint, size = 36.dp)
-                Spacer(Modifier.weight(1f))
-                SpacePulse(l.pulse, tint, height = 22)
-            }
-            Spacer(Modifier.height(RiyoSpacing.s))
-            Text(l.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            com.riyo.app.ui.design.RiyoStatLine(l.summary.notificationsLine, style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.height(2.dp))
-            com.riyo.app.ui.design.RiyoStatLine(l.secondaryLine() ?: "", lines = 2)
-            Box(Modifier.padding(vertical = RiyoSpacing.xs).fillMaxWidth().height(1.dp).background(c.divider))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(6.dp).height(6.dp).clip(CircleShape).background(if (needs) c.attention else c.chartTrack))
-                Spacer(Modifier.width(6.dp))
-                com.riyo.app.ui.design.RiyoStatLine(l.attentionState(), numberColor = c.attention,
-                    color = if (needs) c.textSecondary else c.textMuted)
-            }
-            Text(l.contextLine() ?: "", style = MaterialTheme.typography.labelSmall, color = c.textMuted,
-                minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        }
-    }
-}

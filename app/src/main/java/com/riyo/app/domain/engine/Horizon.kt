@@ -61,7 +61,8 @@ object Horizon {
                 (if (critical > 0) "One of them is about your safety." else "The most important first.")
             PulseLevel.GENTLE -> (current.firstOrNull()?.let { "${it.title} · ${it.stage.label}" }
                 ?: "$waitingPeople ${if (waitingPeople == 1) "person is" else "people are"} waiting on you") to "Nothing needs you yet."
-            PulseLevel.STILL -> "Nothing needs you." to (if (next > 0) "$next coming up next. Nothing urgent." else "Go live your life.")
+            PulseLevel.STILL -> if (invites > 0) "Nothing urgent." to "One small thing is in Now, whenever you have a moment."
+                else "Nothing needs you." to (if (next > 0) "$next coming up next. Nothing urgent." else "Go live your life.")
         }
         val start = when {
             nowCount > 0 -> HorizonLayer.NOW
@@ -76,7 +77,8 @@ object Horizon {
      * a stay or a service under way, or anything that changed and may need a look. A parcel in transit for
      * days, a booking or a scheduled meeting is approaching: NEXT.
      */
-    fun isNow(e: LiveEvent): Boolean = !e.done && (e.alert || e.kind == EventKind.RIDE || e.kind == EventKind.FOOD || e.stage in IN_MOTION)
+    fun isNow(e: LiveEvent): Boolean = !e.done && (e.alert || e.stage in IN_MOTION ||
+        (e.kind == EventKind.FOOD) || (e.kind == EventKind.RIDE && e.stage != EventStage.RIDE_BOOKED))   // a ride booked for later is NEXT
 
     private val IN_MOTION = setOf(
         EventStage.OUT_FOR_DELIVERY, EventStage.CHECK_IN_OPEN, EventStage.BOARDING, EventStage.DEPARTED,

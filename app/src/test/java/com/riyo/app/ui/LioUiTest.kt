@@ -60,8 +60,9 @@ class LioUiTest {
                 UsageSessionEntity(packageName = "", start = pay - 2 * 60_000L, end = pay + 60_000L, kind = S),
                 UsageSessionEntity(packageName = "", start = pay + 70 * 60_000L, end = pay + 90 * 60_000L, kind = S),
             ))
-            val found = c.lio.scan()
-            assertEquals("lio on=${c.lio.prefs().enabled} payments=${c.repository.observeAll().first().count { it.event?.type == com.riyo.app.domain.model.EventType.DEBIT }} sessions=${c.database.usage().sessionsBetween(0, Long.MAX_VALUE).size}", 1, found)
+            c.lio.scan()
+            // Riyo may already have found it in the background; either way there is exactly one open question.
+            assertEquals(1, c.lio.observeOpen().first().size)
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.waitUntil(15_000) { allText().any { it == "Was this a coffee break?" } }

@@ -178,10 +178,6 @@ fun SpioScreen(nav: Nav) {
     }
 }
 
-@Composable
-private fun ShortcutRow(icon: com.riyo.app.ui.design.RiyoGlyph, tint: Color, title: String, subtitle: String, onClick: () -> Unit) {
-    com.riyo.app.ui.design.RiyoSettingsRow(icon, tint, title, subtitle, onClick = onClick)
-}
 
 /** One Space: chronological, searchable, with quick teaching actions on every row. */
 @Composable
@@ -450,19 +446,3 @@ private fun androidx.compose.foundation.lazy.LazyListScope.spaceThread(
     }
 }
 
-/** The top of a Space: its icon, what needs attention, and its activity as statistics (never content). */
-@Composable
-private fun SpaceHero(glyph: com.riyo.app.ui.design.RiyoGlyph, tint: Color, attention: String, needs: Boolean, lines: List<String>) {
-    val c = RiyoTheme.colors
-    com.riyo.app.ui.design.RiyoSurface {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.riyo.app.ui.design.RiyoIconTile(glyph, tint, size = 64.dp)
-            Spacer(Modifier.width(RiyoSpacing.m))
-            Column(Modifier.weight(1f)) {
-                Text("Today", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
-                com.riyo.app.ui.design.RiyoStatLine(attention, numberColor = if (needs) c.attention else c.teal)
-                lines.forEach { com.riyo.app.ui.design.RiyoStatLine(it) }
-            }
-        }
-    }
-}

@@ -47,7 +47,8 @@ class LioUiTest {
     @Test fun homeAsksOnceAndYesRemembers() {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
-        val pay = System.currentTimeMillis() - 3 * 3_600_000L
+        // A fixed evening (yesterday 7:40 PM), so the outcome never depends on what time the suite runs.
+        val pay = java.time.LocalDate.now().minusDays(1).atTime(19, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         runBlocking {
             val c = app.container
             c.settings.setOnboardingDone(true)
@@ -59,6 +60,8 @@ class LioUiTest {
                 UsageSessionEntity(packageName = "", start = pay - 2 * 60_000L, end = pay + 60_000L, kind = S),
                 UsageSessionEntity(packageName = "", start = pay + 70 * 60_000L, end = pay + 90 * 60_000L, kind = S),
             ))
+            val found = c.lio.scan()
+            assertEquals("lio on=${c.lio.prefs().enabled} payments=${c.repository.observeAll().first().count { it.event?.type == com.riyo.app.domain.model.EventType.DEBIT }} sessions=${c.database.usage().sessionsBetween(0, Long.MAX_VALUE).size}", 1, found)
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.waitUntil(15_000) { allText().any { it == "Was this a coffee break?" } }

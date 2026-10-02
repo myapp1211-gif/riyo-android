@@ -222,3 +222,27 @@ class SpioTourShotsLight : ScreenTour() {
     override val dark = false
     @Test fun spio() { start { seedLife() }; tab("Spio"); compose.mainClock.advanceTimeBy(2_000); shot("spio") }
 }
+
+class HomeTourShots : ScreenTour() {
+    @Test fun home() {
+        start { seedLife() }
+        runCatching { compose.waitUntil(15_000) { allText().any { it == "NOW" } } }
+        compose.mainClock.advanceTimeBy(2_000)
+        shot("home")
+        runCatching { compose.onAllNodes(hasText("NEXT")).onFirst().performClick() }
+        compose.mainClock.advanceTimeBy(1_000); shot("home_next")
+        runCatching { compose.onAllNodes(hasText("LATER")).onFirst().performClick() }
+        compose.mainClock.advanceTimeBy(1_000); shot("home_later")
+        runCatching { compose.onAllNodes(hasText("NOW")).onFirst().performClick() }
+        compose.mainClock.advanceTimeBy(1_000); scroll(); shot("home2")
+    }
+}
+
+class HomeTourShotsQuiet : ScreenTour() {
+    @Test fun quiet() {
+        start()
+        runCatching { compose.waitUntil(15_000) { allText().any { it == "NOW" } } }
+        compose.mainClock.advanceTimeBy(2_000)
+        shot("home_quiet")
+    }
+}

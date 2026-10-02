@@ -129,6 +129,18 @@ fun interface SettingsSource {
 
 /** @param store injectable so tests can use a temporary file; the app uses the single on-device store. */
 class SettingsRepository(context: Context, private val store: DataStore<Preferences> = context.riyoDataStore) : SettingsSource, BehaviourPrefs {
+    /**
+     * Every preference write goes through here. A write that fails on disk (full storage, a locked file)
+     * is dropped, never thrown: a preference must not crash the screen that saved it. Cancellation still
+     * propagates. Nothing about the value is logged.
+     */
+    private suspend fun write(block: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit): Preferences? = try {
+        store.edit(block)
+    } catch (e: java.io.IOException) {
+        android.util.Log.w("Riyo", "settings write failed: ${e.javaClass.simpleName}")
+        null
+    }
+
     private object Keys {
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val userName = stringPreferencesKey("user_name")
@@ -245,16 +257,16 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     override suspend fun current(): RiyoSettings = settings.first()
 
-    suspend fun setOnboardingDone(done: Boolean) = store.edit { it[Keys.onboardingDone] = done }
-    suspend fun setUserName(name: String) = store.edit { it[Keys.userName] = name.trim().take(40) }
-    suspend fun setProcessingEnabled(enabled: Boolean) = store.edit { it[Keys.processingEnabled] = enabled }
-    suspend fun setRetentionDays(days: Int) = store.edit { it[Keys.retentionDays] = days.coerceIn(1, 30) }
-    suspend fun setAutoClearNoise(enabled: Boolean) = store.edit { it[Keys.autoClearNoise] = enabled }
+    suspend fun setOnboardingDone(done: Boolean) = write { it[Keys.onboardingDone] = done }
+    suspend fun setUserName(name: String) = write { it[Keys.userName] = name.trim().take(40) }
+    suspend fun setProcessingEnabled(enabled: Boolean) = write { it[Keys.processingEnabled] = enabled }
+    suspend fun setRetentionDays(days: Int) = write { it[Keys.retentionDays] = days.coerceIn(1, 30) }
+    suspend fun setAutoClearNoise(enabled: Boolean) = write { it[Keys.autoClearNoise] = enabled }
 
     /** Switch mode. Returns true if it actually changed. Nothing else is touched. */
     suspend fun setMode(mode: AttentionMode, at: Long = System.currentTimeMillis()): Boolean {
         if (current().mode.mode == mode) return false
-        store.edit {
+        write {
             // Mode history (Phase 3B): the period that just ended, kept 30 days. Mode names and times only.
             val prev = AttentionMode.fromName(it[Keys.mode])
             if (it[Keys.modeHistorySince] == null) it[Keys.modeHistorySince] = at
@@ -269,7 +281,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     /** Starts recording mode history (once; from then on, focus periods can be measured). */
     suspend fun startModeHistory(now: Long = System.currentTimeMillis()) {
-        store.edit { if (it[Keys.modeHistorySince] == null) it[Keys.modeHistorySince] = now }
+        write { if (it[Keys.modeHistorySince] == null) it[Keys.modeHistorySince] = now }
     }
 
     override suspend fun modeHistory(now: Long): ModeHistory? {
@@ -286,69 +298,69 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         return ModeHistory(minOf(since, periods.minOf { it.start }), periods)
     }
 
-    suspend fun setThemeMode(mode: String) = store.edit { it[Keys.themeMode] = mode }
+    suspend fun setThemeMode(mode: String) = write { it[Keys.themeMode] = mode }
 
-    suspend fun setUseContacts(enabled: Boolean) = store.edit { it[Keys.useContacts] = enabled }
-    suspend fun setProfilePromptDone() = store.edit { it[Keys.profilePromptDone] = true }
-    suspend fun setDigest(enabled: Boolean, hours: List<Int>) = store.edit { it[Keys.digestEnabled] = enabled; it[Keys.digestHours] = hours.joinToString(",") }
-    suspend fun setFlowGuard(on: Boolean) = store.edit { it[Keys.flowGuard] = on }
+    suspend fun setUseContacts(enabled: Boolean) = write { it[Keys.useContacts] = enabled }
+    suspend fun setProfilePromptDone() = write { it[Keys.profilePromptDone] = true }
+    suspend fun setDigest(enabled: Boolean, hours: List<Int>) = write { it[Keys.digestEnabled] = enabled; it[Keys.digestHours] = hours.joinToString(",") }
+    suspend fun setFlowGuard(on: Boolean) = write { it[Keys.flowGuard] = on }
     /** Rounded to 0.1° (about 10 km): enough for sunrise, never a trail. Null clears it. */
-    suspend fun setLifePlace(lat: Double?, lon: Double?) = store.edit {
+    suspend fun setLifePlace(lat: Double?, lon: Double?) = write {
         if (lat == null || lon == null) { it.remove(Keys.lifeLat); it.remove(Keys.lifeLon) }
         else { it[Keys.lifeLat] = (Math.round(lat * 10) / 10.0).toString(); it[Keys.lifeLon] = (Math.round(lon * 10) / 10.0).toString() }
     }
-    suspend fun setBirthYear(y: Int?) = store.edit { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
-    suspend fun setLio(enabled: Boolean? = null, payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = store.edit {
+    suspend fun setBirthYear(y: Int?) = write { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
+    suspend fun setLio(enabled: Boolean? = null, payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = write {
         enabled?.let { v -> it[Keys.lioEnabled] = v }; payments?.let { v -> it[Keys.lioPayments] = v }
         idle?.let { v -> it[Keys.lioIdle] = v }; calendar?.let { v -> it[Keys.lioCalendar] = v }
     }
-    suspend fun setPilotName(name: String) = store.edit { it[Keys.pilotName] = name.trim().take(30) }
+    suspend fun setPilotName(name: String) = write { it[Keys.pilotName] = name.trim().take(30) }
     /** Created once; random, so it identifies the install, not the person or the phone. */
     suspend fun pilotId(): String {
         current().pilotId.takeIf { it.isNotEmpty() }?.let { return it }
         val id = java.util.UUID.randomUUID().toString()
-        store.edit { it[Keys.pilotId] = id }
+        write { it[Keys.pilotId] = id }
         return id
     }
-    suspend fun setMomentAlerts(on: Boolean) = store.edit { it[Keys.momentAlerts] = on }
-    suspend fun setStepsEnabled(on: Boolean) = store.edit { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
-    suspend fun setLastStepCount(v: Long) = store.edit { it[Keys.lastStepCount] = v }
+    suspend fun setMomentAlerts(on: Boolean) = write { it[Keys.momentAlerts] = on }
+    suspend fun setStepsEnabled(on: Boolean) = write { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
+    suspend fun setLastStepCount(v: Long) = write { it[Keys.lastStepCount] = v }
     /** The tree's shape seed: created once, so the same person always sees the same tree. */
     suspend fun lifeSeed(): Long {
         current().lifeSeed.takeIf { it != 0L }?.let { return it }
         val seed = java.security.SecureRandom().nextLong().let { if (it == 0L) 1L else it }
-        store.edit { it[Keys.lifeSeed] = seed }
+        write { it[Keys.lifeSeed] = seed }
         return seed
     }
-    suspend fun countFlowHeld(day: String) = store.edit {
+    suspend fun countFlowHeld(day: String) = write {
         val same = it[Keys.flowHeldDay] == day
         it[Keys.flowHeldDay] = day
         it[Keys.flowHeldCount] = (if (same) it[Keys.flowHeldCount] ?: 0 else 0) + 1
     }
-    suspend fun setLastSeen(at: Long) = store.edit { it[Keys.lastSeenAt] = at }
-    suspend fun declineNoticed(key: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
+    suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
+    suspend fun declineNoticed(key: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
     /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */
-    suspend fun clearNoticed(prefix: String) = store.edit { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()).filterNot { k -> k.startsWith(prefix) }.toSet() }
+    suspend fun clearNoticed(prefix: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()).filterNot { k -> k.startsWith(prefix) }.toSet() }
 
-    suspend fun setBehaviourEnabled(v: Boolean) = store.edit { it[Keys.behaviourEnabled] = v }
-    suspend fun setBehaviourPerApp(v: Boolean) = store.edit { it[Keys.behaviourPerApp] = v }
-    suspend fun setBehaviourHistory(v: Boolean) = store.edit { it[Keys.behaviourHistory] = v }
-    suspend fun setBehaviourNotifications(v: Boolean) = store.edit { it[Keys.behaviourNotifications] = v }
+    suspend fun setBehaviourEnabled(v: Boolean) = write { it[Keys.behaviourEnabled] = v }
+    suspend fun setBehaviourPerApp(v: Boolean) = write { it[Keys.behaviourPerApp] = v }
+    suspend fun setBehaviourHistory(v: Boolean) = write { it[Keys.behaviourHistory] = v }
+    suspend fun setBehaviourNotifications(v: Boolean) = write { it[Keys.behaviourNotifications] = v }
 
     // ------------------------------------------------------------ Phase 3C preferences
 
-    suspend fun setAllowSuggestions(v: Boolean) = store.edit { it[Keys.allowSuggestions] = v }
-    suspend fun setAllowHold(v: Boolean) = store.edit { it[Keys.allowHold] = v }
-    suspend fun setExperimentDays(v: Int) = store.edit { it[Keys.experimentDays] = v.coerceIn(3, 28) }
-    suspend fun setQuietWindow(w: Pair<Int, Int>?) = store.edit { if (w == null) it.remove(Keys.quietWindow) else it[Keys.quietWindow] = "${w.first}-${w.second}" }
-    suspend fun setFocusWindow(w: Pair<Int, Int>?) = store.edit { if (w == null) it.remove(Keys.focusWindow) else it[Keys.focusWindow] = "${w.first}-${w.second}" }
-    suspend fun setHomeInsights(v: Boolean) = store.edit { it[Keys.homeInsights] = v }
+    suspend fun setAllowSuggestions(v: Boolean) = write { it[Keys.allowSuggestions] = v }
+    suspend fun setAllowHold(v: Boolean) = write { it[Keys.allowHold] = v }
+    suspend fun setExperimentDays(v: Int) = write { it[Keys.experimentDays] = v.coerceIn(3, 28) }
+    suspend fun setQuietWindow(w: Pair<Int, Int>?) = write { if (w == null) it.remove(Keys.quietWindow) else it[Keys.quietWindow] = "${w.first}-${w.second}" }
+    suspend fun setFocusWindow(w: Pair<Int, Int>?) = write { if (w == null) it.remove(Keys.focusWindow) else it[Keys.focusWindow] = "${w.first}-${w.second}" }
+    suspend fun setHomeInsights(v: Boolean) = write { it[Keys.homeInsights] = v }
 
     /** Changes what Riyo learned from your answers (and only from your answers). */
     suspend fun updateMemory(change: (com.riyo.app.domain.behaviour.SuggestionMemory) -> com.riyo.app.domain.behaviour.SuggestionMemory) =
-        store.edit { it[Keys.suggestionMemory] = encodeMemory(change(memory(it[Keys.suggestionMemory]))) }
+        write { it[Keys.suggestionMemory] = encodeMemory(change(memory(it[Keys.suggestionMemory]))) }
 
-    suspend fun resetMemory() = store.edit { it.remove(Keys.suggestionMemory) }
+    suspend fun resetMemory() = write { it.remove(Keys.suggestionMemory) }
 
     private fun window(s: String?): Pair<Int, Int>? = s?.split('-')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
 
@@ -371,14 +383,14 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             m.hidden.filterValues { it > System.currentTimeMillis() }.map { "H|${it.key}|${it.value}" }
 
     /** Set (or with null, clear) what an app is for. */
-    suspend fun setAppCategory(pkg: String, category: String?) = store.edit { p ->
+    suspend fun setAppCategory(pkg: String, category: String?) = write { p ->
         val m = pairs(p[Keys.appCategories]).toMutableMap()
         if (category == null) m.remove(pkg) else m[pkg] = category
         p[Keys.appCategories] = m.map { "${it.key}=${it.value}" }.toSet()
     }
 
     /** "Not now" on a pattern prompt: hidden until [until]. */
-    suspend fun hidePattern(key: String, until: Long) = store.edit { p ->
+    suspend fun hidePattern(key: String, until: Long) = write { p ->
         val m = pairs(p[Keys.patternsHidden]).toMutableMap()
         m[key] = until.toString()
         p[Keys.patternsHidden] = m.map { "${it.key}=${it.value}" }.toSet()
@@ -389,16 +401,16 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     override suspend fun behaviour(): BehaviourSettings = current().behaviour
 
-    override suspend fun saveProgress(cursor: Long, firstMeasuredAt: Long?, lastCollectedAt: Long) = store.edit {
+    override suspend fun saveProgress(cursor: Long, firstMeasuredAt: Long?, lastCollectedAt: Long) = write {
         it[Keys.usageCursor] = cursor
         if (firstMeasuredAt != null) it[Keys.usageFirst] = firstMeasuredAt else it.remove(Keys.usageFirst)
         it[Keys.usageLast] = lastCollectedAt
     }.let { }
 
-    override suspend fun saveMeasurementVersion(v: Int) = store.edit { it[Keys.usageVersion] = v }.let { }
+    override suspend fun saveMeasurementVersion(v: Int) = write { it[Keys.usageVersion] = v }.let { }
 
     /** Clear Behaviour history also forgets how far measurement had got (it starts fresh). */
-    override suspend fun resetProgress() = store.edit {
+    override suspend fun resetProgress() = write {
         it.remove(Keys.usageCursor); it.remove(Keys.usageFirst); it.remove(Keys.usageLast)
     }.let { }
 
@@ -406,7 +418,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun modeSettingsRaw(): Set<String> = store.data.first()[Keys.modeSettings].orEmpty()
 
     /** Adds a backup's mode adjustments; adjustments already set on this phone win. */
-    suspend fun importModeSettings(stored: Set<String>) = store.edit { p ->
+    suspend fun importModeSettings(stored: Set<String>) = write { p ->
         val mine = ModeSettings.decode(p[Keys.modeSettings])
         val theirs = ModeSettings.decode(stored)
         val merged = theirs.overrides.entries.fold(mine) { acc, (mode, spaces) ->
@@ -416,7 +428,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
 
     /** Adjust (or with null, reset) how [mode] treats one Space. */
-    suspend fun setSpaceTreatment(mode: AttentionMode, spaceId: String, treatment: SpaceTreatment?) = store.edit { p ->
+    suspend fun setSpaceTreatment(mode: AttentionMode, spaceId: String, treatment: SpaceTreatment?) = write { p ->
         p[Keys.modeSettings] = ModeSettings.decode(p[Keys.modeSettings]).with(mode, spaceId, treatment).encode()
     }
 }

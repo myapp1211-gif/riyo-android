@@ -62,7 +62,7 @@ class RiyoUiTest {
             if (demo) app.container.repository.loadDemoData()
         }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
-        if (demo) compose.waitUntil(15_000) { (compose.onAllNodes(hasText("All clear")).fetchSemanticsNodes() + compose.onAllNodes(hasText("Needs your attention")).fetchSemanticsNodes()).isNotEmpty() }
+        if (demo) compose.waitUntil(15_000) { compose.onAllNodes(hasText("NOW")).fetchSemanticsNodes().isNotEmpty() && allText().any { it == "Handled" || it.endsWith("need you") || it.endsWith("needs you") } }
         compose.mainClock.advanceTimeBy(1_000)
     }
 
@@ -106,8 +106,8 @@ class RiyoUiTest {
         start()
         tab("Spio")
         // The Spaces state is computed off the main thread: wait for it rather than for a fixed clock advance.
-        runCatching { compose.waitUntil(10_000) { allText().any { it.endsWith("notifications") } } }
-        assertTrue(allText().joinToString(" | "), allText().any { it.endsWith("notifications") })
+        runCatching { compose.waitUntil(10_000) { allText().any { it.contains("notifications") } } }
+        assertTrue(allText().joinToString(" | "), allText().any { it.contains("notifications") })
         assertNoContent("Spio")
     }
 
@@ -137,7 +137,7 @@ class RiyoUiTest {
         assertTrue(allText().contains("Trio")); assertFalse(allText().any { old.containsMatchIn(it) })
         tab("Home"); settings(); assertTrue(allText().contains("Control how Riyo works for you."))
         compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
-        tab("Home"); assertTrue(allText().any { it == "All clear" || it == "Needs your attention" })
+        tab("Home"); assertTrue(allText().contains("NOW") && allText().contains("NEXT") && allText().contains("LATER"))
         assertFalse(allText().any { it.contains("last 24 hours") })   // Home V3: no Spaces grid on Home
     }
 

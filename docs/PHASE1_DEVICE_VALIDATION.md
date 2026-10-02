@@ -215,3 +215,27 @@ to the phone with `run-as`. That changes the phone and needs separate explicit p
 
 On an emulator (when one is installed), the real-SQLCipher test: `./gradlew :app:connectedDebugAndroidTest`
 (`EncryptedConversionDeviceTest`). **Never run that on a phone with Riyo data: it uninstalls the app afterwards.**
+
+### Session 3 — 2026-10-03 02:13–02:20 IST — 0.32.2 retry on the same phone state — CONVERSION SUCCEEDED
+
+**Device:** OnePlus 13R CPH2691, Android 16 (API 36), CPH2691_16.0.10.500(EX01), patch 2026-08-01.
+**Before (02:13:38, Riyo force-stopped):** installed 0.32.1 (versionCode 43); `databases/` held only `riyo.db`
+(1,511,424 B, plaintext); SHA-256 `1bd7a436…2864f64`, equal to the session-2 reference. Counts: integrity ok,
+user_version 16, notifications 1323, rules 23, behavior 167, usage_sessions 5531, source_days 253 (88 per-sender,
+0 hashed). The local 0.30.0 backup is read-only and its hashes still verify; it was not used or changed.
+**Install:** `adb install -r riyo-0.32.2-debug.apk` (SHA-256 b84b966a…1f03ce3a) at 02:14:18–02:14:28 over the
+existing install; no uninstall, no data clear. Conversion ran at 02:14:30 when the listener restarted the app.
+
+| ID | Result | Observed | Evidence (local, not committed) |
+|---|---|---|---|
+| I1 | **PASS** | Riyo opens without the storage error; Home shows real data (Now 1, 5 waiting, Next 19, Later 1, Trio "low confidence"). No crash in the crash buffer; no `RiyoStorage` warning in logcat | `01-launch.png`, `04-home.png`, `logcat.txt` |
+| A5 | **PASS** | `databases/` holds only `riyo.db`, `-wal`, `-shm`; **no** `.source`, `.convert`, `.previous*`. Header is not `SQLite format 3`; `riyo.db` and `riyo.db-wal` contain 0 occurrences of `SQLite format 3`, `CREATE TABLE`, `notifications`, `WhatsApp` (the plaintext control copy: 24 and 724) | `listing.txt`, `listing-2.txt`, `header.txt`, `plaintext-scan.txt` |
+| I2 | **PARTIAL** | Same 24-hour window as before the upgrade: the app shows 434 notifications / 109 surfaced; the pre-upgrade copy has 433 / 109 for that window (+1 consistent with capture resuming after 02:14:30, not proven). Sealed settings read back (the saved name shows in Settings). Totals (1323 notifications, 23 rules, 167 learning rows) **not yet read** from Diagnostics: the phone locked before the screen could be opened | screenshots, UI dumps |
+| I3 / I4 (DB part) | NOT TESTED | the hashed per-sender rows can only be seen through the app; pending | — |
+
+**Incident during this session (caused by the tester, not the app):** while navigating to Diagnostics, a tap landed on
+Settings → Theme while the list was still scrolling and changed **Theme from System to Dark** (confirmed in DataStore:
+`theme_mode` SYSTEM → DARK). Not yet reverted: the phone then locked (screen timeout), and the tester must not enter the
+PIN. To revert: Settings → Theme → System. No other setting or data was touched.
+
+**Stopped here per instruction** (reboot, lock and OEM tests not started).

@@ -211,8 +211,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
      * Life 4A: the one Life Moment Home shows (today, tomorrow, or within a few days), already
      * privacy-applied. Only moments the user chose to remember.
      */
-    val lifeMoment: StateFlow<com.riyo.app.domain.people.MomentView?> = combine(c.people.observePeople(), c.people.observeMoments(), minuteTicker) { p, m, now ->
-        com.riyo.app.domain.people.LifeMoments.forHome(p, m, java.time.LocalDate.now(), now)
+    val lifeMoment: StateFlow<com.riyo.app.domain.people.MomentView?> = combine(c.people.observePeople(), c.people.observeMoments(), minuteTicker,
+        c.settings.settings.map { it.hideNames }) { p, m, now, hide ->
+        com.riyo.app.domain.people.LifeMoments.forHome(p, m, java.time.LocalDate.now(), now, hideNames = hide)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Habits change slowly: recomputed at most every 30 minutes (usage records, never content). */

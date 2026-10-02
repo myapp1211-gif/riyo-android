@@ -98,7 +98,18 @@ object Ledger {
                 }
             }
 
-    fun keep(stored: SourceDay?, fresh: SourceDay): SourceDay =
-        if (stored == null) fresh else fresh.copy(received = maxOf(stored.received, fresh.received), mattered = maxOf(stored.mattered, fresh.mattered),
-            notImportant = maxOf(stored.notImportant, fresh.notImportant))
+    /**
+     * [received] never shrinks (retention removing content must not erase that it came). Explicit feedback follows the
+     * CURRENT state (Contract v4 Decision 8): a withdrawn 👍 or Not important stops counting. Only items retention has
+     * already removed keep what they contributed, so a count is the fresh count plus at most one per removed item.
+     */
+    fun keep(stored: SourceDay?, fresh: SourceDay): SourceDay {
+        if (stored == null) return fresh
+        val removed = (stored.received - fresh.received).coerceAtLeast(0)
+        return fresh.copy(
+            received = maxOf(stored.received, fresh.received),
+            mattered = minOf(stored.mattered, fresh.mattered + removed).coerceAtLeast(fresh.mattered),
+            notImportant = minOf(stored.notImportant, fresh.notImportant + removed).coerceAtLeast(fresh.notImportant),
+        )
+    }
 }

@@ -118,9 +118,9 @@ object LifeMoments {
 
     // ---------------------------------------------------------------- what surfaces
 
-    fun upcoming(people: List<Person>, moments: List<LifeMoment>, today: LocalDate, horizonDays: Long = 366, discreet: Boolean = false): List<MomentView> {
+    fun upcoming(people: List<Person>, moments: List<LifeMoment>, today: LocalDate, horizonDays: Long = 366, discreet: Boolean = false, hideNames: Boolean = false): List<MomentView> {
         val byId = people.associateBy { it.id }
-        return moments.mapNotNull { m -> view(m, m.personId?.let(byId::get), today, discreet)?.takeIf { it.daysUntil <= horizonDays } }
+        return moments.mapNotNull { m -> view(m, m.personId?.let(byId::get), today, discreet, hideNames)?.takeIf { it.daysUntil <= horizonDays } }
             .sortedWith(compareBy({ it.daysUntil }, { it.title }))
     }
 
@@ -128,8 +128,9 @@ object LifeMoments {
      * The one moment Home shows, if any: today first, then tomorrow, then within [HOME_DAYS].
      * Not once the user acted on this occurrence, not while "Later" holds it.
      */
-    fun forHome(people: List<Person>, moments: List<LifeMoment>, today: LocalDate, now: Long): MomentView? =
-        upcoming(people, moments, today, HOME_DAYS, discreet = true)
+    /** [hideNames]: "Hide names on Home" (Contract v4 Decision 10): no person's name, and no title you wrote, on the card. */
+    fun forHome(people: List<Person>, moments: List<LifeMoment>, today: LocalDate, now: Long, hideNames: Boolean = false): MomentView? =
+        upcoming(people, moments, today, HOME_DAYS, discreet = true, hideNames = hideNames)
             .filter { v ->
                 val m = v.moment
                 m.handledFor != v.date.toString() && (m.snoozedUntil ?: 0L) <= now &&
@@ -146,18 +147,24 @@ object LifeMoments {
         else -> date.format(dateFmt)
     }
 
-    /** @param discreet apply each person's Home privacy (surfaces anyone nearby could see). */
-    fun view(m: LifeMoment, person: Person?, today: LocalDate, discreet: Boolean): MomentView? {
+    /**
+     * @param discreet apply each person's Home privacy (surfaces anyone nearby could see).
+     * @param hideNames "Hide names on Home": on a discreet surface, no name and no user-written title; the kind of moment only.
+     */
+    fun view(m: LifeMoment, person: Person?, today: LocalDate, discreet: Boolean, hideNames: Boolean = false): MomentView? {
         val date = MomentCalendar.next(m, today) ?: return null
         val days = ChronoUnit.DAYS.between(today, date)
-        val hidden = discreet && person?.privacy == PersonPrivacy.DISCREET
-        val who = person?.let { if (discreet) it.homeName else it.name }
+        val noNames = discreet && hideNames
+        val hidden = discreet && (hideNames || person?.privacy == PersonPrivacy.DISCREET)
+        val who = person?.let { if (noNames) null else if (discreet) it.homeName else it.name }
         val title = when {
+            noNames -> m.kind.label
             m.kind == MomentKind.CUSTOM || m.kind == MomentKind.OCCASION -> m.title ?: m.kind.label
             who != null -> who
             else -> m.title ?: m.kind.label
         }
         val what = when {
+            noNames -> if (person != null) "Someone in your world" else "Your moment"
             m.kind == MomentKind.CUSTOM || m.kind == MomentKind.OCCASION -> if (who != null) "With $who" else "Your moment"
             who == null && m.title != null -> m.kind.label
             else -> m.kind.label

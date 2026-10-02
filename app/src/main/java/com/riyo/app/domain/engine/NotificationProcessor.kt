@@ -33,22 +33,33 @@ class NotificationProcessor(
         val extracted = extractor.extract(raw, space.space, signals)
         val scored = engine.score(ScoringInput(raw, space.space, signals, extracted, context, space.spaceId))
         // Contract v4 Decision 4: a promotion creates no event and no instance, and never escalates (the safety floor still wins).
-        val promo = com.riyo.app.domain.model.Reason.PROMOTIONAL in scored.codes && com.riyo.app.domain.model.Reason.SAFETY_FLOOR !in scored.codes
+        val promo = isPromotion(scored.codes)
         val event = if (promo) null else extracted
         val priority = if (promo && scored.level.needsAttention) scored.copy(level = com.riyo.app.domain.model.PriorityLevel.NORMAL) else scored
         return ProcessedNotification(raw, signals, classification, event, priority, space)
     }
 
-    /** Re-read the event for an already-classified notification (used for backfill). */
-    fun extractEvent(raw: RawNotification, space: Category): ExtractedEvent? =
-        extractor.extract(raw, space, TextSignals.extract(raw.title, raw.text))
+    /**
+     * Re-read the event for an already-classified notification (backfill, a Space change). Contract v4 Decision 4: the
+     * same promotion exclusion as at arrival, so a promotion never gains an event later.
+     */
+    fun extractEvent(raw: RawNotification, space: Category): ExtractedEvent? {
+        val signals = TextSignals.extract(raw.title, raw.text)
+        val event = extractor.extract(raw, space, signals)
+        val codes = engine.score(ScoringInput(raw, space, signals, event, ScoringContext(), space.name)).codes
+        return if (isPromotion(codes)) null else event
+    }
+
+    /** A promotion (and not at the safety floor): no event, no instance, never escalates. */
+    private fun isPromotion(codes: Set<com.riyo.app.domain.model.Reason>): Boolean =
+        com.riyo.app.domain.model.Reason.PROMOTIONAL in codes && com.riyo.app.domain.model.Reason.SAFETY_FLOOR !in codes
 
     /** Re-rank without re-classifying (used after the user changes rules or gives feedback). */
     fun rescore(raw: RawNotification, space: Category, context: ScoringContext, spaceId: String = space.name): PriorityResult {
         val signals = TextSignals.extract(raw.title, raw.text)
         val event = extractor.extract(raw, space, signals)
         val scored = engine.score(ScoringInput(raw, space, signals, event, context, spaceId))
-        val promo = com.riyo.app.domain.model.Reason.PROMOTIONAL in scored.codes && com.riyo.app.domain.model.Reason.SAFETY_FLOOR !in scored.codes
+        val promo = isPromotion(scored.codes)
         return if (promo && scored.level.needsAttention) scored.copy(level = com.riyo.app.domain.model.PriorityLevel.NORMAL) else scored
     }
 }

@@ -239,3 +239,19 @@ Settings → Theme while the list was still scrolling and changed **Theme from S
 PIN. To revert: Settings → Theme → System. No other setting or data was touched.
 
 **Stopped here per instruction** (reboot, lock and OEM tests not started).
+
+#### Session 3 (continued) — after the user unlocked the phone, 02:2x IST
+
+- **Theme restored:** Settings → Theme → System (tap only after the element's position was identical in two
+  consecutive screen reads). DataStore `theme_mode` confirmed back to SYSTEM. Incident closed.
+- **I2 → PASS** (counts read in the app on the encrypted database):
+  - Diagnostics "Stored" **1324** = the 1323 pre-upgrade notifications + 1. By level the app shows Critical 4,
+    Important 258, Useful 185, Low 430, Filtered 447; the pre-upgrade copy has 4 / 258 / 185 / 429 / 447. The only
+    difference is one new Low item captured after the upgrade.
+  - Rules screen lists **23** rules: 11 move-to-area, 6 app quiet, 1 app-category mute, 1 sender prioritize, 4 app
+    prioritize. The pre-upgrade copy has 11 / 6 / 1 / 1 / 4.
+  - Diagnostics: sender rules 1, conversation rules 0, suggestions declined 2 (the 2 declined entries, now hashed).
+  - Learning rows (167 `behavior`) are not shown as a number anywhere in the app. Not observed directly; the
+    conversion itself refuses to promote a copy unless every table's row count equals the original, and it promoted.
+- I3 / I4 (per-sender rows hashed) remain NOT TESTED (not visible as raw data in the app).
+- Stopped. Reboot, lock and OEM battery tests not started.

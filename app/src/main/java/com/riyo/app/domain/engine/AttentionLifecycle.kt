@@ -181,6 +181,7 @@ object SourceRemoval {
         ShadeReaction.CLEARED_BY_APP -> "Cleared in ${n.appName}"
         ShadeReaction.CLEARED_IN_BULK -> "Cleared with your other notifications"
         ShadeReaction.CLEARED_BY_RIYO -> "Tidied from your notifications by Riyo"
+        ShadeReaction.SEEN_IN_APP -> "You opened ${n.appName} after it arrived"
         ShadeReaction.NONE -> "Cleared"
     }
 }

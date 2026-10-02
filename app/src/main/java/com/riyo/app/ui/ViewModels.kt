@@ -254,6 +254,30 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun declineNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch { c.settings.declineNoticed(n.key) }
     fun declineNoticedKey(key: String) = viewModelScope.launch { c.settings.declineNoticed(key) }
+
+    /** The chat app Riyo would offer to keep in Riyo only (busiest, not yet chosen or declined), when usage access allows it. */
+    val riyoOnlyOffer = MutableStateFlow<Pair<String, String>?>(null)
+
+    /**
+     * Riyo-only apps: catch up on Android's usage records and mark what you already saw in the app.
+     * Runs when Home comes back into view (e.g. from WhatsApp); nothing runs in the background for it.
+     */
+    fun reconcileSeen() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val s0 = c.settings.current()
+            val access = s0.behaviour.enabled && c.behaviour.hasAccess()
+            riyoOnlyOffer.value = if (access) c.repository.conversationApps()
+                .firstOrNull { (pkg, _) -> pkg !in s0.riyoOnlyApps && "riyo_only:$pkg" !in s0.noticedDeclined } else null
+            if (s0.riyoOnlyApps.isEmpty() || !access) return@runCatching
+            c.behaviour.collectIfDue(minIntervalMs = 20_000L)
+            val now = System.currentTimeMillis()
+            c.repository.reconcileSeenInApp(c.behaviour.sessions(now - 2 * 86_400_000L, now), now)
+        }
+    }
+    fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
+        c.settings.setRiyoOnly(pkg, on)
+        if (on) c.repository.clearAppFromShade(pkg)
+    }
     fun enableDigest(hours: List<Int>) = viewModelScope.launch { c.settings.setDigest(true, hours) }
     fun declineDigest() = viewModelScope.launch { c.settings.declineNoticed("digest") }
 
@@ -908,6 +932,13 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun setProcessingEnabled(v: Boolean) = viewModelScope.launch { c.settings.setProcessingEnabled(v) }
     fun setAutoClearNoise(v: Boolean) = viewModelScope.launch { c.settings.setAutoClearNoise(v) }
+    /** Chat apps from this week, for "Keep in Riyo only". */
+    val chatApps = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    init { viewModelScope.launch { chatApps.value = runCatching { c.repository.conversationApps() }.getOrDefault(emptyList()) } }
+    fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
+        c.settings.setRiyoOnly(pkg, on)
+        if (on) c.repository.clearAppFromShade(pkg)
+    }
     fun setThemeMode(mode: String) = viewModelScope.launch { c.settings.setThemeMode(mode) }
     fun setRetentionDays(days: Int) = viewModelScope.launch {
         c.settings.setRetentionDays(days)

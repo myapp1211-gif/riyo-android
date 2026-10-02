@@ -74,6 +74,10 @@ interface NotificationDao {
     suspend fun latestByKeyAndHash(key: String, hash: Int, since: Long): NotificationEntity?
 
     /** An app took a notification down and put the same one straight back: it's still in the shade. */
+    /** Seen in the app (Riyo-only apps): the reaction only; whether it is still in the shade is unchanged. */
+    @Query("UPDATE notifications SET shadeReaction = :reaction, reactedAt = :at WHERE id = :id AND attentionState = 'OPEN'")
+    suspend fun markSeenById(id: Long, reaction: Int, at: Long): Int
+
     @Query("UPDATE notifications SET removedFromShade = 0, shadeReaction = 0, reactedAt = NULL WHERE id = :id")
     suspend fun restoreToShade(id: Long)
 

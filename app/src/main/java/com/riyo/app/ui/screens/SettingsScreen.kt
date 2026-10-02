@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val s = settings ?: return
+    val chatApps by vm.chatApps.collectAsStateWithLifecycle()
     var name by remember { mutableStateOf(s.userName) }
     LaunchedEffect(s.userName) { if (name.isBlank()) name = s.userName }
     val snackbar = rememberSnackbar()
@@ -167,6 +168,20 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                     checked = s.autoClearNoise,
                     onChange = vm::setAutoClearNoise,
                 )
+                // Per app: keep its messages in Riyo only (opening the app marks them seen; needs Srio's usage access).
+                if (chatApps.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Keep in Riyo only", style = MaterialTheme.typography.titleSmall)
+                    Text("These apps' messages leave your notification shade as they arrive and wait in Riyo. Opening the app yourself marks them seen. " +
+                        "Calls, codes and money always stay on your phone." + if (!s.behaviour.enabled) " Needs Behaviour measurement (Srio) to know when you opened the app." else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    chatApps.forEach { (pkg, name) ->
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.Switch(pkg in s.riyoOnlyApps, { on -> vm.setRiyoOnly(pkg, on) }, enabled = s.behaviour.enabled || pkg in s.riyoOnlyApps)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Riyo never sends notifications of its own. Open it when you choose to; what matters will be waiting on Home.",

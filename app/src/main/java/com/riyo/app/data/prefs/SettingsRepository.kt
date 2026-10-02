@@ -49,6 +49,8 @@ data class RiyoSettings(
     val lastSeenAt: Long = 0L,
     /** Phase 4: "Riyo noticed" suggestions the user said "Not now" to (by key). */
     val noticedDeclined: Set<String> = emptySet(),
+    /** Apps kept in Riyo only: their notifications leave the phone's shade on arrival (protected ones never). */
+    val riyoOnlyApps: Set<String> = emptySet(),
     /** Phase 4F: the optional calm summary (off until the user turns it on), and its hours. */
     val digestEnabled: Boolean = false,
     val digestHours: List<Int> = emptyList(),
@@ -174,6 +176,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val suggestionMemory = stringSetPreferencesKey("behaviour_suggestion_memory")
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
+        val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
         val digestEnabled = booleanPreferencesKey("digest_enabled")
         val digestHours = stringPreferencesKey("digest_hours")
         val flowGuard = booleanPreferencesKey("flow_guard")
@@ -215,6 +218,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             noticedDeclined = p[Keys.noticedDeclined] ?: emptySet(),
+            riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
             digestEnabled = p[Keys.digestEnabled] ?: false,
             digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
             flowGuard = p[Keys.flowGuard] ?: false,
@@ -338,6 +342,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         it[Keys.flowHeldCount] = (if (same) it[Keys.flowHeldCount] ?: 0 else 0) + 1
     }
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
+    suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
     suspend fun declineNoticed(key: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
     /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */
     suspend fun clearNoticed(prefix: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()).filterNot { k -> k.startsWith(prefix) }.toSet() }

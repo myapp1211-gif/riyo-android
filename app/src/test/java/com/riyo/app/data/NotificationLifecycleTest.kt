@@ -61,8 +61,9 @@ class NotificationLifecycleTest {
     private fun open() = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), RiyoDatabase::class.java, dbFile.path)
         .allowMainThreadQueries().build()
     private var tidyOn = false
+    private var riyoOnly = emptySet<String>()
     private val tidied = mutableListOf<String>()
-    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true, autoClearNoise = tidyOn) },
+    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true, autoClearNoise = tidyOn, riyoOnlyApps = riyoOnly) },
         processor = NotificationProcessor(extractor = RuleBasedEventExtractor(zone)), shade = { tidied += it })
 
     @Before fun setUp() { db = open(); repo = repoOn(db) }
@@ -257,6 +258,37 @@ class NotificationLifecycleTest {
         val debit = ingest(RawNotification("db9", "com.synthetic.bank", "Bank", "Debited", "Rs.4,500.00 debited from A/c XX12 for UPI payment.", postedAt = now() - 30_000L))
         repo.seenInRiyo(listOf(code, debit))
         assertTrue(tidied.isEmpty())
+    }
+
+    @Test fun aRiyoOnlyAppLivesInRiyoAndOpeningTheAppClearsIt() = runBlocking {
+        riyoOnly = setOf("com.whatsapp")
+        val t0 = now()
+        val chat = ingest(RawNotification("w1", "com.whatsapp", "WhatsApp", "Asha", "Are we still on for dinner tonight?", sender = "Asha", postedAt = t0 - 10 * 60_000L))
+        assertEquals("leaves the shade on arrival, even with tidying off", listOf("w1"), repo.tidyKeysFor(chat, null))
+        repo.recordSourceRemoved("w1", ShadeReaction.CLEARED_BY_RIYO)
+        assertEquals("still waiting in Riyo", com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(chat)!!, t0))
+        // Codes and calls from the same app stay on the phone.
+        val code = ingest(RawNotification("w2", "com.whatsapp", "WhatsApp", "WhatsApp", "Your WhatsApp code is 482-913. Don't share it.", postedAt = t0 - 5 * 60_000L))
+        assertTrue(repo.tidyKeysFor(code, null).isEmpty())
+        // Other apps are untouched.
+        val other = ingest(RawNotification("t1", "org.telegram.messenger", "Telegram", "Ravi", "Call me when free", sender = "Ravi", postedAt = t0 - 9 * 60_000L))
+        assertTrue(repo.tidyKeysFor(other, null).isEmpty())
+        // A visit before the message, or a flicker through the app, says nothing.
+        val app = { s: Long, e: Long -> com.riyo.app.domain.behaviour.UsageSession("com.whatsapp", s, e) }
+        assertEquals(0, repo.reconcileSeenInApp(listOf(app(t0 - 30 * 60_000L, t0 - 20 * 60_000L), app(t0 - 2 * 60_000L, t0 - 2 * 60_000L + 1_000L)), t0))
+        assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(chat)!!, t0))
+        // You opened WhatsApp after it arrived: seen, gone from Attention, kept in History. Telegram is not affected.
+        assertEquals(1, repo.reconcileSeenInApp(listOf(app(t0 - 60_000L, t0 - 20_000L)), t0))
+        val seen = repo.get(chat)!!
+        assertEquals(ShadeReaction.SEEN_IN_APP, seen.reaction)
+        assertEquals(com.riyo.app.domain.model.AttentionState.HANDLED, AttentionLifecycle.effectiveState(seen, t0))
+        assertEquals(AttentionLifecycle.Basis.INFERRED, AttentionLifecycle.basis(seen, t0))
+        assertEquals("You opened WhatsApp after it arrived", com.riyo.app.domain.engine.SourceRemoval.note(seen))
+        assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(other)!!, t0))
+        // Turning it on clears what the app already has in the shade (codes stay).
+        tidied.clear(); riyoOnly = setOf("com.whatsapp", "org.telegram.messenger")
+        repo.clearAppFromShade("org.telegram.messenger")
+        assertEquals(listOf("t1"), tidied)
     }
 
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {

@@ -289,12 +289,16 @@ class NotificationRepository(
      * uncertain ones always stay.
      */
     suspend fun tidyKeysFor(id: Long, androidCategory: String?): List<String> {
-        if (!settings.current().autoClearNoise) return emptyList()
+        val s = settings.current()
         val e = dao.getById(id) ?: return emptyList()
+        // An app you keep in Riyo only: its notification leaves the shade as it arrives (never a protected one).
+        val riyoOnly = e.packageName in s.riyoOnlyApps && !e.isDemo
+        if (!s.autoClearNoise && !riyoOnly) return emptyList()
         val recent = dao.getSince(e.postedAt - 7 * DAY).map { it.toDomain() }
         val threads = EventThreads.link(recent)
         val out = ArrayList<String>()
-        if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey
+        if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory, seenInRiyo = riyoOnly) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey
+        if (!s.autoClearNoise) return out
         threads[id]?.takeIf { it.isSettled }?.items?.filter { it.id != id && it.reaction == ShadeReaction.NONE &&
             com.riyo.app.domain.engine.ShadeTidy.decide(it, threads[it.id], true) == com.riyo.app.domain.engine.Disposition.DISMISS }?.forEach { out += it.key }
         return out.distinct()
@@ -322,6 +326,32 @@ class NotificationRepository(
             .map { it.key }.distinct()
         if (keys.isNotEmpty()) runCatching { shade(keys) }
     }
+
+    /**
+     * Riyo-only apps: you opened the app after a message arrived, so it is seen (inferred from Android's usage
+     * records; never "read"). It leaves Attention like anything handled at its source. Returns how many.
+     */
+    suspend fun reconcileSeenInApp(sessions: List<com.riyo.app.domain.behaviour.UsageSession>, now: Long = System.currentTimeMillis()): Int {
+        val only = settings.current().riyoOnlyApps
+        if (only.isEmpty() || sessions.isEmpty()) return 0
+        val recent = dao.getSince(now - 2 * DAY).map { it.toDomain() }
+        return com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, only)
+            .entries.sumOf { (id, at) -> dao.markSeenById(id, ShadeReaction.SEEN_IN_APP.ordinal, at) }
+    }
+
+    /** Keeping [pkg] in Riyo only: what it already has in the shade leaves too (protected ones stay). */
+    suspend fun clearAppFromShade(pkg: String) {
+        val keys = dao.getSince(System.currentTimeMillis() - 2 * DAY).map { it.toDomain() }
+            .filter { it.packageName == pkg && !it.isDemo && it.reaction == ShadeReaction.NONE &&
+                com.riyo.app.domain.engine.ShadeTidy.decide(it, null, true, seenInRiyo = true) == com.riyo.app.domain.engine.Disposition.DISMISS }
+            .map { it.key }.distinct()
+        if (keys.isNotEmpty()) runCatching { shade(keys) }
+    }
+
+    /** Apps that brought you conversations this week (candidates for "keep in Riyo only"), busiest first. */
+    suspend fun conversationApps(now: Long = System.currentTimeMillis()): List<Pair<String, String>> =
+        dao.getSince(now - 7 * DAY).map { it.toDomain() }.filter { !it.isDemo && it.conversation != null }
+            .groupBy { it.packageName }.entries.sortedByDescending { it.value.size }.map { it.key to it.value.first().appName }
 
     /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
     suspend fun recordShadeSignal(key: String, wasOpened: Boolean) =

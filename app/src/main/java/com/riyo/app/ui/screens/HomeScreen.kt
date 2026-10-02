@@ -131,6 +131,9 @@ fun HomeScreen(nav: Nav) {
     val experiment by vm.activeExperiment.collectAsStateWithLifecycle()
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val prefs by settingsVm.settings.collectAsStateWithLifecycle()
+    val riyoOnlyOffer by vm.riyoOnlyOffer.collectAsStateWithLifecycle()
+    // Back from WhatsApp (or any Riyo-only app): what you saw there leaves Attention.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.reconcileSeen(); onPauseOrDispose { } }
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
@@ -311,6 +314,16 @@ fun HomeScreen(nav: Nav) {
                 }
                 com.riyo.app.domain.engine.HorizonLayer.LATER -> {
                     ui.held?.let { h -> item(key = "held") { KeptQuietly(h.count, h.heldByMode) { nav.space(VirtualCategory.FILTERED) } } }
+                    // One tap: keep a chat app in Riyo only (its messages leave the phone's shade; opening the app marks them seen).
+                    riyoOnlyOffer?.let { (pkg, appName) ->
+                        item(key = "riyo-only-$pkg") {
+                            SuggestionCompact("Keep $appName messages in Riyo only?", "New $appName notifications leave your phone's notification shade as they arrive and wait here. " +
+                                "When you open $appName yourself, Riyo sees it and clears them here too. Calls, codes and money always stay on your phone. " +
+                                "Android still plays $appName's sound when a message arrives.",
+                                "Keep in Riyo", onAccept = { vm.setRiyoOnly(pkg, true); vm.riyoOnlyOffer.value = null; say("$appName now lives in Riyo") { vm.setRiyoOnly(pkg, false) } },
+                                onDecline = { vm.declineNoticedKey("riyo_only:$pkg"); vm.riyoOnlyOffer.value = null })
+                        }
+                    }
                     // One tap to let Riyo clear what you've seen here from the phone's shade (asked once; Settings can change it).
                     if (prefs?.autoClearNoise == false && granted && "shade_offer" !in prefs?.noticedDeclined.orEmpty()) item(key = "shade-offer") {
                         SuggestionCompact("Clear what you've seen here from your phone?", "Once you open something in Riyo, mark it Handled, or its order or trip finishes, " +

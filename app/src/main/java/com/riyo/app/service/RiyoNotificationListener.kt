@@ -110,7 +110,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         sbn.notification.contentIntent?.let { ActiveNotificationCache.put(sbn.key, it) }
 
         // Behaviour: Riyo is awake anyway, so catch up on usage (at most every 30 min; nothing if it's off).
-        if (live) runCatching { container.behaviour.collectIfDue() }
+        if (live) runCatching {
+            container.behaviour.collectIfDue()
+            // Riyo-only apps: anything you already saw in the app leaves Attention.
+            val now = System.currentTimeMillis()
+            container.repository.reconcileSeenInApp(container.behaviour.sessions(now - 2 * 86_400_000L, now), now)
+        }
 
         val result = runCatching { container.repository.ingest(raw, live) }
             .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }

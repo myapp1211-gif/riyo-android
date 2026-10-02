@@ -266,3 +266,18 @@ no `riyo_storage` prefs (no data-lost marker); `riyo.db` header encrypted; liste
 |---|---|---|---|---|
 | A1 | **PASS** | `adb reboot` 02:28:48; boot completed 02:29:24; the user unlocked; open Riyo | Key and salt byte-identical (same SHA-256 and mtime); no data-lost marker; header still encrypted; Riyo wrote to the encrypted DB at 02:29:36 (WAL mtime), i.e. opened it with the surviving key; 0 `RiyoStorage` warnings, 0 crashes since boot; Home shows the real data (Now, Next, "5 waiting on you"). The ~1 min outage produced no Home gap notice (correct: < 10 min is record-only) | `A-baseline.txt`, `A1.txt`, `A1-open.png`, `A1-logcat-boot.txt` |
 | A2 | **PASS** | Screen locked (`input keyevent 26`) 02:30:30 → dozing with keyguard; sampled every minute until 02:41:48; the user unlocked 02:42; open Riyo | Locked 11+ min: the same Riyo process (pid 8737) the whole time; it wrote to the encrypted DB while locked at 02:34:32 and 02:39:32 (its 5-min liveness heartbeat). After unlock: key and salt byte-identical, no data-lost marker, header encrypted, 0 `RiyoStorage` warnings, 0 crashes; Home shows the real data | `A2.txt`, `A2-while-locked.txt`, `A2-open.png` |
+| A4 | **PASS** (encryption) | The user set OnePlus Settings → Riyo → Battery usage → **Restrict background activity** (confirmed on the page; Android's own appops and standby bucket do not show it). Home key, screen locked 02:45:42; sampled every minute for 35 min; the user unlocked 03:22; then open Riyo | Key and salt byte-identical, no data-lost marker, header encrypted; Riyo wrote to the encrypted DB again at 03:22:18 and Home shows the real data; 0 `RiyoStorage` warnings, 0 crashes | `A4.txt`, `A4-while-idle.txt`, `A4-battery.png`, `A4-open.png`, `A4-logcat.txt` |
+| A3 | NOT TESTED | needs the user to change the screen lock (PIN, pattern, biometrics) | — | — |
+
+**Observations from A4 (not encryption failures; for sections B and G):**
+1. Under "Restrict background activity", the Riyo process stayed alive (same pid) and the listener stayed bound for all
+   35 min, but Riyo **wrote nothing for 37 min** (02:44:32 → 03:22:18): its 5-minute liveness heartbeat stopped, unlike
+   A2 (locked, unrestricted: writes at 02:34 and 02:39). At unlock the system logged
+   `OplusAlarmAdjustment: unproxyAlarmsByUid … com.riyo.app`: OxygenOS had been holding Riyo's alarms. No trust
+   notification and no Home gap notice appeared, because the listener never disconnected. Whether notifications posted
+   in that window were captured is **not yet determined**. Follow up under B1 (realistic OEM restriction).
+2. Home showed the headline "5 people are waiting on you" with the sub-line **"Nothing needs you yet."** directly
+   above "NOW 1 · Needs you now". This contradicts Invariant 1 ("Riyo says nothing needs you only when…"). Recorded for
+   B4 / G review; not changed.
+
+The battery restriction is still set on the phone (user's choice to keep or revert).

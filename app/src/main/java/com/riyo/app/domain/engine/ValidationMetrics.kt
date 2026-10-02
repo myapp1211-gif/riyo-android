@@ -174,7 +174,7 @@ object ValidationMetrics {
             handled = states[AttentionState.HANDLED] ?: 0,
             dismissed = states[AttentionState.DISMISSED] ?: 0,
             expired = states[AttentionState.EXPIRED] ?: 0,
-            cleared = real.count { AttentionLifecycle.basis(it, now) == AttentionLifecycle.Basis.INFERRED },
+            cleared = real.count { AttentionLifecycle.disposition(it) != com.riyo.app.domain.engine.SourceDisposition.NONE },
             thumbsUp = real.count { it.feedback == 1 },
             thumbsDown = real.count { it.feedback == -1 },
             corrections = real.count { it.categorySource == CategorySource.OVERRIDE },

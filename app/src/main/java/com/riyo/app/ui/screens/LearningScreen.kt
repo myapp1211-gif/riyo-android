@@ -45,50 +45,18 @@ import com.riyo.app.ui.components.SectionLabel
 @Composable
 fun LearningScreen(nav: Nav) {
     val vm: LearningViewModel = viewModel(factory = RiyoViewModels.Factory)
-    val learned by vm.learned.collectAsStateWithLifecycle()
     val ruleLines by vm.ruleLines.collectAsStateWithLifecycle()
-    val patterns by vm.movePatterns.collectAsStateWithLifecycle()
-    val suggestions by vm.suggestions.collectAsStateWithLifecycle()
-    val prioritySuggestions by vm.prioritySuggestions.collectAsStateWithLifecycle()
     val ruleChanges by vm.ruleChanges.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
-    var confirmReset by remember { mutableStateOf(false) }
 
     RiyoScaffold(title = "Learning & preferences", onBack = nav::back) {
         item {
             Text(
-                "Your rules are things you told Riyo. Riyo also notices patterns in what you open, swipe away and move, " +
-                    "but a pattern never becomes a rule unless you say so. Everything stays on this phone.",
+                "Your rules are things you told Riyo. Riyo's suggestions wait in the Notification Centre; " +
+                    "a suggestion never becomes a rule unless you say so. Everything stays on this phone.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-        }
-
-        // ---- Suggestions first: they are the only thing asking for a decision.
-        if (suggestions.isNotEmpty() || prioritySuggestions.isNotEmpty()) {
-            item { SectionLabel("Suggestions", Modifier.padding(start = 4.dp)) }
-            // People and conversations you keep acting on. Only Yes creates a rule; No is remembered.
-            items(prioritySuggestions, key = { "p${it.packageName}|${it.key}" }) { s ->
-                RiyoCard(modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
-                    Text(s.appName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { vm.declinePriority(s) }) { Text("No") }
-                        TextButton(onClick = { vm.acceptPriority(s) }) { Text("Yes") }
-                    }
-                }
-            }
-        }
-        if (suggestions.isNotEmpty()) {
-            items(suggestions, key = { "s${it.packageName}|${it.toSpaceId}" }) { s ->
-                RiyoCard(modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { vm.decline(s) }) { Text("Not now") }
-                        TextButton(onClick = { vm.accept(s) }) { Text("Always do this") }
-                    }
-                }
-            }
         }
 
         // ---- Recent changes to your rules, with Undo (the last few; older ones stay in the log).
@@ -128,58 +96,6 @@ fun LearningScreen(nav: Nav) {
             }
         }
 
-        // ---- Learned patterns: what Riyo noticed. Shown so it is never a black box.
-        item { SectionLabel("Learned patterns", Modifier.padding(start = 4.dp)) }
-        if (learned.isEmpty() && patterns.isEmpty()) {
-            item {
-                Text("Nothing yet. Patterns appear after you've interacted with a few notifications.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp))
-            }
-        }
-        items(patterns, key = { "m$it" }) { p ->
-            Text(p, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
-        }
-        items(learned, key = { "l${it.packageName}|${it.sender}" }) { p ->
-            RiyoCard(contentPadding = PaddingValues(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(p.packageName, p.displayName, 32.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(p.displayName, style = MaterialTheme.typography.titleSmall)
-                        Text(LearningExplainer.describe(p.snapshot),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(
-                        when {
-                            p.adjustment > 0 -> "Higher"
-                            p.adjustment < 0 -> "Lower"
-                            else -> "—"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = when {
-                            p.adjustment > 0 -> MaterialTheme.colorScheme.primary
-                            p.adjustment < 0 -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
-        item {
-            TextButton(onClick = { confirmReset = true }, modifier = Modifier.padding(top = 12.dp)) {
-                Text("Reset everything Riyo has learned")
-            }
-        }
     }
 
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Reset learning?") },
-            text = { Text("Riyo forgets the patterns it noticed and the suggestions it made. Your rules are kept.") },
-            confirmButton = { TextButton(onClick = { vm.resetLearning(); confirmReset = false }) { Text("Reset") } },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
-        )
-    }
 }

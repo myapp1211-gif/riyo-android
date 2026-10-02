@@ -184,13 +184,13 @@ object Noticing {
                 val who = group?.name ?: n.sender ?: return@mapNotNull null
                 val scope = if (group != null) RuleScope.CONVERSATION else RuleScope.SENDER
                 val ruled = rules.any { it.scope == scope && it.packageName == n.packageName && it.sender.equals(who, true) }
-                if (!r.high || r.evidence < 5 || ruled || "p:$k" in declined) null
+                if (!r.high || r.evidence < 5 || ruled || "p:" + com.riyo.app.data.local.IdHash.of(k) in declined) null
                 else Triple(r, n, who to (group != null))
             }
             .maxByOrNull { it.first.mean * it.first.evidence }
             ?.let { (_, n, w) ->
                 val name = PrivacyPresentationPolicy.mask(w.first)
-                Noticed(NoticedKind.ALWAYS_THROUGH, "p:${RelevanceModel.senderKey(n)}", n.packageName, n.appName, w.first, w.second,
+                Noticed(NoticedKind.ALWAYS_THROUGH, "p:" + com.riyo.app.data.local.IdHash.of(RelevanceModel.senderKey(n)!!), n.packageName, n.appName, w.first, w.second,
                     "Riyo noticed", "You open $name on ${n.appName} quickly almost every time. Let them always reach you?", "Always let through")
             }
         if (people != null) return people

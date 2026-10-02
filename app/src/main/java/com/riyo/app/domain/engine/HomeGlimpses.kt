@@ -13,7 +13,7 @@ import java.time.ZoneId
  *   SPIO   your digital world today: what entered, how much Riyo surfaced, from how many areas
  *   SRIO   your attention: time on the phone today and unlocks (only when measured)
  *   LIO    your real life: a moment waiting for your yes, or the moments remembered this week
- *   TRIO   your life today: today's life state (only when Trio has one)
+ *   TRIO   your life today: today's life state (only when Trio has one), always with its confidence (it is inferred)
  *
  * Plus at most ONE observation, a mirror: a habit that fits this moment ("On Fridays, you often open Swiggy
  * around 8 PM"), else nothing. A world with no data is left out, never shown as zero.
@@ -38,7 +38,8 @@ object HomeGlimpses {
         spaceOf: (RiyoNotification) -> String,
         screenTimeMs: Long? = null, unlocks: Int? = null,
         lioToConfirm: Int = 0, lioThisWeek: Int = 0,
-        lifeMood: String? = null,
+        /** Today's Trio state and its confidence label ("Medium confidence"); INFERRED, so the confidence is always shown. */
+        lifeMood: Pair<String, String>? = null,
         habits: List<Pair<Habit, String>> = emptyList(),
     ): HomeGlimpsesView {
         val out = ArrayList<Glimpse>()
@@ -56,7 +57,7 @@ object HomeGlimpses {
             lioToConfirm > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioToConfirm", if (lioToConfirm == 1) "moment waiting for your yes" else "moments waiting for your yes", short = "to confirm")
             lioThisWeek > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week", short = if (lioThisWeek == 1) "moment this week" else "moments this week")
         }
-        lifeMood?.let { out += Glimpse(GlimpseKind.TRIO, it, "how today is shaping", short = "today") }
+        lifeMood?.let { (mood, confidence) -> out += Glimpse(GlimpseKind.TRIO, mood, "how today is shaping · Inferred · $confidence", short = confidence.lowercase()) }
         return HomeGlimpsesView(out, observation(habits, now, zone), habits)
     }
 

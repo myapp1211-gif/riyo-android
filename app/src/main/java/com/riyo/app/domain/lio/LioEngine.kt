@@ -303,7 +303,8 @@ data class LioPrompt(val kicker: String, val title: String, val lines: List<Stri
 object LioPrompts {
     private val time = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
-    fun of(c: MomentCandidate, zone: ZoneId): LioPrompt {
+    /** [collapsed]: a Home card (Contract v4 Decision 10) shows the kind of place, never the merchant name. */
+    fun of(c: MomentCandidate, zone: ZoneId, collapsed: Boolean = false): LioPrompt {
         val pay = c.evidence.firstOrNull { it.type == SignalType.PAYMENT }
         val idle = c.evidence.firstOrNull { it.type == SignalType.PHONE_IDLE }
         val cal = c.evidence.firstOrNull { it.type == SignalType.CALENDAR }
@@ -316,7 +317,7 @@ object LioPrompts {
         val strong = c.strength == Strength.STRONG && c.guess != null
         return LioPrompt(
             kicker = if (c.returnNote != null) "A RETURN" else "A POSSIBLE MOMENT",
-            title = c.placeLabel, lines = lines,
+            title = if (collapsed) c.category.label else c.placeLabel, lines = lines,
             question = if (strong) "Was this ${c.guess!!.phrase}?" else "What were you doing?",
             yesNo = strong,
             choices = listOf(ExperienceType.COFFEE, ExperienceType.FOOD, ExperienceType.MEETING, ExperienceType.WORK, ExperienceType.SOCIAL, ExperienceType.OTHER),

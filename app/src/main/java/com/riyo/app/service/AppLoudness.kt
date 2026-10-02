@@ -14,4 +14,6 @@ object AppLoudness {
 
     /** True = still pings, false = silent, null = not seen since Riyo started. */
     fun of(pkg: String): Boolean? = loud[pkg]
+
+    fun clear() = loud.clear()
 }

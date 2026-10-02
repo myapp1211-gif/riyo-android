@@ -113,7 +113,7 @@ object DecisionTracer {
 
         when {
             Reason.LEARNED_UP in codes -> step(TraceLayer.LEARNING, "You usually act on these (raised)")
-            Reason.LEARNED_DOWN in codes -> step(TraceLayer.LEARNING, "You usually swipe these away (lowered)")
+            Reason.LEARNED_DOWN in codes -> step(TraceLayer.LEARNING, "You often mark these not important (lowered)")
         }
 
         val meaning = buildList {

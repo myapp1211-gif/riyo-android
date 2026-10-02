@@ -118,7 +118,7 @@ fun SpioScreen(nav: Nav) {
         // Your signal: the overall count lives here as a line; the orbit says where it came from.
         signal.counts?.let { sc ->
             item(key = "signal") {
-                SrioRow("Today's signal", "${sc.received} notifications", "${sc.surfaced} surfaced · ${sc.handled} handled · ${sc.heldQuietly} held quietly",
+                SrioRow("Today's signal", "${sc.received} notifications", "${sc.surfaced} surfaced · ${sc.heldQuietly} held quietly",
                     onClick = { nav.to(Routes.SPIO_SIGNAL) })
             }
         }
@@ -128,21 +128,16 @@ fun SpioScreen(nav: Nav) {
                     onQuiet = { vm.setVolume(n.id, n.label, com.riyo.app.domain.engine.SpaceVolume.QUIET) }, onDecline = { vm.declineQuiet(n.id) })
             }
         }
-        // ATTENTION, then ACTIVITY: only what is true right now.
-        val needs = com.riyo.app.domain.engine.SpioMap.needsYou(nodes)
-        if (needs.isNotEmpty()) item(key = "needs") {
-            SrioLabel("Needs you", "Home has the details")
-            AreaPills(needs, warm = true) { nav.space(it.id) }
-        }
+        // ACTIVITY: only what is true right now. What needs you is Home's to say (Contract v4: no Needs You in Spio).
         val active = com.riyo.app.domain.engine.SpioMap.activeNow(nodes)
         if (state.period == com.riyo.app.domain.engine.SpioPeriod.TODAY) item(key = "active") {
             SrioLabel("Active now")
-            if (active.isEmpty()) Text(if (needs.isEmpty()) "Everything is quiet. Nothing needs you right now." else "Nothing else is moving right now.",
+            if (active.isEmpty()) Text("Nothing is moving right now.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(horizontal = 4.dp))
             active.forEach { (n, what) ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { nav.space(n.id) }.padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (n.needs > 0) c.attention else c.teal))
+                    Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.teal))
                     Spacer(Modifier.width(12.dp))
                     Text(n.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.width(110.dp), maxLines = 1)
                     Text(what, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

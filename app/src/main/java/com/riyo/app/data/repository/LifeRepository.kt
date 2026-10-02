@@ -85,9 +85,11 @@ class LifeRepository(
         val s = settings.current()
         val b = s.behaviour
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val keepFrom = today.minusDays(if (b.keepHistory) 179 else 1)
+        // Contract v4 Decision 5: Trio days and snapshots 365 days (2 without history), step hours 90 days.
+        val keepFrom = today.minusDays(if (b.keepHistory) 364 else 1)
         dao.deleteDaysBefore(keepFrom.toString()); dao.deleteSnapshotsBefore(keepFrom.toString())
-        dao.deleteStepsBefore(keepFrom.atStartOfDay(zone).toInstant().toEpochMilli())
+        val stepsFrom = maxOf(keepFrom, today.minusDays(89))
+        dao.deleteStepsBefore(stepsFrom.atStartOfDay(zone).toInstant().toEpochMilli())
 
         val stored = dao.days().associateBy { it.day }
         val usage = db.usage().getDays().associateBy { it.day }

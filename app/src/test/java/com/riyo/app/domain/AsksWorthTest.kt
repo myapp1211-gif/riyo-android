@@ -48,28 +48,30 @@ class AsksWorthTest {
         assertTrue(OpenAsks.of(listOf(wa("Ravi", "can you call?", minutesAgo = 8 * 24 * 60)), now).isEmpty())
     }
 
-    private fun day(d: String, src: String, label: String, recv: Int, mat: Int, person: Boolean = true) =
-        SourceDay(d, src, "com.whatsapp", "WhatsApp", label, person, recv, mat)
+    private fun day(d: String, src: String, label: String, recv: Int, mat: Int, person: Boolean = true, neg: Int = 0) =
+        SourceDay(d, com.riyo.app.data.local.IdHash.of(src), "com.whatsapp", "WhatsApp", label, person, recv, mat, neg)
 
+    /** Contract v4 Decision 8: claims come from explicit feedback only, never from volume. */
     @Test fun worthItSumsTheWeekAndProposesOnlyWithEnoughEvidence() {
         val days = listOf(
-            day("2026-09-29", "s:com.whatsapp:college", "College", 80, 1), day("2026-09-30", "s:com.whatsapp:college", "College", 60, 1),
-            day("2026-09-30", "s:com.whatsapp:mom", "Mom", 6, 6),
-            day("2026-09-30", "s:com.whatsapp:ravi", "Ravi", 3, 0),
+            day("2026-09-29", "s:com.whatsapp:college", "College", 80, 0, neg = 2), day("2026-09-30", "s:com.whatsapp:college", "College", 60, 1, neg = 2),
+            day("2026-09-29", "s:com.whatsapp:mom", "Mom", 6, 2), day("2026-09-30", "s:com.whatsapp:mom", "Mom", 6, 2),
+            day("2026-09-30", "s:com.whatsapp:ravi", "Ravi", 300, 0),
         )
         val rows = WorthIt.of(days, emptyList()).associateBy { it.label }
-        assertEquals(140, rows.getValue("College").received); assertEquals("2 of 140 mattered", rows.getValue("College").line)
+        assertEquals(140, rows.getValue("College").received); assertEquals("140 received", rows.getValue("College").line)
         assertEquals(WorthVerdict.NOISY, rows.getValue("College").verdict)
+        assertEquals("You marked 4 items from College as not important", rows.getValue("College").fact)
         assertEquals(WorthVerdict.ALWAYS, rows.getValue("Mom").verdict)
-        assertEquals(WorthVerdict.NEUTRAL, rows.getValue("Ravi").verdict)                   // too little to say
+        assertEquals("volume alone is not evidence", WorthVerdict.NEUTRAL, rows.getValue("Ravi").verdict)
         assertEquals("College", WorthIt.noisiest(rows.values.toList())?.label)
     }
 
     @Test fun worthItKnowsWhatTheUserAlreadyChose() {
-        val days = listOf(day("2026-09-30", "s:com.whatsapp:college", "College", 80, 1))
+        val days = listOf(day("2026-09-29", "s:com.whatsapp:college", "College", 80, 0, neg = 2), day("2026-09-30", "s:com.whatsapp:college", "College", 80, 0, neg = 2))
         val rule = Rule(scope = RuleScope.CONVERSATION, action = RuleAction.QUIET, packageName = "com.whatsapp", sender = "College", label = "College")
         val row = WorthIt.of(days, listOf(rule)).single()
-        assertEquals(RuleAction.QUIET, row.current)
+        assertEquals("a hashed source still finds its rule", RuleAction.QUIET, row.current)
         assertNull(WorthIt.noisiest(listOf(row)))                                              // already handled by the user
     }
 }

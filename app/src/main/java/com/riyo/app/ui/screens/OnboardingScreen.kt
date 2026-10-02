@@ -68,6 +68,7 @@ fun OnboardingScreen(vm: SettingsViewModel, onDone: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().imePadding()
     ) {
+        StorageNotices(Modifier.padding(horizontal = 16.dp))
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 40.dp),
@@ -188,5 +189,7 @@ private fun ColumnScope.AllowAccess(vm: SettingsViewModel) {
     )
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Phone, "Processed on this phone", "No account, no server, no internet permission.")
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Privacy, "Shoulder-safe by design", "Cards show who and how many, never message text.")
+    // Contract v4 Decision 7: what is stored, for how long, and that it is encrypted.
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Data, "Stored on this phone, encrypted", "Riyo keeps the title and text of your notifications for 7 days (you can choose 1 to 30), encrypted with a key only this phone holds. Nothing leaves the phone.")
     RiyoAccessList(vm)
 }

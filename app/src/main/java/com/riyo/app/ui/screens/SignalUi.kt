@@ -42,8 +42,8 @@ import com.riyo.app.ui.theme.RiyoTheme
 
 /*
  * YOUR SIGNAL — what entered your digital world and what Riyo did with it. One stream: everything
- * received splits into what was surfaced and what was held quietly; handled is what has been dealt
- * with. Each number is its own concept; none of them is a grade.
+ * received splits into what was surfaced and what was held quietly (Contract v4: Spio counts no "handled").
+ * Each number is its own concept; none of them is a grade.
  */
 
 /** The stream: one bar of everything received, surfaced and held quietly as its two named parts. */
@@ -54,7 +54,7 @@ internal fun SignalStream(s: SignalCounts, modifier: Modifier = Modifier) {
     val surfacedF by animateFloatAsState(s.surfaced.toFloat() / total, tween(700), label = "surf")
     val heldF by animateFloatAsState(s.heldQuietly.toFloat() / total, tween(700), label = "held")
     Column(modifier.semantics {
-        contentDescription = "${s.received} notifications received, ${s.surfaced} surfaced, ${s.handled} handled, ${s.heldQuietly} held quietly."
+        contentDescription = "${s.received} notifications received, ${s.surfaced} surfaced, ${s.heldQuietly} held quietly."
     }) {
         Canvas(Modifier.fillMaxWidth().height(14.dp)) {
             val r = CornerRadius(size.height / 2)
@@ -65,7 +65,6 @@ internal fun SignalStream(s: SignalCounts, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Figure(NotificationSignal.compact(s.received), "received", c.textPrimary)
             Figure(NotificationSignal.compact(s.surfaced), "surfaced", c.sun)
-            Figure(NotificationSignal.compact(s.handled), "handled", c.teal)
             Figure(NotificationSignal.compact(s.heldQuietly), "held quietly", c.olive)
         }
     }
@@ -166,8 +165,8 @@ fun SpioSignalScreen(nav: Nav) {
             SignalBySpace(counts.bySpace, max = 12)
         }
         item(key = "meaning") {
-            Text("Received: notifications Riyo observed and kept. Surfaced: ones Riyo decided deserved your attention. Handled: dealt with, by you in Riyo " +
-                "or as Android reported. Held quietly: low-priority ones kept out of your way. Counts only; never the messages.",
+            Text("Received: notifications Riyo observed and kept. Surfaced: ones Riyo decided deserved your attention. " +
+                "Held quietly: low-priority ones kept out of your way. Counts only; never the messages.",
                 style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp))
         }
     }

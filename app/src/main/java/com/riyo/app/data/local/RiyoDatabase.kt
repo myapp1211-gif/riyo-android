@@ -16,8 +16,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SpaceEntity::class, ReminderEntity::class, RuleLogEntity::class,
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
         BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class,
-        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class, LioCandidateEntity::class, LioMemoryEntity::class],
-    version = 16,
+        LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class, LioCandidateEntity::class, LioMemoryEntity::class,
+        LivenessEntity::class, BlindPeriodEntity::class],
+    version = 17,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun life(): LifeDao
     abstract fun people(): PeopleDao
     abstract fun lio(): LioDao
+    abstract fun visibility(): VisibilityDao
 
     companion object {
         /**
@@ -338,7 +340,29 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+        /**
+         * v16 → v17 (Contract v4): liveness and unobserved intervals (Decision 9); further v4 changes are added here before release.
+         */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `liveness` (`id` INTEGER NOT NULL, `lastAliveAt` INTEGER NOT NULL, `connected` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `blind_periods` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `start` INTEGER NOT NULL, `end` INTEGER, `reason` TEXT NOT NULL, `notified` INTEGER NOT NULL, `noticeSeen` INTEGER NOT NULL, `noticeDismissed` INTEGER NOT NULL, `suppressed` INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_blind_periods_start` ON `blind_periods` (`start`)")
+                // Decision 5: per-sender rows used raw sender keys; they are rebuilt from current notifications, hashed.
+                db.execSQL("DELETE FROM source_days WHERE isPerson = 1")
+                // Decision 8: explicit negatives per source per day, for Worth It.
+                db.execSQL("ALTER TABLE source_days ADD COLUMN notImportant INTEGER NOT NULL DEFAULT 0")
+                // Decision 1: relay presentation per instance (never re-posted once removed).
+                db.execSQL("ALTER TABLE notifications ADD COLUMN relayState INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE notifications SET relayState = 1 WHERE shadeReaction = 7")
+                // Decision 4: attention instances; Decision 3: Pin learns apart from 👍.
+                db.execSQL("ALTER TABLE notifications ADD COLUMN instanceId INTEGER")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN instanceEnd INTEGER")
+                db.execSQL("ALTER TABLE behavior ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
 
         const val NAME = "riyo.db"
 
@@ -352,6 +376,10 @@ abstract class RiyoDatabase : RoomDatabase() {
                         openHelperFactory(net.zetetic.database.sqlcipher.SupportOpenHelperFactory(passphrase))
                     }
                 }
+                // Contract v4 (Decision 5): deleted content is overwritten, not just unlinked.
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) { runCatching { db.query("PRAGMA secure_delete = ON").close() } }
+                })
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a
                 // normal user can't do, falls back to recreating the database.
                 .fallbackToDestructiveMigrationOnDowngrade()

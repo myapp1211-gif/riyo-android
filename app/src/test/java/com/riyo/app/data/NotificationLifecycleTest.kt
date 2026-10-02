@@ -27,6 +27,7 @@ import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -105,38 +106,39 @@ class NotificationLifecycleTest {
         assertEquals(3, all().size)
     }
 
-    @Test fun t04_t05_t06_sourceClearedLeavesHomeAndStaysInHistoryAsInferred() = runBlocking {
+    /** Contract v4 Decision 2: the app clearing its own notification changes nothing; it is only noted ("Removed by App"). */
+    @Test fun t04_t05_t06_sourceClearedByTheAppChangesNothing() = runBlocking {
         val ids = momSaysThree()
         removed(chatKey, APP_CANCEL)                                           // WhatsApp cleared it once the chat was opened
         val rows = all()
         rows.forEach { n ->
-            assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(n, now()))
-            assertEquals("inferred from Android, not confirmed", AttentionLifecycle.Basis.INFERRED, AttentionLifecycle.basis(n, now()))
-            assertEquals("the stored state is still the user's (no fake ✓)", AttentionState.OPEN, n.state)
+            assertEquals("the stored state is untouched", AttentionState.OPEN, n.state)
+            assertNotEquals("never handled by a clear", AttentionState.HANDLED, AttentionLifecycle.effectiveState(n, now()))
+            assertNotEquals(AttentionLifecycle.Basis.CONFIRMED, AttentionLifecycle.basis(n, now()))
             assertEquals(ShadeReaction.CLEARED_BY_APP, n.reaction)
         }
-        assertTrue("gone from Home", homeLeads().isEmpty())
-        assertEquals(0, GlanceSummary.of(rows, now(), zone = zone).needYou)
-        assertFalse("nothing left to say in the calm summary", GlanceSummary.of(rows, now(), zone = zone).worthSaying)
-        assertEquals("kept in History", ids.toSet(), History.select(rows, HistoryFilter.ALL, "", now()).map { it.id }.toSet())
-        assertEquals("listed with handled things", ids.toSet(), History.select(rows, HistoryFilter.HANDLED, "", now()).map { it.id }.toSet())
-        val label = stateLabel(rows.first(), now())!!
-        assertEquals("Cleared in WhatsApp", label)
-        assertFalse("never claims it was read", label.contains("read", ignoreCase = true))
+        assertEquals("still on Home", 1, homeLeads().size)
+        assertTrue("not listed with handled things", History.select(rows, HistoryFilter.HANDLED, "", now()).isEmpty())
+        // The latest message is the live one (the earlier ones were superseded when it escalated, Decision 4).
+        val label = stateLabel(rows.maxBy { it.postedAt }, now())!!
+        assertEquals("Removed by App", label)
+        listOf("read", "seen", "handled").forEach { assertFalse("never claims ", label.contains(it, ignoreCase = true)) }
     }
 
     @Test fun t07_repostAfterClearingDoesNotComeBack() = runBlocking {
-        val ids = momSaysThree()
+        // Not an ask (an ask is an obligation and stays on Home after a tap, Contract v4 Decision 2).
+        val ids = listOf(ingest(mom("Urgent: the car broke down", 0)), ingest(mom("Urgent: at the garage now", 2)), ingest(mom("Urgent: still at the garage", 4)))
         removed(chatKey, CLICK)
         // Long after, WhatsApp re-posts the same last message (a resync): same item, still cleared.
         val back = db.notifications().getById(ids.last())!!
         db.notifications().update(back.copy(reactedAt = now() - 60_000L))
-        assertEquals(ids.last(), ingest(mom("Call me now, it's urgent", 4)))
+        assertEquals(ids.last(), ingest(mom("Urgent: still at the garage", 4)))
         assertEquals(3, all().size)
         assertTrue(homeLeads().isEmpty())
         // A genuinely new message is new activity and is shown again.
-        val fresh = ingest(mom("Call me now, it's urgent", 15))
+        val fresh = ingest(mom("Urgent: still at the garage", 15))
         assertFalse(fresh in ids)
+        assertEquals("tapped: still OPEN, only out of the Home flow", AttentionState.OPEN, get(ids.first()).state)
         assertEquals(listOf(fresh), homeLeads().map { it.id })
     }
 
@@ -182,13 +184,17 @@ class NotificationLifecycleTest {
         assertEquals(1, db.behavior().getAll().single { it.packageName == wa && it.sender == "Mom" }.opened)
     }
 
-    @Test fun t14_clearedItemTriggersNoRiyoReminderOrSummary() = runBlocking {
+    /** Contract v4 Decision 2: a swipe never ends it. An open ask stays on Home; a plain message leaves the Home flow. */
+    @Test fun t14_swipedStaysOpen_anAskStaysOnHome() = runBlocking {
         val id = ingest(mom("Call me now, it's urgent", 0))
         removed(chatKey, CANCEL)
         val n = get(id)
-        assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(n, now()))
-        assertNull("no reminder about something already dealt with", Reminders.request(n, now() + 3_600_000L, now()))
-        assertFalse(GlanceSummary.of(all(), now(), zone = zone).worthSaying)
+        assertEquals(AttentionState.OPEN, AttentionLifecycle.effectiveState(n, now()))
+        assertEquals("an open ask is an obligation", listOf(id), homeLeads().map { it.id })
+        assertNotNull("you can still ask to be reminded", Reminders.request(n, now() + 3_600_000L, now()))
+        val plain = ingest(mom("Dinner was lovely", 1, key = "other"))
+        removed("other", CANCEL)
+        assertFalse("swiped: out of the Home flow", plain in homeLeads().map { it.id })
     }
 
     @Test fun t15_t16_clearedStaysClearedAfterRestartAndReload() = runBlocking {
@@ -196,8 +202,8 @@ class NotificationLifecycleTest {
         removed(chatKey, APP_CANCEL)
         db.close()
         db = open(); repo = repoOn(db)                                         // the app process restarted
-        assertTrue(all().all { AttentionLifecycle.effectiveState(it, now()) == AttentionState.HANDLED })
-        assertTrue(homeLeads().isEmpty())
+        assertTrue("the disposition survives a restart", all().all { it.reaction == ShadeReaction.CLEARED_BY_APP })
+        assertTrue("and never became handled", all().none { AttentionLifecycle.effectiveState(it, now()) == AttentionState.HANDLED })
     }
 
     @Test fun completedEventStaysGoneAfterRestart() = runBlocking {
@@ -225,7 +231,8 @@ class NotificationLifecycleTest {
         // Riyo tidies them: Android reports the removals, recorded as Riyo's.
         repo.recordSourceRemoved("p1", ShadeReaction.CLEARED_BY_RIYO); repo.recordSourceRemoved("p2", ShadeReaction.CLEARED_BY_RIYO)
         assertEquals(ShadeReaction.CLEARED_BY_RIYO, get(out).reaction)
-        assertEquals("never read as you handling it", AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(get(out), now()))
+        assertNotEquals("never read as you handling it", AttentionLifecycle.Basis.CONFIRMED, AttentionLifecycle.basis(get(out), now()))
+        assertEquals("Contract v4 Decision 4: the delivery settled the event", com.riyo.app.domain.model.InstanceEnd.EVENT_SETTLED, get(out).instanceEnd)
         val t = com.riyo.app.domain.engine.EventThreads.link(all()).getValue(done)
         assertEquals("the event is what it was", com.riyo.app.domain.engine.EventStatus.COMPLETED, com.riyo.app.domain.engine.EventFreshness.status(t, now()))
         // Restart: still finished, still out of Happening now.
@@ -282,12 +289,13 @@ class NotificationLifecycleTest {
         val app = { s: Long, e: Long -> com.riyo.app.domain.behaviour.UsageSession("com.whatsapp", s, e) }
         assertEquals(0, repo.reconcileSeenInApp(listOf(app(t0 - 30 * 60_000L, t0 - 20 * 60_000L), app(t0 - 2 * 60_000L, t0 - 2 * 60_000L + 1_000L)), t0))
         assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(chat)!!, t0))
-        // You opened WhatsApp after it arrived: seen, gone from Attention, kept in History. Telegram is not affected.
+        // Regression 7 (Contract v4 Decision 2): you opened WhatsApp after it arrived. APP_VISITED, a fact only: still OPEN,
+        // still on Home; its bundled relay entry goes. Telegram is not affected.
         assertEquals(1, repo.reconcileSeenInApp(listOf(app(t0 - 60_000L, t0 - 20_000L)), t0))
         val seen = repo.get(chat)!!
         assertEquals(ShadeReaction.SEEN_IN_APP, seen.reaction)
-        assertEquals(com.riyo.app.domain.model.AttentionState.HANDLED, AttentionLifecycle.effectiveState(seen, t0))
-        assertEquals(AttentionLifecycle.Basis.INFERRED, AttentionLifecycle.basis(seen, t0))
+        assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(seen, t0))
+        assertEquals(AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(seen, t0))
         assertEquals("You opened WhatsApp after it arrived", com.riyo.app.domain.engine.SourceRemoval.note(seen))
         assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(other)!!, t0))
         assertTrue("seen: no longer in Riyo's notifications", repo.relayWaiting("com.whatsapp", t0).isEmpty())
@@ -304,17 +312,20 @@ class NotificationLifecycleTest {
         assertEquals(listOf("com.instagram.android", "in.amazon.mShop.android.shopping"), apps.map { it.first })
         assertEquals("never the app itself", listOf("com.instagram.android"), repo.notifyingApps("in.amazon.mShop.android.shopping").map { it.first })
         assertEquals(3, apps.first().third)
-        // Chosen: Instagram is relayed like any Riyo-only app (routine posts wait quietly, no Riyo ping).
+        // Chosen: Instagram can be enabled like any app, but routine posts are kept quiet and v4 never relays kept-quiet items.
         riyoOnly = setOf("com.instagram.android")
         val post = ingest(RawNotification("i9", "com.instagram.android", "Instagram", "New post", "someone posted", postedAt = t0))
-        assertNotEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(post, null, false, canNotify = true)!!.second.kind)
+        val d = repo.relayDecision(post, null, false, canNotify = true)!!.second
+        assertEquals(RelayKind.KEEP_ON_PHONE, d.kind)
+        assertEquals("kept quiet: never relayed", d.reason)
     }
 
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {
-        // This repository has no usage source at all: the notification lifecycle alone is enough.
+        // This repository has no usage source at all: the disposition is recorded from the notification lifecycle alone.
         val id = ingest(mom("Call me now, it's urgent", 0))
         removed(chatKey, APP_CANCEL)
-        assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(get(id), now()))
+        assertEquals(ShadeReaction.CLEARED_BY_APP, get(id).reaction)
+        assertEquals(AttentionState.OPEN, AttentionLifecycle.effectiveState(get(id), now()))
     }
 
     @Test fun t13_noNewPermission() {

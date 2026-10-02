@@ -30,12 +30,15 @@ class PrioritySuggestionTest {
             androidCategory = "msg", postedAt = System.currentTimeMillis() - k * 1000L)
     )!!.id
 
-    private suspend fun actOnThree() = repeat(3) { f.repo.markHandled(groupMessage("Update number $it on the deck")) }
+    // Contract v4 Decision 3: only explicit feedback teaches (✓ Handled teaches nothing), so "acting" is 👍 here.
+    private suspend fun actOnThree() = repeat(3) { f.repo.setFeedback(groupMessage("Update number $it on the deck"), 1) }
 
     @Test fun eligibilityNeedsRepeatedActionAndFewRejections() {
-        assertFalse(PriorityLearning.eligible(BehaviorSnapshot(handled = 2)))
-        assertTrue(PriorityLearning.eligible(BehaviorSnapshot(handled = 2, useful = 1)))
-        assertFalse(PriorityLearning.eligible(BehaviorSnapshot(handled = 3, notUseful = 2)))
+        assertFalse("Handled teaches nothing", PriorityLearning.eligible(BehaviorSnapshot(handled = 30)))
+        assertFalse(PriorityLearning.eligible(BehaviorSnapshot(useful = 2)))
+        assertTrue(PriorityLearning.eligible(BehaviorSnapshot(useful = 2, pinned = 1)))
+        assertFalse(PriorityLearning.eligible(BehaviorSnapshot(useful = 3, notUseful = 2)))
+        assertTrue("swipes are not evidence", PriorityLearning.eligible(BehaviorSnapshot(useful = 3, dismissed = 50)))
     }
 
     @Test fun repeatedActionOnAConversationSuggestsIt() = runBlocking {

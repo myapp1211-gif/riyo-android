@@ -43,7 +43,6 @@ import com.riyo.app.ui.screens.BehaviourSettingsScreen
 import com.riyo.app.ui.screens.DiagnosticsScreen
 import com.riyo.app.ui.screens.HistoryScreen
 import com.riyo.app.ui.screens.HomeScreen
-import com.riyo.app.ui.screens.InsightsScreen
 import com.riyo.app.ui.screens.LearningScreen
 import com.riyo.app.ui.screens.NotificationDetailScreen
 import com.riyo.app.ui.screens.OnboardingScreen
@@ -66,7 +65,6 @@ object Routes {
     const val APPS = "apps"
     const val PRIVACY = "privacy"
     const val SETTINGS = "settings"
-    const val INSIGHTS = "insights"
     const val MODES = "modes"
     const val PROFILE = "profile"
     const val SRIO = "srio"
@@ -108,10 +106,25 @@ class Nav(private val controller: NavHostController) {
     fun thread(tid: String) = to(Routes.thread(tid))
     fun space(key: String) = to(Routes.space(key))
 
-    fun tab(route: String) = controller.navigate(route) {
-        popUpTo(controller.graph.findStartDestination().id) { saveState = true }
+    /**
+     * Contract v4 Decision 12: tabs are peers. Switching builds no history (Back goes to Home); reselecting the
+     * current tab returns to its root.
+     */
+    fun tab(route: String) {
+        // The tab bar shows only on a tab's root, so the current destination is the selected tab.
+        val onTab = controller.currentBackStackEntry?.destination?.route?.takeIf { r -> topLevel.any { it.route == r } }
+        if (onTab == route) { controller.popBackStack(route, inclusive = false); return }
+        controller.navigate(route) {
+            popUpTo(controller.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    /** Decision 12: an external entry (Riyo's own notification, a relay fallback) opens above Home; Back goes to Home, then exits. */
+    fun external(route: String) = controller.navigate(route) {
+        popUpTo(controller.graph.findStartDestination().id)
         launchSingleTop = true
-        restoreState = true
     }
 
     fun finishOnboarding() = controller.navigate(Routes.HOME) {
@@ -148,7 +161,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     androidx.compose.runtime.LaunchedEffect(currentRoute) { com.riyo.app.service.PilotUsage.screen(currentRoute) }
     // Opened from Riyo's own notification: go to that screen (after onboarding only).
     androidx.compose.runtime.LaunchedEffect(startAtHome) {
-        if (startAtHome) LaunchRoute.pending.collect { r -> if (r != null) { LaunchRoute.pending.value = null; nav.to(r) } }
+        if (startAtHome) LaunchRoute.pending.collect { r -> if (r != null) { LaunchRoute.pending.value = null; nav.external(r) } }
     }
     val showBar = topLevel.any { it.route == currentRoute }
 
@@ -199,7 +212,6 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             }
             composable(Routes.LIO_SETTINGS) { com.riyo.app.ui.lio.LioSettingsScreen(nav) }
             composable(Routes.TRIO_SETTINGS) { com.riyo.app.ui.life.TrioSettingsScreen(nav) }
-            composable(Routes.INSIGHTS) { InsightsScreen(nav) }
             composable(Routes.MODES) { ModesScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.SRIO) { SrioScreen(nav) }

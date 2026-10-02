@@ -6,7 +6,7 @@ import java.time.ZoneId
 
 /*
  * SPIO, AS A MAP — "What is happening across my digital life?" Each area becomes a node with a state
- * (needs you, active, steady, quiet, empty), a weight from its own activity, and an activity signature
+ * (active, steady, quiet, empty; what needs you is Home's to say, Contract v4), a weight from its own activity, and an activity signature
  * from real timestamps. The words under the map are generated from these numbers only. Spio says
  * WHERE; Home says what deserves you, Srio says how you use the phone.
  */
@@ -15,7 +15,7 @@ enum class SpioPeriod(val label: String, val days: Int) { TODAY("Today", 1), WEE
 
 /** How an area looks on the map. Never a rank: it describes now. */
 enum class AreaState(val label: String) {
-    ATTENTION("needs you"), ACTIVE("active"), STEADY("steady"), QUIET("quiet"), EMPTY("empty")
+    ACTIVE("active"), STEADY("steady"), QUIET("quiet"), EMPTY("empty")
 }
 
 data class AreaNode(
@@ -33,7 +33,6 @@ data class AreaNode(
 ) {
     val id: String get() = lens.id
     val label: String get() = lens.label
-    val needs: Int get() = lens.summary.needsAttention
 }
 
 object SpioMap {
@@ -71,9 +70,8 @@ object SpioMap {
         }
     }
 
-    /** Needs you, else active (a live event, something due soon, or activity in the last hour), else steady, quiet or empty. */
+    /** Active (a live event, something due soon, or activity in the last hour), else steady, quiet or empty. */
     fun stateOf(l: SpaceLens, recentHour: Boolean): AreaState = when {
-        l.summary.needsAttention > 0 -> AreaState.ATTENTION
         l.tier == SpaceTier.ACTIVE || (recentHour && l.summary.total > 0) -> AreaState.ACTIVE
         l.summary.total > 0 -> AreaState.STEADY
         l.pulse.any { it > 0 } -> AreaState.QUIET
@@ -97,7 +95,7 @@ object SpioMap {
         val total = busy.sumOf { it.count }
         val span = if (period == SpioPeriod.TODAY) "today" else "this week"
         if (busy.isEmpty()) return if (period == SpioPeriod.TODAY) "Everything is quiet." else "Your areas were quiet this week."
-        if (nodes.none { it.state == AreaState.ATTENTION || it.state == AreaState.ACTIVE } && period == SpioPeriod.TODAY && busy.first().count < 5)
+        if (nodes.none { it.state == AreaState.ACTIVE } && period == SpioPeriod.TODAY && busy.first().count < 5)
             return "Most areas are quiet right now."
         val top = busy.first()
         val second = busy.getOrNull(1)
@@ -114,11 +112,8 @@ object SpioMap {
 
     /** "Active now": areas with something live, due soon or moving in the last hour, with what it is. */
     fun activeNow(nodes: List<AreaNode>): List<Pair<AreaNode, String>> =
-        nodes.filter { it.state == AreaState.ACTIVE || (it.state == AreaState.ATTENTION && it.lens.tier == SpaceTier.ACTIVE) }
+        nodes.filter { it.state == AreaState.ACTIVE }
             .mapNotNull { n -> (n.lens.lens ?: n.primary)?.let { n to it } }.take(4)
-
-    /** "Needs you": areas with open items, most first. Where, not what: Home says what. */
-    fun needsYou(nodes: List<AreaNode>): List<AreaNode> = nodes.filter { it.needs > 0 }.sortedByDescending { it.needs }
 
     /** Spio's header line: the notification count is secondary. */
     fun countLine(nodes: List<AreaNode>): String {

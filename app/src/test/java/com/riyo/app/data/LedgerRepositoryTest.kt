@@ -65,7 +65,8 @@ class LedgerRepositoryTest {
 
     @Test fun sourceDaysCountWhatMatteredAndNeverShrink() = runBlocking {
         val asha = (1..3).map { note(space = Category.PERSONAL, title = "Asha", sender = "Asha", app = "WhatsApp", pkg = "com.whatsapp", minutesAgo = 30L * it) }
-        val opened = asha.mapIndexed { i, n -> if (i == 0) n.copy(reaction = ShadeReaction.OPENED, reactedAt = n.postedAt + MIN) else n }
+        // Contract v4 Decision 8: only explicit evidence matters (👍 here); opening it in the app does not.
+        val opened = asha.mapIndexed { i, n -> when (i) { 0 -> n.copy(feedback = 1); 1 -> n.copy(reaction = ShadeReaction.OPENED, reactedAt = n.postedAt + MIN); else -> n } }
         repo.sync(opened, now, zone)
         val row = repo.observeSourceDays(400, zone).first().single { it.label == "Asha" }
         assertEquals(3, row.received); assertEquals(1, row.mattered); assertTrue(row.isPerson)

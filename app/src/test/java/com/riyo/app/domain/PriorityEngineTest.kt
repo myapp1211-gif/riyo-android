@@ -85,9 +85,9 @@ class PriorityEngineTest {
     @Test fun repeatedDismissalsLowerPriority() {
         val base = processor.process(raw("com.whatsapp", "WhatsApp", "Promo Bot", "hello", sender = "Promo Bot"), ctx)
         val learned = processor.process(raw("com.whatsapp", "WhatsApp", "Promo Bot", "hello", sender = "Promo Bot"),
-            ScoringContext(senderBehavior = BehaviorSnapshot(dismissed = 20)))
+            ScoringContext(senderBehavior = BehaviorSnapshot(notUseful = 20)))
         assertTrue(learned.priority.score < base.priority.score)
-        assertEquals(-15, RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(dismissed = 20)))
+        assertEquals(-15, RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(notUseful = 20)))
     }
 
     @Test fun littleEvidenceChangesNothing() {

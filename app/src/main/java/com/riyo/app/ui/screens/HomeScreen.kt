@@ -35,7 +35,7 @@ import com.riyo.app.service.RiyoNotificationListener
 import com.riyo.app.domain.model.ReminderKind
 import com.riyo.app.domain.model.Reminder
 import com.riyo.app.domain.engine.Reminders
-import com.riyo.app.domain.engine.ListenerHealth
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
@@ -152,8 +152,12 @@ fun HomeScreen(nav: Nav) {
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     // After a yes to Lio: "How was it?" (one tap, optional), in the same place.
     var lioRate by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    val health = ListenerHealth.check(granted, RiyoNotificationListener.connected, state.lastCapturedAt, state.now)
-    val ui = uiRaw.copy(protection = HomeUiModel.protection(state.processingEnabled, granted, health))
+    // Decision 9: what Riyo can see right now. Unknown is never healthy; silence is never blindness.
+    val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !state.processingEnabled || state.captureLocked, accessGranted = granted,
+        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now)
+    val blocked = com.riyo.app.domain.engine.Visibility.headline(visibility)
+    val gapNotice by vm.gapNotice.collectAsStateWithLifecycle()
+    val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {
         vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
     }
@@ -188,7 +192,7 @@ fun HomeScreen(nav: Nav) {
         lioRate?.let { r -> add(com.riyo.app.ui.FlowObject("lio-rate", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
             null, "Lio", r.second, "How was it?", "", needsYou = false)) }
         if (lioRate == null)         lio.open.firstOrNull()?.let { cand -> add(com.riyo.app.ui.FlowObject("lio:${cand.id}", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
-            null, "Lio", cand.placeLabel, "A moment to confirm, if you like", formatTime(cand.start), needsYou = false)) }
+            null, "Lio", cand.category.label, "A moment to confirm, if you like", formatTime(cand.start), needsYou = false)) }
     }
     val bands = com.riyo.app.ui.HomeFlow.of(current, approaching, ui.urgent, ui.waiting, ui.people, ui.upcoming, ui.asks, invites,
         routines = com.riyo.app.ui.HomeFlow.routines(glimpses?.habits.orEmpty(), now = state.now, zone = zone),
@@ -199,7 +203,9 @@ fun HomeScreen(nav: Nav) {
         folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size)
         // "Kept out of your way" is said once, in the signal line below (one window, one number).
         .copy(now = bands[0].objects.size, next = bands[1].objects.size, later = bands[2].objects.size, kept = 0)
-    val quiet = bands.all { it.objects.isEmpty() } && horizon.pulse == com.riyo.app.domain.engine.PulseLevel.STILL
+    // The all-clear is a claim about visibility: only while Riyo observes (never paused, blind or unknown).
+    val empty = bands.all { it.objects.isEmpty() } && horizon.pulse == com.riyo.app.domain.engine.PulseLevel.STILL
+    val quiet = empty && visibility.allClearAllowed
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -212,10 +218,11 @@ fun HomeScreen(nav: Nav) {
                 HomeTop(state.now, state.mode, onEndMode = { changeMode(com.riyo.app.domain.model.AttentionMode.NORMAL) },
                     waits = inRiyo > 0 || suggestions > 0, onRiyo = { nav.to(Routes.CENTRE) })
             }
+            item(key = "storage-notices") { StorageNotices() }
             // Only when something is actually wrong with Riyo's ability to help.
             if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
-            if (granted && health != ListenerHealth.OK) item(key = "health") {
-                HealthCard(health) { runCatching { NotificationListenerService.requestRebind(ComponentName(context, RiyoNotificationListener::class.java)) } }
+            if (visibility == com.riyo.app.domain.engine.VisibilityState.DISCONNECTED) item(key = "health") {
+                HealthCard(blocked!!.first, blocked.second) { runCatching { NotificationListenerService.requestRebind(ComponentName(context, RiyoNotificationListener::class.java)) } }
             }
             if (!state.processingEnabled) item(key = "paused") {
                 RiyoCard(onClick = { nav.to(Routes.PRIVACY) }) {
@@ -247,13 +254,21 @@ fun HomeScreen(nav: Nav) {
                     AttentionSurface(horizon, com.riyo.app.domain.engine.HorizonLayer.NOW, {
                         // A tap on the path brings the flow into view.
                         if (!quiet) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(3).coerceAtLeast(0)) }
-                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }))
+                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }), blocked = blocked)
+                }
+            }
+
+            // Decision 9: one inline notice for a recovered gap (10 min or more): the interval only, never what was missed.
+            gapNotice?.let { p ->
+                item(key = "gap-${p.id}") {
+                    androidx.compose.runtime.LaunchedEffect(p.id) { vm.noticeSeen(p.id) }
+                    GapNotice(com.riyo.app.domain.engine.Visibility.noticeText(p) { t -> formatTime(t) }) { vm.dismissNotice(p.id) }
                 }
             }
 
             if (quiet) {
                 // Nothing needs you: that is the message. Only the quiet signal, nothing invented to fill the space.
-                signalCounts?.let { s -> item(key = "signal") { SignalLine(s.received, s.surfaced, s.heldQuietly) { nav.tab(Routes.SPIO) } } }
+                signalCounts?.let { s -> item(key = "signal") { SignalLine(s.received, s.surfaced, s.heldQuietly) { nav.to(Routes.SPIO) } } }
                 return@LazyColumn
             }
 
@@ -262,7 +277,7 @@ fun HomeScreen(nav: Nav) {
                     onOpen = { o ->
                         when {
                             o.kind == com.riyo.app.ui.FlowKind.INVITE && o.key.startsWith("moment:") -> nav.to(Routes.PEOPLE)
-                            o.kind == com.riyo.app.ui.FlowKind.INVITE -> nav.tab(Routes.LIO)
+                            o.kind == com.riyo.app.ui.FlowKind.INVITE -> nav.to(Routes.LIO)
                             o.kind == com.riyo.app.ui.FlowKind.ROUTINE -> nav.to(Routes.LEARNED)
                             o.thread != null -> if (o.thread.thread.count > 1 || o.thread.thread.isConversation) nav.thread(o.thread.thread.id) else nav.notification(o.thread.lead.id)
                             o.threadId != null -> nav.thread(o.threadId)
@@ -294,19 +309,19 @@ fun HomeScreen(nav: Nav) {
                                 com.riyo.app.ui.lio.LioRateCard(rate.second, onRate = { r -> lioVm.rate(rate.first, r); lioRate = null }, onSkip = { lioRate = null })
                             o.key.startsWith("lio:") && cand != null ->
                                 com.riyo.app.ui.lio.LioPromptCard(cand,
-                                    onYes = { lioVm.confirm(cand, cand.guess ?: com.riyo.app.domain.lio.ExperienceType.OTHER, true) { id -> id?.let { lioRate = it to cand.placeLabel } } },
-                                    onChoose = { t -> lioVm.confirm(cand, t, false) { id -> id?.let { lioRate = it to cand.placeLabel } } },
+                                    onYes = { lioVm.confirm(cand, cand.guess ?: com.riyo.app.domain.lio.ExperienceType.OTHER, true) { id -> id?.let { lioRate = it to cand.category.label } } },
+                                    onChoose = { t -> lioVm.confirm(cand, t, false) { id -> id?.let { lioRate = it to cand.category.label } } },
                                     onNo = { lioVm.reject(cand) { say("Got it. Not remembered") { lioVm.reopen(cand) } } },
-                                    onIgnore = { lioVm.ignore(cand) { muted -> say(if (muted) "Lio won't ask about ${cand.placeLabel} again" else "Won't ask about this again") { lioVm.reopen(cand) } } },
-                                    onWhy = { nav.tab(Routes.LIO) })
+                                    onIgnore = { lioVm.ignore(cand) { muted -> say(if (muted) "Lio won't ask about this place again" else "Won't ask about this again") { lioVm.reopen(cand) } } },
+                                    onWhy = { nav.to(Routes.LIO) }, collapsed = true)
                         }
                     },
                 )
             }
-            signalCounts?.let { s -> item(key = "signal") { SignalLine(s.received, s.surfaced, s.heldQuietly) { nav.tab(Routes.SPIO) } } }
+            signalCounts?.let { s -> item(key = "signal") { SignalLine(s.received, s.surfaced, s.heldQuietly) { nav.to(Routes.SPIO) } } }
             glimpses?.takeIf { it.glimpses.isNotEmpty() }?.let { g ->
                 item(key = "life-signal") {
-                    LifeSignal(g) { k -> nav.tab(when (k) {
+                    LifeSignal(g) { k -> nav.to(when (k) {
                         com.riyo.app.domain.engine.GlimpseKind.SPIO -> Routes.SPIO
                         com.riyo.app.domain.engine.GlimpseKind.SRIO -> Routes.SRIO
                         com.riyo.app.domain.engine.GlimpseKind.LIO -> Routes.LIO
@@ -458,11 +473,20 @@ private fun CardMenu(
 
 /** Shown only when Riyo may be missing notifications, with the one fix that helps. */
 @Composable
-private fun HealthCard(health: ListenerHealth, onReconnect: () -> Unit) {
+private fun HealthCard(title: String, detail: String, onReconnect: () -> Unit) {
     RiyoCard {
-        Text(health.title, style = MaterialTheme.typography.titleMedium)
-        Text(health.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = onReconnect, contentPadding = PaddingValues(0.dp)) { Text("Reconnect") }
     }
 }
 
+
+/** Decision 9: a recovered unobserved interval. Factual, dismissible, gone after 24 h. Never claims what was missed. */
+@Composable
+private fun GapNotice(text: String, onDismiss: () -> Unit) {
+    RiyoCard {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = RiyoTheme.colors.textSecondary)
+        TextButton(onClick = onDismiss, contentPadding = PaddingValues(0.dp)) { Text("Dismiss", color = RiyoTheme.colors.teal) }
+    }
+}

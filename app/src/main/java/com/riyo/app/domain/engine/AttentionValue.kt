@@ -35,47 +35,38 @@ data class Relevance(
 }
 
 /**
- * Beta–Bernoulli per source with exponential recency decay (half-life [HALF_LIFE_DAYS]). Evidence is
- * implicit: opening quickly, ✓ Handled, 👍 and pinning count for; "Not important", 👎 and swiping it
- * away in the shade count against; something that expired untouched counts a little against.
- * Open items with no reaction yet are not evidence.
+ * Beta–Bernoulli per source with exponential recency decay (half-life [HALF_LIFE_DAYS]). Evidence is only what
+ * Contract v4 allows (see [signal]); absence of a reaction is never evidence.
  */
 object RelevanceModel {
     const val HALF_LIFE_DAYS = 14.0
     const val CONFIDENT = 4.0
     private const val DAY = 86_400_000.0
-    private const val QUICK_OPEN = 30 * 60_000L
 
     fun senderKey(n: RiyoNotification): String? =
         (n.conversation?.takeIf { it.isGroup }?.name ?: n.sender)?.let { "s:${n.packageName}:${it.lowercase()}" }
     fun appKey(n: RiyoNotification): String = "a:${n.packageName}"
 
-    /** (+ evidence, − evidence) for one notification, or null when it says nothing yet. */
-    fun signal(n: RiyoNotification, now: Long): Pair<Double, Double>? {
+    /**
+     * (+ evidence, − evidence) for one notification, or null when it says nothing (Contract v4 Decisions 2 and 3).
+     * Explicit: 👍 +3, Pin +2, Not important (👎) −3, one effect per action (no stacking). Passive: a tap on the original
+     * or Riyo's relay +0.5. Nothing else teaches: not ✓ Handled, not swipes or clears, not app visits, not opening it
+     * in Riyo, and never the absence of a reaction.
+     */
+    fun signal(n: RiyoNotification, @Suppress("UNUSED_PARAMETER") now: Long = 0L): Pair<Double, Double>? {
         var pos = 0.0; var neg = 0.0
         if (n.isPinned) pos += 2
         if (n.feedback == 1) pos += 3
         if (n.feedback == -1) neg += 3
-        if (n.state == AttentionState.HANDLED) pos += 1
-        if (n.state == AttentionState.DISMISSED) neg += 2
-        when (n.reaction) {
-            ShadeReaction.OPENED -> pos += if (n.reactedAt != null && n.reactedAt - n.postedAt <= QUICK_OPEN) 1.0 else 0.5
-            ShadeReaction.DISMISSED -> neg += 1
-            else -> {}                  // NONE, or cleared by the app or in bulk: not a judgement of this one
-        }
-        if (n.isRead && pos == 0.0) pos += 0.5
-        if (pos == 0.0 && neg == 0.0) {
-            // Untouched: only evidence once it has had its chance (expired, or a day old).
-            val expired = AttentionLifecycle.effectiveState(n, now) == AttentionState.EXPIRED
-            if (expired || now - n.postedAt > DAY) neg += 0.3 else return null
-        }
-        return pos to neg
+        if (n.reaction == ShadeReaction.OPENED) pos += 0.5
+        return if (pos == 0.0 && neg == 0.0) null else pos to neg
     }
 
-    fun learn(items: List<RiyoNotification>, now: Long): Map<String, Relevance> {
+    /** [since]: Reset learning (Learned → Reset) forgets everything before it. */
+    fun learn(items: List<RiyoNotification>, now: Long, since: Long = 0L): Map<String, Relevance> {
         val acc = HashMap<String, DoubleArray>()
         for (n in items) {
-            if (n.isDemo) continue
+            if (n.isDemo || n.postedAt < since) continue
             val (p, q) = signal(n, now) ?: continue
             val w = 0.5.pow(((now - n.postedAt).coerceAtLeast(0) / DAY) / HALF_LIFE_DAYS)
             listOfNotNull(senderKey(n), appKey(n)).forEach { k ->
@@ -94,7 +85,7 @@ object RelevanceModel {
     }
 }
 
-/** How fast this user usually gets to a source: the median time from arrival to opening or ✓. */
+/** How fast this user usually gets to a source: the median time from arrival to tapping it (✓ Handled teaches nothing, Decision 3). */
 object ReplyPace {
     private const val MIN_SAMPLES = 3
 
@@ -103,7 +94,6 @@ object ReplyPace {
         for (n in items) {
             val at = when {
                 n.reaction == ShadeReaction.OPENED && n.reactedAt != null -> n.reactedAt
-                n.state == AttentionState.HANDLED && n.stateChangedAt != null -> n.stateChangedAt
                 else -> null
             } ?: continue
             val k = RelevanceModel.senderKey(n) ?: continue
@@ -150,7 +140,8 @@ data class AttentionScore(
 data class AttentionModel(val relevance: Map<String, Relevance>, val pace: Map<String, Long>) {
     companion object {
         val EMPTY = AttentionModel(emptyMap(), emptyMap())
-        fun learn(items: List<RiyoNotification>, now: Long) = AttentionModel(RelevanceModel.learn(items, now), ReplyPace.learn(items))
+        fun learn(items: List<RiyoNotification>, now: Long, since: Long = 0L) =
+            AttentionModel(RelevanceModel.learn(items, now, since), ReplyPace.learn(items.filter { it.postedAt >= since }))
     }
 }
 

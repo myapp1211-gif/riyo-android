@@ -53,7 +53,6 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
     fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
     var pilotName by remember { mutableStateOf(s.pilotName) }
     var pilotPreview by remember { mutableStateOf<String?>(null) }
-    var confirmRelay by remember { mutableStateOf(false) }
     var showAllPriority by remember { mutableStateOf(false) }
     val candidates by vm.priorityCandidates.collectAsStateWithLifecycle()
 
@@ -176,17 +175,14 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         // RIYO RELAY (docs/RIYO_RELAY_ALGORITHM.md): notifications live in Riyo, and Riyo tells you what matters.
         item {
             RiyoCard {
-                val relaying = s.relayAll || s.riyoOnlyApps.isNotEmpty()
+                val relaying = s.riyoOnlyApps.isNotEmpty()
                 var canNotify by remember { mutableStateOf(vm.relayCanNotify()) }
                 androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { canNotify = vm.relayCanNotify(); onPauseOrDispose { } }
-                ToggleRow(
-                    title = "Riyo relay",
-                    body = "Off by default. When on, notifications leave your phone's shade and wait in Riyo, and Riyo tells you once: " +
-                        "priority people and what needs you at once, everything else in one quiet line per app, the rest in the evening summary. " +
-                        "Opening the app or the chat clears it in Riyo too. Calls, codes, money, security and alarms always stay on your phone.",
-                    checked = s.relayAll,
-                    onChange = { on -> if (on) confirmRelay = true else vm.setRelayAll(false) },
-                )
+                // Contract v4 Decision 1: relay is per app (Straight to Riyo below), off by default; delegated delivery, never Riyo speaking.
+                Text("Relay", style = MaterialTheme.typography.titleSmall)
+                Text("For the apps you choose below, Riyo can deliver their notifications instead of the app: what is in Now (or a safety matter) once, " +
+                    "everything else in one quiet line per app. Riyo shows it before it clears the original, and never twice. Kept-quiet notifications, " +
+                    "calls, codes, money, security and alarms always stay on your phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (relaying && !canNotify) {
                     Spacer(Modifier.height(8.dp))
                     Text("Relay paused: Riyo can't notify you, so everything stays on your phone.", style = MaterialTheme.typography.bodySmall, color = c.attention)
@@ -197,7 +193,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                     Spacer(Modifier.height(8.dp))
                     ToggleRow(
                         title = "Missed calls too",
-                        body = "Off: missed calls stay on your phone. On: they wait in Riyo, and a missed call from a priority person still alerts you. " +
+                        body = "Off: missed calls stay on your phone. On: they are relayed like other notifications from that app. " +
                             "A call that is ringing or in progress always stays on your phone.",
                         checked = s.relayMissedCalls,
                         onChange = vm::setRelayMissedCalls,
@@ -208,7 +204,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Priority people & chats",
-                    "Who reaches you at once. Everyone else waits, bundled") { nav.to(Routes.settings(SettingsSection.PRIORITY)) }
+                    "People and chats Riyo should rank higher") { nav.to(Routes.settings(SettingsSection.PRIORITY)) }
             }
         }
         item {
@@ -243,6 +239,20 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                     "Riyo sends notifications of its own only for the relay, the summaries and reminders you turned on. It never asks you to open it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // Contract v4 Decision 10: one switch for names on Home (and the same collapsed lists in Spio, Centre and History).
+        item {
+            RiyoCard {
+                ToggleRow(
+                    title = "Hide names on Home",
+                    body = "Off: Home may show who a message is from: a name, a group, or a masked number. On: only the app and how many, " +
+                        "like \"WhatsApp · 2 new messages\". Spio, the Notification Centre and History follow the same rule. Message text, amounts " +
+                        "and merchants are never shown on Home either way.",
+                    checked = s.hideNames,
+                    onChange = vm::setHideNames,
                 )
             }
         }
@@ -397,29 +407,6 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
 
         }
     }
-    // The relay says what it can't undo before it starts (docs/RIYO_RELAY_ALGORITHM.md §1.7).
-    if (confirmRelay) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmRelay = false },
-            title = { Text("Let Riyo relay your notifications?") },
-            text = {
-                Text("Notifications will leave your phone's shade and wait in Riyo. Riyo tells you about priority people and what needs you at once, " +
-                    "and bundles the rest, one line per app.\n\n" +
-                    "• Calls, codes, money, security and alarms always stay on your phone.\n" +
-                    "• If Riyo can't notify you, nothing is moved.\n" +
-                    "• Android doesn't let Riyo put another app's notification back: turning this off stops relaying, but what already moved stays in Riyo.\n" +
-                    "• The app's own sound may still play once; make it Silent in its settings if you like.",
-                    style = MaterialTheme.typography.bodySmall)
-            },
-            confirmButton = { TextButton(onClick = {
-                confirmRelay = false
-                vm.setRelayAll(true)
-                if (!vm.relayCanNotify()) say("Allow Riyo's notifications first; until then everything stays on your phone")
-                nav.to(Routes.settings(SettingsSection.PRIORITY))
-            }) { Text("Turn on") } },
-            dismissButton = { TextButton(onClick = { confirmRelay = false }) { Text("Not now") } },
-        )
-    }
     // Exactly what the pilot report contains, before anything is shared.
     pilotPreview?.let { text ->
         androidx.compose.material3.AlertDialog(
@@ -452,7 +439,8 @@ private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<
     val shown = if (all) ordered else ordered.take(maxOf(8, chosen.size))
     Spacer(Modifier.height(16.dp))
     Text("Straight to Riyo", style = MaterialTheme.typography.titleSmall)
-    Text("Choose apps to read in Riyo instead of on your phone. Their notifications leave your notification shade and wait here; Riyo tells you about them (at once for your priority people, otherwise one quiet line per app). " +
+    Text("Off for every app until you turn it on. For an app you choose, Riyo delivers its notifications instead of the app: what is in Now at once, the rest in one quiet line. " +
+        "Riyo clears the app's own notification only after its relay is showing, and never shows the same thing twice; Android doesn't let Riyo put the app's notification back. " +
         (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Srio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
         "Codes, calls, money and security always stay on your phone.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

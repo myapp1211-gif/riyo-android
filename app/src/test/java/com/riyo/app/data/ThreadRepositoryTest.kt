@@ -31,15 +31,17 @@ class ThreadRepositoryTest {
         assertEquals(4, ids.toSet().size)
     }
 
-    @Test fun handledClosesEveryMemberAndLearnsOnce() = runBlocking {
+    /** Regression 9 (Contract v4 Decision 3): Handled closes every member and teaches nothing. */
+    @Test fun handledClosesEveryMemberAndLearnsNothing() = runBlocking {
         val ids = thread(3)
+        val before = f.db.behavior().get(wab, person)
         f.repo.markThreadHandled(ids)
         ids.forEach { assertEquals(AttentionState.HANDLED, f.get(it).state) }
-        assertEquals(1, f.db.behavior().get(wab, person)?.handled)
+        assertEquals("zero learning", before, f.db.behavior().get(wab, person))
 
         f.repo.reopenThread(ids)
         ids.forEach { assertEquals(AttentionState.OPEN, f.get(it).state) }
-        assertEquals(0, f.db.behavior().get(wab, person)?.handled)
+        assertEquals(before, f.db.behavior().get(wab, person))
     }
 
     @Test fun notImportantDismissesEveryMember() = runBlocking {

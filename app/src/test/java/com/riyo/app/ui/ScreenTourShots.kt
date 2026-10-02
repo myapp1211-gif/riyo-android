@@ -59,6 +59,7 @@ abstract class ScreenTour {
         Assume.assumeTrue(System.getProperty("riyo.screens") == "true")
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
         runBlocking { app.container.settings.setOnboardingDone(true); seed() }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)

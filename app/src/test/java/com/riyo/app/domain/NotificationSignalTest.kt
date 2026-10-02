@@ -32,7 +32,6 @@ class NotificationSignalTest {
         val s = NotificationSignal.of(items, now - 24 * 60 * MIN, now) { "Area" }
         assertEquals(7, s.received)
         assertEquals(3, s.surfaced)
-        assertEquals("by you, and inferred from the app clearing it", 2, s.handled)
         assertEquals(3, s.heldQuietly)
         assertEquals(1, s.notImportant)
         assertEquals(listOf("Area" to 7), s.bySpace)

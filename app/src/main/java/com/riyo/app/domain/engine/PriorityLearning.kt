@@ -37,17 +37,17 @@ data class PrioritySuggestion(
 }
 
 object PriorityLearning {
-    /** Times the user has acted on (✓ Handled or 👍) someone's messages before Riyo asks. */
+    /** Times the user marked someone's messages useful or pinned them (Decision 3: Handled teaches nothing) before Riyo asks. */
     const val MIN_ACTED = 3
 
     const val ANSWER_NONE = 0
     const val ANSWER_ACCEPTED = 1
     const val ANSWER_DECLINED = 2
 
-    /** Acted on repeatedly, and not mostly swiped away or marked not important. */
+    /** Marked useful or pinned repeatedly, and not mostly marked not important. Swipes are not evidence (Decision 2). */
     fun eligible(b: BehaviorSnapshot): Boolean {
-        val acted = b.handled + b.useful
-        return acted >= MIN_ACTED && b.notUseful * 3 < acted && b.dismissed <= acted * 2
+        val acted = b.useful + b.pinned
+        return acted >= MIN_ACTED && b.notUseful * 3 < acted
     }
 
     fun nameOf(key: String): String = key.removePrefix(Conversation.BEHAVIOR_PREFIX)

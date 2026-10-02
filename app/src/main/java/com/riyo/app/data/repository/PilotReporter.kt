@@ -54,7 +54,7 @@ class PilotReporter(private val context: Context, private val c: AppContainer) {
                 "processing" to s.processingEnabled, "retentionDays" to s.retentionDays, "mode" to s.mode.mode.name,
                 "behaviourMeasurement" to s.behaviour.enabled, "useContacts" to s.useContacts, "calmSummary" to s.digestEnabled,
                 "flowGuard" to s.flowGuard, "momentReminders" to s.momentAlerts, "steps" to s.stepsEnabled, "lio" to s.lioEnabled, "lioCalendar" to s.lioCalendar,
-                "placeSet" to (s.lifeLat != null), "encrypted" to c.storage.isEncrypted, "theme" to s.themeMode,
+                "placeSet" to (s.lifeLat != null), "encrypted" to (c.storageProblem == null), "theme" to s.themeMode,
             ),
             attention = ValidationMetrics.compute(all, stats, now, zone, s.mode, learning),
             rules = rules,

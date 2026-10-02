@@ -36,7 +36,7 @@ object AttentionPlanner {
      * (not handled, not dismissed, not expired). See [AttentionLifecycle] for the time windows.
      */
     fun isOpen(n: RiyoNotification, now: Long): Boolean =
-        n.needsAttention && AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN
+        n.needsAttention && AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN && !AttentionLifecycle.leavesHomeFlow(n)
 
     fun bucket(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): AttentionBucket {
         val age = now - n.postedAt
@@ -100,6 +100,8 @@ object AttentionPlanner {
         // Active = open, not snoozed, not an older update of an event that has moved on.
         val active = items.asSequence()
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
+            // Contract v4 Decision 2: tapped or swiped stays OPEN (findable in the Centre) but leaves the Home flow, unless an obligation remains.
+            .filter { !AttentionLifecycle.leavesHomeFlow(it) }
             .filter { it.id !in snoozed }
             .filter { n -> n.id in due || !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
             // A finished event (delivered, trip completed, refunded) leaves Attention; a new problem in it stays.
@@ -428,7 +430,7 @@ object Dashboard {
         val important = list.filter { it.needsAttention }
         return when {
             open > 0 -> SpaceState.NEEDS_ATTENTION
-            important.isNotEmpty() && important.all { it.state == AttentionState.HANDLED || it.state == AttentionState.DISMISSED || AttentionLifecycle.clearedAtSource(it) } ->
+            important.isNotEmpty() && important.all { it.state == AttentionState.HANDLED || it.state == AttentionState.DISMISSED } ->
                 SpaceState.HANDLED
             list.any { !it.level.isFiltered || it.event != null && it.event.type != com.riyo.app.domain.model.EventType.OTP } -> SpaceState.ACTIVE
             list.isNotEmpty() -> SpaceState.NOTHING_IMPORTANT

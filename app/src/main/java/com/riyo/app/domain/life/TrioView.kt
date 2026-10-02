@@ -101,7 +101,7 @@ object TrioView {
             LifeMood.FRAGMENTED, LifeMood.DIGITALLY_HEAVY -> TreeMood.FRAGMENTED
             // Something moved away from your usual (either way): the tree shows new movement.
             LifeMood.UNSTABLE_RHYTHM, LifeMood.LATE_RHYTHM, LifeMood.ACTIVE, LifeMood.FOCUSED, LifeMood.RESTORATIVE -> TreeMood.CHANGING
-            LifeMood.CALM, LifeMood.BALANCED -> TreeMood.STABLE
+            LifeMood.BALANCED -> TreeMood.STABLE
         }
     }
 

@@ -82,6 +82,7 @@ class ScreenshotTest {
         val app = ApplicationProvider.getApplicationContext<RiyoApplication>()
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
             "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
         shadowOf(app).grantPermissions(android.Manifest.permission.PACKAGE_USAGE_STATS)
         runBlocking {
             app.container.settings.setOnboardingDone(onboarded)

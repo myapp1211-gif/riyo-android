@@ -104,7 +104,6 @@ object RiyoViewModels {
         initializer { LearningViewModel(container()) }
         initializer { AppRulesViewModel(container()) }
         initializer { SettingsViewModel(container()) }
-        initializer { InsightsViewModel(container()) }
         initializer { WorthItViewModel(container()) }
         initializer { LedgerViewModel(container()) }
         initializer { TrioViewModel(container()) }
@@ -135,6 +134,8 @@ data class HomeState(
     val userName: String = "",
     val snapshot: DashboardSnapshot? = null,
     val processingEnabled: Boolean = true,
+    /** Erase everything: capture waits for onboarding (Decision 6). */
+    val captureLocked: Boolean = false,
     val now: Long = System.currentTimeMillis(),
     val mode: AttentionMode = AttentionMode.NORMAL,
     /** Active reminders and snoozes by notification id. */
@@ -172,6 +173,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             userName = prefs.userName,
             snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders),
             processingEnabled = prefs.processingEnabled,
+            captureLocked = prefs.captureLocked,
             now = now,
             mode = prefs.mode.mode,
             reminders = reminders,
@@ -187,6 +189,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
      * (it depends on Android state the screen observes).
      */
     val ui: StateFlow<HomeUiState> = combine(state, c.repository.observeAll(), c.behaviour.observeDays(60), c.behaviour.observeRollups(60), c.settings.settings) { s, all, days, rollups, prefs ->
+        com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = prefs.hideNames      // Decision 10, before any card is built
         val snap = s.snapshot ?: return@combine HomeUiState()
         val zone = java.time.ZoneId.systemDefault()
         val today = com.riyo.app.domain.behaviour.DailyAggregator.dayOf(s.now, zone)
@@ -194,7 +197,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             com.riyo.app.domain.behaviour.Baseline.byNowFromRollups(days, rollups.associateBy { it.day }, today, s.now, zone, usage.screenTimeMs)
         }
         HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs,
-            model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now),
+            model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now, prefs.learningResetAt),
             moment = com.riyo.app.domain.engine.Moment(s.mode),
             lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone).let { u ->
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
@@ -242,7 +245,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         val v: com.riyo.app.domain.engine.HomeGlimpsesView? = com.riyo.app.domain.engine.HomeGlimpses.of(all, now, zone,
             spaceOf = { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) },
             screenTimeMs = day?.screenTimeMs, unlocks = day?.unlocks, lioToConfirm = lioOpen, lioThisWeek = lioWeek,
-            lifeMood = states.firstOrNull { it.day == today }?.mood?.takeIf { it != com.riyo.app.domain.life.LifeMood.FORMING }?.label,
+            // Contract v4: a Trio state on Home carries its confidence; no state (or not enough data) shows nothing.
+            lifeMood = states.firstOrNull { it.day == today }?.takeIf { it.mood != com.riyo.app.domain.life.LifeMood.FORMING && it.confidence != com.riyo.app.domain.behaviour.Confidence.INSUFFICIENT_DATA }
+                ?.let { it.mood.label to it.confidence.label },
             habits = habits(now, prefs.forgottenLearning, usageOn))
         v
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
@@ -253,7 +258,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The relay is on but nobody is a priority yet: Riyo offers the list once (it never picks for you). */
     val priorityOffer: StateFlow<Boolean> = combine(c.settings.settings, c.repository.observeRules()) { s, rules ->
-        (s.relayAll || s.riyoOnlyApps.isNotEmpty()) && "priority_offer" !in s.noticedDeclined &&
+        s.riyoOnlyApps.isNotEmpty() && "priority_offer" !in s.noticedDeclined &&
             rules.none { it.action == RuleAction.PRIORITIZE && (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) }
     }.catch { emit(false) }.stateIn(viewModelScope, WhileSubscribed, false)
 
@@ -306,6 +311,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** The chat app Riyo would offer to keep in Riyo only (busiest, not yet chosen or declined), when usage access allows it. */
     val riyoOnlyOffer = MutableStateFlow<Pair<String, String>?>(null)
 
+    /** Decision 9: the one inline gap notice (a recovered unobserved interval of 10 min or more, within 24 h). */
+    val gapNotice: StateFlow<com.riyo.app.domain.engine.BlindPeriod?> = combine(c.visibility.observePeriods(System.currentTimeMillis() - 2 * DAY), minuteTicker) { periods, now ->
+        com.riyo.app.domain.engine.Visibility.notice(periods, now)
+    }.catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+    fun noticeSeen(id: Long) = viewModelScope.launch { c.visibility.markNoticeSeen(id) }
+    fun dismissNotice(id: Long) = viewModelScope.launch { c.visibility.dismissNotice(id) }
+
     /** How many suggestions wait in the Riyo Centre (offers and "Riyo noticed"): they never appear in Home's flow. */
     val suggestionCount: StateFlow<Int> = combine(priorityOffer, riyoOnlyOffer, c.settings.settings, ui) { p, r, s, u ->
         listOf(p, r != null, !s.autoClearNoise && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null).count { it }
@@ -331,7 +343,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             val access = s0.behaviour.enabled && c.behaviour.hasAccess()
             riyoOnlyOffer.value = if (access) c.repository.conversationApps()
                 .firstOrNull { (pkg, _) -> pkg !in s0.riyoOnlyApps && "riyo_only:$pkg" !in s0.noticedDeclined } else null
-            if ((s0.riyoOnlyApps.isEmpty() && !s0.relayAll) || !access) return@runCatching
+            if (s0.riyoOnlyApps.isEmpty() || !access) return@runCatching
             c.behaviour.collectIfDue(minIntervalMs = 20_000L)
             val now = System.currentTimeMillis()
             c.repository.reconcileSeenInApp(c.behaviour.sessions(now - 2 * 86_400_000L, now), now)
@@ -926,7 +938,8 @@ class LearningViewModel(private val c: AppContainer) : ViewModel() {
     fun undo(change: RuleChange) = viewModelScope.launch { c.repository.undoRuleChange(change.id) }
 
     fun removeRule(id: Long) = viewModelScope.launch { c.repository.removeRule(id) }
-    fun resetLearning() = viewModelScope.launch { c.repository.resetLearning() }
+    /** Decision 6, Reset learning: derived intelligence only (learned counts, corrections, declined / forgotten keys, relevance). */
+    fun resetLearning() = viewModelScope.launch { c.settings.resetLearningKeys(); c.repository.resetLearning() }
 }
 
 /** One app on the App rules screen: its Space, attention and collection, in one place. */
@@ -986,6 +999,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun completeOnboarding(name: String) = viewModelScope.launch {
         if (name.isNotBlank()) c.settings.setUserName(name)
         c.settings.setOnboardingDone(true)
+        c.settings.setCaptureLocked(false)              // Decision 6: capture resumes only now
     }
 
     fun replayOnboarding() = viewModelScope.launch { c.settings.setOnboardingDone(false) }
@@ -1006,17 +1020,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setRiyoOnly(pkg, on)
         if (on) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
     }
-    /**
-     * Riyo relay (docs/RIYO_RELAY_ALGORITHM.md). On: what is already in the shade goes through the relay too, and
-     * the evening summary comes on at 9 PM unless you already chose its times.
-     */
-    fun setRelayAll(on: Boolean) = viewModelScope.launch {
-        c.settings.setRelayAll(on)
-        if (!on) return@launch
-        val s = c.settings.current()
-        if (!s.digestEnabled) c.settings.setDigest(true, s.digestHours.ifEmpty { listOf(21) })
-        com.riyo.app.service.RiyoNotificationListener.adopt(null)
-    }
     fun setRelayMissedCalls(on: Boolean) = viewModelScope.launch { c.settings.setRelayMissedCalls(on) }
     /** R2: whether Riyo can post its own notifications right now (else the relay keeps everything on the phone). */
     fun relayCanNotify(): Boolean = c.relay.canNotify()
@@ -1030,11 +1033,16 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setThemeMode(mode: String) = viewModelScope.launch { c.settings.setThemeMode(mode) }
     fun setRetentionDays(days: Int) = viewModelScope.launch {
         c.settings.setRetentionDays(days)
-        c.repository.pruneOld(days)
+        c.retention.run()
     }
 
     fun deleteAllHistory() = viewModelScope.launch { c.repository.deleteAllHistory() }
-    fun resetEverything() = viewModelScope.launch { c.repository.resetEverything() }
+    /** Decision 6: a true reset, verified, then Riyo restarts at first run with capture locked until onboarding. */
+    fun resetEverything() = c.appScope.launch {
+        val app = c.appContext
+        com.riyo.app.service.EraseEverything(app, c.database, c.settings, c.relay).run()
+        com.riyo.app.service.EraseEverything.restart(app)
+    }
     fun loadDemo() = c.appScope.launch { c.repository.loadDemoData() }
     fun clearDemo() = viewModelScope.launch { c.repository.clearDemoData() }
 
@@ -1049,10 +1057,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Optional contacts signal. Turning it on or off re-ranks what is stored. */
-    /** Database encryption state (see DatabaseStorage). A change applies when Riyo restarts. */
-    val storageEncrypted: Boolean get() = c.storage.isEncrypted
-    val storageConversionFailed: Boolean get() = c.storage.lastConversionFailed
-    fun requestEncryption(on: Boolean) { c.storage.encryptionRequested = on }
 
     /** Pilot report: preview exactly what would be shared, then share it (the tester does). */
     suspend fun pilotPreview(): String = c.pilot.text()
@@ -1061,6 +1065,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Life 4A. */
     fun setMomentAlerts(on: Boolean) = viewModelScope.launch { c.settings.setMomentAlerts(on) }
+    fun setHideNames(on: Boolean) = viewModelScope.launch {
+        com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = on       // before the write, so the next Home pass already hides
+        c.settings.setHideNames(on)
+    }
     fun clearPeople() = viewModelScope.launch { c.people.clearAll() }
     val peopleCounts: StateFlow<Pair<Int, Int>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> p.size to m.size }
         .stateIn(viewModelScope, WhileSubscribed, 0 to 0)
@@ -1089,64 +1097,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-// ============================================================== Insights
 
-data class InsightsState(
-    val loaded: Boolean = false,
-    val today: Int = 0,
-    val todayFiltered: Int = 0,
-    val todayImportant: Int = 0,
-    val weekTotal: Int = 0,
-    val weekFiltered: Int = 0,
-    val avgPerDay: Int = 0,
-    val daysOfData: Int = 0,
-    val bySpace: List<Pair<Category, Int>> = emptyList(),
-    val mostFilteredApps: List<Pair<String, Int>> = emptyList(),
-    val importantSenders: List<Pair<String, Int>> = emptyList(),
-    val mutedApps: List<String> = emptyList(),
-    val perDay: List<Pair<String, Int>> = emptyList(),
-    /** Times this week the user tapped or swiped a notification in the shade (a phone-checking proxy). */
-    val weekReactions: Int = 0,
-    /** Of those, reactions to things Riyo had already filtered as low value. */
-    val weekReactionsToNoise: Int = 0,
-    val reactionsPerDay: List<Pair<String, Int>> = emptyList(),
-)
 
-class InsightsViewModel(c: AppContainer) : ViewModel() {
-    val state: StateFlow<InsightsState> = combine(c.repository.observeAll(), c.repository.observeRules()) { all, rules ->
-        val real = all.filter { !it.isDemo }.ifEmpty { all }   // demo data only if nothing real yet
-        val today0 = startOfToday()
-        val week0 = today0 - 6 * DAY
-        val today = real.filter { it.postedAt >= today0 }
-        val week = real.filter { it.postedAt >= week0 }
-        val zone = java.time.ZoneId.systemDefault()
-        fun dayOf(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
-        val byDay = week.groupBy { dayOf(it.postedAt) }
-        val reactions = real.filter { (it.reaction == ShadeReaction.OPENED || it.reaction == ShadeReaction.DISMISSED) && (it.reactedAt ?: 0) >= week0 }
-        val reactionsByDay = reactions.groupBy { dayOf(it.reactedAt!!) }
-        val days = (6 downTo 0).map { java.time.LocalDate.now().minusDays(it.toLong()) }
-        InsightsState(
-            loaded = true,
-            today = today.size,
-            todayFiltered = today.count { it.level.isFiltered && !it.isPinned },
-            todayImportant = today.count { it.needsAttention },
-            weekTotal = week.size,
-            weekFiltered = week.count { it.level.isFiltered && !it.isPinned },
-            avgPerDay = if (byDay.isEmpty()) 0 else week.size / byDay.size,
-            daysOfData = byDay.size,
-            bySpace = week.groupingBy { it.space }.eachCount().toList().sortedByDescending { it.second },
-            mostFilteredApps = week.filter { it.level.isFiltered }.groupingBy { it.appName }.eachCount().toList()
-                .sortedByDescending { it.second }.take(5),
-            importantSenders = week.filter { it.needsAttention }.groupingBy { it.sender ?: it.appName }.eachCount().toList()
-                .sortedByDescending { it.second }.take(5),
-            mutedApps = rules.filter { it.action == RuleAction.MUTE || it.action == RuleAction.EXCLUDE }.map { it.label },
-            perDay = days.map { d -> d.dayOfWeek.name.take(1) to (byDay[d]?.size ?: 0) },
-            weekReactions = reactions.size,
-            weekReactionsToNoise = reactions.count { it.level.isFiltered },
-            reactionsPerDay = days.map { d -> d.dayOfWeek.name.take(1) to (reactionsByDay[d]?.size ?: 0) },
-        )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, InsightsState())
-}
 
 // ============================================================== Your signal (notification intelligence)
 
@@ -1222,6 +1174,10 @@ class LearnedViewModel(private val c: AppContainer) : ViewModel() {
 
 /** The Notification Centre (domain/engine/NotificationCentre): what Riyo moved out of the shade, today, and search. */
 class CentreViewModel(private val c: AppContainer) : ViewModel() {
+    /** Decision 9: gaps of 30 min or more in the last 30 days, logged in the Centre (interval only). */
+    val gaps: StateFlow<List<com.riyo.app.domain.engine.BlindPeriod>> = c.visibility.observePeriods(System.currentTimeMillis() - 30 * DAY)
+        .map { ps -> ps.filter { it.end != null && com.riyo.app.domain.engine.Visibility.level(it.duration(it.end)) == com.riyo.app.domain.engine.GapLevel.NOTICE_AND_NOTIFY } }
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, WhileSubscribed, emptyList())
     val query = MutableStateFlow("")
     data class State(val loaded: Boolean = false, val view: com.riyo.app.domain.engine.CentreView? = null, val results: List<RiyoNotification> = emptyList(), val now: Long = 0)
 

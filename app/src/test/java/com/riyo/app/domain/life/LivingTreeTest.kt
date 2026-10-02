@@ -101,7 +101,7 @@ class LivingTreeTest {
 
     @Test fun moodChangesMotionNotMeaning() {
         val r = states.last()
-        val calm = TrioScenes.of(LifeZoom.MONTH, today, zone, r.copy(state = r.state.copy(mood = LifeMood.CALM)), states.map { it.state }, days, emptyList())
+        val calm = TrioScenes.of(LifeZoom.MONTH, today, zone, r.copy(state = r.state.copy(mood = LifeMood.BALANCED)), states.map { it.state }, days, emptyList())
         val busy = TrioScenes.of(LifeZoom.MONTH, today, zone, r.copy(state = r.state.copy(mood = LifeMood.FRAGMENTED)), states.map { it.state }, days, emptyList())
         assertEquals(calm.clusters, busy.clusters)
         assertTrue(buildTree(busy, 1080f, 2000f, 1L).motes.size > buildTree(calm, 1080f, 2000f, 1L).motes.size)

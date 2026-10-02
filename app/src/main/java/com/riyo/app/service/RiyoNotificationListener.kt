@@ -47,6 +47,17 @@ class RiyoNotificationListener : NotificationListenerService() {
     /** Keys Riyo relayed (its own notification carries them): already recorded, nothing to learn. */
     private val relayedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private var seenWatch: kotlinx.coroutines.Job? = null
+    private var heartbeat: kotlinx.coroutines.Job? = null
+
+    /** Decision 9: a persisted sign of life while bound, so a silent stop is found later as an unobserved interval. */
+    private fun heartbeat() = scope.launch {
+        while (true) {
+            val now = System.currentTimeMillis()
+            lastAliveAt = now
+            runCatching { container.visibility.alive(now) }
+            kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.HEARTBEAT_MS)
+        }
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -56,8 +67,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         seenWatch?.cancel(); seenWatch = watchSeenInApp()
         Log.i(TAG, "Listener connected")
         scope.launch {
+            // Decision 9: the listener is confirmed bound. Close the unobserved interval (or record the one Riyo slept through).
+            runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
+            lastAliveAt = System.currentTimeMillis()
+            heartbeat?.cancel(); heartbeat = heartbeat()          // only after the gap was measured from the old sign of life
             val prefs = container.settings.current()
-            container.repository.pruneOld(prefs.retentionDays)
+            container.retention.run()
             // Backfill whatever is currently in the shade (dedupe makes this idempotent).
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
             active.forEach { handle(it) }
@@ -71,6 +86,13 @@ class RiyoNotificationListener : NotificationListenerService() {
         connected = false
         live = null
         seenWatch?.cancel(); seenWatch = null
+        heartbeat?.cancel(); heartbeat = null
+        // Decision 9: an unobserved interval starts now (never inferred from silence). The 30-minute check is scheduled.
+        val ctx = applicationContext
+        runCatching { (application as RiyoApplication).container.appScope.launch {
+            val p = (application as RiyoApplication).container.visibility.onDisconnected()
+            TrustNotice.scheduleCheck(ctx, p.start)
+        } }
         PilotLog.event("listener_disconnected")
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
@@ -85,6 +107,15 @@ class RiyoNotificationListener : NotificationListenerService() {
         val removed = sbn ?: return
         ActiveNotificationCache.remove(removed.key)
         if (relayedByRiyo.remove(removed.key)) return
+        // Riyo's own relay was tapped (it opened the source directly): the items it carried were opened via relay (Decision 2).
+        if (removed.packageName == packageName) {
+            if (reason == REASON_CLICK && removed.tag?.let { it.startsWith(RelayPoster.ALERT_PREFIX) || it.startsWith(RelayPoster.BUNDLE_PREFIX) } == true) {
+                val pkg = removed.notification.extras.getString(RelayPoster.EXTRA_PKG)
+                val ids = removed.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.toList().orEmpty()
+                if (pkg != null) scope.launch { runCatching { container.repository.reactedToRelay(pkg, ids, com.riyo.app.domain.model.ShadeReaction.OPENED) } }
+            }
+            return
+        }
         // Riyo tidied it (switch on): recorded as Riyo's, never as you handling it, never an event finishing.
         if (clearedByRiyo.remove(removed.key)) {
             scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, com.riyo.app.domain.model.ShadeReaction.CLEARED_BY_RIYO) } }
@@ -124,7 +155,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
         if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) return false
         sbn.notification.contentIntent?.let { ActiveNotificationCache.retain(sbn.key, it) }
-        val marked = repo.markRelayed(sbn.key)
+        val marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
         val posted = runCatching { poster.deliver(n, decision.kind) }.getOrDefault(false)
         PilotLog.event(if (posted) "relay_posted" else "relay_kept", decision.kind.name)          // outcome only, never content
         if (!posted) { repo.unmarkRelayed(marked); return false }
@@ -320,6 +351,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set
+        /** The last confirmed sign of life in this process (Decision 9); null = none yet. */
+        @Volatile var lastAliveAt: Long? = null
+            private set
+
+        /** Tests only: Robolectric never binds a listener. */
+        internal fun markObservedForTests(on: Boolean?, at: Long? = System.currentTimeMillis()) { connected = on; lastAliveAt = at }
         /** The running listener (Android creates it; Riyo never does). */
         @Volatile private var live: java.lang.ref.WeakReference<RiyoNotificationListener>? = null
 

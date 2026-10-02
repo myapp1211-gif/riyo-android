@@ -16,6 +16,7 @@ import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.ShadeReaction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,14 +25,34 @@ class SourceLifecycleTest {
     private fun RiyoNotification.cleared(by: ShadeReaction = ShadeReaction.CLEARED_BY_APP, minutesAgo: Long = 1) =
         copy(reaction = by, reactedAt = now - minutesAgo * MIN)
     private fun state(n: RiyoNotification) = AttentionLifecycle.effectiveState(n, now)
-
-    @Test fun ordinaryItemsClearWithTheirNotification() {
-        listOf(ShadeReaction.OPENED, ShadeReaction.DISMISSED, ShadeReaction.CLEARED_BY_APP, ShadeReaction.CLEARED_IN_BULK).forEach { r ->
+    /** Regressions 6 and 8 (Contract v4 Decision 2): nothing passive makes anything HANDLED. */
+    @Test fun regression6_8_passiveRemovalNeverHandles() {
+        ShadeReaction.entries.filter { it != ShadeReaction.NONE }.forEach { r ->
             val n = note(space = Category.PERSONAL, event = event(EventType.MESSAGE)).cleared(r)
-            assertEquals(r.name, AttentionState.HANDLED, state(n))
-            assertTrue(AttentionPlanner.plan(listOf(n), now, Fixtures.zone).isEmpty())
+            assertEquals(r.name, AttentionState.OPEN, state(n))
+            assertNotEquals(r.name, AttentionState.HANDLED, state(n))
+            assertEquals(r.name, AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(n, now))
         }
-        assertEquals(AttentionState.HANDLED, state(note(space = Category.PERSONAL).cleared()))
+    }
+
+    @Test fun tappedOrSwiped_leaveTheHomeFlow_bulkAndAppClearsDoNot() {
+        fun onHome(r: ShadeReaction) = AttentionPlanner.plan(listOf(note(space = Category.PERSONAL).cleared(r)), now, Fixtures.zone).isNotEmpty()
+        assertTrue(!onHome(ShadeReaction.OPENED)); assertTrue(!onHome(ShadeReaction.DISMISSED)); assertTrue(!onHome(ShadeReaction.RELAY_DISMISSED))
+        assertTrue("bulk clear: no change", onHome(ShadeReaction.CLEARED_IN_BULK))
+        assertTrue("the app cleared it: no change", onHome(ShadeReaction.CLEARED_BY_APP))
+        assertTrue("regression 7: an app visit changes nothing", onHome(ShadeReaction.SEEN_IN_APP))
+        assertEquals("Opened in App", AttentionLifecycle.disposition(note().cleared(ShadeReaction.OPENED)).label)
+        assertEquals("Cleared in notification shade", AttentionLifecycle.disposition(note().cleared(ShadeReaction.DISMISSED)).label)
+        assertEquals("Removed by App", AttentionLifecycle.disposition(note().cleared(ShadeReaction.CLEARED_BY_APP)).label)
+        ShadeReaction.entries.forEach { r ->
+            val l = AttentionLifecycle.disposition(note().cleared(r)).label.orEmpty()
+            listOf("handled", "seen", "read").forEach { w -> assertTrue("$r: \"$l\"", !Regex("\b$w\b", RegexOption.IGNORE_CASE).containsMatchIn(l)) }
+        }
+    }
+
+    @Test fun anUnresolvedObligationStaysOnHomeAfterATap() {
+        val ask = note(space = Category.PERSONAL, title = "Asha", sender = "Asha", text = "Can you send the file?").cleared(ShadeReaction.OPENED)
+        assertTrue("an open ask", AttentionPlanner.plan(listOf(ask), now, Fixtures.zone).isNotEmpty())
     }
 
     @Test fun t09_actionableEventsOutliveTheirNotification() {
@@ -65,7 +86,7 @@ class SourceLifecycleTest {
         assertEquals("kept in Attention", AttentionState.OPEN, state(note(pinned = true).cleared()))
         assertEquals("your ✓ stays a ✓", AttentionState.HANDLED, state(note(state = AttentionState.HANDLED).cleared()))
         assertEquals(AttentionLifecycle.Basis.CONFIRMED, AttentionLifecycle.basis(note(state = AttentionState.HANDLED).cleared(), now))
-        assertEquals(AttentionLifecycle.Basis.INFERRED, AttentionLifecycle.basis(note(space = Category.PERSONAL).cleared(), now))
+        assertEquals("a clear is not a decision", AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(note(space = Category.PERSONAL).cleared(), now))
         assertEquals(AttentionState.DISMISSED, state(note(state = AttentionState.DISMISSED).cleared()))
     }
 
@@ -73,6 +94,6 @@ class SourceLifecycleTest {
         val n = note(space = Category.PERSONAL, minutesAgo = 3 * 24 * 60).cleared(minutesAgo = 10)
         assertEquals(AttentionState.EXPIRED, state(n))
         val early = note(space = Category.PERSONAL, minutesAgo = 3 * 24 * 60).copy(reaction = ShadeReaction.OPENED, reactedAt = now - 3 * DAY + HOUR)
-        assertEquals(AttentionState.HANDLED, state(early))
+        assertEquals("a tap never ends it; time does", AttentionState.EXPIRED, state(early))
     }
 }

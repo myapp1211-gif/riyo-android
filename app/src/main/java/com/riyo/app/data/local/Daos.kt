@@ -85,6 +85,20 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications WHERE shadeReaction = :reaction AND attentionState = 'OPEN' AND isRead = 0 AND postedAt >= :since")
     suspend fun countWithReaction(reaction: Int, since: Long): Int
 
+    @Query("UPDATE notifications SET relayState = :state WHERE id IN (:ids)")
+    suspend fun setRelayState(ids: List<Long>, state: Int)
+
+    /** Contract v4 Decision 4: which attention instance a row belongs to. */
+    @Query("UPDATE notifications SET instanceId = :instanceId WHERE id = :id")
+    suspend fun setInstance(id: Long, instanceId: Long)
+
+    /** Contract v4 Decision 4: these rows' instance ended by itself (superseded, or its event settled). */
+    @Query("UPDATE notifications SET instanceEnd = :end WHERE id IN (:ids) AND instanceEnd IS NULL")
+    suspend fun setInstanceEnd(ids: List<Long>, end: Int)
+
+    @Query("SELECT * FROM notifications WHERE packageName = :pkg AND relayState IN (1, 3)")
+    suspend fun relayPosted(pkg: String): List<NotificationEntity>
+
     /** Rows still showing under this Android notification (a chat's messages share one). */
     @Query("SELECT * FROM notifications WHERE sbnKey = :key AND removedFromShade = 0")
     suspend fun inShadeByKey(key: String): List<NotificationEntity>
@@ -215,6 +229,10 @@ interface StatsDao {
 
 @Dao
 interface CorrectionDao {
+    /** Decision 5: learned state expires after 180 days untouched. */
+    @Query("DELETE FROM corrections WHERE updatedAt < :before")
+    suspend fun deleteUntouchedBefore(before: Long): Int
+
     @Query("SELECT * FROM corrections WHERE packageName = :pkg AND sender = :sender AND toSpace = :to")
     suspend fun get(pkg: String, sender: String, to: String): CorrectionEntity?
 
@@ -242,6 +260,10 @@ interface CorrectionDao {
 
 @Dao
 interface BehaviorDao {
+    /** Decision 5: learned state expires after 180 days untouched. */
+    @Query("DELETE FROM behavior WHERE updatedAt < :before")
+    suspend fun deleteUntouchedBefore(before: Long): Int
+
     @Query("SELECT * FROM behavior WHERE packageName = :pkg AND sender = :sender")
     suspend fun get(pkg: String, sender: String): BehaviorEntity?
 
@@ -422,6 +444,22 @@ interface ChangeDao {
 /** Phase 5A: the content-free ledger (events and per-source days). */
 @Dao
 interface LedgerDao {
+    /** Decision 5: the content-free ledger, 90 days. */
+    @Query("DELETE FROM event_ledger WHERE updatedAt < :before")
+    suspend fun deleteEventsBefore(before: Long): Int
+
+    /** Per-package rows (class B): 90 days. */
+    @Query("DELETE FROM source_days WHERE isPerson = 0 AND day < :before")
+    suspend fun deleteAppDaysBefore(before: String): Int
+
+    /** Per-sender rows (class I, hashed): no longer than notification content; their labels go with them. */
+    @Query("DELETE FROM source_days WHERE isPerson = 1 AND day < :before")
+    suspend fun deletePersonDaysBefore(before: String): Int
+
+    /** Delete history: every per-sender row. */
+    @Query("DELETE FROM source_days WHERE isPerson = 1")
+    suspend fun clearPersonDays()
+
     @Query("SELECT * FROM event_ledger WHERE updatedAt >= :since ORDER BY updatedAt DESC")
     suspend fun eventsSince(since: Long): List<LedgerEventEntity>
 
@@ -453,6 +491,10 @@ interface LedgerDao {
 /** Life Tree storage. */
 @Dao
 interface LifeDao {
+    /** Decision 5: Trio recognitions, 365 days. */
+    @Query("DELETE FROM life_recognitions WHERE updatedAt < :before")
+    suspend fun deleteRecognitionsUpdatedBefore(before: Long)
+
     @Query("SELECT * FROM life_days ORDER BY day")
     suspend fun days(): List<LifeDayEntity>
 
@@ -556,6 +598,10 @@ interface PeopleDao {
 /** Lio: candidates and memories. */
 @Dao
 interface LioDao {
+    /** Decision 5: candidates and their evidence never outlive notification content. */
+    @Query("DELETE FROM lio_candidates WHERE start < :before OR expiresAt < :now")
+    suspend fun deleteCandidatesBefore(before: Long, now: Long): Int
+
     @Query("SELECT * FROM lio_candidates WHERE state = 'CANDIDATE' ORDER BY `end` DESC")
     fun observeOpen(): Flow<List<LioCandidateEntity>>
 
@@ -597,4 +643,35 @@ interface LioDao {
 
     @Query("DELETE FROM lio_candidates")
     suspend fun clearCandidates()
+}
+
+/** Contract v4 (Decision 9): liveness and unobserved intervals. */
+@Dao
+interface VisibilityDao {
+    @Query("SELECT * FROM liveness WHERE id = 1")
+    suspend fun liveness(): LivenessEntity?
+
+    @Upsert
+    suspend fun setLiveness(entity: LivenessEntity)
+
+    @Query("SELECT * FROM blind_periods WHERE `end` IS NULL ORDER BY start DESC LIMIT 1")
+    suspend fun openPeriod(): BlindPeriodEntity?
+
+    @Insert
+    suspend fun insertPeriod(entity: BlindPeriodEntity): Long
+
+    @Update
+    suspend fun updatePeriod(entity: BlindPeriodEntity)
+
+    @Query("SELECT * FROM blind_periods WHERE start >= :since ORDER BY start DESC")
+    suspend fun periodsSince(since: Long): List<BlindPeriodEntity>
+
+    @Query("SELECT * FROM blind_periods WHERE start >= :since ORDER BY start DESC")
+    fun observePeriodsSince(since: Long): kotlinx.coroutines.flow.Flow<List<BlindPeriodEntity>>
+
+    @Query("SELECT * FROM blind_periods WHERE id = :id")
+    suspend fun period(id: Long): BlindPeriodEntity?
+
+    @Query("DELETE FROM blind_periods WHERE start < :before")
+    suspend fun deletePeriodsBefore(before: Long)
 }

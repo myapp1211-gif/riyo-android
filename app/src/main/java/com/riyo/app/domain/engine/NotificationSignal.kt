@@ -8,7 +8,6 @@ import com.riyo.app.domain.model.RiyoNotification
  *
  *   RECEIVED       notifications Riyo observed and kept
  *   SURFACED       ones Riyo decided deserved your attention
- *   HANDLED        ones that are handled: by you in Riyo, or inferred from what Android reported
  *   HELD QUIETLY   low-priority ones Riyo kept out of your way
  *   NOT IMPORTANT  your explicit "not important" feedback
  *
@@ -18,7 +17,6 @@ import com.riyo.app.domain.model.RiyoNotification
 data class SignalCounts(
     val received: Int,
     val surfaced: Int,
-    val handled: Int,
     val heldQuietly: Int,
     val notImportant: Int,
     /** Where it came from: area label → received, busiest first. */
@@ -36,7 +34,6 @@ object NotificationSignal {
         return SignalCounts(
             received = inWindow.size,
             surfaced = inWindow.count { it.needsAttention },
-            handled = inWindow.count { AttentionLifecycle.effectiveState(it, now) == AttentionState.HANDLED },
             heldQuietly = inWindow.count { !it.needsAttention && it.level.isFiltered },
             notImportant = inWindow.count { it.state == AttentionState.DISMISSED || it.feedback == -1 },
             bySpace = inWindow.groupingBy(spaceOf).eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value },

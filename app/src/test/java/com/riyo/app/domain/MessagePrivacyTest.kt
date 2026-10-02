@@ -48,7 +48,7 @@ class MessagePrivacyTest {
         // Learning rows hold a name and counts only.
         val behaviorFields = BehaviorEntity::class.java.declaredFields.map { it.name }.filterNot { it.startsWith("$") }.toSet()
         assertEquals(
-            setOf("packageName", "sender", "appName", "posted", "opened", "dismissed", "useful", "notUseful", "updatedAt", "handled", "suggestion"),
+            setOf("packageName", "sender", "appName", "posted", "opened", "dismissed", "useful", "notUseful", "updatedAt", "handled", "suggestion", "pinned"),
             behaviorFields,
         )
     }

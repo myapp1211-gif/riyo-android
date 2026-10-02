@@ -8,5 +8,6 @@ object LaunchRoute {
     val pending = MutableStateFlow<String?>(null)
     /** Only Riyo's own screens may be opened this way. */
     private val ALLOWED = setOf(Routes.CENTRE)
-    fun offer(route: String?) { if (route in ALLOWED) pending.value = route }
+    /** Riyo's own screens only: the Centre, or one item's detail (a relay fallback when the source can't be opened). */
+    fun offer(route: String?) { if (route != null && (route in ALLOWED || Regex("""notification/\d{1,19}""").matches(route))) pending.value = route }
 }

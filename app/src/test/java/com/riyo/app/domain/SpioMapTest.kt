@@ -42,7 +42,7 @@ class SpioMapTest {
         )
         val items = List(20) { n(Category.PERSONAL, at(21, it)) } + List(8) { n(Category.FINANCE, at(9)) } + List(3) { n(Category.SHOPPING, at(12)) }
         val nodes = SpioMap.nodes(lenses, items, SpioPeriod.TODAY, now, zone).associateBy { it.lens.summary.space }
-        assertEquals(AreaState.ATTENTION, nodes.getValue(Category.FINANCE).state)
+        assertEquals("Contract v4: Spio never says an area needs you; open items alone are steady", AreaState.STEADY, nodes.getValue(Category.FINANCE).state)
         assertEquals("activity in the last hour", AreaState.ACTIVE, nodes.getValue(Category.PERSONAL).state)
         assertEquals("a live event", AreaState.ACTIVE, nodes.getValue(Category.SHOPPING).state)
         assertEquals(AreaState.QUIET, nodes.getValue(Category.NEWS).state)
@@ -59,7 +59,6 @@ class SpioMapTest {
         assertEquals(20 to 22, nodes.getValue(Category.PERSONAL).peak)
         assertNull("too few to call a peak", nodes.getValue(Category.SHOPPING).peak)
 
-        assertEquals(listOf(Category.FINANCE), SpioMap.needsYou(nodes.values.toList()).map { it.lens.summary.space })
         assertEquals(setOf(Category.PERSONAL, Category.SHOPPING), SpioMap.activeNow(nodes.values.toList()).map { it.first.lens.summary.space }.toSet())
         assertEquals("31 notifications · 3 areas", SpioMap.countLine(nodes.values.toList()))
     }

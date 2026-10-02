@@ -1,17 +1,14 @@
 package com.riyo.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -21,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,9 +35,9 @@ import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.launch
 
 /**
- * Phase 5B — WORTH IT. For each person, chat and app this week: how many notifications came and how
- * many actually mattered to you (you opened, handled or kept them). One tap to hold the noisy ones
- * quietly or let the always-worth-it ones through; undo from the snackbar. Counts only.
+ * Phase 5B — WORTH IT (Contract v4 Decision 8). For each person, chat and app this week: how many notifications came,
+ * and — only on explicit evidence — the fact behind a claim ("You marked 4 items from X as not important"), INFERRED
+ * with what it rests on. One tap to hold quietly or let through; undo from the snackbar. Counts only.
  */
 @Composable
 fun WorthItScreen(nav: Nav) {
@@ -59,7 +55,7 @@ fun WorthItScreen(nav: Nav) {
     }
 
     RiyoScaffold(title = "Worth it", onBack = nav::back, snackbar = snackbar,
-        subtitle = "This week, per source: how many notifications came, and how many mattered to you.") {
+        subtitle = "This week, per source: how many notifications came, and what you told Riyo about them.") {
         val list = rows ?: return@RiyoScaffold
         if (list.isEmpty()) {
             item { RiyoEmptyState("Your week is still forming", "After a few days, Riyo shows which people, chats and apps are worth your attention. Counts only.") }
@@ -69,8 +65,8 @@ fun WorthItScreen(nav: Nav) {
             onThrough = { choose(r, RuleAction.PRIORITIZE, "${r.label} will always reach you") },
             onReset = { choose(r, null, "${r.label}: back to Riyo's own reading") }) }
         item {
-            Text("“Mattered” means you opened it, handled it, kept it or marked it useful. Holding quietly keeps routine ones in Held quietly; " +
-                "real updates still come through. Riyo never blocks apps.", style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textMuted,
+            Text("Only what you said counts: 👍, Pin, Not important and 👎. Opening, swiping, clearing or leaving something untouched never does. " +
+                "Holding quietly keeps routine ones in Held quietly; real updates still come through. Riyo never blocks apps.", style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textMuted,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         }
     }
@@ -87,18 +83,15 @@ private fun WorthCard(r: WorthRow, onQuiet: () -> Unit, onThrough: () -> Unit, o
                         Text(r.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (r.isPerson) r.appName else "App", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
-                    Text(r.line, style = MaterialTheme.typography.labelLarge,
-                        color = when (r.verdict) { WorthVerdict.NOISY -> c.attention; WorthVerdict.ALWAYS -> c.success; else -> c.textSecondary })
+                    Text(r.line, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
                 }
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.chartTrack)) {
-                    Box(Modifier.fillMaxWidth(r.share.coerceAtLeast(0.02f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.teal))
-                }
+                r.fact?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.padding(top = 6.dp)) }
+                r.confidence?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.textMuted) }
                 when {
                     r.current == RuleAction.QUIET || r.current == RuleAction.MUTE -> Choice("Held quietly", "Undo", onReset)
                     r.current == RuleAction.PRIORITIZE -> Choice("Always lets through", "Undo", onReset)
-                    r.verdict == WorthVerdict.NOISY -> Choice("Rarely matters to you", "Hold quietly", onQuiet)
-                    r.verdict == WorthVerdict.ALWAYS -> Choice("Almost always matters", "Always let through", onThrough)
+                    r.verdict == WorthVerdict.NOISY -> Choice("", "Hold quietly", onQuiet)
+                    r.verdict == WorthVerdict.ALWAYS -> Choice("", "Always let through", onThrough)
                 }
             }
         }

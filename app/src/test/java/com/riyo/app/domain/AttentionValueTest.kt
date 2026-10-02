@@ -82,10 +82,10 @@ class AttentionValueTest {
     // ------------------------------------------------------------ relevance
 
     @Test fun relevanceIsLearnedFromWhatTheUserDid() {
-        val asha = (1..6).map { openedQuickly(wa("Asha", minutesAgo = it * 300L)) }
+        // Contract v4 Decision 3: a tap is +0.5; Not important is −3; a swipe teaches nothing.
+        val asha = (1..10).map { openedQuickly(wa("Asha", minutesAgo = it * 300L)) }
         val promo = (1..8).map {
-            note(level = PriorityLevel.NORMAL, title = "Sale", text = "x", app = "ShopX", pkg = "com.shopx", minutesAgo = it * 600L)
-                .copy(reaction = ShadeReaction.DISMISSED, reactedAt = now - it * 600L * MIN + MIN)
+            note(level = PriorityLevel.NORMAL, title = "Sale", text = "x", app = "ShopX", pkg = "com.shopx", minutesAgo = it * 600L).copy(feedback = -1)
         }
         val model = RelevanceModel.learn(asha + promo, now)
         val a = RelevanceModel.of(asha.first(), model)
@@ -155,7 +155,7 @@ class AttentionValueTest {
     // ------------------------------------------------------------ noticing + self-check
 
     @Test fun riyoProposesAlwaysThroughForSomeoneYouAlwaysOpen() {
-        val history = (1..8).map { openedQuickly(wa("Asha", minutesAgo = 200L * it)) }
+        val history = (1..14).map { openedQuickly(wa("Asha", minutesAgo = 120L * it)) }      // a tap is +0.5 (Decision 2)
         val n = Noticing.of(history, AttentionModel.learn(history, now), emptyList(), emptySet(), now)!!
         assertEquals(NoticedKind.ALWAYS_THROUGH, n.kind)
         assertEquals("Asha", n.who)
@@ -164,8 +164,7 @@ class AttentionValueTest {
 
     @Test fun riyoProposesHoldingAnAppYouNeverOpen() {
         val promos = (1..8).map {
-            note(level = PriorityLevel.NORMAL, title = "Deal", text = "x", app = "ShopX", pkg = "com.shopx", minutesAgo = it * 400L)
-                .copy(reaction = ShadeReaction.DISMISSED, reactedAt = now - it * 400L * MIN + MIN)
+            note(level = PriorityLevel.NORMAL, title = "Deal", text = "x", app = "ShopX", pkg = "com.shopx", minutesAgo = it * 400L).copy(feedback = -1)
         }
         val n = Noticing.of(promos, AttentionModel.learn(promos, now), emptyList(), emptySet(), now)
         assertNotNull(n); assertEquals(NoticedKind.HOLD_QUIETLY, n!!.kind)

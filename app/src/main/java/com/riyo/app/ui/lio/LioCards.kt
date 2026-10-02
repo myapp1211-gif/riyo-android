@@ -48,9 +48,11 @@ fun LioPromptCard(
     c: MomentCandidate,
     onYes: () -> Unit, onChoose: (ExperienceType) -> Unit, onNo: () -> Unit, onIgnore: () -> Unit, onWhy: () -> Unit,
     modifier: Modifier = Modifier,
+    /** On Home: no merchant name (Contract v4 Decision 10). */
+    collapsed: Boolean = false,
 ) {
     val k = RiyoTheme.colors
-    val p = LioPrompts.of(c, ZoneId.systemDefault())
+    val p = LioPrompts.of(c, ZoneId.systemDefault(), collapsed)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
         .background(Brush.verticalGradient(listOf(LioGreen.copy(alpha = if (k.isDark) 0.16f else 0.14f), k.surface)))
         .padding(horizontal = 18.dp, vertical = 16.dp)) {

@@ -23,7 +23,11 @@ object RelayBundle {
     const val MAX_LINES = 5
 
     /** Who or what a waiting item is from: the chat, the sender, or its title. */
+    /** Groups a waiting item with its chat or sender (in memory only; never shown). */
     fun source(n: RiyoNotification): String = n.conversation?.name ?: n.sender ?: n.title.ifBlank { n.appName }
+
+    /** What may be shown for it: the privacy-safe identity (a name or masked number, never text; Decision 10). */
+    fun label(n: RiyoNotification): String = PrivacyPresentationPolicy.identity(n, hide = false)
 
     fun of(pkg: String, waiting: List<RiyoNotification>): RelayBundleView? {
         val mine = waiting.filter { it.packageName == pkg }.sortedByDescending { it.postedAt }
@@ -32,7 +36,7 @@ object RelayBundle {
         val bySource = mine.groupBy(::source).entries.sortedByDescending { e -> e.value.maxOf { it.postedAt } }
         val chats = mine.any { it.conversation != null || it.sender != null }
         val noun = if (chats) (if (mine.size == 1) "message" else "messages") else (if (mine.size == 1) "update" else "updates")
-        val names = bySource.map { it.key }
+        val names = bySource.map { label(it.value.first()) }
         val who = when (names.size) {
             1 -> names[0]
             2 -> "${names[0]} and ${names[1]}"
@@ -41,7 +45,7 @@ object RelayBundle {
         return RelayBundleView(
             pkg = pkg, appName = appName, title = appName,
             text = "$who · ${mine.size} $noun",
-            lines = bySource.take(MAX_LINES).map { (s, items) -> if (items.size == 1) s else "$s · ${items.size}" },
+            lines = bySource.take(MAX_LINES).map { (_, items) -> label(items.first()).let { s -> if (items.size == 1) s else "$s · ${items.size}" } },
             publicText = "${mine.size} $noun waiting in Riyo",
             count = mine.size,
         )

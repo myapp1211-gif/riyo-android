@@ -12,7 +12,6 @@ import com.riyo.app.domain.engine.AttentionFilter
 import com.riyo.app.domain.engine.AttentionPlanner
 import com.riyo.app.domain.engine.AttentionProfile
 import com.riyo.app.domain.engine.EventThreads
-import com.riyo.app.domain.engine.ListenerHealth
 import com.riyo.app.domain.engine.NoiseKind
 import com.riyo.app.domain.engine.ValidationMetrics
 import com.riyo.app.domain.model.AttentionLabel
@@ -95,12 +94,11 @@ class ReminderPlanTest {
         assertTrue(AttentionProfile.of(emptyList(), 0).isEmpty)
     }
 
-    @Test fun listenerHealth() {
-        assertEquals(ListenerHealth.NO_ACCESS, ListenerHealth.check(false, null, now, now))
-        assertEquals(ListenerHealth.DISCONNECTED, ListenerHealth.check(true, false, now, now))
-        assertEquals(ListenerHealth.SILENT, ListenerHealth.check(true, true, now - 13 * HOUR, now))
-        assertEquals(ListenerHealth.OK, ListenerHealth.check(true, true, now - HOUR, now))
-        assertEquals(ListenerHealth.OK, ListenerHealth.check(true, null, null, now))
+    /** Superseded by Contract v4 Visibility (see VisibilityTest): silence never decides health any more. */
+    @Test fun silenceIsNotAHealthSignal() {
+        val v = com.riyo.app.domain.engine.Visibility
+        assertEquals(com.riyo.app.domain.engine.VisibilityState.OBSERVING, v.state(false, true, true, now - HOUR / 60, now))
+        assertTrue("12 h of silence is only low activity, internally", v.lowActivity(now - 13 * HOUR, now))
     }
 
     // ---------------------------------------------------------------- Accuracy check & noise kinds

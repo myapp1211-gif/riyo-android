@@ -6,10 +6,9 @@ import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.ShadeReaction
 
 /*
- * SEEN IN THE APP — for apps you keep in Riyo only, their notifications leave the phone's shade as they
- * arrive, so the app can no longer tell Riyo "read" by clearing its own notification. Android's usage
- * records can: you opened WhatsApp after the message came. That item is then seen (inferred, never
- * shown as "read"), and leaves Attention like anything handled at the source.
+ * APP VISITED — for apps whose notifications Riyo relays, Android's usage records say you spent a few seconds in
+ * the app after the item arrived. Contract v4 Decision 2: recorded as APP_VISITED, a fact only. It never changes
+ * the attention state, never teaches, and never reads as seen or read; it clears that app's BUNDLE relay entries.
  *
  * Conservative: only Riyo-only apps; only a real visit (a few seconds in the foreground, starting after
  * the message arrived); never anything that outlives its notification (a bill, a request, a security

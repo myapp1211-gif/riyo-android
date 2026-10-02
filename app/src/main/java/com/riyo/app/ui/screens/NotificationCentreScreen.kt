@@ -63,10 +63,15 @@ fun NotificationCentreScreen(nav: Nav) {
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val s by vm.state.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
+    val gaps by vm.gaps.collectAsStateWithLifecycle()
     val homeUi by home.ui.collectAsStateWithLifecycle()
     val prefs by settingsVm.settings.collectAsStateWithLifecycle()
     val priorityOffer by home.priorityOffer.collectAsStateWithLifecycle()
     val riyoOnlyOffer by home.riyoOnlyOffer.collectAsStateWithLifecycle()
+    // Contract v4 Decision 11: Riyo's suggestions live here only (not in Rules).
+    val learning: com.riyo.app.ui.LearningViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val prioritySuggestions by learning.prioritySuggestions.collectAsStateWithLifecycle()
+    val moveSuggestions by learning.suggestions.collectAsStateWithLifecycle()
     // The offer for a chat app is worked out from what you did (usage access); refreshed whenever you come here.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { home.reconcileSeen(); onPauseOrDispose { } }
     val context = LocalContext.current
@@ -136,8 +141,20 @@ fun NotificationCentreScreen(nav: Nav) {
 
         // SUGGESTIONS: what Riyo would change for you, one tap, always undoable. Never on Home.
         val shadeOffer = prefs?.autoClearNoise == false && "shade_offer" !in prefs?.noticedDeclined.orEmpty()
-        val suggestionCount = listOf(priorityOffer, riyoOnlyOffer != null, shadeOffer, homeUi.noticed != null, homeUi.noticed == null && homeUi.digestOffer != null).count { it }
+        val suggestionCount = listOf(priorityOffer, riyoOnlyOffer != null, shadeOffer, homeUi.noticed != null, homeUi.noticed == null && homeUi.digestOffer != null).count { it } +
+            prioritySuggestions.size + moveSuggestions.size
         if (suggestionCount > 0) item(key = "suggestions-label") { SrioLabel("Suggestions", "$suggestionCount") }
+        prioritySuggestions.forEach { p ->
+            item(key = "learned-priority-${p.packageName}|${p.key}") {
+                SuggestionCompact(p.question, p.appName, "Yes", onAccept = { learning.acceptPriority(p) }, onDecline = { learning.declinePriority(p) })
+            }
+        }
+        moveSuggestions.forEach { m ->
+            item(key = "learned-move-${m.packageName}|${m.toSpaceId}") {
+                SuggestionCompact(m.question, "Riyo noticed you keep moving these. Nothing changes unless you say so.", "Always do this",
+                    onAccept = { learning.accept(m) }, onDecline = { learning.decline(m) })
+            }
+        }
         if (priorityOffer) item(key = "priority-offer") {
             SuggestionCompact("Who should reach you at once?", "Riyo moves your notifications out of the shade and tells you about them. " +
                 "Tick the people and chats who should alert you right away; everyone else waits, bundled, one quiet line per app.",
@@ -185,13 +202,23 @@ fun NotificationCentreScreen(nav: Nav) {
             TextButton(onClick = { todayAll = true }) { Text("Show all ${view.today.size}", color = c.teal) }
         }
 
+        // Decision 9: when Riyo couldn't see (30 min or more). The interval only, never what was missed.
+        if (gaps.isNotEmpty()) {
+            item(key = "gaps-label") { SrioLabel("When Riyo couldn't see", "${gaps.size}") }
+            gaps.take(10).forEach { p ->
+                item(key = "gap${p.id}") {
+                    Text(com.riyo.app.domain.engine.Visibility.noticeText(p) { t -> latestTime(t) + " " + formatTime(t) }, style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                }
+            }
+        }
+
         // EXPLORE and CONTROL: existing screens, gathered.
         item(key = "explore") {
             SrioLabel("Riyo")
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 RiyoSettingsRow(RiyoGlyphs.History, c.deepTeal, "History", "Handled, expired and kept quietly") { nav.to(Routes.HISTORY) }
                 RiyoSettingsRow(RiyoGlyphs.Insight, c.teal, "What Riyo learned", "Your habits, the people you answer, and Forget") { nav.to(Routes.LEARNED) }
-                RiyoSettingsRow(RiyoGlyphs.Pattern, c.olive, "What Riyo kept away", "How much noise stayed out of your attention") { nav.to(Routes.INSIGHTS) }
             }
         }
         item(key = "control") {

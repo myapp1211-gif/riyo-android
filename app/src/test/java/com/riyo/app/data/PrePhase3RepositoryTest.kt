@@ -127,12 +127,14 @@ class PrePhase3RepositoryTest {
 
     // ---------------------------------------------------------------- Pinning as a learning signal
 
+    /** Contract v4 Decision 3: Pin = +2, counted apart from 👍. */
     @Test fun pinningTeachesAndUnpinningTakesItBack() = runBlocking {
         val id = f.ingest("com.whatsapp", "WhatsApp", "Priya", "See you at 6", sender = "Priya")
         f.repo.setPinned(id, true)
-        assertEquals(1, f.db.behavior().get("com.whatsapp", "Priya")?.useful)
+        assertEquals(1, f.db.behavior().get("com.whatsapp", "Priya")?.pinned)
+        assertEquals("not a 👍", 0, f.db.behavior().get("com.whatsapp", "Priya")?.useful)
         f.repo.setPinned(id, false)
-        assertEquals(0, f.db.behavior().get("com.whatsapp", "Priya")?.useful)
+        assertEquals(0, f.db.behavior().get("com.whatsapp", "Priya")?.pinned)
     }
 
     @Test fun learnedRuleOriginSurvivesInTheLog() = runBlocking {

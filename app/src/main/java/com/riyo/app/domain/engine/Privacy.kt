@@ -12,6 +12,12 @@ import com.riyo.app.domain.model.RiyoNotification
  */
 object PrivacyPresentationPolicy {
     const val DOT = "•"
+
+    /**
+     * Contract v4 Decision 10: "Hide names on Home". When on, every collapsed surface (Home, Spio, Centre, History)
+     * shows the app instead of a person, chat or number ("WhatsApp · 2 new messages"). Set from settings.
+     */
+    @Volatile var hideNames: Boolean = false
     private val URL = Regex("""(?i)\b(?:https?://|www\.)\S+""")
     private val EMAIL = Regex("""\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b""")
     private val UPI = Regex("""\b[A-Za-z0-9._-]{2,}@([A-Za-z]{2,})\b""")
@@ -45,7 +51,8 @@ object PrivacyPresentationPolicy {
     }
 
     /** Who / where it is from, safe for a collapsed card: a contact or group name as-is, a number masked. */
-    fun identity(n: RiyoNotification): String {
+    fun identity(n: RiyoNotification, hide: Boolean = hideNames): String {
+        if (hide) return n.appName
         val who = n.conversation?.takeIf { n.event?.type?.isFinancial != true && n.event?.type != EventType.OTP }?.name
             ?: n.sender?.takeIf { it.isNotBlank() && n.event?.type?.isFinancial != true && n.event?.type != EventType.OTP }
         return who?.let(::mask)?.ifBlank { null } ?: n.appName

@@ -307,12 +307,13 @@ fun stateLabel(item: RiyoNotification, now: Long): String? {
         return if (state == AttentionState.EXPIRED) "Code expired" else "One-time code · about $left min left"
     }
     return when (state) {
-        // Inferred from the original notification: say what Android reported, never "read".
-        AttentionState.HANDLED -> if (AttentionLifecycle.basis(item, now) == AttentionLifecycle.Basis.INFERRED)
-            com.riyo.app.domain.engine.SourceRemoval.note(item) else "Handled"
+        AttentionState.HANDLED -> "Handled"
+        // Ended by itself (Decision 4): a newer meaningful update, or its event finished.
+        AttentionState.EXPIRED -> item.instanceEnd?.label
         AttentionState.DISMISSED -> "Marked not important"
         // Captured and kept while a mode held it back; never a separate lifecycle state.
-        AttentionState.OPEN -> if (item.heldByMode) "Held back in ${item.modeAtArrival.label}" else null
+        // What happened to the original, as a fact (Decision 2): "Opened in App", "Cleared in notification shade".
+        AttentionState.OPEN -> AttentionLifecycle.disposition(item).label ?: if (item.heldByMode) "Held back in ${item.modeAtArrival.label}" else null
         else -> null
     }
 }

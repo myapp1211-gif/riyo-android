@@ -56,7 +56,17 @@ typealias Space = Category
  *   the user handling it, never a learning signal, never an event completing.
  */
 /** How a notification left the shade, or was seen. Stored by ordinal: only ever append. */
-enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK, CLEARED_BY_RIYO, SEEN_IN_APP, RELAYED_BY_RIYO }
+/** Stored by ordinal: append only. RELAY_DISMISSED = Riyo's relay swiped away (Contract v4 Decision 2). */
+enum class ShadeReaction { NONE, OPENED, DISMISSED, CLEARED_BY_APP, CLEARED_IN_BULK, CLEARED_BY_RIYO, SEEN_IN_APP, RELAYED_BY_RIYO, RELAY_DISMISSED }
+
+/**
+ * Contract v4 Decision 4: the only ways an attention instance ends. HANDLED and NOT_IMPORTANT are the stored state;
+ * EXPIRED comes from the clock; SUPERSEDED and EVENT_SETTLED are stored on the row. Passive actions never end one.
+ */
+enum class InstanceEnd(val label: String) {
+    HANDLED("Handled"), NOT_IMPORTANT("Not important"), SUPERSEDED("Replaced by a newer update"), EXPIRED("Expired"), EVENT_SETTLED("Finished");
+    companion object { fun of(ordinal: Int?) = ordinal?.let { entries.getOrNull(it) } }
+}
 
 /**
  * Where an item is in its attention life. Every stored notification has exactly one state.
@@ -188,6 +198,10 @@ data class RiyoNotification(
     val isGroupConversation: Boolean = false,
     /** v7: your label for the accuracy check (where it should have gone), or null. */
     val expectedLabel: AttentionLabel? = null,
+    /** Contract v4 Decision 4: the attention instance (id of its first row); null = its own row. */
+    val instanceId: Long? = null,
+    /** SUPERSEDED or EVENT_SETTLED when its instance ended by itself; null otherwise. */
+    val instanceEnd: InstanceEnd? = null,
 ) {
     val space: Space get() = category
 
@@ -309,6 +323,8 @@ data class BehaviorSnapshot(
     val dismissed: Int = 0,
     val useful: Int = 0,
     val notUseful: Int = 0,
-    /** Items the user marked ✓ Handled: acting on something means it mattered. */
+    /** Items marked ✓ Handled. Contract v4 Decision 3: a count only, never learning. */
     val handled: Int = 0,
+    /** Items pinned (Pin = +2). */
+    val pinned: Int = 0,
 )

@@ -10,7 +10,7 @@ import java.time.ZoneId
  * - LedgerEvent: one real-world event (a parcel, a ride, a trip, a payment, a meeting) with its
  *   latest stage, its app and its times. Never text, amounts, order numbers or names.
  * - SourceDay: for one source (a person, a chat or an app) on one day, how many notifications came
- *   and how many mattered (the user acted on them). The "worth it" ledger reads these.
+ *   and the explicit feedback on them (Contract v4 Decision 8: 👍/Pin and Not important/👎 only). Worth It reads these.
  * Pure merge logic; the repository stores the rows.
  */
 
@@ -38,7 +38,10 @@ data class SourceDay(
     val label: String,
     val isPerson: Boolean,
     val received: Int,
+    /** Explicit positives: 👍 or Pin. */
     val mattered: Int,
+    /** Explicit negatives: Not important or 👎. */
+    val notImportant: Int = 0,
 )
 
 object Ledger {
@@ -71,8 +74,12 @@ object Ledger {
         }
     }
 
-    /** Did the user act on it (opened, ✓, 👍, kept)? Same evidence as relevance learning. */
-    fun mattered(n: RiyoNotification, now: Long): Boolean = RelevanceModel.signal(n, now)?.let { (pos, neg) -> pos > neg } == true
+    /**
+     * Contract v4 Decision 8: explicit evidence only. Positive = 👍 or Pin; negative = Not important or 👎.
+     * Taps, swipes, clears, app visits, Handled and untouched items never count.
+     */
+    fun mattered(n: RiyoNotification): Boolean = n.feedback > 0 || n.isPinned
+    fun notImportant(n: RiyoNotification): Boolean = n.feedback < 0
 
     /**
      * Per source per day. A day that retention has partly removed must never shrink what was recorded,
@@ -81,15 +88,17 @@ object Ledger {
     fun sourceDays(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<SourceDay> =
         items.filter { !it.isDemo }.groupBy { Instant.ofEpochMilli(it.postedAt).atZone(zone).toLocalDate().toString() }
             .flatMap { (day, list) ->
-                list.groupBy { RelevanceModel.senderKey(it) ?: RelevanceModel.appKey(it) }.map { (key, ns) ->
+                // Contract v4 Decision 5: a sender or chat is kept only as a device-local salted hash; apps by package.
+                list.groupBy { RelevanceModel.senderKey(it)?.let { k -> com.riyo.app.data.local.IdHash.of(k) } ?: RelevanceModel.appKey(it) }.map { (key, ns) ->
                     val lead = ns.maxBy { it.postedAt }
-                    val person = key.startsWith("s:")
+                    val person = com.riyo.app.data.local.IdHash.isHashed(key)
                     SourceDay(day, key, lead.packageName, lead.appName,
-                        if (person) PrivacyPresentationPolicy.identity(lead) else lead.appName, person,
-                        ns.size, ns.count { mattered(it, now) })
+                        if (person) PrivacyPresentationPolicy.identity(lead, hide = false) else lead.appName, person,
+                        ns.size, ns.count { mattered(it) }, ns.count { notImportant(it) })
                 }
             }
 
     fun keep(stored: SourceDay?, fresh: SourceDay): SourceDay =
-        if (stored == null) fresh else fresh.copy(received = maxOf(stored.received, fresh.received), mattered = maxOf(stored.mattered, fresh.mattered))
+        if (stored == null) fresh else fresh.copy(received = maxOf(stored.received, fresh.received), mattered = maxOf(stored.mattered, fresh.mattered),
+            notImportant = maxOf(stored.notImportant, fresh.notImportant))
 }

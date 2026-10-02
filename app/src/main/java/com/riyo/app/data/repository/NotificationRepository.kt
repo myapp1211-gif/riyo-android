@@ -100,6 +100,8 @@ class NotificationRepository(
     private val shade: (Collection<String>) -> Unit = {},
     /** Riyo relay: refresh Riyo's own notifications for these apps after something was seen or handled. */
     private val relayRefresh: (Set<String>) -> Unit = {},
+    /** Contract v4 Decision 7: false when storage is in its error state (nothing is captured). */
+    private val captureAllowed: () -> Boolean = { true },
 ) {
     private val dao = db.notifications()
     private val ruleDao = db.rules()
@@ -157,9 +159,10 @@ class NotificationRepository(
 
     private suspend fun ingestLocked(raw: RawNotification, live: Boolean): IngestResult? {
         val prefs = settings.current()
+        if (!captureAllowed()) return null
         val rules = ruleDao.getAll().map { it.toDomain() }
         // Privacy gate first: nothing is written unless the policy says STORE.
-        when (IngestPolicy.decide(raw.packageName, prefs.processingEnabled, rules)) {
+        when (IngestPolicy.decide(raw.packageName, prefs.processingEnabled && !prefs.captureLocked, rules)) {
             IngestPolicy.Decision.STORE -> Unit
             // A bare count, no package name: lets validation see how much privacy choices hold back.
             IngestPolicy.Decision.SKIP_EXCLUDED_APP -> { count(raw) { incIgnoredByPolicy(it) }; return null }
@@ -224,9 +227,39 @@ class NotificationRepository(
                 }
             }
         }
+        linkInstance(id)
         if (!raw.isDemo && LearningBoundary.allows(raw.packageName, raw.appName, raw.title, raw.text)) bumpBehavior(raw.packageName, raw.sender, raw.appName, raw.conversation?.takeIf { it.isGroup }?.behaviorKey) { copy(posted = posted + 1) }
         count(raw) { incCaptured(it) }
         return IngestResult(id, processed.priority.level)
+    }
+
+    /**
+     * Contract v4 Decision 4: put the new row [id] in its attention instance. A new instance, or the same one updated in
+     * place; a meaningful transition supersedes the earlier instance; a completion settles the event (History only).
+     */
+    private suspend fun linkInstance(id: Long) {
+        val n = dao.getById(id)?.toDomain() ?: return
+        val now = n.postedAt                                    // judged as of the signal itself
+        val recent = dao.getSince(n.postedAt - 2 * DAY).map { it.toDomain() }.filter { it.id != id && it.postedAt <= n.postedAt }
+        val threads = EventThreads.link(recent + n)
+        val thread = recent.filter { com.riyo.app.domain.engine.Instances.sameThread(it, n, threads) }
+        val prev = thread.maxByOrNull { it.postedAt }
+        fun openMembers(of: Long) = thread.filter { com.riyo.app.domain.engine.Instances.idOf(it) == of && !it.isPinned &&
+            com.riyo.app.domain.engine.AttentionLifecycle.endReason(it, now) == null }.map { it.id }
+        when (com.riyo.app.domain.engine.Instances.decide(prev, n, now)) {
+            com.riyo.app.domain.engine.Transition.NONE -> Unit                                       // a promotion: no instance
+            com.riyo.app.domain.engine.Transition.SETTLES -> {
+                val open = thread.filter { !it.isPinned && com.riyo.app.domain.engine.AttentionLifecycle.endReason(it, now) == null }.map { it.id }
+                dao.setInstanceEnd(open + id, com.riyo.app.domain.model.InstanceEnd.EVENT_SETTLED.ordinal)
+                dao.setInstance(id, id)
+            }
+            com.riyo.app.domain.engine.Transition.MEANINGFUL -> {
+                dao.setInstanceEnd(openMembers(com.riyo.app.domain.engine.Instances.idOf(prev!!)), com.riyo.app.domain.model.InstanceEnd.SUPERSEDED.ordinal)
+                dao.setInstance(id, id)
+            }
+            com.riyo.app.domain.engine.Transition.NEW -> dao.setInstance(id, id)
+            com.riyo.app.domain.engine.Transition.IN_PLACE -> dao.setInstance(id, com.riyo.app.domain.engine.Instances.idOf(prev!!))
+        }
     }
 
     /** A mode switch happened (counted for diagnostics only; nothing else changes). */
@@ -271,9 +304,8 @@ class NotificationRepository(
 
     /**
      * The original notification left the shade, for the reason Android gave ([SourceRemoval.observe]).
-     * Every row of it still in the shade is marked (a chat's earlier messages share its key), which is
-     * what lets an ordinary item leave Attention as an inferred HANDLED; the stored state is untouched.
-     * Only a tap or a swipe on this one notification teaches Riyo.
+     * Every row of it still in the shade gets the disposition (a chat's earlier messages share its key). Contract v4
+     * Decision 2: the stored state is never touched, and only a tap teaches (+0.5 relevance, opened +1).
      */
     suspend fun recordSourceRemoved(key: String, reaction: ShadeReaction) {
         if (reaction == ShadeReaction.NONE) return
@@ -281,7 +313,7 @@ class NotificationRepository(
         val changed = dao.markShadeReaction(key, reaction.ordinal, System.currentTimeMillis())
         if (changed == 0 || entity.isDemo || !SourceRemoval.teaches(reaction)) return
         if (entity.learnable()) bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
-            if (reaction == ShadeReaction.OPENED) copy(opened = opened + 1) else copy(dismissed = dismissed + 1)
+            copy(opened = opened + 1)
         }
     }
 
@@ -329,17 +361,19 @@ class NotificationRepository(
     }
 
     /**
-     * Riyo-only apps: you opened the app after a message arrived, so it is seen (inferred from Android's usage
-     * records; never "read"). It leaves Attention like anything handled at its source. Returns how many.
+     * Relayed apps: you spent at least a few seconds in the app after it arrived (Android's usage records). Contract v4
+     * Decision 2: APP_VISITED, a fact only: no state or prominence change and no learning. Its BUNDLE relay entries go;
+     * ALERTs stay until acted on, tapped, swiped, settled or expired. Returns how many.
      */
     suspend fun reconcileSeenInApp(sessions: List<com.riyo.app.domain.behaviour.UsageSession>, now: Long = System.currentTimeMillis()): Int {
         val s = settings.current()
-        if ((!s.relayAll && s.riyoOnlyApps.isEmpty()) || sessions.isEmpty()) return 0
+        if (s.riyoOnlyApps.isEmpty() || sessions.isEmpty()) return 0
         val recent = dao.getSince(now - 2 * DAY).map { it.toDomain() }
         // Apps whose notifications no longer show on the phone: the ones you chose, and (relay all) any app Riyo relayed.
-        val apps = s.riyoOnlyApps + (if (s.relayAll) recent.filter { it.reaction == ShadeReaction.RELAYED_BY_RIYO }.map { it.packageName } else emptyList())
+        val apps = s.riyoOnlyApps
         val seen = com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, apps)
         val changed = seen.entries.sumOf { (id, at) -> dao.markSeenById(id, ShadeReaction.SEEN_IN_APP.ordinal, at) }
+        markRelayRemoved(seen.keys.mapNotNull { dao.getById(it) }.filter { it.relayState == RELAY_POSTED }.map { it.id })
         if (changed > 0) relayChanged(seen.keys)
         return changed
     }
@@ -347,57 +381,70 @@ class NotificationRepository(
 
     // ── Riyo relay (docs/RIYO_RELAY_ALGORITHM.md). Changes where a notification is shown, never how it ranks. ──
 
-    /** The relay covers [pkg]: every app with "Relay all", else the apps you send straight to Riyo. */
-    suspend fun relayCovers(pkg: String): Boolean = settings.current().let { it.relayAll || pkg in it.riyoOnlyApps }
+    /** Contract v4 Decision 1: relay is per app, only for apps the user enabled. */
+    suspend fun relayCovers(pkg: String): Boolean = pkg in settings.current().riyoOnlyApps
 
     /**
-     * §2: what to do with stored item [id] that just arrived. [canNotify] = Riyo can post its own notifications;
+     * What to do with stored item [id] that just arrived. [canNotify] = Riyo can post its own notifications;
      * [limits] gives (alerts this hour, when this chat last alerted). Null when the item is gone.
      */
     suspend fun relayDecision(
         id: Long, androidCategory: String?, ongoing: Boolean, canNotify: Boolean,
         limits: (RiyoNotification) -> Pair<Int, Long?> = { 0 to null },
+        now: Long = System.currentTimeMillis(),
     ): Pair<RiyoNotification, com.riyo.app.domain.engine.RelayDecision>? {
         val s = settings.current()
         val e = dao.getById(id) ?: return null
         val n = e.toDomain()
-        val covered = s.relayAll || n.packageName in s.riyoOnlyApps
+        val covered = n.packageName in s.riyoOnlyApps
         // Cancelling a notification takes every message showing under it: never when one of them is protected.
         val shares = covered && dao.inShadeByKey(e.sbnKey).any { it.id != id &&
             com.riyo.app.domain.behaviour.HoldProtection.isProtected(it.toDomain(), it.androidCategory) }
+        // ALERT only for what Riyo itself surfaces as NOW: the planner's NOW, open, and not held by the current mode.
+        val surfacedNow = com.riyo.app.domain.engine.AttentionPlanner.isOpen(n, now) && com.riyo.app.domain.engine.AttentionPlanner.bucket(n, now) == com.riyo.app.domain.engine.AttentionBucket.NOW &&
+            com.riyo.app.domain.engine.ModePolicy.decide(n, s.mode, now).treatment == com.riyo.app.domain.engine.ModeTreatment.SURFACE
         val (alerts, lastForChat) = limits(n)
         val c = com.riyo.app.domain.engine.RelayContext(
-            relayAll = s.relayAll, apps = s.riyoOnlyApps, missedCalls = s.relayMissedCalls, canNotify = canNotify,
+            apps = s.riyoOnlyApps, missedCalls = s.relayMissedCalls, canNotify = canNotify,
             mode = s.mode.mode, rules = if (covered) ruleDao.getAll().map { it.toDomain() } else emptyList(),
             androidCategory = androidCategory, ongoing = ongoing, sharesWithProtected = shares,
-            alertsThisHour = alerts, lastAlertForChatAt = lastForChat,
+            // Decision 1 + 4: an in-place update of an instance a relay is still presenting is never presented again.
+            surfacedNow = surfacedNow, alreadyRelayed = e.relayState != RELAY_NONE || (covered && dao.getSince(n.postedAt - 2 * DAY).any {
+                it.id != id && (it.instanceId ?: it.id) == com.riyo.app.domain.engine.Instances.idOf(n) && (it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT) }),
+            alertsThisHour = alerts, lastAlertForChatAt = lastForChat, now = now,
         )
         return n to com.riyo.app.domain.engine.RelayPolicy.decide(n, c)
     }
 
     /**
-     * §4 step 3: every row still showing under [key] becomes RELAYED_BY_RIYO (it is about to leave the shade, and
-     * Riyo's own notification now carries it). Returns the ids, so a failed post can put them back ([unmarkRelayed]).
+     * Every row still showing under [key] is now presented by Riyo's relay (it is about to leave the shade). Returns the
+     * ids, so a post that is not confirmed can put them back ([unmarkRelayed]).
      */
-    suspend fun markRelayed(key: String, now: Long = System.currentTimeMillis()): List<Long> {
-        val ids = dao.inShadeByKey(key).map { it.id }
-        if (ids.isNotEmpty()) dao.markShadeReaction(key, ShadeReaction.RELAYED_BY_RIYO.ordinal, now)
+    suspend fun markRelayed(key: String, now: Long = System.currentTimeMillis(), alert: Boolean = false): List<Long> {
+        val ids = dao.inShadeByKey(key).filter { it.relayState == RELAY_NONE }.map { it.id }
+        if (ids.isNotEmpty()) { dao.markShadeReaction(key, ShadeReaction.RELAYED_BY_RIYO.ordinal, now); dao.setRelayState(ids, if (alert) RELAY_ALERT else RELAY_POSTED) }
         return ids
     }
 
-    /** Riyo couldn't post: the original stays in the shade, so these are back to "still there". */
-    suspend fun unmarkRelayed(ids: List<Long>) = ids.forEach { dao.restoreToShade(it) }
+    /** The relay was not confirmed: the original stays in the shade, as it was. */
+    suspend fun unmarkRelayed(ids: List<Long>) { ids.forEach { dao.restoreToShade(it) }; if (ids.isNotEmpty()) dao.setRelayState(ids, RELAY_NONE) }
+
+    /** The relay for these instances is gone (tapped, swiped, dealt with, expired): never re-posted (Decision 1). */
+    suspend fun markRelayRemoved(ids: Collection<Long>) { if (ids.isNotEmpty()) dao.setRelayState(ids.toList(), RELAY_REMOVED) }
 
     /**
-     * What Riyo's notifications for [pkg] show: relayed, still open in Attention, not yet seen or opened in Riyo,
-     * and not quiet (noise waits in Riyo and the summary). Most recent first.
+     * What Riyo's relay for [pkg] presents: posted and not removed, still OPEN, not kept quiet. Most recent first.
+     * Anything posted that no longer qualifies is marked removed, so it can never come back.
      */
-    suspend fun relayWaiting(pkg: String, now: Long = System.currentTimeMillis()): List<RiyoNotification> =
-        dao.getByPackageSince(pkg, now - 2 * DAY).map { it.toDomain() }.filter {
-            it.reaction == ShadeReaction.RELAYED_BY_RIYO && !it.isDemo && !it.isRead &&
-                AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN &&
+    suspend fun relayWaiting(pkg: String, now: Long = System.currentTimeMillis()): List<RiyoNotification> {
+        val posted = dao.relayPosted(pkg).map { it.toDomain() }
+        val (keep, gone) = posted.partition {
+            !it.isDemo && !it.isRead && AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN &&
                 (!com.riyo.app.domain.engine.RelayPolicy.isQuiet(it) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(it, null))
-        }.sortedByDescending { it.postedAt }
+        }
+        markRelayRemoved(gone.map { it.id })
+        return keep.sortedByDescending { it.postedAt }
+    }
 
     /** Something relayed still waits in Riyo's notifications (the seen-in-app watcher runs only then). */
     suspend fun hasRelayWaiting(now: Long = System.currentTimeMillis()): Boolean =
@@ -408,12 +455,18 @@ class NotificationRepository(
         keys.filter { k -> dao.latestByKey(k)?.let { it.shadeReaction == ShadeReaction.RELAYED_BY_RIYO.ordinal } == true }
 
     /**
-     * You tapped (OPENED) or swiped away (DISMISSED) Riyo's notification carrying [ids]: the same as doing that to the
-     * originals in the shade, so they leave Attention as an inferred HANDLED. Only what still waited is touched.
+     * You tapped (OPENED) or swiped away (DISMISSED) Riyo's notification carrying [ids]. Contract v4 Decision 2: a tap is
+     * SOURCE_OPENED (as tapping the original, and it teaches the same +0.5); a swipe is RELAY_DISMISSED (teaches nothing).
+     * Neither changes the attention state. Only what still waited is touched.
      */
     suspend fun reactedToRelay(pkg: String, ids: Collection<Long>, reaction: ShadeReaction, now: Long = System.currentTimeMillis()) {
         val waiting = relayWaiting(pkg, now).map { it.id }.toSet()
-        ids.filter { it in waiting }.forEach { dao.markSeenById(it, reaction.ordinal, now) }
+        val acted = ids.filter { it in waiting }
+        val stored = if (reaction == ShadeReaction.DISMISSED) ShadeReaction.RELAY_DISMISSED else reaction
+        acted.forEach { dao.markSeenById(it, stored.ordinal, now) }
+        if (stored == ShadeReaction.OPENED) acted.mapNotNull { dao.getById(it) }.filter { !it.isDemo && it.learnable() }
+            .distinctBy { it.packageName to it.sender }.forEach { e -> bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(opened = opened + 1) } }
+        markRelayRemoved(acted)                                   // Decision 1: never re-posted for these instances
         relayRefresh(setOf(pkg))
     }
 
@@ -421,7 +474,7 @@ class NotificationRepository(
     private suspend fun relayChanged(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         val s = settings.current()
-        if (!s.relayAll && s.riyoOnlyApps.isEmpty()) return
+        if (s.riyoOnlyApps.isEmpty()) return
         val pkgs = ids.mapNotNull { dao.getById(it) }.filter { it.shadeReaction != ShadeReaction.NONE.ordinal }.map { it.packageName }.toSet()
         if (pkgs.isNotEmpty()) runCatching { relayRefresh(pkgs) }
     }
@@ -473,8 +526,7 @@ class NotificationRepository(
     suspend fun markOpened(id: Long) {
         val e = dao.getById(id) ?: return
         if (e.isRead) return
-        dao.markRead(id)
-        if (!e.isDemo && e.learnable()) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(opened = opened + 1) }
+        dao.markRead(id)                         // opening it in Riyo teaches nothing (Contract v4 Decision 3)
         relayChanged(listOf(id))
     }
 
@@ -509,10 +561,10 @@ class NotificationRepository(
             applyAction(it, AttentionAction.REOPEN)
             countOverrideIfHeld(it)
         }
-        // Learning: keeping something in Attention says it mattered (and un-keeping takes that back).
+        // Learning: Pin = +2 (Contract v4 Decision 3), its own count; un-pinning takes it back.
         if (before.isPinned != pinned && !before.isDemo) {
             bumpBehavior(before.packageName, before.sender, before.appName, before.convKey()) {
-                copy(useful = (useful + if (pinned) 1 else -1).coerceAtLeast(0))
+                copy(pinned = (this.pinned + if (pinned) 1 else -1).coerceAtLeast(0))
             }
             rescore(dao.getByPackageSince(before.packageName, 0))
         }
@@ -527,33 +579,27 @@ class NotificationRepository(
     }
 
     /**
-     * ✓ The user dealt with it. It leaves Attention and stays in History. Acting on something is
-     * a (light) sign it mattered, so it counts towards learning for this app/sender.
+     * ✓ The user dealt with this instance: it ends, its relay goes, it stays in History. Contract v4 Decision 3: it
+     * teaches nothing. Decision 4: only something Riyo surfaced is an instance; a kept-quiet item cannot be Handled.
      */
     suspend fun markHandled(id: Long) {
         val e = dao.getById(id) ?: return
-        if (applyAction(e, AttentionAction.HANDLE) && !e.isDemo) {
-            if (e.learnable()) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = handled + 1) }
-            rescore(dao.getByPackageSince(e.packageName, 0))
-        }
+        if (e.toDomain().keptQuiet()) return
+        applyAction(e, AttentionAction.HANDLE)
         tidyHandled(listOf(id))
         relayChanged(listOf(id))
     }
 
     /**
-     * ✓ Handled on a THREAD: every active notification in it becomes HANDLED (the normal lifecycle,
-     * no thread state), and learning counts it once, as one thing you dealt with.
+     * ✓ Handled on a THREAD: every active notification in it becomes HANDLED (the normal lifecycle, no thread state).
+     * Contract v4 Decision 3: it teaches nothing.
      */
     suspend fun markThreadHandled(ids: List<Long>) {
         val entities = ids.mapNotNull { dao.getById(it) }
+        if (entities.all { it.toDomain().keptQuiet() }) return                   // kept quiet: not an instance (Decision 4)
         val changed = entities.filter { applyAction(it, AttentionAction.HANDLE) }
         tidyHandled(changed.map { it.id })
         relayChanged(ids)
-        val lead = changed.maxByOrNull { it.postedAt } ?: return
-        if (!lead.isDemo) {
-            if (lead.learnable()) bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = handled + 1) }
-            rescore(dao.getByPackageSince(lead.packageName, 0))
-        }
     }
 
     /** "Not important" on a THREAD: every active notification in it is dismissed; learning counts it once. */
@@ -564,27 +610,16 @@ class NotificationRepository(
         relayChanged(ids)
     }
 
-    /** Undo a thread action: reopen them all (undoing ✓ takes back its one learning signal). */
+    /** Undo a thread action: reopen them all. */
     suspend fun reopenThread(ids: List<Long>) {
-        val entities = ids.mapNotNull { dao.getById(it) }
-        val wasHandled = entities.filter { AttentionState.fromStored(it.attentionState) == AttentionState.HANDLED }
-        entities.forEach { applyAction(it, AttentionAction.REOPEN) }
+        ids.mapNotNull { dao.getById(it) }.forEach { applyAction(it, AttentionAction.REOPEN) }
         relayChanged(ids)
-        val lead = wasHandled.maxByOrNull { it.postedAt } ?: return
-        if (!lead.isDemo) {
-            if (lead.learnable()) bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
-            rescore(dao.getByPackageSince(lead.packageName, 0))
-        }
     }
 
-    /** Undo ✓ or "Not important". Undoing ✓ also takes back its learning signal. */
+    /** Undo ✓ or "Not important" (✓ taught nothing, so there is nothing to take back). */
     suspend fun reopen(id: Long) {
         val e = dao.getById(id) ?: return
-        val wasHandled = AttentionState.fromStored(e.attentionState) == AttentionState.HANDLED
-        if (applyAction(e, AttentionAction.REOPEN) && wasHandled && !e.isDemo) {
-            if (e.learnable()) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
-            rescore(dao.getByPackageSince(e.packageName, 0))
-        }
+        applyAction(e, AttentionAction.REOPEN)
     }
 
     /** Applies a lifecycle action only if [AttentionLifecycle] allows it from the current state. */
@@ -985,9 +1020,10 @@ class NotificationRepository(
     suspend fun deleteAllHistory() {
         dao.deleteAll()
         reminderDao.deleteAll()
-        // What notifications meant goes with them: the ledger is history too.
+        // Decision 6: content, identifiers, per-sender rows, the event ledger and Lio candidate evidence. Per-app counts (B) stay.
         db.ledger().clearEvents()
-        db.ledger().clearSourceDays()
+        db.ledger().clearPersonDays()
+        db.lio().clearCandidates()
     }
 
     /** "Forget this": what Riyo learned about one person or chat in one app (counts only) is gone; it starts again from zero. */
@@ -1122,6 +1158,11 @@ class NotificationRepository(
         const val DAY = 24 * HOUR
         /** A re-post with the same key and content within this long is the same item. */
         const val REPOST_WINDOW = 6 * HOUR
+        const val RELAY_NONE = 0
+        const val RELAY_POSTED = 1
+        const val RELAY_REMOVED = 2
+        /** Presented as an ALERT: an app visit does not clear it (Contract v4 Decision 2). */
+        const val RELAY_ALERT = 3
         /** Taken down by its app and put straight back within this long = never really left. */
         const val CHURN_WINDOW = 10_000L
         const val STATS_DAYS = 90L
@@ -1155,7 +1196,7 @@ private fun NotificationEntity.toEvent(): ExtractedEvent? {
 /** Inside the privacy learning boundary (docs/RIYO_PRIVACY_LEARNING_BOUNDARY.md): implicit signals may teach Riyo. */
 private fun NotificationEntity.learnable() = LearningBoundary.allows(packageName, appName, title, text)
 
-private fun BehaviorEntity.toSnapshot() = BehaviorSnapshot(posted, opened, dismissed, useful, notUseful, handled)
+private fun BehaviorEntity.toSnapshot() = BehaviorSnapshot(posted, opened, dismissed, useful, notUseful, handled, pinned)
 
 private fun NotificationEntity.toRaw() = RawNotification(
     key = sbnKey, packageName = packageName, appName = appName, title = title, text = text,
@@ -1191,6 +1232,8 @@ fun NotificationEntity.toDomain() = RiyoNotification(
     heldByMode = heldByMode,
     isGroupConversation = isGroupConversation,
     expectedLabel = com.riyo.app.domain.model.AttentionLabel.fromName(expectedLabel),
+    instanceId = instanceId,
+    instanceEnd = com.riyo.app.domain.model.InstanceEnd.of(instanceEnd),
 )
 
 /** Default Spaces are stored by name; custom Spaces by "custom:<uuid>" in the same TEXT columns. */
@@ -1232,3 +1275,6 @@ internal fun BehaviorEntity.decayed(now: Long): BehaviorEntity {
     fun Int.fade() = (this * f).toInt()
     return copy(posted = posted.fade(), opened = opened.fade(), dismissed = dismissed.fade(), handled = handled.fade())
 }
+
+/** Contract v4 Decision 4: held quietly (low or filtered, not pinned) is not an attention instance and cannot be Handled. */
+private fun RiyoNotification.keptQuiet(): Boolean = level.isFiltered && !isPinned

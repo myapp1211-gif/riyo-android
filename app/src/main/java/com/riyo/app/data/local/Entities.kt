@@ -78,6 +78,12 @@ data class NotificationEntity(
 
     // ---- v5: attention mode when it arrived, and whether that mode held it back (quiet or later).
     // Used for "While you were in Focus" and "waiting quietly"; the stored priority is unaffected. ----
+    /** Contract v4 Decision 1: 0 never relayed, 1 in a relay bundle, 3 a relay alert, 2 relay removed (never re-posted for this instance). */
+    @ColumnInfo(defaultValue = "0") val relayState: Int = 0,
+    /** Contract v4 Decision 4: the attention instance this row belongs to (the id of its first row); null = its own, or none (promotional). */
+    val instanceId: Long? = null,
+    /** Contract v4 Decision 4: how its instance ended by itself ([com.riyo.app.domain.engine.InstanceEnd] ordinal): superseded or event settled. */
+    val instanceEnd: Int? = null,
     @ColumnInfo(defaultValue = "NORMAL") val modeAtArrival: String = "NORMAL",
     @ColumnInfo(defaultValue = "0") val heldByMode: Boolean = false,
 
@@ -210,13 +216,15 @@ data class BehaviorEntity(
     val useful: Int = 0,
     val notUseful: Int = 0,
     val updatedAt: Long = 0,
-    /** v3: items the user marked ✓ Handled (acting on something = it mattered). */
+    /** v3: items marked ✓ Handled. Contract v4 Decision 3: a count only; it teaches nothing. */
     @ColumnInfo(defaultValue = "0") val handled: Int = 0,
     /**
      * v6: the answer to "Treat <person/conversation> as important?". 0 = not asked, 1 = yes (a
      * LEARNED Prioritize rule was created), 2 = no (don't ask again). Only a yes creates a rule.
      */
     @ColumnInfo(defaultValue = "0") val suggestion: Int = 0,
+    /** Contract v4 Decision 3: items pinned (Pin = +2, separate from 👍 = +3). */
+    @ColumnInfo(defaultValue = "0") val pinned: Int = 0,
 )
 
 // ---- v8 (Phase 3A, Behaviour): measured phone use. Package names and timestamps only, never content.
@@ -371,7 +379,7 @@ data class LedgerEventEntity(
     val memberIds: String,
 )
 
-/** Phase 5A: per source per day, how many notifications came and how many mattered. Counts only. */
+/** Phase 5A: per source per day, how many notifications came and the explicit feedback on them (Contract v4 Decision 8). Counts only. */
 @Entity(tableName = "source_days", primaryKeys = ["day", "source"])
 data class SourceDayEntity(
     val day: String,
@@ -381,8 +389,11 @@ data class SourceDayEntity(
     val label: String,
     val isPerson: Boolean,
     val received: Int,
+    /** Explicit positives only: 👍 or Pin. */
     val mattered: Int,
     val updatedAt: Long,
+    /** Explicit negatives only: Not important or 👎. */
+    @ColumnInfo(defaultValue = "0") val notImportant: Int = 0,
 )
 
 /** Life Tree: one aggregated day (no content). Kept as long as Behaviour history. */
@@ -529,4 +540,26 @@ data class LioMemoryEntity(
     val updatedAt: Long,
     /** v16: what a moment you logged meant (MomentMeaning name); null for answered questions. */
     @androidx.room.ColumnInfo(defaultValue = "NULL") val meaning: String? = null,
+)
+
+/** Contract v4 (Decision 9): the listener's last confirmed sign of life (single row, id 1). Content-free. */
+@Entity(tableName = "liveness")
+data class LivenessEntity(
+    @PrimaryKey val id: Int = 1,
+    val lastAliveAt: Long,
+    val connected: Boolean,
+    val updatedAt: Long,
+)
+
+/** Contract v4 (Decision 9): an unobserved interval. Content-free: times, a reason code, and what was shown. */
+@Entity(tableName = "blind_periods", indices = [Index("start")])
+data class BlindPeriodEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val start: Long,
+    val end: Long?,
+    val reason: String,
+    val notified: Boolean = false,
+    val noticeSeen: Boolean = false,
+    val noticeDismissed: Boolean = false,
+    val suppressed: Boolean = false,
 )

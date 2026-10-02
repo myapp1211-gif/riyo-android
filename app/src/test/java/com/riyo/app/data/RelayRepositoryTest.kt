@@ -40,7 +40,7 @@ class RelayRepositoryTest {
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RiyoDatabase::class.java).allowMainThreadQueries().build()
-        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, relayAll = relayAll) },
+        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, riyoOnlyApps = if (relayAll) setOf(wa) else emptySet()) },
             processor = NotificationProcessor(extractor = RuleBasedEventExtractor(ZoneId.of("Asia/Kolkata"))),
             relayRefresh = { refreshed += it })
     }
@@ -91,12 +91,13 @@ class RelayRepositoryTest {
         val r = msg("k2", "Ravi", "Call me when free", ago = 30_000L)
         repo.markRelayed("k1"); repo.markRelayed("k2")
         repo.reactedToRelay(wa, listOf(a), ShadeReaction.OPENED)
-        assertEquals(ShadeReaction.OPENED, repo.get(a)!!.reaction)
-        assertEquals(AttentionState.HANDLED, AttentionLifecycle.effectiveState(repo.get(a)!!, now))
+        assertEquals("SOURCE_OPENED via the relay", ShadeReaction.OPENED, repo.get(a)!!.reaction)
+        assertEquals("Contract v4 Decision 2: never handled", AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(a)!!, now))
         assertEquals(listOf(r), repo.relayWaiting(wa).map { it.id })
-        // Swiping the bundle away: like swiping the originals; it doesn't come back.
+        // Swiping the bundle away: RELAY_DISMISSED; it doesn't come back, and it is not handled either.
         repo.reactedToRelay(wa, listOf(r, a), ShadeReaction.DISMISSED)
-        assertEquals(ShadeReaction.DISMISSED, repo.get(r)!!.reaction)
+        assertEquals(ShadeReaction.RELAY_DISMISSED, repo.get(r)!!.reaction)
+        assertEquals(AttentionState.OPEN, repo.get(r)!!.state)
         assertEquals("only what still waited is touched", ShadeReaction.OPENED, repo.get(a)!!.reaction)
         assertTrue(repo.relayWaiting(wa).isEmpty())
     }
@@ -111,10 +112,10 @@ class RelayRepositoryTest {
     @Test fun anAppRepostingWhatRiyoRelayed_isTakenAwayQuietly() = runBlocking {
         val id = msg("k1", "Asha", "Dinner at 8?")
         repo.markRelayed("k1")
-        // Same key, same content → same row (dedupe); the decision is QUIET: no second ping.
+        // Same key, same content → same row (dedupe); the decision is ALREADY_RELAYED: no second ping.
         val again = msg("k1", "Asha", "Dinner at 8?")
         assertEquals(id, again)
-        assertEquals(RelayKind.QUIET, repo.relayDecision(again, "msg", false, canNotify = true)!!.second.kind)
+        assertEquals(RelayKind.ALREADY_RELAYED, repo.relayDecision(again, "msg", false, canNotify = true)!!.second.kind)
         assertTrue(repo.relayedStillShowing(listOf("k1", "other")) == listOf("k1"))
     }
 
@@ -132,10 +133,13 @@ class RelayRepositoryTest {
         val rules = db.rules().getAll()
         assertEquals(2, rules.count { it.action == RuleAction.PRIORITIZE.name })
         assertTrue(repo.priorityCandidates().all { it.priority })
+        // v4 Decision 1: a tick alone never alerts. ALERT only when Riyo surfaces the item as NOW (or the safety floor).
         val fresh = msg("a9", "Asha", "Are you home?", ago = 10_000L)
-        assertEquals(RelayKind.ALERT, repo.relayDecision(fresh, "msg", false, canNotify = true)!!.second.kind)
         val inGroup = msg("g2", "Mom", "Dinner's ready", group = "Family", ago = 5_000L)
-        assertEquals(RelayKind.ALERT, repo.relayDecision(inGroup, "msg", false, canNotify = true)!!.second.kind)
+        for (id in listOf(fresh, inGroup)) {
+            val d = repo.relayDecision(id, "msg", false, canNotify = true)!!.second
+            assertTrue(d.toString(), d.kind == RelayKind.BUNDLE || (d.kind == RelayKind.ALERT && d.reason == "in Now"))
+        }
         // Untick: back to bundled.
         repo.setPriority(asha.copy(priority = true), false)
         assertEquals(RelayKind.BUNDLE, repo.relayDecision(msg("a10", "Asha", "ok", ago = 1_000L), "msg", false, canNotify = true)!!.second.kind)

@@ -35,26 +35,3 @@ data class AttentionProfile(
         }
     }
 }
-
-/** Is Riyo actually receiving notifications? Android can quietly disconnect a listener. */
-enum class ListenerHealth(val title: String, val detail: String) {
-    OK("", ""),
-    NO_ACCESS("Riyo can't see notifications", "Notification access is off."),
-    DISCONNECTED("Riyo isn't receiving notifications", "Android disconnected Riyo's notification access. Reconnect to resume."),
-    SILENT("Nothing new for a while", "Riyo hasn't received a notification for several hours. If that's unexpected, reconnect.");
-
-    companion object {
-        const val SILENT_MS = 12 * 60 * 60_000L
-
-        /**
-         * @param connected the listener reported it is connected in this process (null = unknown yet)
-         * @param lastCapturedAt the newest stored notification, or null when there is none yet
-         */
-        fun check(accessGranted: Boolean, connected: Boolean?, lastCapturedAt: Long?, now: Long): ListenerHealth = when {
-            !accessGranted -> NO_ACCESS
-            connected == false -> DISCONNECTED
-            lastCapturedAt != null && now - lastCapturedAt > SILENT_MS -> SILENT
-            else -> OK
-        }
-    }
-}

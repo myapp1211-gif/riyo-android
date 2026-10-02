@@ -35,9 +35,11 @@ class WorthItViewModel(private val c: AppContainer) : ViewModel() {
             else c.repository.addRule(RuleScope.APP, action, label = row.appName, packageName = row.packageName, origin = RuleOrigin.LEARNED)
             return@launch
         }
-        val n = c.repository.observeAll().first().lastOrNull { RelevanceModel.senderKey(it) == row.source }
-        val group = n?.conversation?.takeIf { it.isGroup }?.name
-        val who = group ?: n?.sender ?: row.source.substringAfter("s:${row.packageName}:")
+        // Person sources are hashed (Decision 5): find the person among what Riyo still holds; never decode the key.
+        val n = c.repository.observeAll().first().lastOrNull { RelevanceModel.senderKey(it)?.let(com.riyo.app.data.local.IdHash::of) == row.source }
+            ?: return@launch
+        val group = n.conversation?.takeIf { it.isGroup }?.name
+        val who = group ?: n.sender ?: return@launch
         c.repository.setAttentionFor(if (group != null) RuleScope.CONVERSATION else RuleScope.SENDER, row.packageName, row.appName, who, action)
     }
 }

@@ -88,7 +88,7 @@ import kotlin.math.sin
 
 /*
  * THE DIGITAL LIFE ORBIT — your areas around one quiet core. Size is how much happened; glow is how
- * alive it is now; a warm ring is something that needs you; quiet areas sit dim and still. Touch an
+ * alive it is now; quiet areas sit dim and still. Touch an
  * area (or drag across the orbit) and it comes forward while the rest recede. Every node comes from
  * the real counts; nothing pulses that isn't happening.
  */
@@ -116,7 +116,7 @@ internal fun DigitalOrbit(nodes: List<AreaNode>, focus: String?, onFocus: (Strin
     val grow by animateFloatAsState(if (started) 1f else 0f, tween(1200, easing = FastOutSlowInEasing), label = "orbit")
     LaunchedEffect(Unit) { started = true }
     // Motion only where something is happening: an attention ring breathes, active nodes glow softly. All still otherwise.
-    val anyAlive = shown.any { it.state == AreaState.ATTENTION || it.state == AreaState.ACTIVE }
+    val anyAlive = shown.any { it.state == AreaState.ACTIVE }
     val breath = if (still || !anyAlive) remember { mutableStateOf(0.5f) } else rememberInfiniteTransition(label = "alive")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Reverse), label = "breath")
     val pickNow by rememberUpdatedState(onFocus)
@@ -144,13 +144,13 @@ internal fun DigitalOrbit(nodes: List<AreaNode>, focus: String?, onFocus: (Strin
             shown.forEachIndexed { i, n ->
                 val p = pos[i]
                 val recede = if (focus != null && focus != n.id) 0.3f else 1f
-                val strength = when (n.state) { AreaState.ATTENTION -> 0.55f; AreaState.ACTIVE -> 0.45f; AreaState.STEADY -> 0.22f; else -> 0.08f }
+                val strength = when (n.state) { AreaState.ACTIVE -> 0.45f; AreaState.STEADY -> 0.22f; else -> 0.08f }
                 // A thread of light from the core, as strong as the area is alive.
                 val end = Offset(center.x + (p.x - center.x) * grow, center.y + (p.y - center.y) * grow)
                 drawLine(c.teal.copy(alpha = strength * recede), center, end, strokeWidth = (0.8f + 2.2f * n.weight).dp.toPx())
-                if (n.state == AreaState.ATTENTION || n.state == AreaState.ACTIVE) {
+                if (n.state == AreaState.ACTIVE) {
                     val r = nodeSize(n).toPx() / 2 + (8 + 8 * breath.value).dp.toPx()
-                    val col = if (n.state == AreaState.ATTENTION) c.attention else c.teal
+                    val col = c.teal
                     drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.35f * recede), Color.Transparent), center = p, radius = r), radius = r, center = p)
                 }
             }
@@ -171,19 +171,17 @@ internal fun DigitalOrbit(nodes: List<AreaNode>, focus: String?, onFocus: (Strin
                 Box {
                 Box(Modifier.size(size).scale(lift).clip(CircleShape)
                     .background(c.background).background(Brush.radialGradient(listOf(n.tint().copy(alpha = if (c.isDark) 0.38f else 0.26f), c.surface)))
-                    .then(if (n.state == AreaState.ATTENTION) Modifier.border(2.dp, c.attention, CircleShape)
-                        else if (on) Modifier.border(1.5.dp, n.tint(), CircleShape) else Modifier.border(1.dp, c.divider, CircleShape))
+                    .then(if (on) Modifier.border(1.5.dp, n.tint(), CircleShape) else Modifier.border(1.dp, c.divider, CircleShape))
                     .semantics { selected = on; contentDescription = a11y(n) }
                     .clickable(role = Role.Button, onClickLabel = if (on) "Open ${n.label}" else "Focus ${n.label}") { if (on) onOpen(n) else onFocus(n.id) },
                     contentAlignment = Alignment.Center) {
                     RiyoIcon(n.lens.glyph(), n.tint(), size = size * 0.5f)
                 }
                 // Its notification count, read at a glance: a small pill of the orbit, not an Android badge.
-                // Volume is not importance: the warm ring (needs you) is what says this area matters now.
                 if (n.count > 0) Text(com.riyo.app.domain.engine.NotificationSignal.compact(n.count), style = MaterialTheme.typography.labelSmall,
-                    color = if (n.state == AreaState.ATTENTION) c.textPrimary else c.textSecondary,
+                    color = c.textSecondary,
                     modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp).clip(CircleShape)
-                        .background(c.surface).border(1.dp, if (n.state == AreaState.ATTENTION) c.attention.copy(alpha = 0.7f) else c.divider, CircleShape)
+                        .background(c.surface).border(1.dp, c.divider, CircleShape)
                         .padding(horizontal = 6.dp, vertical = 1.dp).clearAndSetSemantics { })
                 }
                 Text(n.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
@@ -197,7 +195,6 @@ internal fun a11y(n: AreaNode): String = buildString {
     append(n.label); append(", ${n.state.label}")
     n.primary?.let { append(", $it") }
     append(", ${n.count} notification${if (n.count == 1) "" else "s"}")
-    if (n.needs > 0) append(", ${n.needs} need${if (n.needs == 1) "s" else ""} you")
 }
 
 /** The focused area, in place: what is happening there, its activity signature, and the way in. */
@@ -212,12 +209,11 @@ internal fun AreaFocus(n: AreaNode, period: SpioPeriod, onOpen: () -> Unit, onCl
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(n.label.uppercase(), style = MaterialTheme.typography.labelLarge, color = c.textPrimary, letterSpacing = 1.4.sp)
-                if (n.state != AreaState.ATTENTION) Text(n.state.label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                Text(n.state.label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = c.textMuted)
             }
             TextButton(onClick = onClose) { Text("Close", color = c.textSecondary) }
         }
         n.primary?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, modifier = Modifier.padding(top = 10.dp)) }
-        if (n.needs > 0) Text("${n.needs} need${if (n.needs == 1) "s" else ""} you", style = MaterialTheme.typography.titleSmall, color = c.attention, modifier = Modifier.padding(top = 2.dp))
         n.lens.lens?.takeIf { it != n.primary }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) }
         Text("${n.count} notification${if (n.count == 1) "" else "s"} ${if (period == SpioPeriod.TODAY) "today" else "this week"}",
             style = MaterialTheme.typography.labelMedium, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
@@ -256,14 +252,12 @@ internal fun AreaRow(n: AreaNode, period: SpioPeriod, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically) {
         Box {
             RiyoIconTile(n.lens.glyph(), n.tint(), size = 40.dp)
-            if (n.state == AreaState.ATTENTION) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(c.attention).border(1.5.dp, c.background, CircleShape))
-            else if (n.state == AreaState.ACTIVE) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(c.teal).border(1.5.dp, c.background, CircleShape))
+            if (n.state == AreaState.ACTIVE) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(c.teal).border(1.5.dp, c.background, CircleShape))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(n.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f, fill = false))
-                if (n.needs > 0) Text("  ${n.needs} need${if (n.needs == 1) "s" else ""} you", style = MaterialTheme.typography.labelMedium, color = c.attention)
             }
             Text(listOfNotNull(n.primary, "${n.count} notification${if (n.count == 1) "" else "s"}").joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -272,7 +266,7 @@ internal fun AreaRow(n: AreaNode, period: SpioPeriod, onOpen: () -> Unit) {
     }
 }
 
-/** Small pills for areas: needs you (warm) or quiet (dim). Tap to open. */
+/** Small pills for areas: quiet areas (dim). Tap to open. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AreaPills(nodes: List<AreaNode>, warm: Boolean, onOpen: (AreaNode) -> Unit) {
@@ -286,7 +280,6 @@ internal fun AreaPills(nodes: List<AreaNode>, warm: Boolean, onOpen: (AreaNode) 
                 RiyoIconTile(n.lens.glyph(), n.tint(), size = 26.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(n.label, style = MaterialTheme.typography.labelLarge, color = if (warm) c.textPrimary else c.textSecondary)
-                if (warm) Text("  ${n.needs}", style = MaterialTheme.typography.labelLarge, color = c.attention, fontWeight = FontWeight.SemiBold)
             }
         }
     }

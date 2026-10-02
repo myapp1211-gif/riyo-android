@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.riyo.app.data.local.IdHash
+import com.riyo.app.data.local.SecretBox
 import androidx.datastore.preferences.preferencesDataStore
 import com.riyo.app.domain.behaviour.ModeHistory
 import com.riyo.app.domain.behaviour.ModePeriod
@@ -51,12 +53,16 @@ data class RiyoSettings(
     val noticedDeclined: Set<String> = emptySet(),
     /** Apps kept in Riyo only: their notifications leave the phone's shade on arrival (protected ones never). */
     val riyoOnlyApps: Set<String> = emptySet(),
-    /** Riyo relay (docs/RIYO_RELAY_ALGORITHM.md): every app's notifications move into Riyo, which tells you what matters. Off by default. */
-    val relayAll: Boolean = false,
     /** Missed calls may be relayed too (never a ringing or ongoing call). Off by default. */
     val relayMissedCalls: Boolean = false,
     /** Habits and patterns you told Riyo to forget (by key): never shown or used again. */
     val forgottenLearning: Set<String> = emptySet(),
+    /** Erase everything (Decision 6): capture stays off until onboarding is completed again. */
+    val captureLocked: Boolean = false,
+    /** Reset learning: explicit evidence before this moment no longer teaches. */
+    val learningResetAt: Long = 0L,
+    /** Decision 10: "Hide names on Home" (and every collapsed card). */
+    val hideNames: Boolean = false,
     /** Phase 4F: the optional calm summary (off until the user turns it on), and its hours. */
     val digestEnabled: Boolean = false,
     val digestHours: List<Int> = emptyList(),
@@ -70,7 +76,7 @@ data class RiyoSettings(
     val birthYear: Int? = null,
     val stepsEnabled: Boolean = false,
     /** Life 4A: a gentle alert on the day of a moment you remembered (on; per-moment and global off). */
-    val momentAlerts: Boolean = true,
+    val momentAlerts: Boolean = false,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
     /** Lio: off until the user turns it on; then each signal can be switched off. */
     val lioEnabled: Boolean = false,
@@ -150,6 +156,19 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
 
     private object Keys {
+        // Contract v4 Decision 7: S / I / D values, sealed by SecretBox ("e_" keys; the plaintext keys below are migrated away).
+        val eUserName = stringPreferencesKey("e_user_name")
+        val ePilotName = stringPreferencesKey("e_pilot_name")
+        val eLifeLat = stringPreferencesKey("e_life_lat")
+        val eLifeLon = stringPreferencesKey("e_life_lon")
+        val eDeclined = stringPreferencesKey("e_noticed_declined")
+        val eForgotten = stringPreferencesKey("e_forgotten_learning")
+        val eMemory = stringPreferencesKey("e_suggestion_memory")
+        /** Erase everything (Decision 6): no capture until onboarding is completed again. */
+        val captureLocked = booleanPreferencesKey("capture_locked")
+        /** Reset learning (Decision 6): evidence before this moment no longer teaches. */
+        val learningResetAt = longPreferencesKey("learning_reset_at")
+        val hideNames = booleanPreferencesKey("hide_names_home")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val userName = stringPreferencesKey("user_name")
         val processingEnabled = booleanPreferencesKey("processing_enabled")
@@ -183,7 +202,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
         val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
-        val relayAll = booleanPreferencesKey("relay_all")
+        /** Removed in Contract v4 (relay is per app only); deleted by the migration. */
+        val relayAllRetired = booleanPreferencesKey("relay_all")
         val relayMissedCalls = booleanPreferencesKey("relay_missed_calls")
         val forgottenLearning = stringSetPreferencesKey("forgotten_learning")
         val digestEnabled = booleanPreferencesKey("digest_enabled")
@@ -208,12 +228,14 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     private companion object {
         const val MODE_HISTORY_MS = 30L * 24 * 3_600_000
+        /** Decision 5: declined and forgotten keys expire after this many days untouched. */
+        const val KEY_TTL_DAYS = 180L
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
         RiyoSettings(
             onboardingDone = p[Keys.onboardingDone] ?: false,
-            userName = p[Keys.userName] ?: "",
+            userName = SecretBox.open(p[Keys.eUserName]) ?: "",
             processingEnabled = p[Keys.processingEnabled] ?: true,
             retentionDays = p[Keys.retentionDays] ?: 7,
             autoClearNoise = p[Keys.autoClearNoise] ?: false,
@@ -226,27 +248,29 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             profilePromptDone = p[Keys.profilePromptDone] ?: false,
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
-            noticedDeclined = p[Keys.noticedDeclined] ?: emptySet(),
+            noticedDeclined = values(sealedSet(p[Keys.eDeclined])),
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
-            relayAll = p[Keys.relayAll] ?: false,
             relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
-            forgottenLearning = p[Keys.forgottenLearning] ?: emptySet(),
+            forgottenLearning = values(sealedSet(p[Keys.eForgotten])),
+            captureLocked = p[Keys.captureLocked] ?: false,
+            learningResetAt = p[Keys.learningResetAt] ?: 0L,
+            hideNames = p[Keys.hideNames] ?: false,
             digestEnabled = p[Keys.digestEnabled] ?: false,
             digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
             flowGuard = p[Keys.flowGuard] ?: false,
             flowHeldDay = p[Keys.flowHeldDay] ?: "",
             flowHeldCount = p[Keys.flowHeldCount] ?: 0,
-            lifeLat = p[Keys.lifeLat]?.toDoubleOrNull(),
-            lifeLon = p[Keys.lifeLon]?.toDoubleOrNull(),
+            lifeLat = SecretBox.open(p[Keys.eLifeLat])?.toDoubleOrNull(),
+            lifeLon = SecretBox.open(p[Keys.eLifeLon])?.toDoubleOrNull(),
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
-            momentAlerts = p[Keys.momentAlerts] ?: true,
+            momentAlerts = p[Keys.momentAlerts] ?: false,          // Decision 1: opt-in, default off
             lioEnabled = p[Keys.lioEnabled] ?: false,
             lioPayments = p[Keys.lioPayments] ?: true,
             lioIdle = p[Keys.lioIdle] ?: true,
             lioCalendar = p[Keys.lioCalendar] ?: false,
             pilotId = p[Keys.pilotId] ?: "",
-            pilotName = p[Keys.pilotName] ?: "",
+            pilotName = SecretBox.open(p[Keys.ePilotName]) ?: "",
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
             lastStepCount = p[Keys.lastStepCount] ?: -1L,
             behaviour = BehaviourSettings(
@@ -266,7 +290,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 quietWindow = window(p[Keys.quietWindow]),
                 focusWindow = window(p[Keys.focusWindow]),
                 homeInsights = p[Keys.homeInsights] ?: false,
-                memory = memory(p[Keys.suggestionMemory]),
+                memory = memory(sealedSet(p[Keys.eMemory])),
             ),
         )
     }
@@ -274,7 +298,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     override suspend fun current(): RiyoSettings = settings.first()
 
     suspend fun setOnboardingDone(done: Boolean) = write { it[Keys.onboardingDone] = done }
-    suspend fun setUserName(name: String) = write { it[Keys.userName] = name.trim().take(40) }
+    suspend fun setUserName(name: String) = write { seal(it, Keys.eUserName, name.trim().take(40)) }
     suspend fun setProcessingEnabled(enabled: Boolean) = write { it[Keys.processingEnabled] = enabled }
     suspend fun setRetentionDays(days: Int) = write { it[Keys.retentionDays] = days.coerceIn(1, 30) }
     suspend fun setAutoClearNoise(enabled: Boolean) = write { it[Keys.autoClearNoise] = enabled }
@@ -322,15 +346,16 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setFlowGuard(on: Boolean) = write { it[Keys.flowGuard] = on }
     /** Rounded to 0.1° (about 10 km): enough for sunrise, never a trail. Null clears it. */
     suspend fun setLifePlace(lat: Double?, lon: Double?) = write {
-        if (lat == null || lon == null) { it.remove(Keys.lifeLat); it.remove(Keys.lifeLon) }
-        else { it[Keys.lifeLat] = (Math.round(lat * 10) / 10.0).toString(); it[Keys.lifeLon] = (Math.round(lon * 10) / 10.0).toString() }
+        // One coarse value, replaced, never accumulated (Decision 5).
+        if (lat == null || lon == null) { it.remove(Keys.eLifeLat); it.remove(Keys.eLifeLon) }
+        else { seal(it, Keys.eLifeLat, (Math.round(lat * 10) / 10.0).toString()); seal(it, Keys.eLifeLon, (Math.round(lon * 10) / 10.0).toString()) }
     }
     suspend fun setBirthYear(y: Int?) = write { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
     suspend fun setLio(enabled: Boolean? = null, payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = write {
         enabled?.let { v -> it[Keys.lioEnabled] = v }; payments?.let { v -> it[Keys.lioPayments] = v }
         idle?.let { v -> it[Keys.lioIdle] = v }; calendar?.let { v -> it[Keys.lioCalendar] = v }
     }
-    suspend fun setPilotName(name: String) = write { it[Keys.pilotName] = name.trim().take(30) }
+    suspend fun setPilotName(name: String) = write { seal(it, Keys.ePilotName, name.trim().take(30)) }
     /** Created once; random, so it identifies the install, not the person or the phone. */
     suspend fun pilotId(): String {
         current().pilotId.takeIf { it.isNotEmpty() }?.let { return it }
@@ -354,13 +379,14 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         it[Keys.flowHeldCount] = (if (same) it[Keys.flowHeldCount] ?: 0 else 0) + 1
     }
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
-    suspend fun setRelayAll(on: Boolean) = write { it[Keys.relayAll] = on }
     suspend fun setRelayMissedCalls(on: Boolean) = write { it[Keys.relayMissedCalls] = on }
-    suspend fun forgetLearning(key: String) = write { it[Keys.forgottenLearning] = (it[Keys.forgottenLearning] ?: emptySet()) + key }
+    /** Stored only as a salted hash, touched today (Decision 5: expires after 180 days untouched). */
+    suspend fun forgetLearning(key: String) = write { touch(it, Keys.eForgotten, if (IdHash.isHashed(key)) key else IdHash.of(key)) }
     suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
-    suspend fun declineNoticed(key: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
+    /** Sender-derived keys arrive already hashed (Noticing); every entry is touched today and expires after 180 days untouched. */
+    suspend fun declineNoticed(key: String) = write { touch(it, Keys.eDeclined, key) }
     /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */
-    suspend fun clearNoticed(prefix: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()).filterNot { k -> k.startsWith(prefix) }.toSet() }
+    suspend fun clearNoticed(prefix: String) = write { sealSet(it, Keys.eDeclined, sealedSet(it[Keys.eDeclined]).filterNot { e -> e.startsWith(prefix) }.toSet()) }
 
     suspend fun setBehaviourEnabled(v: Boolean) = write { it[Keys.behaviourEnabled] = v }
     suspend fun setBehaviourPerApp(v: Boolean) = write { it[Keys.behaviourPerApp] = v }
@@ -378,9 +404,69 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     /** Changes what Riyo learned from your answers (and only from your answers). */
     suspend fun updateMemory(change: (com.riyo.app.domain.behaviour.SuggestionMemory) -> com.riyo.app.domain.behaviour.SuggestionMemory) =
-        write { it[Keys.suggestionMemory] = encodeMemory(change(memory(it[Keys.suggestionMemory]))) }
+        write { sealSet(it, Keys.eMemory, encodeMemory(change(memory(sealedSet(it[Keys.eMemory]))))) }
 
-    suspend fun resetMemory() = write { it.remove(Keys.suggestionMemory) }
+    suspend fun resetMemory() = write { it.remove(Keys.eMemory) }
+
+    // ------------------------------------------------------------------ Contract v4: sealed values, hashed keys
+
+    private fun seal(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, value: String) {
+        // Never written in plaintext: if it can't be sealed, it isn't stored.
+        SecretBox.seal(value)?.let { p[key] = it } ?: p.remove(key)
+    }
+    private fun sealedSet(stored: String?): Set<String> = SecretBox.open(stored)?.split('\n')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    private fun sealSet(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, set: Set<String>) {
+        if (set.isEmpty()) p.remove(key) else seal(p, key, set.joinToString("\n"))
+    }
+    private fun today(): Long = java.time.LocalDate.now().toEpochDay()
+    /** "value@epochDay": live entries only (untouched for more than [KEY_TTL_DAYS] days expire). */
+    private fun values(entries: Set<String>): Set<String> = entries.filter { live(it) }.map { it.substringBeforeLast('@') }.toSet()
+    private fun live(entry: String): Boolean = entry.substringAfterLast('@', "").toLongOrNull()?.let { today() - it <= KEY_TTL_DAYS } ?: true
+    private fun touch(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, value: String) {
+        val rest = sealedSet(p[key]).filter { live(it) && it.substringBeforeLast('@') != value }
+        sealSet(p, key, (rest + "$value@${today()}").toSet())
+    }
+
+    /** Retention (Decision 5): drop declined / forgotten keys untouched for 180 days. */
+    suspend fun pruneLearningKeys() = write { p ->
+        sealSet(p, Keys.eDeclined, sealedSet(p[Keys.eDeclined]).filter { live(it) }.toSet())
+        sealSet(p, Keys.eForgotten, sealedSet(p[Keys.eForgotten]).filter { live(it) }.toSet())
+    }
+
+    /** Reset learning (Decision 6, D only): declined and forgotten keys go, and older evidence stops teaching. */
+    suspend fun resetLearningKeys(now: Long = System.currentTimeMillis()) = write { p ->
+        p.remove(Keys.eDeclined); p.remove(Keys.eForgotten); p.remove(Keys.eMemory); p[Keys.learningResetAt] = now
+    }
+
+    suspend fun setCaptureLocked(locked: Boolean) = write { it[Keys.captureLocked] = locked }
+    suspend fun setHideNames(on: Boolean) = write { it[Keys.hideNames] = on }
+
+    /** Erase everything (Decision 6): every key goes; only the capture lock is written back. */
+    suspend fun eraseAll() = write { it.clear(); it[Keys.captureLocked] = true }
+    suspend fun keyCount(): Int = store.data.first().asMap().size
+
+    /**
+     * One-time move from plaintext keys (before Contract v4): name, pilot name, coarse location and the suggestion memory
+     * are sealed; declined and forgotten keys are hashed when they come from a sender, sealed, and dated today.
+     */
+    suspend fun migrateToV4() = write { p ->
+        p.remove(Keys.relayAllRetired)                     // Decision 1: relay is per app, never "every app"
+        p[Keys.userName]?.let { seal(p, Keys.eUserName, it); p.remove(Keys.userName) }
+        p[Keys.pilotName]?.let { seal(p, Keys.ePilotName, it); p.remove(Keys.pilotName) }
+        p[Keys.lifeLat]?.let { seal(p, Keys.eLifeLat, it); p.remove(Keys.lifeLat) }
+        p[Keys.lifeLon]?.let { seal(p, Keys.eLifeLon, it); p.remove(Keys.lifeLon) }
+        p[Keys.suggestionMemory]?.let { sealSet(p, Keys.eMemory, it); p.remove(Keys.suggestionMemory) }
+        val day = today()
+        p[Keys.noticedDeclined]?.let { old ->
+            val hashed = old.map { k -> if (k.startsWith("p:s:")) "p:" + IdHash.of(k.removePrefix("p:")) else k }
+            sealSet(p, Keys.eDeclined, sealedSet(p[Keys.eDeclined]) + hashed.map { "$it@$day" })
+            p.remove(Keys.noticedDeclined)
+        }
+        p[Keys.forgottenLearning]?.let { old ->
+            sealSet(p, Keys.eForgotten, sealedSet(p[Keys.eForgotten]) + old.map { (if (IdHash.isHashed(it)) it else IdHash.of(it)) + "@$day" })
+            p.remove(Keys.forgottenLearning)
+        }
+    }
 
     private fun window(s: String?): Pair<Int, Int>? = s?.split('-')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
 

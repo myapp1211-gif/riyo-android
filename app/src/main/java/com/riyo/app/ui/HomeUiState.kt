@@ -20,7 +20,6 @@ import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.AttentionThread
 import com.riyo.app.domain.engine.DashboardSnapshot
-import com.riyo.app.domain.engine.ListenerHealth
 import com.riyo.app.domain.engine.ThreadSummary
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.AttentionState
@@ -236,11 +235,12 @@ object HomeUiModel {
         }
     }
 
-    fun protection(processingEnabled: Boolean, granted: Boolean, health: ListenerHealth): Protection = when {
-        !granted -> Protection.NO_ACCESS
-        !processingEnabled -> Protection.PAUSED
-        health != ListenerHealth.OK -> Protection.MAY_MISS
-        else -> Protection.ON
+    /** From visibility (Contract v4 Decision 9): anything but observing may miss something. */
+    fun protection(v: com.riyo.app.domain.engine.VisibilityState): Protection = when (v) {
+        com.riyo.app.domain.engine.VisibilityState.NO_ACCESS -> Protection.NO_ACCESS
+        com.riyo.app.domain.engine.VisibilityState.PAUSED -> Protection.PAUSED
+        com.riyo.app.domain.engine.VisibilityState.OBSERVING -> Protection.ON
+        else -> Protection.MAY_MISS
     }
 
     /** "18 low-priority items stayed out of your attention today." Factual, never "saved" or "blocked". */

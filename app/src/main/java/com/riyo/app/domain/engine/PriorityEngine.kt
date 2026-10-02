@@ -388,12 +388,13 @@ class RuleBasedPriorityEngine(
          * never buries an app.
          */
         fun behaviorAdjustment(b: BehaviorSnapshot): Int {
-            val positive = b.opened + b.handled + 3 * b.useful
-            val negative = b.dismissed + 3 * b.notUseful
-            val total = positive + negative
-            if (total < 5) return 0
-            val ratio = (positive - negative).toFloat() / total      // -1..1
-            val confidence = min(1f, total / 20f)
+            // Contract v4 Decision 3: 👍 +3, Pin +2, Not important −3, a tap +0.5. Handled and swipes teach nothing.
+            val positive = 0.5f * b.opened + 3f * b.useful + 2f * b.pinned
+            val negative = 3f * b.notUseful
+            val signals = b.opened + b.useful + b.pinned + b.notUseful
+            if (signals < 5) return 0
+            val ratio = (positive - negative) / (positive + negative)      // -1..1
+            val confidence = min(1f, signals / 20f)
             return (ratio * 15f * confidence).roundToInt()
         }
 
@@ -401,7 +402,7 @@ class RuleBasedPriorityEngine(
 
         private fun behaviorReason(b: BehaviorSnapshot, who: String): String {
             val adj = behaviorAdjustment(b)
-            return if (adj >= 0) "You usually open $who" else "You usually dismiss $who"
+            return if (adj >= 0) "You usually open or mark useful $who" else "You often mark $who not important"
         }
     }
 }

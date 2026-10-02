@@ -33,9 +33,9 @@ class AttentionFilterTest {
 
     @Test fun learningCountsAreNumbersOnly() {
         val rows = listOf(
-            LearningRow("com.whatsapp", "WhatsApp", "conv:Sales Team", BehaviorSnapshot(handled = 3), answer = PriorityLearning.ANSWER_NONE),
-            LearningRow("com.whatsapp", "WhatsApp", "Ravi", BehaviorSnapshot(handled = 4), answer = PriorityLearning.ANSWER_DECLINED),
-            LearningRow("com.whatsapp", "WhatsApp", "Mom", BehaviorSnapshot(handled = 4), answer = PriorityLearning.ANSWER_ACCEPTED),
+            LearningRow("com.whatsapp", "WhatsApp", "conv:Sales Team", BehaviorSnapshot(useful = 3), answer = PriorityLearning.ANSWER_NONE),
+            LearningRow("com.whatsapp", "WhatsApp", "Ravi", BehaviorSnapshot(useful = 4), answer = PriorityLearning.ANSWER_DECLINED),
+            LearningRow("com.whatsapp", "WhatsApp", "Mom", BehaviorSnapshot(useful = 4), answer = PriorityLearning.ANSWER_ACCEPTED),
         )
         val rules = listOf(prioritizePerson("Mom"), conversationRule("Family", RuleAction.PRIORITIZE))
         assertEquals(LearningCounts(senderRules = 1, conversationRules = 1, suggestionsPending = 1, suggestionsAccepted = 1, suggestionsDeclined = 1),

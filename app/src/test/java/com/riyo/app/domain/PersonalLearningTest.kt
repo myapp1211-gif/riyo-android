@@ -60,17 +60,19 @@ class PersonalLearningTest {
 
     // ---------------------------------------------------------------- handled as a signal
 
-    @Test fun handlingCountsAsALightPositiveSignal() {
-        assertEquals(0, RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(handled = 4)))    // below 5 signals: nothing
-        assertTrue(RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(handled = 10)) > 0)
-        // 👍 weighs more than ✓
-        assertTrue(RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(useful = 4, dismissed = 4)) >
-            RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(handled = 4, dismissed = 4)))
-        assertTrue(LearningExplainer.describe(BehaviorSnapshot(handled = 10)).contains("handled 10"))
+    /** Regression 9 (Contract v4 Decision 3): Handled teaches nothing; 👍 +3 outweighs Pin +2; a tap is +0.5. */
+    @Test fun handledTeachesNothing_explicitWeightsOnly() {
+        assertEquals(0, RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(handled = 100)))
+        assertTrue(RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(useful = 4, notUseful = 2)) >
+            RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(pinned = 4, notUseful = 2)))
+        assertTrue(RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(pinned = 4, notUseful = 2)) >
+            RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(opened = 4, notUseful = 2)))
+        assertFalse(LearningExplainer.describe(BehaviorSnapshot(handled = 10)).contains("handled"))
     }
 
     @Test fun repeatedDismissalLowersAnApp() {
-        assertTrue(RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(dismissed = 12, notUseful = 3)) < 0)
+        assertTrue(RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(dismissed = 12, notUseful = 5)) < 0)
+        assertEquals("swipes alone teach nothing (Decision 2)", 0, RuleBasedPriorityEngine.behaviorAdjustment(BehaviorSnapshot(dismissed = 40)))
     }
 
     // ---------------------------------------------------------------- safety floor

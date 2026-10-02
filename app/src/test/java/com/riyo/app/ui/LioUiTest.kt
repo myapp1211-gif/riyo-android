@@ -47,6 +47,7 @@ class LioUiTest {
     @Test fun homeAsksOnceAndYesRemembers() {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
         // A fixed evening (yesterday 7:40 PM), so the outcome never depends on what time the suite runs.
         val pay = java.time.LocalDate.now().minusDays(1).atTime(19, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         runBlocking {
@@ -67,11 +68,13 @@ class LioUiTest {
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.waitUntil(15_000) { allText().any { it == "Was this a coffee break?" } }
         val shown = allText()
-        assertTrue(shown.contains("Lantern Coffee House"))
+        assertTrue("the kind of place", shown.contains("Café"))
+        assertTrue("Contract v4 Decision 10: never a merchant name on Home", shown.none { it.contains("Lantern", ignoreCase = true) })
         assertTrue("never an amount on Home", shown.none { it.contains("350") })
         compose.onAllNodes(hasText("☕ Yes")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().any { it == "How was it?" } }
+        assertTrue("still no merchant on Home", allText().none { it.contains("Lantern", ignoreCase = true) })
         compose.onAllNodes(hasText("❤️ Loved")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_000)
         val m = runBlocking { app.container.lio.observeMemories().first() }

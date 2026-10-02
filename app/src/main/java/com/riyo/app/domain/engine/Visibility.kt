@@ -1,0 +1,95 @@
+package com.riyo.app.domain.engine
+
+/*
+ * VISIBILITY (Contract v4, Decision 9). "Nothing needs you" is a claim about what Riyo can see, so it is allowed only
+ * when Riyo currently observes notifications. Blindness comes from liveness evidence (permission, listener
+ * connect/disconnect, the persisted last-confirmed-alive time), never from silence. Unknown is never healthy.
+ *
+ *   OBSERVING     access granted, the listener confirmed bound and recently alive
+ *   PAUSED        the user paused Riyo (or capture waits for onboarding): Home says "Paused", no trust notification
+ *   NO_ACCESS     notification access is off
+ *   DISCONNECTED  Android unbound the listener
+ *   UNKNOWN       liveness not confirmed yet (just started, or no recent sign of life)
+ *
+ * LOW ACTIVITY (no notification for 12 h) is internal only: it never makes Riyo blind and is never shown.
+ */
+enum class VisibilityState(val observing: Boolean) {
+    OBSERVING(true), PAUSED(false), NO_ACCESS(false), DISCONNECTED(false), UNKNOWN(false);
+
+    /** Riyo may say "Nothing needs you" only while it observes. */
+    val allClearAllowed: Boolean get() = this == OBSERVING
+}
+
+/** How an unobserved interval surfaces (Decision 9 ladder). */
+enum class GapLevel { RECORD_ONLY, NOTICE, NOTICE_AND_NOTIFY }
+
+/** A content-free unobserved interval. [end] null = still unobserved. */
+data class BlindPeriod(
+    val id: Long,
+    val start: Long,
+    val end: Long?,
+    val reason: String,
+    /** The trust notification for this loss was posted (at most once). */
+    val notified: Boolean = false,
+    /** The user saw the inline gap notice (suppresses the trust notification). */
+    val noticeSeen: Boolean = false,
+    val noticeDismissed: Boolean = false,
+    /** Lost while the user was in Riyo (e.g. permission revoked in the foreground): never notified. */
+    val suppressed: Boolean = false,
+) {
+    fun duration(now: Long): Long = (end ?: now) - start
+}
+
+object Visibility {
+    /** Contract values (Decision 9). Tuned only with evidence from local metrics. */
+    const val NOTICE_AFTER_MS = 10 * 60_000L
+    const val NOTIFY_AFTER_MS = 30 * 60_000L
+    const val NOTICE_LIFETIME_MS = 24 * 60 * 60_000L
+    /** Internal only (LOW ACTIVITY): silence never means blind. */
+    const val LOW_ACTIVITY_MS = 12 * 60 * 60_000L
+    /** Engineering cadence of the listener's sign of life, and when a missing one makes liveness unknown. */
+    const val HEARTBEAT_MS = 5 * 60_000L
+    const val ALIVE_STALE_MS = 2 * HEARTBEAT_MS
+
+    fun state(paused: Boolean, accessGranted: Boolean, connected: Boolean?, lastAliveAt: Long?, now: Long): VisibilityState = when {
+        paused -> VisibilityState.PAUSED
+        !accessGranted -> VisibilityState.NO_ACCESS
+        connected == false -> VisibilityState.DISCONNECTED
+        connected == null || lastAliveAt == null || now - lastAliveAt > ALIVE_STALE_MS -> VisibilityState.UNKNOWN
+        else -> VisibilityState.OBSERVING
+    }
+
+    /** Internal calibration only; never shown, never "blind". */
+    fun lowActivity(lastCapturedAt: Long?, now: Long): Boolean = lastCapturedAt != null && now - lastCapturedAt > LOW_ACTIVITY_MS
+
+    fun level(durationMs: Long): GapLevel = when {
+        durationMs >= NOTIFY_AFTER_MS -> GapLevel.NOTICE_AND_NOTIFY
+        durationMs >= NOTICE_AFTER_MS -> GapLevel.NOTICE
+        else -> GapLevel.RECORD_ONLY
+    }
+
+    /** The one inline Home gap notice: the latest recovered gap of 10 min or more, within 24 h, not dismissed. */
+    fun notice(periods: List<BlindPeriod>, now: Long): BlindPeriod? = periods
+        .filter { it.end != null && level(it.duration(now)) != GapLevel.RECORD_ONLY && !it.noticeDismissed && now - it.end <= NOTICE_LIFETIME_MS }
+        .maxByOrNull { it.end!! }
+
+    /**
+     * Whether the trust notification is due for [p]: a loss of 30 min or more, posted live or on recovery, at most once,
+     * never if the loss happened while the user was in Riyo, never if they are in Riyo now or have seen the gap notice.
+     */
+    fun trustDue(p: BlindPeriod, now: Long, inRiyo: Boolean): Boolean =
+        level(p.duration(now)) == GapLevel.NOTICE_AND_NOTIFY && !p.notified && !p.suppressed && !p.noticeSeen && !inRiyo
+
+    /** "Riyo couldn't see notifications between 9:10 PM and 10:02 PM." Interval only; never what was missed. */
+    fun noticeText(p: BlindPeriod, time: (Long) -> String): String =
+        "Riyo couldn't see notifications between ${time(p.start)} and ${time(p.end ?: p.start)}. Items cleared during this time may be missing."
+
+    /** What Home says instead of the all-clear when Riyo is not observing (Decision 9). */
+    fun headline(state: VisibilityState): Pair<String, String>? = when (state) {
+        VisibilityState.OBSERVING -> null
+        VisibilityState.PAUSED -> "Paused" to "Riyo isn't reading new notifications until you resume."
+        VisibilityState.NO_ACCESS -> "Riyo can't see your notifications" to "Notification access is off, so Riyo may miss important activity."
+        VisibilityState.DISCONNECTED -> "Riyo isn't receiving notifications" to "Android disconnected Riyo's notification access. Riyo may miss important activity."
+        VisibilityState.UNKNOWN -> "Checking Riyo's connection" to "Riyo hasn't confirmed it can see your notifications yet."
+    }
+}

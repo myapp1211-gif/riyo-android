@@ -78,15 +78,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Riyo relay: a tap on Riyo's alert opens the chat in its app. Never shown; finishes at once. -->
-        <activity
-            android:name=".service.RelayOpenActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
         <!-- Health Connect's "how this app uses your data" page (Android 13 and older, and 14+ via the alias). -->
         <activity
             android:name=".HealthRationaleActivity"
@@ -141,6 +132,9 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/riyo_widget_info" />
         </receiver>
+        <receiver
+            android:name=".service.TrustCheckReceiver"
+            android:exported="false" />
         <receiver
             android:name=".service.RelaySwipeReceiver"
             android:exported="false" />

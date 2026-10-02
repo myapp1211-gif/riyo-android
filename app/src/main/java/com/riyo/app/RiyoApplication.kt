@@ -19,17 +19,28 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 
 /** Manual dependency container. Small enough that Hilt would add more than it saves. */
-class AppContainer(context: Context) {
-    /** Optional at-rest encryption: converted (if you switched it) before the database opens. */
+/** How the database was opened (Contract v4 Decision 7). [problem] non-null = Riyo stops in an explicit error state. */
+class StorageOpen(val database: RiyoDatabase, val problem: String?)
+
+class AppContainer(context: Context, opened: StorageOpen) {
+    val appContext: Context = context.applicationContext
+    /** Encrypted at rest, always. On failure the database is an empty one in memory and capture stays off: never plaintext on disk. */
     val storage = DatabaseStorage(context)
-    val database: RiyoDatabase = RiyoDatabase.create(context, storage.prepare())
+    val database: RiyoDatabase = opened.database
+    val storageProblem: String? = opened.problem
     val settings = SettingsRepository(context)
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
-    val repository = NotificationRepository(database, settings, contacts = contacts,
+    val repository = NotificationRepository(database, settings, contacts = contacts, captureAllowed = { storageProblem == null },
         shade = { keys -> com.riyo.app.service.RiyoNotificationListener.tidy(keys) },
         relayRefresh = { pkgs -> relay.refreshLater(pkgs) })
     /** Riyo relay: Riyo's own notifications for what it moved out of the shade (docs/RIYO_RELAY_ALGORITHM.md). */
+    /** Contract v4 Decision 5: the retention table, applied at start and on every listener connect. */
+    val retention by lazy { com.riyo.app.data.repository.Retention(database, settings, repository) }
+    /** Contract v4 Decision 9: liveness, unobserved intervals, the one trust notification per loss. */
+    val visibility = com.riyo.app.data.repository.VisibilityRepository(database,
+        notify = { p -> com.riyo.app.service.TrustNotice.post(context.applicationContext, p) },
+        inRiyo = { com.riyo.app.service.AppForeground.visible })
     val relay: com.riyo.app.service.RelayPoster by lazy { com.riyo.app.service.RelayPoster(context.applicationContext, repository, appScope) }
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
@@ -56,16 +67,37 @@ class AppContainer(context: Context) {
     })
 }
 
-class RiyoApplication : Application() {
+open class RiyoApplication : Application() {
     lateinit var container: AppContainer
         private set
+
+    /**
+     * Contract v4 Decision 7: the device-local hash salt and the encrypted database. Any failure is an explicit error
+     * state (an empty in-memory database, capture off), never a plaintext fallback. Tests replace this (Robolectric has
+     * no Keystore and no SQLCipher).
+     */
+    protected open fun openStorage(): StorageOpen {
+        val salt = runCatching { com.riyo.app.data.local.IdHash.loadOrCreate(this) }.getOrNull()
+        val problem: String?
+        val db = if (salt == null) {
+            problem = "Riyo's encryption key is unavailable right now."; null
+        } else when (val r = DatabaseStorage(this).open()) {
+            is DatabaseStorage.Opened.Ready -> { problem = null; RiyoDatabase.create(this, r.passphrase) }
+            is DatabaseStorage.Opened.Failed -> { problem = r.reason; null }
+        }
+        salt?.let { com.riyo.app.data.local.IdHash.install(it) }
+        return StorageOpen(db ?: androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), problem)
+    }
 
     override fun onCreate() {
         super.onCreate()
         com.riyo.app.service.PilotLog.init(this)
         com.riyo.app.service.PilotUsage.init(this)
-        container = AppContainer(this)
-        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts } }
+        container = AppContainer(this, openStorage())
+        // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
+        kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
+        runCatching { com.riyo.app.service.RiyoChannels.retireOld(this) }
+        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
         // Phase 4F: keep the home-screen widget current (only when one exists), and keep the calm summary scheduled.
@@ -98,7 +130,7 @@ class RiyoApplication : Application() {
         }
         // Data minimization: enforce the retention window every time the app process starts.
         container.appScope.launch {
-            container.repository.pruneOld(container.settings.current().retentionDays)
+            container.retention.run()
             // v0.1 → v0.2 upgrade: read events for notifications stored before events existed.
             container.repository.backfillEvents()
             // Behaviour: catch up on usage Android recorded since last time (does nothing if it's off).

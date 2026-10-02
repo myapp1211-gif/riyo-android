@@ -16,6 +16,7 @@ object PilotLog {
 
     fun init(context: Context) {
         file = File(context.filesDir, "pilot/health.log").apply { parentFile?.mkdirs() }
+        prune()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             runCatching { write("crash", PilotReport.crashWhere(e)) }
@@ -38,6 +39,16 @@ object PilotLog {
             p.getOrNull(0)?.toLongOrNull()?.let { PilotReport.Event(it, p.getOrElse(1) { "" }, p.getOrElse(2) { "" }) }
         }.orEmpty()
     }.getOrDefault(emptyList())
+
+    /** Decision 5: diagnostics are a 30-day rolling, size-capped, content-free log. */
+    @Synchronized fun prune(now: Long = System.currentTimeMillis()) = runCatching {
+        val f = file?.takeIf { it.exists() } ?: return@runCatching
+        val keep = f.readLines().filter { l -> l.substringBefore(TAB).toLongOrNull()?.let { now - it <= RETENTION_MS } == true }.takeLast(MAX_LINES)
+        f.writeText(if (keep.isEmpty()) "" else keep.joinToString(NL, postfix = NL))
+    }
+    private const val TAB = '\t'
+    private const val NL = "\n"
+    const val RETENTION_MS = 30L * 86_400_000L
 
     @Synchronized fun clear() { runCatching { file?.writeText("") } }
 }
@@ -62,6 +73,9 @@ object PilotUsage {
                 if (p.size == 3) days.getOrPut(p[0]) { mutableMapOf() }[p[1]] = p[2].toLongOrNull() ?: 0
             }
         }
+        // Decision 5: diagnostics are a 30-day rolling log.
+        val from = java.time.LocalDate.now().minusDays(29).toString()
+        days.keys.filter { it < from }.forEach { days.remove(it) }
     }
 
     private fun today() = java.time.LocalDate.now().toString()
@@ -69,7 +83,7 @@ object PilotUsage {
     @Synchronized fun add(key: String, by: Long = 1) {
         val d = days.getOrPut(today()) { mutableMapOf() }
         d[key] = (d[key] ?: 0) + by
-        while (days.size > 60) days.remove(days.firstKey())
+        while (days.size > 30) days.remove(days.firstKey())
         save()
     }
 

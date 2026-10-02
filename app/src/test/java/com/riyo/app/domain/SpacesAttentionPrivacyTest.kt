@@ -124,9 +124,9 @@ class SpacesAttentionPrivacyTest {
         val ig = "com.instagram.android"
         val base = item(ig, "Instagram", "Instagram", "rhea sent you a message", 5)
         val learned = item(ig, "Instagram", "Instagram", "rhea sent you a message", 5,
-            ctx = ScoringContext(appBehavior = BehaviorSnapshot(dismissed = 18, opened = 1), hourOfDay = 10))
+            ctx = ScoringContext(appBehavior = BehaviorSnapshot(notUseful = 18, opened = 1), hourOfDay = 10))
         assertTrue(learned.score < base.score)
-        assertTrue(learned.reasons.any { it.contains("You usually dismiss Instagram") })
+        assertTrue(learned.reasons.any { it.contains("You often mark Instagram not important") })
 
         val plain = item("com.whatsapp", "WhatsApp", "Dev", "are you coming?", 5, sender = "Dev")
         val loved = item("com.whatsapp", "WhatsApp", "Dev", "are you coming?", 5, sender = "Dev",

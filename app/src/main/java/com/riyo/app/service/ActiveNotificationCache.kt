@@ -25,8 +25,12 @@ object ActiveNotificationCache {
     fun put(key: String, intent: PendingIntent) { intents[key] = intent }
     /** Keep [key]'s tap action after its notification leaves the shade (Riyo relayed it). */
     fun retain(key: String, intent: PendingIntent) { synchronized(relayed) { relayed[key] = intent } }
+    /** The source's own tap action for [key], if Riyo kept it (live or relayed). */
+    fun intentFor(key: String): PendingIntent? = intents[key] ?: synchronized(relayed) { relayed[key] }
     fun remove(key: String) { intents.remove(key) }
     fun clear() = intents.clear()
+    /** Erase everything: every kept tap action, including relayed ones. */
+    fun clearAll() { intents.clear(); synchronized(relayed) { relayed.clear() } }
 
     enum class OpenResult { OPENED_ORIGINAL, OPENED_APP, UNAVAILABLE }
 

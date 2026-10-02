@@ -127,18 +127,13 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 }
             }
         }
-        // Optional at-rest encryption. Applied by restarting Riyo (the database is converted before it opens).
+        // Contract v4 Decision 7: what is stored, for how long, and that it is encrypted. Not a switch: always on.
         item {
             RiyoCard {
-                val encrypted = vm.storageEncrypted
-                ToggleRow(
-                    title = "Encrypt stored data",
-                    body = (if (encrypted) "On: Riyo's database is encrypted with a key kept in this phone's secure hardware (Android Keystore)."
-                    else "Off: Riyo's database is protected by Android's app sandbox. Turn on to also encrypt it with a key only this phone holds.") +
-                        if (vm.storageConversionFailed) " The last change couldn't be applied, so nothing was changed." else "",
-                    checked = encrypted,
-                    onChange = { confirm = if (it) "encrypt" else "decrypt" },
-                )
+                Text("Encrypted on this phone, always", style = MaterialTheme.typography.titleSmall)
+                Text("Riyo stores the title and text of your notifications on this phone for ${s.retentionDays} ${if (s.retentionDays == 1) "day" else "days"} " +
+                    "(you choose 1, 3, 7 or 30 above), encrypted with a key kept in the phone's secure hardware. It can't be turned off, and nothing leaves the phone.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item { NavRow("Per-app controls", "Exclude apps entirely, or prioritize and mute them") { nav.to(Routes.APPS) } }
@@ -165,7 +160,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 }
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { confirm = "everything" }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Erase everything (history, rules, learning, people)", color = MaterialTheme.colorScheme.error)
+                    Text("Erase everything", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -179,28 +174,6 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
     )
 
-    if (confirm == "encrypt" || confirm == "decrypt") {
-        val on = confirm == "encrypt"
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(if (on) "Encrypt stored data?" else "Turn off encryption?") },
-            text = {
-                Text(
-                    (if (on) "Riyo will restart and encrypt its database. Nothing is deleted, and nothing leaves the phone. " +
-                        "While this is on, developer tools that copy Riyo's database over USB can't read it."
-                    else "Riyo will restart and store its database unencrypted again (still private to Riyo). Nothing is deleted.")
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = null
-                    vm.requestEncryption(on)
-                    restartRiyo(context)
-                }) { Text("Restart Riyo") }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
-        )
-    }
 
     confirm?.takeIf { it == "history" || it == "everything" }?.let { which ->
         AlertDialog(
@@ -209,7 +182,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             text = {
                 Text(
                     if (which == "history") "All $stored stored notifications are permanently deleted from this phone. Rules and learning are kept."
-                    else "History, rules and everything Riyo learned are permanently deleted. Settings are kept."
+                    else "Everything Riyo stores is permanently deleted from this phone: notification history, people and moments, Lio memories, Srio history, what Riyo learned, rules, settings and diagnostics. " +
+                        "Riyo restarts at the beginning and won't read notifications until you set it up again. Your calendar and Health Connect data are not touched."
                 )
             },
             confirmButton = {

@@ -151,7 +151,8 @@ object LifeStateEngine {
         LifePatternType.TIME_RETURNED in t -> LifeMood.RESTORATIVE
         LifePatternType.RHYTHM_STABLE in t -> LifeMood.BALANCED
         heavy(days, today, zone) -> LifeMood.DIGITALLY_HEAVY
-        else -> LifeMood.CALM
+        // Contract v4: no evidence for a mood is not "Calm". It stays unknown (forming) until a pattern says otherwise.
+        else -> LifeMood.FORMING
     }
 
     /** Digitally full: screen and late nights both persistently above usual, and not mostly work. */

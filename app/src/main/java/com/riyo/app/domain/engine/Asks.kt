@@ -16,8 +16,8 @@ import com.riyo.app.domain.model.RiyoNotification
  * where, how long ago. Never the words.
  *
  * Worth it: for each source (a person, a chat, an app) over the last week, how many notifications
- * came and how many mattered (the user acted on them), with one proposal: hold the noisy ones
- * quietly, let the always-worth-it ones through. Counts only; nothing changes without a tap.
+ * came, and what the user explicitly said about them (Contract v4 Decision 8). A claim needs explicit evidence
+ * and is shown as the observed fact. Counts only; nothing changes without a tap.
  */
 
 object AskDetector {
@@ -85,6 +85,10 @@ object OpenAsks {
     }
 }
 
+/**
+ * Contract v4 Decision 8. NOISY = "rarely worth your attention": ≥3 explicit negatives across ≥2 distinct days that
+ * outnumber explicit positives. ALWAYS = "useful to you": the mirror, from 👍 or Pin. Anything else makes no claim.
+ */
 enum class WorthVerdict { NOISY, ALWAYS, NEUTRAL }
 
 data class WorthRow(
@@ -94,42 +98,64 @@ data class WorthRow(
     val packageName: String,
     val isPerson: Boolean,
     val received: Int,
+    /** Explicit positives (👍 or Pin). */
     val mattered: Int,
     val verdict: WorthVerdict,
     /** What the user already chose for this source (Prioritize / Quiet / Mute), if anything. */
     val current: RuleAction?,
+    /** Explicit negatives (Not important or 👎). */
+    val notImportant: Int = 0,
+    /** Distinct days carrying the evidence behind [verdict] (0 when there is no claim). */
+    val evidenceDays: Int = 0,
 ) {
-    /** "2 of 140 mattered". */
-    val line: String get() = "$mattered of $received mattered"
-    val share: Float get() = if (received == 0) 0f else mattered.toFloat() / received
+    /** The observed fact behind a claim, never a verdict: "You marked 4 items from WhatsApp as not important". */
+    val fact: String? get() = when (verdict) {
+        WorthVerdict.NOISY -> "You marked $notImportant item${if (notImportant == 1) "" else "s"} from $label as not important"
+        WorthVerdict.ALWAYS -> "You pinned or marked $mattered item${if (mattered == 1) "" else "s"} from $label as useful"
+        WorthVerdict.NEUTRAL -> null
+    }
+    /** Provenance: INFERRED at most, with what the confidence rests on. Null when there is no claim. */
+    val confidence: String? get() = if (verdict == WorthVerdict.NEUTRAL) null
+        else "Inferred from your own choices on $evidenceDays day${if (evidenceDays == 1) "" else "s"}"
+    /** "140 received". Counts only. */
+    val line: String get() = "$received received"
 }
 
 object WorthIt {
-    /** Aggregate the last days' [SourceDay]s per source, with a verdict and the user's existing choice. */
+    const val MIN_EXPLICIT = 3
+    const val MIN_DAYS = 2
+
+    /** Aggregate the last days' [SourceDay]s per source, with a claim only on explicit evidence, and the user's existing choice. */
     fun of(days: List<SourceDay>, rules: List<Rule>, max: Int = 20): List<WorthRow> =
         days.groupBy { it.source }.map { (source, list) ->
             val last = list.maxBy { it.day }
-            val received = list.sumOf { it.received }
-            val mattered = list.sumOf { it.mattered }
-            val verdict = when {
-                received >= 15 && mattered * 100 <= received * 5 -> WorthVerdict.NOISY
-                received >= 4 && mattered * 10 >= received * 8 -> WorthVerdict.ALWAYS
-                else -> WorthVerdict.NEUTRAL
-            }
-            WorthRow(source, last.label, last.appName, last.packageName, last.isPerson, received, mattered, verdict, current(source, last, rules))
+            val pos = list.sumOf { it.mattered }
+            val neg = list.sumOf { it.notImportant }
+            val negDays = list.count { it.notImportant > 0 }
+            val posDays = list.count { it.mattered > 0 }
+            val verdict = verdict(pos, neg, posDays, negDays)
+            WorthRow(source, last.label, last.appName, last.packageName, last.isPerson, list.sumOf { it.received }, pos, verdict,
+                current(source, last, rules), neg,
+                when (verdict) { WorthVerdict.NOISY -> negDays; WorthVerdict.ALWAYS -> posDays; WorthVerdict.NEUTRAL -> 0 })
         }
             .sortedByDescending { it.received }
             .take(max)
 
+    fun verdict(pos: Int, neg: Int, posDays: Int, negDays: Int): WorthVerdict = when {
+        neg >= MIN_EXPLICIT && negDays >= MIN_DAYS && neg > pos -> WorthVerdict.NOISY
+        pos >= MIN_EXPLICIT && posDays >= MIN_DAYS && pos > neg -> WorthVerdict.ALWAYS
+        else -> WorthVerdict.NEUTRAL
+    }
+
+    /** Person and chat sources are hashed (Decision 5): a rule matches when its sender hashes to the same key. */
     private fun current(source: String, d: SourceDay, rules: List<Rule>): RuleAction? {
         val r = if (!d.isPerson) rules.firstOrNull { it.scope == RuleScope.APP && it.packageName == d.packageName && it.action.affectsPriority }
-        else {
-            val who = source.substringAfter("s:${d.packageName}:")
-            rules.firstOrNull { (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) && it.packageName == d.packageName && it.sender.equals(who, true) }
+        else rules.firstOrNull {
+            (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) && it.packageName == d.packageName &&
+                it.sender != null && com.riyo.app.data.local.IdHash.of("s:${d.packageName}:${it.sender.lowercase()}") == source
         }
         return r?.action?.takeIf { it != RuleAction.NORMAL }
     }
 
-    /** Spaces/Srio summary line: "This week 3 sources sent 210 notifications; 4 of them mattered." */
     fun noisiest(rows: List<WorthRow>): WorthRow? = rows.filter { it.verdict == WorthVerdict.NOISY && it.current == null }.maxByOrNull { it.received }
 }

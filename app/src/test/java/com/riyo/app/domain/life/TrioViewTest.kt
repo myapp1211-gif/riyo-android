@@ -81,7 +81,7 @@ class TrioViewTest {
 
     @Test fun steadyReadsAsAliveNotEmpty() {
         val r = DemoWeeks.states(DemoWeeks.Kind.RESTORATIVE, today, zone).last()
-        val calm = r.copy(state = r.state.copy(mood = LifeMood.CALM, completeness = Completeness.FULL), patterns = emptyList(),
+        val calm = r.copy(state = r.state.copy(mood = LifeMood.BALANCED, completeness = Completeness.FULL), patterns = emptyList(),
             sentence = LifeSentence("Your days have been close to your usual.", ClaimType.OBSERVATION, Confidence.MEDIUM))
         val i = TrioView.insight(LifeZoom.WEEK, calm, emptyList(), emptyList(), emptyList(), today).check()
         assertEquals("Your days have been close to your usual.", i.title)

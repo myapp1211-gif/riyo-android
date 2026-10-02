@@ -47,8 +47,8 @@ class LedgerRepository(db: RiyoDatabase) {
     private fun LedgerEvent.toEntity() = LedgerEventEntity(id, kind.name, stage.name, packageName, appName, startedAt, updatedAt, updates, done,
         memberIds.joinToString(","))
 
-    private fun SourceDayEntity.toDomain() = SourceDay(day, source, packageName, appName, label, isPerson, received, mattered)
-    private fun SourceDay.toEntity(now: Long) = SourceDayEntity(day, source, packageName, appName, label, isPerson, received, mattered, now)
+    private fun SourceDayEntity.toDomain() = SourceDay(day, source, packageName, appName, label, isPerson, received, mattered, notImportant)
+    private fun SourceDay.toEntity(now: Long) = SourceDayEntity(day, source, packageName, appName, label, isPerson, received, mattered, now, notImportant)
 
     private companion object { const val DAY = 86_400_000L }
 }

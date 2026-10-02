@@ -51,12 +51,16 @@ class RiyoUiTest {
     @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
 
-    private fun grantAccess(on: Boolean) = Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
-        if (on) "${app.packageName}/com.riyo.app.service.RiyoNotificationListener" else "")
+    private fun grantAccess(on: Boolean) {
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", if (on) "${app.packageName}/com.riyo.app.service.RiyoNotificationListener" else "")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(if (on) true else null)     // Robolectric never binds a listener
+    }
 
-    private fun start(dark: Boolean = false, demo: Boolean = true, access: Boolean = true) {
+    private fun start(dark: Boolean = false, demo: Boolean = true, access: Boolean = true, observed: Boolean? = true, paused: Boolean = false) {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         grantAccess(access)
+        if (access) com.riyo.app.service.RiyoNotificationListener.markObservedForTests(observed, if (observed == true) System.currentTimeMillis() else null)
+        runBlocking { app.container.settings.setProcessingEnabled(!paused) }          // settings outlive a test: always set it
         runBlocking {
             app.container.settings.setOnboardingDone(true)
             if (demo) app.container.repository.loadDemoData()
@@ -183,6 +187,35 @@ class RiyoUiTest {
         val apps = DemoData.generate(System.currentTimeMillis()).map { it.appName }.toSet()
         assertTrue(home.joinToString(" | "), home.any { it in apps })
         assertNoContent("Home flow")
+    }
+
+    /** Contract v4 Decision 9 (regressions 1–3): the all-clear is a claim about visibility. */
+    @Test fun blindOrUnknownOrPausedHome_neverSaysNothingNeedsYou() {
+        start(demo = false, observed = null)                                           // access on, listener never confirmed
+        runCatching { compose.waitUntil(10_000) { allText().contains("Checking Riyo's connection") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("Checking Riyo's connection"))
+        assertFalse("unknown is not healthy", allText().contains("Nothing needs you."))
+    }
+
+    @Test fun disconnectedHome_saysWhatRiyoCantSee() {
+        start(demo = false, observed = false)
+        runCatching { compose.waitUntil(10_000) { allText().contains("Riyo isn't receiving notifications") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("Riyo isn't receiving notifications"))
+        assertFalse(allText().contains("Nothing needs you."))
+    }
+
+    @Test fun noAccessHome_neverAllClear() {
+        start(demo = false, access = false)
+        runCatching { compose.waitUntil(10_000) { allText().contains("Riyo can't see your notifications") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("Riyo can't see your notifications"))
+        assertFalse(allText().contains("Nothing needs you."))
+    }
+
+    @Test fun pausedHome_saysPaused() {
+        start(demo = false, paused = true)
+        runCatching { compose.waitUntil(10_000) { allText().contains("Paused") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("Paused"))
+        assertFalse(allText().contains("Nothing needs you."))
     }
 
     /** Phase 3: when nothing needs you, Home says so and stays sparse. */

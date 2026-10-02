@@ -59,7 +59,7 @@ object Habits {
             val days = firstByDay.size
             if (days >= MIN_DAILY_DAYS && days >= measured * DAILY_SHARE) {
                 val h = typicalHour(firstByDay.values.toList())
-                Habit("daily:$pkg", pkg, HabitKind.DAILY, h, null, days, measured).takeIf { it.key !in forgotten }?.let { out += it }
+                Habit("daily:$pkg", pkg, HabitKind.DAILY, h, null, days, measured).takeIf { !forgottenKey(it.key, forgotten) }?.let { out += it }
                 return@forEach
             }
             // Weekly: the same weekday and hour in at least two different weeks, and not most days.
@@ -68,11 +68,14 @@ object Habits {
                 if (weeks < 2 || days > measured / 2) return@forEach
                 val h = typicalHour(entries.map { it.value }) ?: return@forEach
                 val key = "weekly:$pkg:${dow.name}:$h"
-                if (key !in forgotten) out += Habit(key, pkg, HabitKind.WEEKLY, h, dow, entries.size, measured)
+                if (!forgottenKey(key, forgotten)) out += Habit(key, pkg, HabitKind.WEEKLY, h, dow, entries.size, measured)
             }
         }
         return out.sortedWith(compareBy<Habit> { it.kind }.thenByDescending { it.days })
     }
+
+    /** Forgotten keys are stored as salted hashes (Contract v4 Decision 5); a plain key is accepted too. */
+    private fun forgottenKey(key: String, forgotten: Set<String>) = key in forgotten || com.riyo.app.data.local.IdHash.of(key) in forgotten
 
     private fun typicalHour(hours: List<Int>): Int? {
         if (hours.isEmpty()) return null

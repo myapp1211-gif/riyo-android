@@ -1,7 +1,6 @@
 package com.riyo.app.data
 
 import com.riyo.app.data.local.DatabaseStorage
-import com.riyo.app.data.local.DatabaseStorage.Plan
 import com.riyo.app.domain.Fixtures
 import com.riyo.app.domain.engine.Reminders
 import org.junit.Assert.assertEquals
@@ -27,13 +26,6 @@ class DatabaseStorageTest {
         assertTrue(DatabaseStorage.isPlaintextSqlite(java.io.File(tmp.root, "missing.db")))     // nothing to protect yet
     }
 
-    @Test fun convertsOnlyWhenTheFileDiffersFromTheRequest() {
-        assertEquals(Plan.NONE, DatabaseStorage.decide(requested = true, fileExists = false, encryptedNow = false))   // new install: created encrypted
-        assertEquals(Plan.ENCRYPT, DatabaseStorage.decide(requested = true, fileExists = true, encryptedNow = false))
-        assertEquals(Plan.NONE, DatabaseStorage.decide(requested = true, fileExists = true, encryptedNow = true))
-        assertEquals(Plan.DECRYPT, DatabaseStorage.decide(requested = false, fileExists = true, encryptedNow = true))
-        assertEquals(Plan.NONE, DatabaseStorage.decide(requested = false, fileExists = true, encryptedNow = false))    // default: untouched
-    }
 
     @Test fun quickReminderTimes() {
         val zone = Fixtures.zone

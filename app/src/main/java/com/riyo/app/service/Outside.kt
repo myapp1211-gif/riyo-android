@@ -85,7 +85,7 @@ class RiyoWidget : AppWidgetProvider() {
 
 /** The calm summary: at most twice a day, only when there is something to say, silent. */
 object Digest {
-    const val CHANNEL = "riyo_calm_summary"
+    const val CHANNEL = "riyo_calm_summary_v2"
     private const val NOTIFICATION_ID = 4401
     private const val REQUEST = 4402
 
@@ -157,7 +157,7 @@ class DigestReceiver : BroadcastReceiver() {
  * of thing, never the message text. Snoozes stay quiet: they only bring the item back into Riyo.
  */
 object ReminderAlerts {
-    const val CHANNEL = "riyo_reminders"
+    const val CHANNEL = "riyo_reminders_v2"
     private const val REQUEST = 4403
     private const val LATE_LIMIT = 6 * 3_600_000L
 
@@ -173,7 +173,7 @@ object ReminderAlerts {
 
     /** What the reminder says: who or what, from where. Never the message. */
     fun line(n: com.riyo.app.domain.model.RiyoNotification): String = when {
-        n.conversation != null && n.event?.type?.isFinancial != true -> "${com.riyo.app.domain.engine.PrivacyPresentationPolicy.identity(n)} · ${n.appName}"
+        n.conversation != null && n.event?.type?.isFinancial != true -> "${com.riyo.app.domain.engine.PrivacyPresentationPolicy.identity(n, hide = false)} · ${n.appName}"
         n.event != null -> "${n.event.type.label} · ${n.appName}"
         else -> n.appName
     }
@@ -190,11 +190,11 @@ object ReminderAlerts {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders you set", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Only the reminders you asked for. Names the source, never the message."
+                setShowBadge(false)
             })
             due.forEach { r ->
                 val n = c.repository.get(r.notificationId) ?: return@forEach
-                // Its notification was already dealt with on the phone: no reminder about something you saw.
-                if (com.riyo.app.domain.engine.AttentionLifecycle.basis(n, now) == com.riyo.app.domain.engine.AttentionLifecycle.Basis.INFERRED) return@forEach
+                // Contract v4 Decision 2: a tap or swipe on the original never ends it, so the reminder you set still comes.
                 val open = PendingIntent.getActivity(context, r.id.toInt(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 nm?.notify(5000 + (r.id % 1000).toInt(), NotificationCompat.Builder(context, CHANNEL)
@@ -244,7 +244,7 @@ object FocusNudge {
     fun post(context: Context) {
         if (!Digest.canPost(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(NotificationChannel(ReminderAlerts.CHANNEL, "Reminders you set", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(ReminderAlerts.CHANNEL, "Reminders you set", NotificationManager.IMPORTANCE_DEFAULT).apply { setShowBadge(false) })
         val start = PendingIntent.getBroadcast(context, REQUEST + 1, Intent(context, FocusNudgeReceiver::class.java).setAction(ACTION_START),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(context, REQUEST + 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -260,6 +260,7 @@ object FocusNudge {
     }
 
     fun cancelPosted(context: Context) { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
+    fun cancel(context: Context) { context.getSystemService(AlarmManager::class.java)?.cancel(intent(context)) }
 }
 
 class FocusNudgeReceiver : BroadcastReceiver() {
@@ -283,7 +284,7 @@ class FocusNudgeReceiver : BroadcastReceiver() {
  * nothing runs in between.
  */
 object MomentAlerts {
-    const val CHANNEL = "riyo_moments"
+    const val CHANNEL = "riyo_moments_v2"
     private const val REQUEST = 4406
 
     private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, MomentAlertReceiver::class.java),
@@ -299,6 +300,8 @@ object MomentAlerts {
         am.setWindow(AlarmManager.RTC_WAKEUP, maxOf(next, now + 30_000L), 10 * 60_000L, intent(context))
     }
 
+    fun cancel(context: Context) { context.getSystemService(AlarmManager::class.java)?.cancel(intent(context)) }
+
     suspend fun fire(context: Context) {
         val c = (context.applicationContext as RiyoApplication).container
         val now = System.currentTimeMillis()
@@ -309,6 +312,7 @@ object MomentAlerts {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Moments you remembered", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Birthdays, anniversaries and other days you asked Riyo to remember. Once, on the day."
+                setShowBadge(false)
             })
             due.forEach { v ->
                 val words = com.riyo.app.domain.people.LifeMoments.alert(v)
@@ -337,5 +341,17 @@ class MomentAlertReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val app = context.applicationContext as RiyoApplication
         app.container.appScope.launch { try { MomentAlerts.fire(context) } finally { pending.finish() } }
+    }
+}
+
+/**
+ * Contract v4 (Decision 1, invariant 9): no launcher badges and no counts. Android can't turn badges off on an existing
+ * channel, so the pre-v4 channels are deleted at start and replaced by badge-off ones.
+ */
+object RiyoChannels {
+    private val RETIRED = listOf("riyo_calm_summary", "riyo_reminders", "riyo_moments") + RelayPoster.RETIRED
+    fun retireOld(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        RETIRED.forEach { runCatching { nm.deleteNotificationChannel(it) } }
     }
 }

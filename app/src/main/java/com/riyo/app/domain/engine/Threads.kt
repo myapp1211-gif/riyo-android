@@ -92,8 +92,10 @@ data class ThreadSummary(
             val timeLine = if (t.count > 1 && time(t.firstAt) != time(t.latestAt)) "${time(t.firstAt)} – ${time(t.latestAt)}"
             else "Latest activity · ${time(t.latestAt)}"
             val levelLabel = if (lead.isPinned) "Kept in Attention" else t.level.label
-            return ThreadSummary(title, lead.appName, countLine, timeLine, levelLabel,
-                PrivacyPresentationPolicy.reason(Explainer.explain(lead, now, thread = eventThread).oneLine))
+            var why = Explainer.explain(lead, now, thread = eventThread).oneLine
+            // Hide names on Home: the reason line names nobody either.
+            lead.event?.counterparty?.takeIf { PrivacyPresentationPolicy.hideNames && it.isNotBlank() }?.let { why = why.replace(it, "a person") }
+            return ThreadSummary(title, lead.appName, countLine, timeLine, levelLabel, PrivacyPresentationPolicy.reason(why))
         }
     }
 }

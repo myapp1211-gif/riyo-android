@@ -7,7 +7,6 @@ import com.riyo.app.domain.Fixtures.zone
 import com.riyo.app.domain.behaviour.DayType
 import com.riyo.app.domain.behaviour.TodayVsUsual
 import com.riyo.app.domain.engine.Dashboard
-import com.riyo.app.domain.engine.ListenerHealth
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
@@ -101,9 +100,10 @@ class HomeV3Test {
     }
 
     @Test fun protectionReflectsRiyosAbilityToHelp() {
-        assertEquals(Protection.ON, HomeUiModel.protection(true, true, ListenerHealth.OK))
-        assertEquals(Protection.NO_ACCESS, HomeUiModel.protection(true, false, ListenerHealth.NO_ACCESS))
-        assertEquals(Protection.PAUSED, HomeUiModel.protection(false, true, ListenerHealth.OK))
-        assertEquals(Protection.MAY_MISS, HomeUiModel.protection(true, true, ListenerHealth.SILENT))
+        assertEquals(Protection.ON, HomeUiModel.protection(com.riyo.app.domain.engine.VisibilityState.OBSERVING))
+        assertEquals(Protection.NO_ACCESS, HomeUiModel.protection(com.riyo.app.domain.engine.VisibilityState.NO_ACCESS))
+        assertEquals(Protection.PAUSED, HomeUiModel.protection(com.riyo.app.domain.engine.VisibilityState.PAUSED))
+        assertEquals("unknown is never healthy", Protection.MAY_MISS, HomeUiModel.protection(com.riyo.app.domain.engine.VisibilityState.UNKNOWN))
+        assertEquals(Protection.MAY_MISS, HomeUiModel.protection(com.riyo.app.domain.engine.VisibilityState.DISCONNECTED))
     }
 }

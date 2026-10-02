@@ -84,7 +84,7 @@ enum class Season(val label: String, val meaning: String) {
 
 /** Behavioural, never clinical. */
 enum class LifeMood(val label: String) {
-    FORMING("Forming"), CALM("Calm"), RESTORATIVE("Restorative"), ACTIVE("Active"), FOCUSED("Focused"),
+    FORMING("Forming"), RESTORATIVE("Restorative"), ACTIVE("Active"), FOCUSED("Focused"),
     FRAGMENTED("Fragmented"), DIGITALLY_HEAVY("Digitally full"), LATE_RHYTHM("Late rhythm"),
     RECOVERING("Recovering"), UNSTABLE_RHYTHM("Changing rhythm"), BALANCED("Balanced"),
 }

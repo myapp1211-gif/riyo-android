@@ -110,18 +110,20 @@ internal fun AttentionSurface(
     v: HorizonView, layer: HorizonLayer, onLayer: (HorizonLayer) -> Unit,
     /** The living sky behind the path (sunrise to night, following the real clock), or null for none. */
     sky: SkyState? = null,
+    /** Decision 9: what Riyo can't see right now. Replaces the headline and stills the pulse (never a calm all-clear). */
+    blocked: Pair<String, String>? = null,
 ) {
     val c = RiyoTheme.colors
     val calm = reducedMotion()
-    val still = calm || v.pulse == PulseLevel.STILL
+    val still = calm || v.pulse == PulseLevel.STILL || blocked != null
     // The pulse breathes only when something deserves you; its depth follows how much.
-    val depth = when (v.pulse) { PulseLevel.STILL -> 0f; PulseLevel.GENTLE -> 0.35f; PulseLevel.PRESENT -> 0.65f; PulseLevel.STRONG -> 1f }
+    val depth = if (blocked != null) 0f else when (v.pulse) { PulseLevel.STILL -> 0f; PulseLevel.GENTLE -> 0.35f; PulseLevel.PRESENT -> 0.65f; PulseLevel.STRONG -> 1f }
     val breath = if (still) remember { mutableStateOf(0.5f) } else rememberInfiniteTransition(label = "pulse")
         .animateFloat(0f, 1f, infiniteRepeatable(tween((4200 - 1600 * depth).toInt(), easing = LinearEasing), RepeatMode.Reverse), label = "breath")
     var started by remember { mutableStateOf(calm) }
     val appear by animateFloatAsState(if (started) 1f else 0f, tween(1300, easing = FastOutSlowInEasing), label = "appear")
     LaunchedEffect(Unit) { started = true }
-    val warm by animateColorAsState(when (v.pulse) { PulseLevel.STRONG, PulseLevel.PRESENT -> c.sun; PulseLevel.GENTLE -> c.teal; PulseLevel.STILL -> c.aqua }, tween(800), label = "warm")
+    val warm by animateColorAsState(if (blocked != null) c.textMuted else when (v.pulse) { PulseLevel.STRONG, PulseLevel.PRESENT -> c.sun; PulseLevel.GENTLE -> c.teal; PulseLevel.STILL -> c.aqua }, tween(800), label = "warm")
     val pickNow by rememberUpdatedState(onLayer)
     val ring = layer.ordinal
 
@@ -131,7 +133,7 @@ internal fun AttentionSurface(
     }
     Box(Modifier.fillMaxWidth().aspectRatio(1.75f)
         .semantics {
-            contentDescription = v.description
+            contentDescription = blocked?.let { "${it.first}. ${it.second}" } ?: v.description
             liveRegion = LiveRegionMode.Polite
             customActions = HorizonLayer.entries.map { l -> CustomAccessibilityAction("Show ${l.label}") { pickNow(l); true } }
         }
@@ -193,8 +195,8 @@ internal fun AttentionSurface(
     }
     // The words sit under the field, never over its light.
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(v.centre, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        v.sub?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+        Text(blocked?.first ?: v.centre, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        (if (blocked != null) blocked.second else v.sub)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
         v.keptLine?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
     }
 }

@@ -81,8 +81,8 @@ class ExplainerTest {
         assertTrue(muted.because.toString(), "You muted this" in muted.because)
 
         val learned = why(n("com.instagram.android", "Instagram", "Instagram", "priya liked your photo",
-            ctx = ScoringContext(appBehavior = BehaviorSnapshot(dismissed = 30), hourOfDay = 10)))
-        assertTrue(learned.because.toString(), "You usually swipe these away" in learned.because)
+            ctx = ScoringContext(appBehavior = BehaviorSnapshot(notUseful = 10, dismissed = 30), hourOfDay = 10)))
+        assertTrue(learned.because.toString(), "You often mark these not important" in learned.because)
     }
 
     @Test fun neverShowsScoresOrPoints() {

@@ -137,3 +137,30 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 - To unblock: on the phone, Settings → About device → tap Build number 7× → Developer options → USB debugging on →
   reconnect the cable → accept "Allow USB debugging" (RSA fingerprint) on the phone. Then `adb devices` must list the
   phone as `device` (not `unauthorized`).
+
+### Session 2 — 2026-10-03 01:37–01:45 IST — sections I and A — STOPPED ON FAILURE
+
+**Device:** OnePlus 13R, model CPH2691 (product CPH2691IN), Android 16 (API 36), build CPH2691_16.0.10.500(EX01),
+security patch 2026-08-01. adb serial authorized.
+**Starting install:** Riyo **0.30.0** (versionCode 40) with real data, first installed 2026-09-30. Not 0.31.0 as the
+plan assumed; 0.30.0 and 0.31.0 share DB schema 16, so the database path (16 → 17) is the same, but this is recorded as
+a 0.30.0 → 0.32.1 upgrade.
+**Backup before upgrade:** Riyo force-stopped at 01:38:15, then `riyo.db`, `-wal`, `-shm` and DataStore copied to a
+local folder outside the repository (never committed).
+**Baseline (from the backup copy):** plaintext SQLite (`SQLite format 3` header), user_version 16, integrity ok;
+notifications 1323 (real, 0 demo), rules 23, behavior 167, usage_sessions 5527, source_days 253 (88 per-sender rows,
+0 hashed); DataStore holds `user_name`, `life_lat`/`life_lon` and 2 raw `p:s:` declined entries in plaintext.
+
+| ID | Result | Steps | Observed | Evidence (local, not committed) |
+|---|---|---|---|---|
+| I5 | **PASS** | `testDebugUnitTest --tests *MigrationTest.realV02DeviceDatabaseUpgradesWithoutLoss -PriyoRealDb=<copy of the backup>` on this computer (Robolectric, plaintext Room; SQLCipher not exercised) | before = after: notifications 1323, rules 23, behavior 167; 16 → 17 migration succeeded on real data | test XML |
+| I1 | **FAIL** | `adb install -r riyo-0.32.1-debug.apk` (SHA-256 4c97a88c…); open Riyo | Explicit error screen: "Riyo can't open its encrypted storage — Riyo couldn't encrypt its stored data, so it won't open it." Repeats on every launch. Cause in logcat (`RiyoStorage`): `SQLiteCantOpenDatabaseException: unable to open database: …/riyo.db.convert (code 14)` at `DatabaseStorage.encryptExisting` (ATTACH of the new encrypted file, DatabaseStorage.kt:66) | `I1-first-open.png`, `logcat-after-upgrade.txt` |
+| I2 | NOT TESTED | blocked by I1 (app shows no data) | On disk the data is preserved: integrity ok, user_version 16, all 24 tables identical to the baseline except usage_sessions +4 (rows timestamped 01:37:44–01:39:26, written by the 0.30.0 process between backup and install and merged by the conversion's WAL checkpoint at 01:39:33). The file stays byte-identical while 0.32.1 runs | `files-after-upgrade.txt`, counts diff |
+| I3 | **FAIL** | inspect `source_days` on a pulled copy | The 16 → 17 migration never ran on the device: 88 per-sender rows still hold raw (unhashed) identifiers | counts only |
+| I4 | **FAIL** | inspect DB and DataStore | DataStore: PASS on its own (raw `p:s:` entries 0; `user_name`, location, declined, suggestion memory now sealed `e_*`). Database: raw identifiers remain in a plaintext file | key-name listing (no values) |
+| A5 | **FAIL** | `head -c 16 databases/riyo.db` | Header is `SQLite format 3`: the database is **still unencrypted on disk** after the upgrade; key file `riyo_db.key` and `riyo_id_salt` were created but never used for a database | `files-after-upgrade.txt` |
+| A6 | **PASS** | observe the behaviour after the failed conversion; generate phone activity while 0.32.1 runs; re-pull and compare | No plaintext fallback: Riyo refuses to open the plaintext DB, shows the explicit error state, captures nothing, and does not write to the plaintext file (byte-identical before and after activity) | `I1-first-open.png`, cmp result |
+| A1–A4 | NOT TESTED | blocked: no encrypted database exists on the device to survive a reboot, lock change or battery management | — | — |
+
+**Stopped here per instruction.** No code changed. Riyo on this device is in its storage error state (not capturing)
+until this is resolved; the user's data is intact on disk and in the local backup.

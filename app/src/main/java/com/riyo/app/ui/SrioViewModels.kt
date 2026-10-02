@@ -409,6 +409,9 @@ class ThreadViewModel(private val c: AppContainer, handle: androidx.lifecycle.Sa
         })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())
 
+    // Opening the thread in Riyo is seeing it: with "Clear what you've seen" on, its copies leave the shade.
+    init { viewModelScope.launch { runCatching { c.repository.seenInRiyo(state.first { it.loaded }.items.map { it.id }) } } }
+
     fun handled() = viewModelScope.launch { c.repository.markThreadHandled(state.value.active.map { it.id }) }
     fun notImportant() = viewModelScope.launch {
         val s = state.value

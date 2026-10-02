@@ -238,6 +238,27 @@ class NotificationLifecycleTest {
         assertTrue("codes always stay", "otp1" !in tidied)
     }
 
+    @Test fun openingInRiyoClearsThePhonesCopyOnlyWhenOnAndNeverAProtectedOne() = runBlocking {
+        val chat = ingest(RawNotification("c9", "com.whatsapp", "WhatsApp", "Asha", "Are we still on for dinner tonight?", sender = "Asha", postedAt = now() - 60_000L))
+        repo.seenInRiyo(listOf(chat))
+        assertTrue("off: nothing leaves the shade", tidied.isEmpty())
+        tidyOn = true
+        repo.seenInRiyo(listOf(chat))
+        assertEquals(listOf("c9"), tidied)
+        // Android reports the removal as Riyo's: it is not you handling it, so it stays in Attention.
+        repo.recordSourceRemoved("c9", ShadeReaction.CLEARED_BY_RIYO)
+        val after = repo.get(chat)!!
+        assertEquals(ShadeReaction.CLEARED_BY_RIYO, after.reaction)
+        assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(after, now()))
+        // Already gone from the shade: not asked again.
+        tidied.clear(); repo.seenInRiyo(listOf(chat)); assertTrue(tidied.isEmpty())
+        // Codes and money stay on the phone even when opened in Riyo.
+        val code = ingest(RawNotification("otp9", "com.synthetic.bank", "Bank", "OTP", "482913 is your OTP. Valid for 10 mins.", postedAt = now() - 30_000L))
+        val debit = ingest(RawNotification("db9", "com.synthetic.bank", "Bank", "Debited", "Rs.4,500.00 debited from A/c XX12 for UPI payment.", postedAt = now() - 30_000L))
+        repo.seenInRiyo(listOf(code, debit))
+        assertTrue(tidied.isEmpty())
+    }
+
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {
         // This repository has no usage source at all: the notification lifecycle alone is enough.
         val id = ingest(mom("Call me now, it's urgent", 0))

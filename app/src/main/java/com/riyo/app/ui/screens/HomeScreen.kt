@@ -130,6 +130,7 @@ fun HomeScreen(nav: Nav) {
     val vm: HomeViewModel = viewModel(factory = RiyoViewModels.Factory)
     val experiment by vm.activeExperiment.collectAsStateWithLifecycle()
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val prefs by settingsVm.settings.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
@@ -310,6 +311,13 @@ fun HomeScreen(nav: Nav) {
                 }
                 com.riyo.app.domain.engine.HorizonLayer.LATER -> {
                     ui.held?.let { h -> item(key = "held") { KeptQuietly(h.count, h.heldByMode) { nav.space(VirtualCategory.FILTERED) } } }
+                    // One tap to let Riyo clear what you've seen here from the phone's shade (asked once; Settings can change it).
+                    if (prefs?.autoClearNoise == false && granted && "shade_offer" !in prefs?.noticedDeclined.orEmpty()) item(key = "shade-offer") {
+                        SuggestionCompact("Clear what you've seen here from your phone?", "Once you open something in Riyo, mark it Handled, or its order or trip finishes, " +
+                            "its notification leaves your phone's shade. Codes, money, security, calls and anything still needing you always stay. Riyo keeps its own record.",
+                            "Turn on", onAccept = { settingsVm.setAutoClearNoise(true); say("Done. What you've dealt with in Riyo leaves your notification shade") { settingsVm.setAutoClearNoise(false) } },
+                            onDecline = { vm.declineNoticedKey("shade_offer") })
+                    }
                     ui.noticed?.let { n ->
                         item(key = "noticed-${n.key}") {
                             SuggestionCompact(n.title, n.line, n.action, onAccept = {
@@ -331,7 +339,7 @@ fun HomeScreen(nav: Nav) {
                     }
                     // Riyo checking itself, honestly. Phone-use facts belong to Srio, not Home.
                     ui.selfCheck?.let { s -> item(key = "self-check") { LayerNote(s) } }
-                    if (ui.held == null && ui.noticed == null && ui.digestOffer == null) item(key = "later-quiet") { LayerNote("Nothing is being held. Riyo has nothing to keep from you.") }
+                    if (ui.held == null && ui.noticed == null && ui.digestOffer == null && prefs?.autoClearNoise != false) item(key = "later-quiet") { LayerNote("Nothing is being held. Riyo has nothing to keep from you.") }
                 }
             }
         }

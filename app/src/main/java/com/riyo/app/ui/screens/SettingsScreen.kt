@@ -159,9 +159,9 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
         item {
             RiyoCard {
                 ToggleRow(
-                    title = "Tidy the notification shade",
-                    body = "Off by default. When on, Riyo takes out of your notification shade only what it has fully dealt with: filtered noise, " +
-                        "updates of an order, ride or trip that has finished, and what you marked Handled. Codes, money, security, calls, " +
+                    title = "Let Riyo clear your notification shade",
+                    body = "Off by default. When on, a notification leaves your phone's notification shade once Riyo has dealt with it: " +
+                        "you opened it in Riyo, you marked it Handled, its order, ride or trip finished, or it was filtered noise. Codes, money, security, calls, " +
                         "anything you pinned, anything that still needs you, and anything Riyo isn't sure about always stay. " +
                         "Riyo keeps its own record. Android limitation: the app's sound has already played by then.",
                     checked = s.autoClearNoise,

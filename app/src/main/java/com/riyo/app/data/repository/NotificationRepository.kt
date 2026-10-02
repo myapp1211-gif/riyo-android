@@ -309,6 +309,20 @@ class NotificationRepository(
         if (keys.isNotEmpty()) runCatching { shade(keys) }
     }
 
+    /**
+     * You opened these in Riyo. With "Clear what you've seen" on, their copies leave the phone's notification
+     * shade (Riyo keeps its record, and keeps them in Attention until you handle them). Protected items and
+     * anything still needing action stay. Recorded as Riyo's own clearing, never as you handling it.
+     */
+    suspend fun seenInRiyo(ids: List<Long>) {
+        if (ids.isEmpty() || !settings.current().autoClearNoise) return
+        val keys = ids.mapNotNull { dao.getById(it)?.toDomain() }
+            .filter { !it.isDemo && it.reaction == ShadeReaction.NONE &&
+                com.riyo.app.domain.engine.ShadeTidy.decide(it, null, true, seenInRiyo = true) == com.riyo.app.domain.engine.Disposition.DISMISS }
+            .map { it.key }.distinct()
+        if (keys.isNotEmpty()) runCatching { shade(keys) }
+    }
+
     /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
     suspend fun recordShadeSignal(key: String, wasOpened: Boolean) =
         recordSourceRemoved(key, if (wasOpened) ShadeReaction.OPENED else ShadeReaction.DISMISSED)

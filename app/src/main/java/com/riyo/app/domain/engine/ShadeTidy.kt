@@ -21,7 +21,11 @@ import com.riyo.app.domain.model.RiyoNotification
 enum class Disposition { RETAIN, DISMISS }
 
 object ShadeTidy {
-    fun decide(n: RiyoNotification, thread: EventThread?, enabled: Boolean, androidCategory: String? = null): Disposition {
+    /**
+     * @param seenInRiyo you opened it in Riyo: the phone's copy has done its job (Riyo keeps it, and keeps it
+     * in Attention until you handle it). Protection and needs-action still win.
+     */
+    fun decide(n: RiyoNotification, thread: EventThread?, enabled: Boolean, androidCategory: String? = null, seenInRiyo: Boolean = false): Disposition {
         if (!enabled) return Disposition.RETAIN
         // Safety first: never codes, money, security, calls/alarms/reminders, or anything you pinned.
         if (HoldProtection.isProtected(n, androidCategory)) return Disposition.RETAIN
@@ -31,6 +35,8 @@ object ShadeTidy {
         return when {
             // The real-world event finished (delivered, trip completed, refunded): its notifications have done their job.
             thread?.isSettled == true -> Disposition.DISMISS
+            // You opened it in Riyo: no need to see it twice.
+            seenInRiyo -> Disposition.DISMISS
             // You marked it handled in Riyo.
             n.state == AttentionState.HANDLED -> Disposition.DISMISS
             // Riyo is confident it is noise (filtered, never a person you hear from).

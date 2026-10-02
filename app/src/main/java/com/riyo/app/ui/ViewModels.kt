@@ -253,6 +253,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
     fun declineNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch { c.settings.declineNoticed(n.key) }
+    fun declineNoticedKey(key: String) = viewModelScope.launch { c.settings.declineNoticed(key) }
     fun enableDigest(hours: List<Int>) = viewModelScope.launch { c.settings.setDigest(true, hours) }
     fun declineDigest() = viewModelScope.launch { c.settings.declineNoticed("digest") }
 
@@ -645,6 +646,9 @@ data class RuleState(
 
 class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
     private val id: Long = handle.get<Long>("id") ?: -1L
+
+    // You opened it in Riyo: with "Clear what you've seen" on, the phone's copy can go.
+    init { viewModelScope.launch { runCatching { c.repository.seenInRiyo(listOf(id)) } } }
 
     val notification: StateFlow<RiyoNotification?> =
         c.repository.observeNotification(id).stateIn(viewModelScope, WhileSubscribed, null)

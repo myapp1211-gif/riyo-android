@@ -55,6 +55,8 @@ data class RiyoSettings(
     val relayAll: Boolean = false,
     /** Missed calls may be relayed too (never a ringing or ongoing call). Off by default. */
     val relayMissedCalls: Boolean = false,
+    /** Habits and patterns you told Riyo to forget (by key): never shown or used again. */
+    val forgottenLearning: Set<String> = emptySet(),
     /** Phase 4F: the optional calm summary (off until the user turns it on), and its hours. */
     val digestEnabled: Boolean = false,
     val digestHours: List<Int> = emptyList(),
@@ -183,6 +185,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
         val relayAll = booleanPreferencesKey("relay_all")
         val relayMissedCalls = booleanPreferencesKey("relay_missed_calls")
+        val forgottenLearning = stringSetPreferencesKey("forgotten_learning")
         val digestEnabled = booleanPreferencesKey("digest_enabled")
         val digestHours = stringPreferencesKey("digest_hours")
         val flowGuard = booleanPreferencesKey("flow_guard")
@@ -227,6 +230,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
             relayAll = p[Keys.relayAll] ?: false,
             relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
+            forgottenLearning = p[Keys.forgottenLearning] ?: emptySet(),
             digestEnabled = p[Keys.digestEnabled] ?: false,
             digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
             flowGuard = p[Keys.flowGuard] ?: false,
@@ -352,6 +356,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
     suspend fun setRelayAll(on: Boolean) = write { it[Keys.relayAll] = on }
     suspend fun setRelayMissedCalls(on: Boolean) = write { it[Keys.relayMissedCalls] = on }
+    suspend fun forgetLearning(key: String) = write { it[Keys.forgottenLearning] = (it[Keys.forgottenLearning] ?: emptySet()) + key }
     suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
     suspend fun declineNoticed(key: String) = write { it[Keys.noticedDeclined] = (it[Keys.noticedDeclined] ?: emptySet()) + key }
     /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */

@@ -255,6 +255,9 @@ interface BehaviorDao {
 
     @Query("DELETE FROM behavior")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM behavior WHERE packageName = :pkg AND sender = :sender")
+    suspend fun delete(pkg: String, sender: String)
 }
 
 @Dao

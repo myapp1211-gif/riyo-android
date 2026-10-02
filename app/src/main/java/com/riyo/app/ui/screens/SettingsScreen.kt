@@ -131,6 +131,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.sun, "Attention & modes", "Your current mode, priorities, areas and quiet periods") { nav.to(Routes.MODES) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.teal, "What Riyo has learned", "Your habits, the people you answer, and Forget") { nav.to(Routes.LEARNED) }
             }
         }
         item { com.riyo.app.ui.design.RiyoSectionHeader("Digital life") }

@@ -7,6 +7,7 @@ import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.RuleEntity
 import com.riyo.app.data.prefs.SettingsSource
 import com.riyo.app.domain.engine.AttentionAction
+import com.riyo.app.domain.behaviour.LearningBoundary
 import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.data.local.CorrectionEntity
 import com.riyo.app.data.local.SpaceEntity
@@ -223,7 +224,7 @@ class NotificationRepository(
                 }
             }
         }
-        if (!raw.isDemo) bumpBehavior(raw.packageName, raw.sender, raw.appName, raw.conversation?.takeIf { it.isGroup }?.behaviorKey) { copy(posted = posted + 1) }
+        if (!raw.isDemo && LearningBoundary.allows(raw.packageName, raw.appName, raw.title, raw.text)) bumpBehavior(raw.packageName, raw.sender, raw.appName, raw.conversation?.takeIf { it.isGroup }?.behaviorKey) { copy(posted = posted + 1) }
         count(raw) { incCaptured(it) }
         return IngestResult(id, processed.priority.level)
     }
@@ -279,7 +280,7 @@ class NotificationRepository(
         val entity = dao.latestByKey(key) ?: return
         val changed = dao.markShadeReaction(key, reaction.ordinal, System.currentTimeMillis())
         if (changed == 0 || entity.isDemo || !SourceRemoval.teaches(reaction)) return
-        bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
+        if (entity.learnable()) bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
             if (reaction == ShadeReaction.OPENED) copy(opened = opened + 1) else copy(dismissed = dismissed + 1)
         }
     }
@@ -469,7 +470,7 @@ class NotificationRepository(
         val e = dao.getById(id) ?: return
         if (e.isRead) return
         dao.markRead(id)
-        if (!e.isDemo) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(opened = opened + 1) }
+        if (!e.isDemo && e.learnable()) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(opened = opened + 1) }
         relayChanged(listOf(id))
     }
 
@@ -528,7 +529,7 @@ class NotificationRepository(
     suspend fun markHandled(id: Long) {
         val e = dao.getById(id) ?: return
         if (applyAction(e, AttentionAction.HANDLE) && !e.isDemo) {
-            bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = handled + 1) }
+            if (e.learnable()) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = handled + 1) }
             rescore(dao.getByPackageSince(e.packageName, 0))
         }
         tidyHandled(listOf(id))
@@ -546,7 +547,7 @@ class NotificationRepository(
         relayChanged(ids)
         val lead = changed.maxByOrNull { it.postedAt } ?: return
         if (!lead.isDemo) {
-            bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = handled + 1) }
+            if (lead.learnable()) bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = handled + 1) }
             rescore(dao.getByPackageSince(lead.packageName, 0))
         }
     }
@@ -567,7 +568,7 @@ class NotificationRepository(
         relayChanged(ids)
         val lead = wasHandled.maxByOrNull { it.postedAt } ?: return
         if (!lead.isDemo) {
-            bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
+            if (lead.learnable()) bumpBehavior(lead.packageName, lead.sender, lead.appName, lead.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
             rescore(dao.getByPackageSince(lead.packageName, 0))
         }
     }
@@ -577,7 +578,7 @@ class NotificationRepository(
         val e = dao.getById(id) ?: return
         val wasHandled = AttentionState.fromStored(e.attentionState) == AttentionState.HANDLED
         if (applyAction(e, AttentionAction.REOPEN) && wasHandled && !e.isDemo) {
-            bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
+            if (e.learnable()) bumpBehavior(e.packageName, e.sender, e.appName, e.convKey()) { copy(handled = (handled - 1).coerceAtLeast(0)) }
             rescore(dao.getByPackageSince(e.packageName, 0))
         }
     }
@@ -985,6 +986,9 @@ class NotificationRepository(
         db.ledger().clearSourceDays()
     }
 
+    /** "Forget this": what Riyo learned about one person or chat in one app (counts only) is gone; it starts again from zero. */
+    suspend fun forgetBehavior(pkg: String, key: String) = behaviorDao.delete(pkg, key)
+
     suspend fun resetLearning() {
         behaviorDao.deleteAll()
         correctionDao.deleteAll()
@@ -1143,6 +1147,9 @@ private fun NotificationEntity.toEvent(): ExtractedEvent? {
         counterparty = eventCounterparty, action = SuggestedAction.fromName(eventAction),
     )
 }
+
+/** Inside the privacy learning boundary (docs/RIYO_PRIVACY_LEARNING_BOUNDARY.md): implicit signals may teach Riyo. */
+private fun NotificationEntity.learnable() = LearningBoundary.allows(packageName, appName, title, text)
 
 private fun BehaviorEntity.toSnapshot() = BehaviorSnapshot(posted, opened, dismissed, useful, notUseful, handled)
 

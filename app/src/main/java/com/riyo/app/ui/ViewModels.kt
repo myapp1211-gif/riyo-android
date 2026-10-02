@@ -90,6 +90,7 @@ object RiyoViewModels {
         initializer { HomeViewModel(container()) }
         initializer { SpioViewModel(container()) }
         initializer { SignalViewModel(container()) }
+        initializer { LearnedViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
@@ -1117,4 +1118,43 @@ class SignalViewModel(private val c: AppContainer) : ViewModel() {
         val days = (29 downTo 0).map { k -> today.minusDays(k.toLong()).let { d -> com.riyo.app.domain.engine.SignalDay(d, byDay[d.format(dayKeyFmt)] ?: 0) } }
         State(true, per, counts, days, prefs.retentionDays, com.riyo.app.domain.engine.NotificationSignal.compareLine(days))
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+}
+
+/**
+ * WHAT RIYO HAS LEARNED (docs/RIYO_PERSONAL_INTELLIGENCE_ARCHITECTURE.md §6): every pattern Riyo uses, with its
+ * evidence and a Forget. Habits come from usage records (when, how long; never content); people and chats from
+ * how you treated their notifications (counts only). Nothing outside the privacy boundary appears here.
+ */
+class LearnedViewModel(private val c: AppContainer) : ViewModel() {
+    data class HabitRow(val habit: com.riyo.app.domain.behaviour.Habit, val appName: String, val line: String, val evidence: String)
+    data class PersonRow(val pkg: String, val appName: String, val key: String, val name: String, val group: Boolean, val line: String)
+    data class State(val loaded: Boolean = false, val usageOn: Boolean = false, val habits: List<HabitRow> = emptyList(), val people: List<PersonRow> = emptyList())
+
+    private val reload = MutableStateFlow(0)
+    val state: StateFlow<State> = combine(c.settings.settings, c.repository.observeLearningRows(), reload) { prefs, rows, _ -> prefs to rows }
+        .map { (prefs, rows) ->
+            val zone = java.time.ZoneId.systemDefault()
+            val now = System.currentTimeMillis()
+            val usageOn = prefs.behaviour.enabled && c.behaviour.hasAccess()
+            val sessions = if (usageOn) runCatching { c.behaviour.sessions(now - 14 * DAY, now) }.getOrDefault(emptyList()) else emptyList()
+            val habits = com.riyo.app.domain.behaviour.Habits.find(sessions, zone, java.time.LocalDate.now(zone), label = { c.apps.label(it) },
+                forgotten = prefs.forgottenLearning, exclude = setOf(c.apps.ownPackage))
+                .map { h -> val name = c.apps.label(h.packageName); HabitRow(h, name, com.riyo.app.domain.behaviour.Habits.line(h, name), com.riyo.app.domain.behaviour.Habits.evidence(h)) }
+            val people = rows.filter { it.key.isNotBlank() && it.snapshot.posted >= 5 && com.riyo.app.domain.behaviour.LearningBoundary.appAllowed(it.packageName, it.appName) }
+                .sortedByDescending { it.snapshot.posted }.take(30).map { r ->
+                    val group = r.key.startsWith(com.riyo.app.domain.model.Conversation.BEHAVIOR_PREFIX)
+                    val name = r.key.removePrefix(com.riyo.app.domain.model.Conversation.BEHAVIOR_PREFIX)
+                    val s = r.snapshot
+                    val acted = s.opened + s.handled
+                    val line = when {
+                        acted == 0 && s.posted >= 15 -> "${s.posted} notifications, none opened in Riyo or your shade"
+                        else -> "You opened or dealt with $acted of ${s.posted}"
+                    }
+                    PersonRow(r.packageName, r.appName, r.key, name, group, line)
+                }
+            State(true, usageOn, habits, people)
+        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+
+    fun forgetHabit(key: String) = viewModelScope.launch { c.settings.forgetLearning(key) }
+    fun forgetPerson(pkg: String, key: String) = viewModelScope.launch { c.repository.forgetBehavior(pkg, key); reload.value++ }
 }

@@ -348,6 +348,11 @@ class NotificationRepository(
         if (keys.isNotEmpty()) runCatching { shade(keys) }
     }
 
+    /** Every app that notified you this week (for "Straight to Riyo"): package, name, how many, busiest first. Never Riyo itself. */
+    suspend fun notifyingApps(ownPackage: String, now: Long = System.currentTimeMillis()): List<Triple<String, String, Int>> =
+        dao.getSince(now - 7 * DAY).map { it.toDomain() }.filter { !it.isDemo && it.packageName != ownPackage }
+            .groupBy { it.packageName }.entries.sortedByDescending { it.value.size }.map { Triple(it.key, it.value.first().appName, it.value.size) }
+
     /** Apps that brought you conversations this week (candidates for "keep in Riyo only"), busiest first. */
     suspend fun conversationApps(now: Long = System.currentTimeMillis()): List<Pair<String, String>> =
         dao.getSince(now - 7 * DAY).map { it.toDomain() }.filter { !it.isDemo && it.conversation != null }

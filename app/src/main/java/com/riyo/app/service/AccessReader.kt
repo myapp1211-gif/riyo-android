@@ -69,6 +69,14 @@ object AccessReader {
     }
 
     /** Health Connect's own screen to manage Riyo's access, or its store page when it needs installing. */
+    /** Another app's own notification settings (to make it Silent when you send it straight to Riyo). */
+    fun openAppNotificationSettings(context: Context, pkg: String) {
+        runCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     fun openHealthConnect(context: Context) {
         val h = com.riyo.app.data.repository.AndroidHealthData(context)
         val intent = if (h.availability() == com.riyo.app.data.repository.HealthAvailability.NEEDS_INSTALL)

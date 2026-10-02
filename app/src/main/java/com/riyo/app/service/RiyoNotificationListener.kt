@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.pm.ApplicationInfo
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.riyo.app.domain.engine.GroupSummaries
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -96,18 +97,38 @@ class RiyoNotificationListener : NotificationListenerService() {
     /** Riyo's own dismissal: remembered so the removal callback is recorded as Riyo's. */
     private fun dismiss(keys: Collection<String>) {
         keys.forEach { k -> clearedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { clearedByRiyo.remove(k) } }
-        PilotLog.event("shade_tidied", keys.size.toString())
+        // The app's summary ("N new messages") would stay behind on its own: take it too once no message is left under it.
+        val orphans = summariesLeft(keys.toSet(), keys.mapNotNull { GroupSummaries.pkgOf(it) }.toSet())
+        orphans.forEach { k -> clearedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { clearedByRiyo.remove(k) } }
+        PilotLog.event("shade_tidied", (keys.size + orphans.size).toString())
+    }
+
+    /** Summaries of [pkgs] with no message left under them once [removing] is gone. Identity only. */
+    private fun summariesLeft(removing: Set<String>, pkgs: Set<String>): List<String> {
+        if (pkgs.isEmpty()) return emptyList()
+        val active = runCatching { activeNotifications }.getOrNull() ?: return emptyList()
+        return GroupSummaries.orphans(active.map {
+            GroupSummaries.Shade(it.key, it.packageName, it.groupKey, (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
+        }, removing, pkgs)
     }
 
     /** [live] = a new post (counted for validation); false = the reconnect backfill (not re-counted). */
     private suspend fun handle(sbn: StatusBarNotification, live: Boolean = false) {
         val raw = if (shouldCapture(sbn)) toRaw(sbn) else null
         if (raw == null) {
+            // A summary re-posted by an app you send straight to Riyo, with no message left under it: it goes too.
+            if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && runCatching { sbn.packageName in container.settings.current().riyoOnlyApps }.getOrDefault(false))
+                summariesLeft(emptySet(), setOf(sbn.packageName)).takeIf { it.isNotEmpty() }?.let { dismiss(it) }
             if (live && sbn.packageName != packageName) runCatching { container.repository.countFilteredAtSource(sbn.postTime) }
             return
         }
 
         sbn.notification.contentIntent?.let { ActiveNotificationCache.put(sbn.key, it) }
+        // Does this app still ping? (Its importance, from Android's ranking.) Shown for apps sent straight to Riyo.
+        runCatching {
+            val r = Ranking()
+            if (currentRanking?.getRanking(sbn.key, r) == true) AppLoudness.record(sbn.packageName, r.importance >= android.app.NotificationManager.IMPORTANCE_DEFAULT)
+        }
 
         // Behaviour: Riyo is awake anyway, so catch up on usage (at most every 30 min; nothing if it's off).
         if (live) runCatching {

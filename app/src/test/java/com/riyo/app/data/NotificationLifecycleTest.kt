@@ -291,6 +291,20 @@ class NotificationLifecycleTest {
         assertEquals(listOf("t1"), tidied)
     }
 
+    @Test fun everyAppThatNotifiedCanGoStraightToRiyoButNeverRiyoItself() = runBlocking {
+        val t0 = now()
+        repeat(3) { ingest(RawNotification("i$it", "com.instagram.android", "Instagram", "New post", "someone posted", postedAt = t0 - (it + 1) * 60_000L)) }
+        ingest(RawNotification("a1", "in.amazon.mShop.android.shopping", "Amazon", "Shipped", "Your package has shipped.", postedAt = t0 - 120_000L))
+        val apps = repo.notifyingApps("com.riyo.app")
+        assertEquals(listOf("com.instagram.android", "in.amazon.mShop.android.shopping"), apps.map { it.first })
+        assertEquals("never the app itself", listOf("com.instagram.android"), repo.notifyingApps("in.amazon.mShop.android.shopping").map { it.first })
+        assertEquals(3, apps.first().third)
+        // Chosen: Instagram leaves the shade on arrival like any Riyo-only app.
+        riyoOnly = setOf("com.instagram.android")
+        val post = ingest(RawNotification("i9", "com.instagram.android", "Instagram", "New post", "someone posted", postedAt = t0))
+        assertEquals(listOf("i9"), repo.tidyKeysFor(post, null))
+    }
+
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {
         // This repository has no usage source at all: the notification lifecycle alone is enough.
         val id = ingest(mom("Call me now, it's urgent", 0))

@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyo.app.BuildConfigInfo
@@ -39,7 +41,9 @@ import androidx.compose.foundation.verticalScroll
 fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val s = settings ?: return
-    val chatApps by vm.chatApps.collectAsStateWithLifecycle()
+    val apps by vm.notifyingApps.collectAsStateWithLifecycle()
+    // Back from Android's notification settings: re-read which apps still ping.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.loadApps(); onPauseOrDispose { } }
     var name by remember { mutableStateOf(s.userName) }
     LaunchedEffect(s.userName) { if (name.isBlank()) name = s.userName }
     val snackbar = rememberSnackbar()
@@ -168,20 +172,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
                     checked = s.autoClearNoise,
                     onChange = vm::setAutoClearNoise,
                 )
-                // Per app: keep its messages in Riyo only (opening the app marks them seen; needs Srio's usage access).
-                if (chatApps.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("Keep in Riyo only", style = MaterialTheme.typography.titleSmall)
-                    Text("These apps' messages leave your notification shade as they arrive and wait in Riyo. Opening the app yourself marks them seen. " +
-                        "Calls, codes and money always stay on your phone." + if (!s.behaviour.enabled) " Needs Behaviour measurement (Srio) to know when you opened the app." else "",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    chatApps.forEach { (pkg, name) ->
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            androidx.compose.material3.Switch(pkg in s.riyoOnlyApps, { on -> vm.setRiyoOnly(pkg, on) }, enabled = s.behaviour.enabled || pkg in s.riyoOnlyApps)
-                        }
-                    }
-                }
+                // Per app: read it in Riyo instead of on the phone (opening the app marks it seen; needs Srio's usage access).
+                if (apps.isNotEmpty()) StraightToRiyo(apps, s.riyoOnlyApps, usage = s.behaviour.enabled, onToggle = vm::setRiyoOnly)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Riyo never sends notifications of its own. Open it when you choose to; what matters will be waiting on Home.",
@@ -323,5 +315,53 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel) {
             confirmButton = { TextButton(onClick = { pilotPreview = null; vm.sharePilot { ok -> if (!ok) say("Couldn't open sharing") } }) { Text("Share") } },
             dismissButton = { TextButton(onClick = { pilotPreview = null }) { Text("Close") } },
         )
+    }
+}
+
+/**
+ * STRAIGHT TO RIYO — apps you choose to read in Riyo instead of on your phone. Their notifications leave
+ * the phone's shade as they arrive and wait in Riyo; opening the app yourself marks them seen. Android
+ * plays an app's sound before Riyo can act, so each app chosen shows whether it still pings, with one tap
+ * to its own notification settings to make it Silent (a silent app's notifications still reach Riyo).
+ * Codes, calls, money and security always stay on the phone.
+ */
+@Composable
+private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<String>, usage: Boolean, onToggle: (String, Boolean) -> Unit) {
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var all by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // Chosen apps first, then the busiest; a short list unless you ask for all.
+    val ordered = apps.sortedByDescending { it.first in chosen }
+    val shown = if (all) ordered else ordered.take(maxOf(8, chosen.size))
+    Spacer(Modifier.height(16.dp))
+    Text("Straight to Riyo", style = MaterialTheme.typography.titleSmall)
+    Text("Choose apps to read in Riyo instead of on your phone. Their notifications leave your notification shade as they arrive and wait here. " +
+        (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Srio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
+        "Codes, calls, money and security always stay on your phone.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    shown.forEach { (pkg, name, count) ->
+        val on = pkg in chosen
+        val loud = com.riyo.app.service.AppLoudness.of(pkg)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.riyo.app.ui.components.AppIcon(pkg, name, 32.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge)
+                Text(when {
+                    !on -> "$count this week"
+                    loud == true -> "In Riyo · still pings when it arrives"
+                    loud == false -> "In Riyo · silent"
+                    else -> "In Riyo"
+                }, style = MaterialTheme.typography.bodySmall, color = if (on && loud == true) c.attention else c.textMuted)
+                if (on && loud != false) androidx.compose.material3.TextButton(onClick = {
+                    com.riyo.app.service.AccessReader.openAppNotificationSettings(ctx, pkg)
+                }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Make $name silent", color = c.teal) }
+            }
+            androidx.compose.material3.Switch(on, { v -> onToggle(pkg, v) },
+                modifier = Modifier.semantics { contentDescription = "Send $name straight to Riyo" })
+        }
+    }
+    if (!all && apps.size > shown.size) androidx.compose.material3.TextButton(onClick = { all = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+        Text("Show all ${apps.size} apps", color = c.teal)
     }
 }

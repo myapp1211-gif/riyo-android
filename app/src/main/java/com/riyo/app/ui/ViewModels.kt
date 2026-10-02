@@ -932,9 +932,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun setProcessingEnabled(v: Boolean) = viewModelScope.launch { c.settings.setProcessingEnabled(v) }
     fun setAutoClearNoise(v: Boolean) = viewModelScope.launch { c.settings.setAutoClearNoise(v) }
-    /** Chat apps from this week, for "Keep in Riyo only". */
-    val chatApps = MutableStateFlow<List<Pair<String, String>>>(emptyList())
-    init { viewModelScope.launch { chatApps.value = runCatching { c.repository.conversationApps() }.getOrDefault(emptyList()) } }
+    /** Every app that notified you this week, for "Straight to Riyo" (busiest first). */
+    val notifyingApps = MutableStateFlow<List<Triple<String, String, Int>>>(emptyList())
+    fun loadApps() = viewModelScope.launch { notifyingApps.value = runCatching { c.repository.notifyingApps(c.apps.ownPackage) }.getOrDefault(emptyList()) }
+    init { loadApps() }
     fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
         c.settings.setRiyoOnly(pkg, on)
         if (on) c.repository.clearAppFromShade(pkg)

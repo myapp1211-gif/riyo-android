@@ -204,3 +204,21 @@ class SrioTourShotsHour : ScreenTour() {
         shot("srio_hour")
     }
 }
+
+class SpioTourShots : ScreenTour() {
+    @Test fun spio() {
+        start { seedLife() }
+        tab("Spio")
+        compose.mainClock.advanceTimeBy(2_000)
+        shot("spio")
+        runCatching { compose.onAllNodes(hasContentDescription("Money,", substring = true) and androidx.compose.ui.test.hasClickAction()).onFirst().performClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        shot("spio_focus")
+        scroll(); shot("spio2"); scroll(); shot("spio3"); scroll(2); shot("spio4")
+    }
+}
+
+class SpioTourShotsLight : ScreenTour() {
+    override val dark = false
+    @Test fun spio() { start { seedLife() }; tab("Spio"); compose.mainClock.advanceTimeBy(2_000); shot("spio") }
+}

@@ -321,15 +321,22 @@ class SpioViewModel(private val c: AppContainer) : ViewModel() {
         val lenses: List<com.riyo.app.domain.engine.SpaceLens> = emptyList(),
         val overview: String = "",
         val loaded: Boolean = false,
+        /** The map: each area as a node with its state and real activity, for the chosen period. */
+        val period: com.riyo.app.domain.engine.SpioPeriod = com.riyo.app.domain.engine.SpioPeriod.TODAY,
+        val nodes: List<com.riyo.app.domain.engine.AreaNode> = emptyList(),
     )
 
-    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.repository.observeRules(), c.settings.settings) { all, catalog, now, rules, prefs ->
-        // Same window as Home: what is happening in each Space now (History has everything older).
-        val live = all.filter { now - it.postedAt <= DAY }
+    /** Today or the last 7 days (notifications are kept a week by default, so no 30 days). */
+    val period = MutableStateFlow(com.riyo.app.domain.engine.SpioPeriod.TODAY)
+
+    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.repository.observeRules(), combine(c.settings.settings, period) { p, x -> p to x }) { all, catalog, now, rules, (prefs, per) ->
+        // Today: the same window as Home. 7 days: the week Riyo keeps. History has everything older.
+        val live = all.filter { now - it.postedAt <= DAY * per.days }
         val summaries = Dashboard.summarizeSpaces(live, now, catalog = catalog)
         val lenses = com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive)
         State(
             spaces = summaries, lenses = lenses, overview = com.riyo.app.domain.engine.SpaceLenses.overview(lenses), loaded = true,
+            period = per, nodes = com.riyo.app.domain.engine.SpioMap.nodes(lenses, live, per, now, isActive = catalog::isActive),
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
             filteredCount = live.count { !it.needsAttention && it.level.isFiltered },
         )

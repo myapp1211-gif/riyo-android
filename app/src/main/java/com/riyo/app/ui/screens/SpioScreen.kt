@@ -10,6 +10,10 @@ import com.riyo.app.ui.theme.RiyoRadius
 import com.riyo.app.ui.design.RiyoIcons
 
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.riyo.app.ui.components.AppIcon
@@ -89,42 +93,79 @@ fun SpioScreen(nav: Nav) {
     var creating by remember { mutableStateOf(false) }
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
-    RiyoScaffold(title = "Spio", onBack = null, actions = { com.riyo.app.ui.design.RiyoIconButton(com.riyo.app.ui.design.RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) } }, subtitle = state.overview.ifEmpty { "Your digital life, as activity. Never message text." }, snackbar = snackbar) {
-        // Stats-first and in a stable order (contract §29–30): Spaces show what is happening, not what needs you now.
-        val busy = state.lenses.filter { it.summary.total > 0 }
-        val quiet = state.lenses.filter { it.summary.total == 0 }
-        items(busy.chunked(2), key = { row -> "s-" + row.joinToString { it.id } }) { row ->
-            // Both cards in a row share one height (the fixed card frame makes them equal anyway; this keeps it so at any font size).
-            Row(Modifier.padding(vertical = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { l -> SpaceStatsCard(l, Modifier.weight(1f).fillMaxHeight()) { nav.space(l.id) } }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+    val period by vm.period.collectAsStateWithLifecycle()
+    var focus by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val c = RiyoTheme.colors
+    RiyoScaffold(title = "Spio", onBack = null,
+        actions = { com.riyo.app.ui.design.RiyoIconButton(com.riyo.app.ui.design.RiyoGlyphs.Settings, "Settings") { nav.to(Routes.SETTINGS) } },
+        subtitle = "Your digital world, at a glance.", snackbar = snackbar,
+        header = { com.riyo.app.ui.design.RiyoSegmented(com.riyo.app.domain.engine.SpioPeriod.entries.map { it.label }, period.ordinal,
+            onSelect = { vm.period.value = com.riyo.app.domain.engine.SpioPeriod.entries[it]; focus = null }) }) {
+        if (!state.loaded) return@RiyoScaffold
+        val nodes = state.nodes
+        val span = if (state.period == com.riyo.app.domain.engine.SpioPeriod.TODAY) "today" else "this week"
+        // WHOLE DIGITAL LIFE: the orbit, the count (secondary), one line from the numbers.
+        item(key = "orbit") {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(com.riyo.app.domain.engine.SpioMap.countLine(nodes), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                DigitalOrbit(nodes, focus, onFocus = { focus = it }, onOpen = { nav.space(it.id) })
+                Text(com.riyo.app.domain.engine.SpioMap.summary(nodes, state.period), style = MaterialTheme.typography.titleMedium, color = c.textPrimary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
+                if (focus == null) Text("Touch an area, or drag across the orbit.", style = MaterialTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        if (quiet.isNotEmpty()) item(key = "quiet") { Box(Modifier.padding(vertical = 6.dp)) { QuietSpacesRow(quiet) { nav.space(it.id) } } }
-        item { SectionLabel("Across all areas", Modifier.padding(start = 4.dp, top = 8.dp)) }
-        item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Quiet, colors.low, "Held quietly", "${state.filteredCount} low-priority items today") {
-                nav.space(VirtualCategory.FILTERED)
+        nodes.firstOrNull { it.id == focus }?.let { n ->
+            item(key = "focus") {
+                AreaFocus(n, state.period, onOpen = { nav.space(n.id) }, onClose = { focus = null },
+                    onQuiet = { vm.setVolume(n.id, n.label, com.riyo.app.domain.engine.SpaceVolume.QUIET) }, onDecline = { vm.declineQuiet(n.id) })
             }
         }
-        item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Pattern, colors.low, "Worth it", "Which people, chats and apps actually matter to you") {
-                nav.to(Routes.WORTH)
+        // ATTENTION, then ACTIVITY: only what is true right now.
+        val needs = com.riyo.app.domain.engine.SpioMap.needsYou(nodes)
+        if (needs.isNotEmpty()) item(key = "needs") {
+            SrioLabel("Needs you", "Home has the details")
+            AreaPills(needs, warm = true) { nav.space(it.id) }
+        }
+        val active = com.riyo.app.domain.engine.SpioMap.activeNow(nodes)
+        if (state.period == com.riyo.app.domain.engine.SpioPeriod.TODAY) item(key = "active") {
+            SrioLabel("Active now")
+            if (active.isEmpty()) Text(if (needs.isEmpty()) "Everything is quiet. Nothing needs you right now." else "Nothing else is moving right now.",
+                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(horizontal = 4.dp))
+            active.forEach { (n, what) ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { nav.space(n.id) }.padding(horizontal = 4.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (n.needs > 0) c.attention else c.teal))
+                    Spacer(Modifier.width(12.dp))
+                    Text(n.label, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.width(110.dp), maxLines = 1)
+                    Text(what, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Calendar, colors.low, "Life ledger", "Your month as real events: parcels, rides, trips, payments") {
-                nav.to(Routes.LEDGER)
-            }
+        // AREAS: a visual list, each row different by its state. Not a grid of identical cards.
+        val busy = nodes.filter { it.count > 0 }
+        if (busy.isNotEmpty()) item(key = "areas") {
+            SrioLabel("Your areas", "$span")
+            Column { busy.forEach { n -> AreaRow(n, state.period) { nav.space(n.id) } } }
         }
-        item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.History, colors.low, "History", "Everything Riyo kept, including handled") {
-                nav.to(Routes.HISTORY)
-            }
+        val quiet = nodes.filter { it.count == 0 }
+        if (quiet.isNotEmpty()) item(key = "quiet") {
+            SrioLabel("Quiet")
+            AreaPills(quiet, warm = false) { nav.space(it.id) }
         }
-        item {
-            ShortcutRow(com.riyo.app.ui.design.RiyoGlyphs.Add, colors.low, "Add a life area", "For a part of your life Riyo doesn't have yet") {
-                vm.createProblem.value = null; creating = true
+        // EXPLORE: what Riyo does for you across every area.
+        item(key = "explore") {
+            SrioLabel("Explore")
+            Column {
+                ExploreRow(com.riyo.app.ui.design.RiyoGlyphs.Quiet, colors.low, "Held quietly",
+                    if (state.filteredCount == 0) "Nothing needed holding $span" else "${state.filteredCount} kept quietly $span. Riyo kept them out of your attention.") {
+                    nav.space(VirtualCategory.FILTERED)
+                }
+                ExploreRow(com.riyo.app.ui.design.RiyoGlyphs.Pattern, colors.low, "Worth it", "Who and what actually matters to you") { nav.to(Routes.WORTH) }
+                ExploreRow(com.riyo.app.ui.design.RiyoGlyphs.Calendar, colors.low, "Life ledger", "Your real-world events: parcels, rides, trips, payments") { nav.to(Routes.LEDGER) }
+                ExploreRow(com.riyo.app.ui.design.RiyoGlyphs.History, colors.low, "History", "Things Riyo has already handled") { nav.to(Routes.HISTORY) }
+                ExploreRow(com.riyo.app.ui.design.RiyoGlyphs.Add, c.teal, "Add an area", "For a part of your life Riyo doesn't have yet") {
+                    vm.createProblem.value = null; creating = true
+                }
             }
         }
     }

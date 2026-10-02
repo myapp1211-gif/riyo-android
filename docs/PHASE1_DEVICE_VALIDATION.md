@@ -124,3 +124,16 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 | Area | PASS | FAIL | NOT TESTED |
 |---|---|---|---|
 | A–I (44 checks) | 0 | 0 | 44 |
+
+## Session log
+
+### Session 1 — 2026-10-03, sections A and I requested — BLOCKED before any check
+
+- Device seen by Windows: **OnePlus 13R** (USB VID_22D9 / PID_2764, OPPO group), as an MTP (file transfer) device only.
+- `adb devices -l` after restarting the adb server (adb 1.0.41): **no devices**. No ADB interface is exposed, so USB
+  debugging is off or this computer is not authorized on the phone.
+- Model detail and Android version could not be read (they need adb).
+- APK **not installed**. **No check in A or I was run**, and every row above stays NOT TESTED.
+- To unblock: on the phone, Settings → About device → tap Build number 7× → Developer options → USB debugging on →
+  reconnect the cable → accept "Allow USB debugging" (RSA fingerprint) on the phone. Then `adb devices` must list the
+  phone as `device` (not `unauthorized`).

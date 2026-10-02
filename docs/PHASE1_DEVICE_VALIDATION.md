@@ -255,3 +255,13 @@ PIN. To revert: Settings → Theme → System. No other setting or data was touc
     conversion itself refuses to promote a copy unless every table's row count equals the original, and it promoted.
 - I3 / I4 (per-sender rows hashed) remain NOT TESTED (not visible as raw data in the app).
 - Stopped. Reboot, lock and OEM battery tests not started.
+
+### Session 4 — 2026-10-03 from 02:28 IST — A1–A4 on 0.32.2 (OnePlus 13R CPH2691, Android 16, patch 2026-08-01)
+
+**Baseline (02:28:35):** sealed key `files/riyo_db.key` SHA-256 05e45068…de3e377 and salt `files/riyo_id_salt`
+a5abc9b4…8569a720, both created 01:39:33 (by 0.32.1, reused by 0.32.2: the key already survived one app update);
+no `riyo_storage` prefs (no data-lost marker); `riyo.db` header encrypted; listener bound.
+
+| ID | Result | Steps | Observed | Evidence (local) |
+|---|---|---|---|---|
+| A1 | **PASS** | `adb reboot` 02:28:48; boot completed 02:29:24; the user unlocked; open Riyo | Key and salt byte-identical (same SHA-256 and mtime); no data-lost marker; header still encrypted; Riyo wrote to the encrypted DB at 02:29:36 (WAL mtime), i.e. opened it with the surviving key; 0 `RiyoStorage` warnings, 0 crashes since boot; Home shows the real data (Now, Next, "5 waiting on you"). The ~1 min outage produced no Home gap notice (correct: < 10 min is record-only) | `A-baseline.txt`, `A1.txt`, `A1-open.png`, `A1-logcat-boot.txt` |

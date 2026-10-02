@@ -350,7 +350,10 @@ private fun HomeHeader(
         Column(Modifier.weight(1f)) {
             Text(if (name.isNotBlank()) "Hello, $name" else greeting, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            Text(if (name.isNotBlank() && greeting != "Hello") "$greeting · ${mode.label} mode" else "${mode.label} mode",
+            // The mode is news only when it isn't Normal; otherwise just the day.
+            val day = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.ENGLISH))
+            Text(listOfNotNull(if (name.isNotBlank() && greeting != "Hello") greeting else null,
+                    if (mode == com.riyo.app.domain.model.AttentionMode.NORMAL) day else "${mode.label} mode").joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
         ModeButton(mode, onMode)

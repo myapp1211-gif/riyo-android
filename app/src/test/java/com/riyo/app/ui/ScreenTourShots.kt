@@ -246,3 +246,34 @@ class HomeTourShotsQuiet : ScreenTour() {
         shot("home_quiet")
     }
 }
+
+class HomeTourShotsLight : ScreenTour() {
+    override val dark = false
+    @Test fun home() {
+        start { seedLife() }
+        runCatching { compose.waitUntil(15_000) { allText().any { it == "NOW" } } }
+        compose.mainClock.advanceTimeBy(2_000); shot("home")
+    }
+}
+
+class SrioTourShotsLight : ScreenTour() {
+    override val dark = false
+    @Test fun srio() {
+        start { seedLife() }
+        tab("Srio")
+        runCatching { compose.waitUntil(20_000) { allText().contains("on screen") } }
+        compose.mainClock.advanceTimeBy(2_000); shot("srio"); scroll(); shot("srio2")
+    }
+}
+
+class TrioTourShotsLight : ScreenTour() {
+    override val dark = false
+    @Test fun trio() {
+        start { seedLife(); app.container.lio.log(com.riyo.app.domain.lio.MomentMeaning.CONNECTION, "Coffee with Dad") }
+        tab("Trio")
+        runCatching { compose.waitUntil(20_000) { compose.mainClock.advanceTimeBy(500); compose.onAllNodes(hasContentDescription("key moments you kept", substring = true)).fetchSemanticsNodes().isNotEmpty() } }
+        compose.mainClock.advanceTimeBy(2_000); shot("trio_seeded")
+        compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500); shot("trio_reading")
+    }
+}

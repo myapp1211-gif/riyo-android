@@ -190,7 +190,8 @@ internal fun HorizonSelector(v: HorizonView, layer: HorizonLayer, onLayer: (Hori
 }
 
 private fun EventKind.mark(): RiyoGlyph = when (this) {
-    EventKind.RIDE, EventKind.TRAVEL, EventKind.STAY -> RiyoGlyphs.Travel
+    EventKind.RIDE -> RiyoGlyphs.Ride
+    EventKind.TRAVEL, EventKind.STAY -> RiyoGlyphs.Travel
     EventKind.DELIVERY, EventKind.FOOD, EventKind.RETURN -> RiyoGlyphs.Delivery
     EventKind.PAYMENT, EventKind.TRANSACTION -> RiyoGlyphs.Money
     EventKind.MEETING, EventKind.SERVICE, EventKind.APPLICATION -> RiyoGlyphs.Calendar

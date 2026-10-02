@@ -91,6 +91,7 @@ object RiyoViewModels {
         initializer { SpioViewModel(container()) }
         initializer { SignalViewModel(container()) }
         initializer { LearnedViewModel(container()) }
+        initializer { CentreViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
@@ -228,19 +229,27 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Home's glimpses (Signal, Rhythm, Life today, Your world) and at most one observation. Real data only. */
     val glimpses: StateFlow<com.riyo.app.domain.engine.HomeGlimpsesView?> = combine(
         c.repository.observeAll(), catalogOf(c), minuteTicker, c.settings.settings,
-        combine(c.behaviour.observeDays(1), c.life.observeStates()) { d, l -> d to l },
-    ) { all, catalog, now, prefs, (days, states) ->
+        combine(c.behaviour.observeDays(1), c.life.observeStates(), c.lio.observeOpen(), c.lio.observeMemories()) { d, l, open, mem -> listOf(d, l, open, mem) },
+    ) { all, catalog, now, prefs, extra ->
+        @Suppress("UNCHECKED_CAST") val days = extra[0] as List<com.riyo.app.domain.behaviour.DayUsage>
+        @Suppress("UNCHECKED_CAST") val states = extra[1] as List<com.riyo.app.domain.life.LifeState>
+        val lioOpen = (extra[2] as List<*>).size
+        @Suppress("UNCHECKED_CAST") val lioWeek = (extra[3] as List<com.riyo.app.domain.lio.LioMemory>).count { now - it.start <= 7 * DAY }
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now(zone)
         val usageOn = prefs.behaviour.enabled && c.behaviour.hasAccess()
         val day = days.firstOrNull { it.day == today }.takeIf { usageOn }
         val v: com.riyo.app.domain.engine.HomeGlimpsesView? = com.riyo.app.domain.engine.HomeGlimpses.of(all, now, zone,
             spaceOf = { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) },
-            screenTimeMs = day?.screenTimeMs, unlocks = day?.unlocks,
+            screenTimeMs = day?.screenTimeMs, unlocks = day?.unlocks, lioToConfirm = lioOpen, lioThisWeek = lioWeek,
             lifeMood = states.firstOrNull { it.day == today }?.mood?.takeIf { it != com.riyo.app.domain.life.LifeMood.FORMING }?.label,
             habits = habits(now, prefs.forgottenLearning, usageOn))
         v
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** How many things Riyo moved out of the shade are still unseen (the bell on Home). */
+    val inRiyo: StateFlow<Int> = combine(c.repository.observeAll(), minuteTicker) { all, now -> all.count { com.riyo.app.domain.engine.NotificationCentre.waitingInRiyo(it, now) } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
 
     /** The relay is on but nobody is a priority yet: Riyo offers the list once (it never picks for you). */
     val priorityOffer: StateFlow<Boolean> = combine(c.settings.settings, c.repository.observeRules()) { s, rules ->
@@ -1194,4 +1203,22 @@ class LearnedViewModel(private val c: AppContainer) : ViewModel() {
 
     fun forgetHabit(key: String) = viewModelScope.launch { c.settings.forgetLearning(key) }
     fun forgetPerson(pkg: String, key: String) = viewModelScope.launch { c.repository.forgetBehavior(pkg, key); reload.value++ }
+}
+
+/** The Notification Centre (domain/engine/NotificationCentre): what Riyo moved out of the shade, today, and search. */
+class CentreViewModel(private val c: AppContainer) : ViewModel() {
+    val query = MutableStateFlow("")
+    data class State(val loaded: Boolean = false, val view: com.riyo.app.domain.engine.CentreView? = null, val results: List<RiyoNotification> = emptyList(), val now: Long = 0)
+
+    val state: StateFlow<State> = combine(c.repository.observeAll(), query, minuteTicker) { all, q, now ->
+        State(true, com.riyo.app.domain.engine.NotificationCentre.of(all, now), com.riyo.app.domain.engine.NotificationCentre.search(all, q, now), now)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+
+    /** Opened from the centre: like tapping Riyo's notification (the chat opens; it leaves the centre). */
+    fun opened(n: RiyoNotification) = viewModelScope.launch { c.repository.reactedToRelay(n.packageName, listOf(n.id), com.riyo.app.domain.model.ShadeReaction.OPENED) }
+    /** "Clear": like swiping them away from the shade. */
+    fun clear(pkg: String, ids: List<Long>) = viewModelScope.launch { c.repository.reactedToRelay(pkg, ids, com.riyo.app.domain.model.ShadeReaction.DISMISSED) }
+    fun clearAll(groups: List<com.riyo.app.domain.engine.CentreGroup>) = viewModelScope.launch {
+        groups.forEach { g -> c.repository.reactedToRelay(g.pkg, g.items.map { it.id }, com.riyo.app.domain.model.ShadeReaction.DISMISSED) }
+    }
 }

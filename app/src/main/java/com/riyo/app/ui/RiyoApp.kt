@@ -79,6 +79,7 @@ object Routes {
     const val TRIO_SETTINGS = "trio/settings"
     const val SRIO_NOTICED = "srio/noticed"
     const val LEARNED = "learned"
+    const val CENTRE = "centre"
     const val BEHAVIOUR = "behaviour"
     const val CATCH_UP = "catchup"
     const val WORTH = "worth"
@@ -147,6 +148,10 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     val currentRoute = backStack?.destination?.route
     // Pilot: which screens are visited (route patterns only).
     androidx.compose.runtime.LaunchedEffect(currentRoute) { com.riyo.app.service.PilotUsage.screen(currentRoute) }
+    // Opened from Riyo's own notification: go to that screen (after onboarding only).
+    androidx.compose.runtime.LaunchedEffect(startAtHome) {
+        if (startAtHome) LaunchRoute.pending.collect { r -> if (r != null) { LaunchRoute.pending.value = null; nav.to(r) } }
+    }
     val showBar = topLevel.any { it.route == currentRoute }
 
     Scaffold(
@@ -203,6 +208,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SRIO) { SrioScreen(nav) }
             composable(Routes.SPIO_SIGNAL) { com.riyo.app.ui.screens.SpioSignalScreen(nav) }
             composable(Routes.LEARNED) { com.riyo.app.ui.screens.LearnedScreen(nav) }
+            composable(Routes.CENTRE) { com.riyo.app.ui.screens.NotificationCentreScreen(nav) }
             composable(Routes.SRIO_EXPERIMENTS) { com.riyo.app.ui.screens.SrioExperimentsScreen(nav) }
             composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
             composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }

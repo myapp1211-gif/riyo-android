@@ -134,6 +134,7 @@ fun HomeScreen(nav: Nav) {
     val riyoOnlyOffer by vm.riyoOnlyOffer.collectAsStateWithLifecycle()
     val priorityOffer by vm.priorityOffer.collectAsStateWithLifecycle()
     val glimpses by vm.glimpses.collectAsStateWithLifecycle()
+    val inRiyo by vm.inRiyo.collectAsStateWithLifecycle()
     // Back from WhatsApp (or any Riyo-only app): what you saw there leaves Attention.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.reconcileSeen(); onPauseOrDispose { } }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -216,7 +217,8 @@ fun HomeScreen(nav: Nav) {
             // 1. Header: who, and three quiet controls.
             item(key = "header") {
                 HomeHeader(state.greeting, state.userName, state.mode,
-                    onEndMode = { changeMode(com.riyo.app.domain.model.AttentionMode.NORMAL) }, onYou = { nav.to(Routes.SETTINGS) })
+                    onEndMode = { changeMode(com.riyo.app.domain.model.AttentionMode.NORMAL) }, onYou = { nav.to(Routes.SETTINGS) },
+                    inRiyo = inRiyo, onCentre = { nav.to(Routes.CENTRE) })
             }
             // Only when something is actually wrong with Riyo's ability to help.
             if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
@@ -246,7 +248,12 @@ fun HomeScreen(nav: Nav) {
             }
 
             // HOME 2.0: the attention surface, then the one layer of the horizon you're looking at.
-            item(key = "surface") { Column { AttentionSurface(horizon, layer) { chosen = it } } }
+            item(key = "surface") {
+                val boats = ui.live.filter { it.kind == com.riyo.app.domain.engine.EventKind.DELIVERY || it.kind == com.riyo.app.domain.engine.EventKind.RIDE || it.kind == com.riyo.app.domain.engine.EventKind.TRAVEL }.map { e ->
+                    com.riyo.app.ui.design.SkyBoat(e.stepIndex?.let { i -> if (e.steps.size > 1) i / (e.steps.size - 1f) else 0.5f } ?: 0.5f, e.done, e.kind == com.riyo.app.domain.engine.EventKind.DELIVERY)
+                }
+                Column { AttentionSurface(horizon, layer, { chosen = it }, sky = SkyState(ui.hour, ui.tide, 0, boats)) }
+            }
             item(key = "horizon") { HorizonSelector(horizon, layer) { chosen = it } }
             when (layer) {
                 com.riyo.app.domain.engine.HorizonLayer.NOW -> {
@@ -368,10 +375,10 @@ fun HomeScreen(nav: Nav) {
             glimpses?.takeIf { it.glimpses.isNotEmpty() || it.observation != null }?.let { g ->
                 item(key = "glimpses") {
                     HomeGlimpseRow(g) { k -> nav.to(when (k) {
-                        com.riyo.app.domain.engine.GlimpseKind.SIGNAL -> Routes.SPIO_SIGNAL
-                        com.riyo.app.domain.engine.GlimpseKind.RHYTHM -> Routes.SRIO
-                        com.riyo.app.domain.engine.GlimpseKind.LIFE -> Routes.TRIO
-                        com.riyo.app.domain.engine.GlimpseKind.WORLD -> Routes.SPIO
+                        com.riyo.app.domain.engine.GlimpseKind.SPIO -> Routes.SPIO
+                        com.riyo.app.domain.engine.GlimpseKind.SRIO -> Routes.SRIO
+                        com.riyo.app.domain.engine.GlimpseKind.LIO -> Routes.LIO
+                        com.riyo.app.domain.engine.GlimpseKind.TRIO -> Routes.TRIO
                     }) }
                 }
             }
@@ -389,6 +396,7 @@ fun HomeScreen(nav: Nav) {
 private fun HomeHeader(
     greeting: String, name: String, mode: com.riyo.app.domain.model.AttentionMode,
     onEndMode: () -> Unit, onYou: () -> Unit,
+    inRiyo: Int = 0, onCentre: () -> Unit = {},
 ) {
     val c = RiyoTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -402,6 +410,14 @@ private fun HomeHeader(
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             if (mode != com.riyo.app.domain.model.AttentionMode.NORMAL) TextButton(onClick = onEndMode, contentPadding = PaddingValues(0.dp)) { Text("Back to Normal", color = c.teal) }
         }
+        // The Notification Centre: what Riyo kept for you, today, and search. The dot says something waits.
+        Box {
+            RiyoIconButton(RiyoGlyphs.Notification, if (inRiyo > 0) "Notifications, $inRiyo waiting in Riyo" else "Notifications", onClick = onCentre)
+            if (inRiyo > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 6.dp).size(16.dp).clip(CircleShape).background(c.sun), contentAlignment = Alignment.Center) {
+                Text(if (inRiyo > 9) "9+" else "$inRiyo", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = c.background)
+            }
+        }
+        Spacer(Modifier.width(6.dp))
         val initial = name.trim().firstOrNull()?.uppercase() ?: "R"
         Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open settings", onClick = onYou)
             .semantics { contentDescription = "Your Riyo: settings" }, contentAlignment = Alignment.Center) {

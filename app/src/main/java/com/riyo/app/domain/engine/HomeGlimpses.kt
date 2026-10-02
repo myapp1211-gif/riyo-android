@@ -8,17 +8,17 @@ import java.time.Instant
 import java.time.ZoneId
 
 /*
- * HOME GLIMPSES — Home's quiet edge: one look into each world, built only from real data, never a score.
+ * HOME GLIMPSES — Home's quiet edge: one look into each of Riyo's worlds, built only from real data, never a score.
  *
- *   SIGNAL      what entered today, and how much of it Riyo surfaced          → Spio · Your signal
- *   RHYTHM      time on the phone today, and unlocks (only when measured)       → Srio
- *   LIFE        today's life state (only when Trio has one)                    → Trio
- *   YOUR WORLD  how many areas were active today, and the busiest               → Spio
+ *   SPIO   your digital world today: what entered, how much Riyo surfaced, from how many areas
+ *   SRIO   your attention: time on the phone today and unlocks (only when measured)
+ *   LIO    your real life: a moment waiting for your yes, or the moments remembered this week
+ *   TRIO   your life today: today's life state (only when Trio has one)
  *
  * Plus at most ONE observation, a mirror: a habit that fits this moment ("On Fridays, you often open Swiggy
- * around 8 PM"), else nothing. A glimpse with no data is left out, never shown as zero.
+ * around 8 PM"), else nothing. A world with no data is left out, never shown as zero.
  */
-enum class GlimpseKind(val label: String) { SIGNAL("Signal"), RHYTHM("Rhythm"), LIFE("Life today"), WORLD("Your world") }
+enum class GlimpseKind(val label: String) { SPIO("Spio"), SRIO("Srio"), LIO("Lio"), TRIO("Trio") }
 
 data class Glimpse(val kind: GlimpseKind, val value: String, val line: String)
 
@@ -31,19 +31,25 @@ object HomeGlimpses {
         items: List<RiyoNotification>, now: Long, zone: ZoneId,
         spaceOf: (RiyoNotification) -> String,
         screenTimeMs: Long? = null, unlocks: Int? = null,
+        lioToConfirm: Int = 0, lioThisWeek: Int = 0,
         lifeMood: String? = null,
         habits: List<Pair<Habit, String>> = emptyList(),
     ): HomeGlimpsesView {
         val out = ArrayList<Glimpse>()
         // The same window as Spio and Your signal (the last 24 hours), so the numbers agree everywhere.
         val signal = NotificationSignal.of(items, now - DAY, now, spaceOf)
-        if (signal.received > 0) out += Glimpse(GlimpseKind.SIGNAL, NotificationSignal.compact(signal.received),
-            "notifications · ${signal.surfaced} surfaced")
-        if (screenTimeMs != null && screenTimeMs > 0) out += Glimpse(GlimpseKind.RHYTHM, duration(screenTimeMs),
+        if (signal.received > 0) {
+            val areas = signal.bySpace.size
+            out += Glimpse(GlimpseKind.SPIO, NotificationSignal.compact(signal.received),
+                "notifications · ${signal.surfaced} surfaced · $areas ${if (areas == 1) "area" else "areas"}")
+        }
+        if (screenTimeMs != null && screenTimeMs > 0) out += Glimpse(GlimpseKind.SRIO, duration(screenTimeMs),
             "on your phone" + (unlocks?.takeIf { it > 0 }?.let { " · $it unlocks" } ?: ""))
-        lifeMood?.let { out += Glimpse(GlimpseKind.LIFE, it, "how today is shaping") }
-        if (signal.bySpace.isNotEmpty()) out += Glimpse(GlimpseKind.WORLD, "${signal.bySpace.size} ${if (signal.bySpace.size == 1) "area" else "areas"}",
-            "busiest: ${signal.bySpace.first().first}")
+        when {
+            lioToConfirm > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioToConfirm", if (lioToConfirm == 1) "moment waiting for your yes" else "moments waiting for your yes")
+            lioThisWeek > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week")
+        }
+        lifeMood?.let { out += Glimpse(GlimpseKind.TRIO, it, "how today is shaping") }
         return HomeGlimpsesView(out, observation(habits, now, zone))
     }
 

@@ -126,6 +126,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         sbn.notification.contentIntent?.let { ActiveNotificationCache.retain(sbn.key, it) }
         val marked = repo.markRelayed(sbn.key)
         val posted = runCatching { poster.deliver(n, decision.kind) }.getOrDefault(false)
+        PilotLog.event(if (posted) "relay_posted" else "relay_kept", decision.kind.name)          // outcome only, never content
         if (!posted) { repo.unmarkRelayed(marked); return false }
         takeAway(listOf(sbn.key))
         return true

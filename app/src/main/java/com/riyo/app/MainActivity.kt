@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        com.riyo.app.ui.LaunchRoute.offer(intent?.getStringExtra(com.riyo.app.ui.LaunchRoute.EXTRA))
         val settings = (application as RiyoApplication).container.settings.settings
         setContent {
             // Appearance: follow the phone unless the user chose light or dark in Settings.
@@ -25,6 +26,11 @@ class MainActivity : ComponentActivity() {
             }
             RiyoTheme(dark = dark) { RiyoApp() }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        com.riyo.app.ui.LaunchRoute.offer(intent.getStringExtra(com.riyo.app.ui.LaunchRoute.EXTRA))
     }
 
     // Pilot: opens and minutes in Riyo (counts only).

@@ -144,7 +144,8 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         val public = NotificationCompat.Builder(context, CHANNEL_BUNDLE).setSmallIcon(R.drawable.ic_tile_mode)
             .setContentTitle(v.appName).setContentText(v.publicText).build()
         val style = NotificationCompat.InboxStyle().setSummaryText(v.text).also { s -> v.lines.forEach { s.addLine(it) } }
-        val home = PendingIntent.getActivity(context, v.pkg.hashCode(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        val home = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction("riyo.relay.centre:${v.pkg}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(com.riyo.app.ui.LaunchRoute.EXTRA, com.riyo.app.ui.Routes.CENTRE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(context, CHANNEL_BUNDLE)
             .setSmallIcon(R.drawable.ic_tile_mode)

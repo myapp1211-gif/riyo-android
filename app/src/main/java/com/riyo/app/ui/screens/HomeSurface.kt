@@ -106,7 +106,11 @@ private val STRETCH = mapOf(HorizonLayer.NOW to (0.04f to 0.30f), HorizonLayer.N
 
 /** The field itself. No card: it lives on the background. */
 @Composable
-internal fun AttentionSurface(v: HorizonView, layer: HorizonLayer, onLayer: (HorizonLayer) -> Unit) {
+internal fun AttentionSurface(
+    v: HorizonView, layer: HorizonLayer, onLayer: (HorizonLayer) -> Unit,
+    /** The living sky behind the path (sunrise to night, following the real clock), or null for none. */
+    sky: SkyState? = null,
+) {
     val c = RiyoTheme.colors
     val calm = reducedMotion()
     val still = calm || v.pulse == PulseLevel.STILL
@@ -121,6 +125,10 @@ internal fun AttentionSurface(v: HorizonView, layer: HorizonLayer, onLayer: (Hor
     val pickNow by rememberUpdatedState(onLayer)
     val ring = layer.ordinal
 
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
+    sky?.let { s ->
+        com.riyo.app.ui.design.RiyoSky(s.hour, v.pulse != PulseLevel.STILL, Modifier.matchParentSize(), tide = s.tide, lanterns = s.lanterns, boats = s.boats, nowHour = s.hour)
+    }
     Box(Modifier.fillMaxWidth().aspectRatio(1.75f)
         .semantics {
             contentDescription = v.description
@@ -181,6 +189,7 @@ internal fun AttentionSurface(v: HorizonView, layer: HorizonLayer, onLayer: (Hor
             drawCircle(warm, radius = core, center = you)
             drawCircle(Color.White.copy(alpha = 0.7f), radius = core * 0.35f, center = you)
         }
+    }
     }
     // The words sit under the field, never over its light.
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -345,10 +354,10 @@ internal fun HomeGlimpseRow(g: com.riyo.app.domain.engine.HomeGlimpsesView, onOp
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             g.glimpses.forEach { gl ->
                 val tone = when (gl.kind) {
-                    com.riyo.app.domain.engine.GlimpseKind.SIGNAL -> c.terracotta
-                    com.riyo.app.domain.engine.GlimpseKind.RHYTHM -> c.teal
-                    com.riyo.app.domain.engine.GlimpseKind.LIFE -> c.olive
-                    com.riyo.app.domain.engine.GlimpseKind.WORLD -> c.sun
+                    com.riyo.app.domain.engine.GlimpseKind.SPIO -> c.terracotta
+                    com.riyo.app.domain.engine.GlimpseKind.SRIO -> c.teal
+                    com.riyo.app.domain.engine.GlimpseKind.LIO -> c.sun
+                    com.riyo.app.domain.engine.GlimpseKind.TRIO -> c.olive
                 }
                 Column(Modifier.width(148.dp).clip(RoundedCornerShape(20.dp)).background(c.surface.copy(alpha = 0.5f))
                     .clickable(role = Role.Button, onClickLabel = "Open ${gl.kind.label}") { onOpen(gl.kind) }
@@ -366,3 +375,7 @@ internal fun HomeGlimpseRow(g: com.riyo.app.domain.engine.HomeGlimpsesView, onOp
         }
     }
 }
+
+/** What the living sky behind the horizon shows: the real hour, the tide of what waits, lanterns kept quietly, boats on the way. */
+@androidx.compose.runtime.Immutable
+internal data class SkyState(val hour: Float, val tide: Float, val lanterns: Int, val boats: List<com.riyo.app.ui.design.SkyBoat>)

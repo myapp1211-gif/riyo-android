@@ -1,4 +1,4 @@
-# Riyo — the entire algorithm (0.30.0)
+# Riyo — the entire algorithm (0.31.0)
 
 This is the whole decision path, from a notification arriving to what you see, what Riyo sends you and what it learns. Every number here comes from the code (file names in brackets). Deeper detail lives in:
 
@@ -26,8 +26,8 @@ This is the whole decision path, from a notification arriving to what you see, w
 10 LIFECYCLES ──────── attention state (open / handled / dismissed / expired / inferred) · event status (active / completed / stale…)
 11 MODE LAYER ──────── surface / defer / quiet / bring forward
 12 ATTENTION PLAN ──── NOW / TODAY / LATER + NOW flood guard (3)
-13 HOME ────────────── Horizon (pulse, Now · Next · Later, kept), layers, glimpses, one observation
-14 CENTRE ──────────── what Riyo moved and you haven't seen, today, search
+13 HOME ────────────── pulse · Attention Flow (NOW · NEXT · LATER, ≤ 3 each, source app on every object) · signal · life signal · ≤ 1 observation
+14 CENTRE ──────────── (Riyo glyph) in Riyo · suggestions · today · search · history · learned · rules · modes · settings
 15 LEARNING ────────── suggestions (asked once), habits, decay; never changes anything without your yes
 ```
 
@@ -321,55 +321,78 @@ Only open items that need attention are planned. Items whose event was supersede
 
 **Threads.** One card per person or conversation, however many messages.
 
-## 13. Home (`Horizon`, `HomeGlimpses`)
+## 13. Home: the Attention Flow (`Horizon`, `HomeFlow`, `HomeGlimpses`), 0.31.0
 
-**Pulse:**
+Home answers "What matters in my life right now?" It only **places** what §5–§12 decided; it ranks nothing.
+
+**Header:** the day, the date and the time. The mode is shown only when it isn't Normal (with "Back to Normal"). Riyo's glyph opens the Riyo Centre; it shows a small calm dot when something waits in the Centre (no count, no red, no motion).
+
+**Pulse** (not displayed as a word; it sets the glow, the breathing and the brightness of the living sky and the horizon path):
 
 | Condition | Pulse |
 |---|---|
 | any safety-critical item, or ≥ 3 urgent | STRONG |
 | any urgent | PRESENT |
-| a live event or people waiting | GENTLE |
-| else | STILL ("Nothing needs you.") |
+| a live event, or people waiting | GENTLE |
+| else | STILL |
 
-**Layers:**
+**The Flow:** one line through three zones. Each zone shows **at most 3** objects, then "+ N more", which expands in place. Empty zones are left out.
 
-- **NOW** (closest on the path):
-  - live events in motion (ride, food, out for delivery, boarding…);
-  - "N waiting on you", shown as one object;
-  - "Needs you" threads (urgent minus the ones folded into their event);
-  - a life moment or a Lio question.
-- **NEXT:**
-  - coming up;
-  - approaching events;
-  - open asks;
-  - "Waiting · no rush" threads.
-- **LATER** counts only **things worth knowing**:
-  - the priority-list offer;
-  - the Straight to Riyo offer;
-  - the shade offer;
-  - a "Riyo noticed" suggestion;
-  - the summary offer.
+| Zone | What goes there (the first match places an item; one real thing is one object) |
+|---|---|
+| **NOW** | urgent threads (safety first, then the planner's order) · events in motion (`Horizon.isNow`) · "N waiting on you" (one object) · a life moment or a Lio question |
+| **NEXT** | due today or tomorrow (`ComingUp`) · approaching events · open requests · planner TODAY threads · older open threads with no date |
+| **LATER** | **only future things:** due after tomorrow · planner LATER threads with a due date after tomorrow · a weekly routine expected in the next 6 days, marked **"Riyo noticed"** (a prediction from your own usage, never shown as a commitment; daily habits never appear here) |
 
-**Kept.** What Riyo kept out of your way is said separately ("N kept out of your way"). It is never counted as attention.
+**Folding and dedupe:**
 
-**Sky.** The living sky sits behind the path and follows the real clock: the sun on its arc, the tide of what waits, boats for parcels and rides.
+- A thread whose notifications include an event's latest update is that event.
+- An item already shown as a due date is not shown again as a thread.
 
-**Glimpses** (left out when there is no data):
+**Every object shows:**
 
-- **Spio:** notifications in the last 24 h · surfaced · areas.
-- **Srio:** phone time · unlocks.
-- **Lio:** moments waiting for your yes, or remembered this week.
-- **Trio:** today's life state.
+- the **source** (the app's own icon and name, from `AppIdentityResolver`; the package name is the identity);
+- Riyo's words for **what** it is (an event stage, a person or chat, "Bill"), never the message text;
+- **when**.
 
-**One observation:** a habit that fits this moment (weekly on this weekday, else daily, from 1 h before to 3 h after its usual hour). Never pushed as a notification.
+**Actions** (NOW only, and only real ones):
 
-## 14. Notification Centre (`NotificationCentre`)
+- "Open *App*" (the app's own tap action while Riyo has it, else its launcher; not offered for samples);
+- for threads: "Handled", "Not important" and the item's menu.
 
-- **In Riyo:** relayed, open, not opened or seen, not samples. Grouped by app, newest first. Open = the chat in its app; Clear = like swiping.
-- **Today:** the last 24 h, newest 60.
+**Then, quietly:**
+
+- **The signal line** (24 h, the same window as Spio): "N notifications · N surfaced · N kept out of your way". These are received, surfaced and kept quietly, never merged. It opens Spio.
+- **The life signal:** one connected strip, Spio · Srio · Lio · Trio, each opening its world and left out when it has no data.
+- **At most one observation:** a habit that fits this moment.
+
+**Quiet Home.** When all zones are empty and the pulse is STILL, Home shows the calm sky, "Nothing needs you.", and the signal line if there is one. Nothing else: no glimpses, no observation, no suggestions.
+
+**Never on Home:** settings offers, suggestions or "Riyo noticed" proposals. They live in the Riyo Centre (§14).
+
+## 14. Riyo Centre (`NotificationCentre`), reached from Riyo's glyph on every world
+
+Not a sixth world: everything Riyo does behind the scenes, gathered. Every entry is an existing screen.
+
 - **Search:** who, app, title and text across everything stored, newest 100.
-- **Rows:** show who, kind and when, never the message.
+- **In Riyo:** relayed, open, not opened or seen, not samples. Grouped by app (icon and name), newest first. Open = the chat in its app; Clear = like swiping.
+- **Suggestions:** the priority list offer, Straight to Riyo for a chat app, the shade offer, "Riyo noticed" (let a person through or hold an app quietly), and the calm summary. Each is one tap, can be undone, and is asked once.
+- **Today:** the last 24 h, newest first (5 shown, "Show all").
+- **Riyo:** History · What Riyo learned · What Riyo kept away.
+- **Control:** Rules (and undo) · Modes · Settings.
+
+Rows show who, app and when, never the message.
+
+**Settings** (one source of truth), grouped:
+
+| Group | Rows |
+|---|---|
+| Your Riyo | name, theme, Attention & modes |
+| Digital life | Notifications, Spaces & app rules, Behaviour |
+| Real life | Lio, Moments & people |
+| Life | Trio |
+| Privacy | Data & privacy, Permissions & access |
+| System | Keep Riyo running, Diagnostics (debug builds), About |
 
 ## 15. Learning (all suggestions are asked once; only your yes changes anything)
 

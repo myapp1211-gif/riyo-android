@@ -20,9 +20,15 @@ import java.time.ZoneId
  */
 enum class GlimpseKind(val label: String) { SPIO("Spio"), SRIO("Srio"), LIO("Lio"), TRIO("Trio") }
 
-data class Glimpse(val kind: GlimpseKind, val value: String, val line: String)
+/** [value] and [short] are for the compact life signal on Home; [line] is the full sentence (screen readers, details). */
+data class Glimpse(val kind: GlimpseKind, val value: String, val line: String, val short: String = line)
 
-data class HomeGlimpsesView(val glimpses: List<Glimpse>, val observation: String?)
+data class HomeGlimpsesView(
+    val glimpses: List<Glimpse>,
+    val observation: String?,
+    /** The habits behind the observation (for Home LATER's "Riyo noticed" routines); never shown on their own here. */
+    val habits: List<Pair<Habit, String>> = emptyList(),
+)
 
 object HomeGlimpses {
     private const val DAY = 86_400_000L
@@ -40,17 +46,18 @@ object HomeGlimpses {
         val signal = NotificationSignal.of(items, now - DAY, now, spaceOf)
         if (signal.received > 0) {
             val areas = signal.bySpace.size
+            // On Home the notification count is in the signal line already: the strip shows where it came from.
             out += Glimpse(GlimpseKind.SPIO, NotificationSignal.compact(signal.received),
-                "notifications · ${signal.surfaced} surfaced · $areas ${if (areas == 1) "area" else "areas"}")
+                "notifications · ${signal.surfaced} surfaced · $areas ${if (areas == 1) "area" else "areas"}", short = "$areas ${if (areas == 1) "area" else "areas"} active")
         }
         if (screenTimeMs != null && screenTimeMs > 0) out += Glimpse(GlimpseKind.SRIO, duration(screenTimeMs),
-            "on your phone" + (unlocks?.takeIf { it > 0 }?.let { " · $it unlocks" } ?: ""))
+            "on your phone" + (unlocks?.takeIf { it > 0 }?.let { " · $it unlocks" } ?: ""), short = unlocks?.takeIf { it > 0 }?.let { "$it checks" } ?: "on your phone")
         when {
-            lioToConfirm > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioToConfirm", if (lioToConfirm == 1) "moment waiting for your yes" else "moments waiting for your yes")
-            lioThisWeek > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week")
+            lioToConfirm > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioToConfirm", if (lioToConfirm == 1) "moment waiting for your yes" else "moments waiting for your yes", short = "to confirm")
+            lioThisWeek > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week", short = if (lioThisWeek == 1) "moment this week" else "moments this week")
         }
-        lifeMood?.let { out += Glimpse(GlimpseKind.TRIO, it, "how today is shaping") }
-        return HomeGlimpsesView(out, observation(habits, now, zone))
+        lifeMood?.let { out += Glimpse(GlimpseKind.TRIO, it, "how today is shaping", short = "today") }
+        return HomeGlimpsesView(out, observation(habits, now, zone), habits)
     }
 
     /** A habit that fits this moment: today's weekday (weekly), within the next 3 hours or the last hour of its usual time. */

@@ -200,69 +200,8 @@ internal fun AttentionSurface(
 }
 
 
-/** Now · Next · Later, with how many in each. The horizon, as words. */
-@Composable
-internal fun HorizonSelector(v: HorizonView, layer: HorizonLayer, onLayer: (HorizonLayer) -> Unit) {
-    val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        HorizonLayer.entries.forEach { l ->
-            val on = l == layer
-            val n = v.count(l)
-            val ink by animateColorAsState(if (on) c.textPrimary else c.textMuted, tween(220), label = "ink")
-            Column(Modifier.clip(RoundedCornerShape(16.dp)).semantics { selected = on }
-                .clickable(role = Role.Tab, onClickLabel = "Show ${l.label}") { onLayer(l) }
-                .padding(horizontal = 18.dp, vertical = 8.dp).heightIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(l.label.uppercase(), style = MaterialTheme.typography.labelLarge, color = ink, letterSpacing = 1.6.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                    if (n > 0) Text("  $n", style = MaterialTheme.typography.labelLarge, color = if (l == HorizonLayer.NOW) c.sun else c.textSecondary)
-                }
-                Box(Modifier.padding(top = 6.dp).width(if (on) 22.dp else 0.dp).height(2.dp).clip(CircleShape).background(if (on) c.teal else Color.Transparent))
-            }
-        }
-    }
-}
 
-private fun EventKind.mark(): RiyoGlyph = when (this) {
-    EventKind.RIDE -> RiyoGlyphs.Ride
-    EventKind.TRAVEL, EventKind.STAY -> RiyoGlyphs.Travel
-    EventKind.DELIVERY, EventKind.FOOD, EventKind.RETURN -> RiyoGlyphs.Delivery
-    EventKind.PAYMENT, EventKind.TRANSACTION -> RiyoGlyphs.Money
-    EventKind.MEETING, EventKind.SERVICE, EventKind.APPLICATION -> RiyoGlyphs.Calendar
-}
 
-/** A real-world event in NOW: what, where on its path, and how fresh the last word is. */
-@Composable
-internal fun NowEvent(e: LiveEvent, now: Long, onOpen: () -> Unit) {
-    val c = RiyoTheme.colors
-    val tone = when { e.alert -> c.attention; e.done -> c.textMuted; else -> c.teal }
-    val ago = ((now - e.updatedAt) / 60_000L).coerceAtLeast(0)
-    val fresh = if (ago < 1) "just now" else if (ago < 60) "${ago} min ago" else "${ago / 60} h ago"
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface.copy(alpha = 0.55f))
-        .clickable(role = Role.Button, onClickLabel = "Open ${e.title}", onClick = onOpen)
-        .semantics(mergeDescendants = true) { contentDescription = "${e.title}, ${e.stage.label}, updated $fresh in ${e.appName}" }
-        .padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RiyoIconTile(e.kind.mark(), tone, size = 40.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(e.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                Text(e.stage.label, style = MaterialTheme.typography.titleMedium, color = tone)
-            }
-            Text(fresh, style = MaterialTheme.typography.labelSmall, color = c.textMuted)
-        }
-        if (e.steps.size > 1 && e.stepIndex != null) {
-            val reached = e.stepIndex ?: -1
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                e.steps.indices.forEach { i ->
-                    Box(Modifier.weight(1f).height(3.dp).background(if (i <= reached) tone else c.chartTrack))
-                    if (i < e.steps.lastIndex) Box(Modifier.size(if (i == reached) 10.dp else 6.dp).clip(CircleShape).background(if (i < reached) tone else if (i == reached) c.sun else c.chartTrack))
-                }
-            }
-        }
-        Text(e.appName + if (e.updates > 1) " · ${e.updates} updates" else "", style = MaterialTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
-    }
-}
 
 /** "YOU · 9 waiting · Longest 7h 22m": one compact object; open it to see who. */
 @Composable
@@ -289,21 +228,6 @@ internal fun WaitingObject(people: List<com.riyo.app.domain.engine.PersonWaiting
     }
 }
 
-/** LATER's centrepiece: what Riyo did for you, not a statistic. */
-@Composable
-internal fun KeptQuietly(count: Int, byMode: Int, onPeek: () -> Unit) {
-    val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-        .background(Brush.linearGradient(listOf(c.olive.copy(alpha = if (c.isDark) 0.16f else 0.12f), c.surface.copy(alpha = 0.4f))))
-        .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("$count kept out of your way", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
-            Text(if (byMode > 0) "Riyo kept non-urgent activity out of your attention, $byMode of it because of your mode."
-                else "Riyo kept non-urgent activity out of your attention.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        }
-        TextButton(onClick = onPeek) { Text("Peek", color = c.teal) }
-    }
-}
 
 /** A suggestion, collapsed: one line and two choices; the reason on request. */
 @Composable
@@ -324,57 +248,8 @@ internal fun SuggestionCompact(title: String, line: String, action: String, onAc
     }
 }
 
-/** A quiet layer label. */
-@Composable
-internal fun LayerNote(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = RiyoTheme.colors.textSecondary, textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).semantics { heading() })
-}
 
-/** "NEEDS YOU" (warm) or "WAITING · NO RUSH" (calm): the two kinds of attention never look alike. */
-@Composable
-internal fun LayerLabel(text: String, tone: Color) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 2.dp).semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(tone))
-        Spacer(Modifier.width(8.dp))
-        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = tone, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
 
-/** Glimpses into each world (one tap away), and at most one observation: a mirror, never a verdict. */
-@Composable
-internal fun HomeGlimpseRow(g: com.riyo.app.domain.engine.HomeGlimpsesView, onOpen: (com.riyo.app.domain.engine.GlimpseKind) -> Unit) {
-    val c = RiyoTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        g.observation?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
-        }
-        if (g.glimpses.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            g.glimpses.forEach { gl ->
-                val tone = when (gl.kind) {
-                    com.riyo.app.domain.engine.GlimpseKind.SPIO -> c.terracotta
-                    com.riyo.app.domain.engine.GlimpseKind.SRIO -> c.teal
-                    com.riyo.app.domain.engine.GlimpseKind.LIO -> c.sun
-                    com.riyo.app.domain.engine.GlimpseKind.TRIO -> c.olive
-                }
-                Column(Modifier.width(148.dp).clip(RoundedCornerShape(20.dp)).background(c.surface.copy(alpha = 0.5f))
-                    .clickable(role = Role.Button, onClickLabel = "Open ${gl.kind.label}") { onOpen(gl.kind) }
-                    .semantics(mergeDescendants = true) { contentDescription = "${gl.kind.label}: ${gl.value}, ${gl.line}" }
-                    .padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(tone))
-                        Spacer(Modifier.width(6.dp))
-                        Text(gl.kind.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.2.sp, maxLines = 1)
-                    }
-                    Text(gl.value, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                    Text(gl.line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
 
 /** What the living sky behind the horizon shows: the real hour, the tide of what waits, lanterns kept quietly, boats on the way. */
 @androidx.compose.runtime.Immutable

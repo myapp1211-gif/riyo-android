@@ -62,8 +62,7 @@ class AccessUiTest {
 
     @Test fun settingsHasOnePlaceForAccessByPurpose() {
         start()
-        compose.onAllNodes(hasContentDescription("Your Riyo: settings")).onFirst().performClick()
-        compose.mainClock.advanceTimeBy(1_500)
+        compose.openSettings()
         compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText("Permissions & access"))
         compose.onAllNodes(hasText("Permissions & access")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)

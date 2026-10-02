@@ -114,7 +114,6 @@ data class HomeUiState(
     /** Phase 5B: people who asked the user for something (direct conversations, content-free). */
     val asks: List<com.riyo.app.domain.engine.Ask> = emptyList(),
 ) {
-    val catchUp: List<HomeThread> get() = urgent + waiting
     /** Every string Home may render from notification data (for privacy tests). */
     val strings: List<String> get() = (urgent + waiting).flatMap {
         listOfNotNull(it.summary.title, it.summary.appName, it.summary.countLine, it.summary.timeLine, it.summary.levelLabel, it.summary.why)

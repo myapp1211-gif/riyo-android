@@ -34,7 +34,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.riyo.app.ui.screens.CatchUpScreen
 import com.riyo.app.ui.screens.AppRulesScreen
 import com.riyo.app.ui.screens.ModesScreen
 import com.riyo.app.ui.screens.ProfileScreen
@@ -81,7 +80,6 @@ object Routes {
     const val LEARNED = "learned"
     const val CENTRE = "centre"
     const val BEHAVIOUR = "behaviour"
-    const val CATCH_UP = "catchup"
     const val WORTH = "worth"
     const val LEDGER = "ledger"
     const val TRIO = "trio"
@@ -180,7 +178,6 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.SPIO) { SpioScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
-            composable(Routes.CATCH_UP) { CatchUpScreen(nav) }
             composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
             composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }

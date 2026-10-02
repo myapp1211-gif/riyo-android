@@ -159,8 +159,10 @@ fun TrioScreen(nav: Nav) {
         }
         Column(Modifier.fillMaxSize().padding(top = top)) {
             // Just the title: the tree is the page. Explanations live in Read your tree; controls in Settings → Trio.
-            Text("Trio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
-                modifier = Modifier.padding(start = RiyoSpacing.gutter + 4.dp, end = RiyoSpacing.gutter, top = RiyoSpacing.s).semantics { heading() })
+            Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter + 4.dp, end = RiyoSpacing.gutter, top = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
+                Text("Trio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.weight(1f).semantics { heading() })
+                com.riyo.app.ui.screens.RiyoGlyphButton(false) { nav.to(Routes.CENTRE) }
+            }
             // A labelled sample is never mistaken for your own tree.
             ui.demo?.let { d ->
                 Row(Modifier.padding(horizontal = RiyoSpacing.gutter + 4.dp), verticalAlignment = Alignment.CenterVertically) {

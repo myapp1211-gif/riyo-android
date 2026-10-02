@@ -149,6 +149,7 @@ fun SrioScreen(nav: Nav) {
     RiyoScaffold(
         title = "Srio",
         onBack = null,
+        actions = { RiyoGlyphButton(false) { nav.to(Routes.CENTRE) } },
         subtitle = "How your attention moved today.",
         snackbar = snackbar,
         header = if (s.loaded && s.ready) {

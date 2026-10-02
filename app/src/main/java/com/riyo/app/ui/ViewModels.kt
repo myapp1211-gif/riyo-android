@@ -306,6 +306,21 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** The chat app Riyo would offer to keep in Riyo only (busiest, not yet chosen or declined), when usage access allows it. */
     val riyoOnlyOffer = MutableStateFlow<Pair<String, String>?>(null)
 
+    /** How many suggestions wait in the Riyo Centre (offers and "Riyo noticed"): they never appear in Home's flow. */
+    val suggestionCount: StateFlow<Int> = combine(priorityOffer, riyoOnlyOffer, c.settings.settings, ui) { p, r, s, u ->
+        listOf(p, r != null, !s.autoClearNoise && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null).count { it }
+    }.catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
+
+    /** Home's signal line: received, surfaced and kept quietly in the last 24 hours (the same window as Spio). */
+    val signal: StateFlow<com.riyo.app.domain.engine.SignalCounts?> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker) { all, catalog, now ->
+        com.riyo.app.domain.engine.NotificationSignal.of(all, now - DAY, now) { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) }
+            .takeIf { it.received > 0 }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    /** Source identity for flow objects that only carry an item id (asks, people waiting): the package is authoritative. */
+    val packages: StateFlow<Map<Long, String>> = c.repository.observeAll().map { all -> all.associate { it.id to it.packageName } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
+
     /**
      * Riyo-only apps: catch up on Android's usage records and mark what you already saw in the app.
      * Runs when Home comes back into view (e.g. from WhatsApp); nothing runs in the background for it.

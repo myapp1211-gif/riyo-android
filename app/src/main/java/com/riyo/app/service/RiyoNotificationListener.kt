@@ -293,9 +293,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         if (sender == null && n.category == Notification.CATEGORY_MESSAGE && title.isNotBlank()) sender = title
         if (title.isBlank() && text.isBlank()) return null
 
-        val pm = packageManager
-        val appInfo: ApplicationInfo? = runCatching { pm.getApplicationInfo(sbn.packageName, 0) }.getOrNull()
-        val appName = appInfo?.let { pm.getApplicationLabel(it).toString() } ?: fallbackName(sbn.packageName)
+        val appInfo: ApplicationInfo? = runCatching { packageManager.getApplicationInfo(sbn.packageName, 0) }.getOrNull()
+        val appName = AppIdentityResolver.label(this, sbn.packageName)
 
         return RawNotification(
             key = sbn.key,
@@ -312,9 +311,6 @@ class RiyoNotificationListener : NotificationListenerService() {
             messageAt = messageAt,
         )
     }
-
-    private fun fallbackName(pkg: String) =
-        pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
 
     companion object {
         private const val TAG = "RiyoListener"

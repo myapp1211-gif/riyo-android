@@ -104,66 +104,10 @@ internal fun PeopleWaitingRow(people: List<com.riyo.app.domain.engine.PersonWait
     }
 }
 
-private fun EventKind.glyph(): RiyoGlyph = when (this) {
-    EventKind.RIDE -> RiyoGlyphs.Ride
-    EventKind.TRAVEL, EventKind.STAY -> RiyoGlyphs.Travel
-    EventKind.DELIVERY, EventKind.FOOD, EventKind.RETURN -> RiyoGlyphs.Delivery
-    EventKind.PAYMENT, EventKind.TRANSACTION -> RiyoGlyphs.Money
-    EventKind.MEETING, EventKind.SERVICE, EventKind.APPLICATION -> RiyoGlyphs.Calendar
-}
 
 
 
-/** "Coming up": dues and appointments by day. No amounts on Home. */
-@Composable
-internal fun ComingUpCard(items: List<Upcoming>, onOpen: (Upcoming) -> Unit) {
-    val c = RiyoTheme.colors
-    RiyoSurface(padding = PaddingValues(vertical = RiyoSpacing.s)) {
-        Column {
-            Text("Coming up", style = MaterialTheme.typography.titleMedium, color = c.textPrimary,
-                modifier = Modifier.padding(horizontal = RiyoSpacing.l, vertical = RiyoSpacing.xs))
-            items.forEach { u ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(u) }.padding(horizontal = RiyoSpacing.l, vertical = RiyoSpacing.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val chip = if (u.overdue || u.whenLine == "Today") c.sandContainer else c.aquaContainer
-                    val ink = if (u.overdue) c.attention else if (c.isDark) c.cream else c.deepTeal
-                    Box(Modifier.width(84.dp).clip(CircleShape).background(chip).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(u.whenLine, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
-                    }
-                    Spacer(Modifier.width(RiyoSpacing.s))
-                    Column(Modifier.weight(1f)) {
-                        Text(u.label, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
-                        Text(u.appName, style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1)
-                    }
-                    Icon(RiyoGlyphs.ChevronRight.vector, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-    }
-}
 
-/** One proposal from what the user did. One tap does it; "Not now" means Riyo won't ask again. */
-@Composable
-internal fun NoticedCard(n: Noticed, onAccept: () -> Unit, onDecline: () -> Unit) {
-    val c = RiyoTheme.colors
-    RiyoSurface(color = c.aquaContainer.copy(alpha = if (c.isDark) 0.6f else 0.7f)) {
-        Row(verticalAlignment = Alignment.Top) {
-            RiyoIconTile(if (n.kind == NoticedKind.ALWAYS_THROUGH) RiyoGlyphs.Important else RiyoGlyphs.Quiet, c.teal, size = 40.dp)
-            Spacer(Modifier.width(RiyoSpacing.s))
-            Column(Modifier.weight(1f)) {
-                Text(n.title, style = MaterialTheme.typography.labelMedium, color = c.textMuted)
-                Text(n.line, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                Row {
-                    TextButton(onClick = onAccept, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(n.action) }
-                    Spacer(Modifier.width(RiyoSpacing.m))
-                    TextButton(onClick = onDecline, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Not now", color = c.textSecondary) }
-                }
-            }
-        }
-    }
-}
 
 /**
  * Swipe a thread card: right = Handled, left = Not important (both undoable from the snackbar). The
@@ -171,39 +115,6 @@ internal fun NoticedCard(n: Noticed, onAccept: () -> Unit, onDecline: () -> Unit
  * are offered to TalkBack as custom actions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SwipeThread(onHandled: () -> Unit, onNotImportant: () -> Unit, content: @Composable () -> Unit) {
-    val c = RiyoTheme.colors
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        when (v) {
-            SwipeToDismissBoxValue.StartToEnd -> onHandled()
-            SwipeToDismissBoxValue.EndToStart -> onNotImportant()
-            SwipeToDismissBoxValue.Settled -> {}
-        }
-        false
-    }, positionalThreshold = { it * 0.35f })
-    SwipeToDismissBox(
-        state = state,
-        modifier = Modifier.semantics {
-            customActions = listOf(
-                CustomAccessibilityAction("Handled") { onHandled(); true },
-                CustomAccessibilityAction("Not important") { onNotImportant(); true },
-            )
-        },
-        backgroundContent = {
-            val toRight = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            val bg = if (toRight) c.aquaContainer else c.sandContainer
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RiyoRadius.large)).background(bg).padding(horizontal = RiyoSpacing.xl),
-                contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon((if (toRight) RiyoGlyphs.Handled else RiyoGlyphs.NotImportant).vector, null, tint = if (c.isDark) c.cream else c.deepTeal)
-                    Spacer(Modifier.width(RiyoSpacing.xs))
-                    Text(if (toRight) "Handled" else "Not important", style = MaterialTheme.typography.labelLarge, color = if (c.isDark) c.cream else c.deepTeal)
-                }
-            }
-        },
-    ) { content() }
-}
 
 /**
  * Whether Riyo may post its own notifications right now. Never asks: asking happens only on the Riyo
@@ -238,34 +149,3 @@ internal fun DigestOfferCard(hours: List<Int>, onTurnOn: () -> Unit, onNotNow: (
     }
 }
 
-/** "2 people asked you for something": who, where, how long ago. Never the words; tap to open the chat. */
-@Composable
-internal fun OpenAsksCard(asks: List<com.riyo.app.domain.engine.Ask>, now: Long, onOpen: (com.riyo.app.domain.engine.Ask) -> Unit,
-                          onDone: (com.riyo.app.domain.engine.Ask) -> Unit) {
-    val c = RiyoTheme.colors
-    RiyoSurface(padding = PaddingValues(vertical = RiyoSpacing.s)) {
-        Column {
-            Text("Open asks", style = MaterialTheme.typography.titleMedium, color = c.textPrimary,
-                modifier = Modifier.padding(start = RiyoSpacing.l, end = RiyoSpacing.l, top = RiyoSpacing.xs))
-            com.riyo.app.domain.engine.OpenAsks.headline(asks, now)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(horizontal = RiyoSpacing.l))
-            }
-            asks.forEach { a ->
-                Row(Modifier.fillMaxWidth().clickable { onOpen(a) }.padding(start = RiyoSpacing.l, end = RiyoSpacing.s, top = RiyoSpacing.xs, bottom = RiyoSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(c.sandContainer), contentAlignment = Alignment.Center) {
-                        Text(a.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•", style = MaterialTheme.typography.titleSmall,
-                            color = if (c.isDark) c.cream else c.brown)
-                    }
-                    Spacer(Modifier.width(RiyoSpacing.s))
-                    Column(Modifier.weight(1f)) {
-                        Text(a.name, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${a.appName} · asked ${com.riyo.app.domain.engine.OpenAsks.age(now - a.askedAt)} ago" + if (a.count > 1) " · ${a.count} asks" else "",
-                            style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1)
-                    }
-                    TextButton(onClick = { onDone(a) }) { Text("Done") }
-                }
-            }
-        }
-    }
-}

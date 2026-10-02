@@ -17,8 +17,7 @@ class AndroidAppInfo(private val context: Context) : AppInfoSource {
     override val ownPackage: String = context.packageName
 
     override fun label(pkg: String): String = labels.getOrPut(pkg) {
-        val pm = context.packageManager
-        runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg.substringAfterLast('.'))
+        com.riyo.app.service.AppIdentityResolver.label(context, pkg, pkg.substringAfterLast('.'))
     }
 
     override fun declaredCategory(pkg: String): Int? = categories.getOrPut(pkg) {

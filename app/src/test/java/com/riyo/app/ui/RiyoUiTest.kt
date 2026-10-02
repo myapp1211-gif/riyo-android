@@ -89,8 +89,7 @@ class RiyoUiTest {
 
     /** Settings left the bottom bar (contract v1.2): it opens from the top-right icon. */
     private fun settings() {
-        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Your Riyo: settings")).onFirst().performClick()
-        compose.mainClock.advanceTimeBy(1_500)
+        compose.openSettings()
     }
 
     @Test fun homeRendersThreadCardsWithoutMessageText() {
@@ -142,9 +141,57 @@ class RiyoUiTest {
             tab(t); assertTrue("$t has no settings icon", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).fetchSemanticsNodes().isEmpty())
         }
         tab("Home"); settings(); assertTrue(allText().contains("How Riyo behaves. Everything you see lives on its own page."))
-        compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
-        tab("Home"); assertTrue(allText().contains("NOW") && allText().contains("NEXT") && allText().contains("LATER"))
+        repeat(2) { compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500) }   // Settings → Centre → Home
+        tab("Home"); assertTrue(allText().joinToString(" | "), allText().contains("NOW"))
         assertFalse(allText().any { it.contains("last 24 hours") })   // Home V3: no Spaces grid on Home
+    }
+
+    /** Phase 2: the five worlds, Riyo's glyph to the Centre, every Centre destination, and back. */
+    @Test fun navigationShell_fiveWorlds_glyphToCentre_andBack() {
+        start()
+        listOf("Spio", "Srio", "Lio", "Trio").forEach { t ->
+            tab(t)
+            assertTrue("$t carries Riyo's glyph", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Riyo Centre", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        }
+        tab("Home")
+        compose.openCentre()
+        val centre = allText()
+        listOf("Riyo Centre", "IN RIYO", "TODAY").forEach { assertTrue("$it | ${centre.joinToString(" | ")}", centre.contains(it)) }
+        fun visit(row: String, title: String) {
+            compose.centreRow(row)
+            runCatching { compose.waitUntil(5_000) { allText().contains(title) } }
+            assertTrue("$row opens $title | ${allText().joinToString(" | ")}", allText().contains(title))
+            compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
+            assertTrue("back returns to the Centre", allText().contains(row))
+        }
+        visit("History", "History")
+        visit("What Riyo learned", "What Riyo has learned")
+        visit("Rules", "Learning & preferences")
+        visit("Modes", "Attention & modes")
+        visit("Settings", "Settings")
+        compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
+        assertTrue("back from the Centre is Home", allText().contains("NOW"))
+    }
+
+    /** Phase 3: Home's flow never carries settings offers or suggestions (they live in the Centre). */
+    @Test fun homeFlow_hasNoConfigurationOffers_andShowsSourceApps() {
+        start()
+        val home = allText()
+        listOf("Who should reach you at once?", "Clear what you've seen here from your phone?", "Keep WhatsApp messages in Riyo?", "Choose people", "Turn on")
+            .forEach { assertFalse("Home shows an offer: $it", home.contains(it)) }
+        // Source identity: NOW objects carry the app's own name (from PackageManager or the stored name), never just a category.
+        val apps = DemoData.generate(System.currentTimeMillis()).map { it.appName }.toSet()
+        assertTrue(home.joinToString(" | "), home.any { it in apps })
+        assertNoContent("Home flow")
+    }
+
+    /** Phase 3: when nothing needs you, Home says so and stays sparse. */
+    @Test fun quietHome_isSparse() {
+        start(demo = false)
+        runCatching { compose.waitUntil(10_000) { allText().contains("Nothing needs you.") } }
+        val t = allText()
+        assertTrue(t.joinToString(" | "), t.contains("Nothing needs you."))
+        listOf("NOW", "NEXT", "LATER", "RIYO NOTICED").forEach { assertFalse("quiet Home shows $it", t.contains(it)) }
     }
 
     @Test fun darkThemeRendersTheSameScreens() {

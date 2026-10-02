@@ -120,40 +120,40 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Home answers one question: "what deserves my attention?"
- * NOW → TODAY → LATER first (with ✓ and "Not important" on each item), then Spaces.
- * It is a dashboard, not an inbox: only open attention items appear, never raw notification lists
- * or volume counters.
+ * HOME answers one question: "What matters in my life right now?"
+ *
+ * One environment, not a dashboard: the day, Riyo's glyph, the living sky with the horizon path, then the Attention
+ * Flow (NOW · NEXT · LATER along one line), one quiet signal line, the life signal (Spio · Srio · Lio · Trio) and at most
+ * one observation. When nothing needs you, it says so and stays sparse. Suggestions and settings live in the Riyo Centre.
  */
 @Composable
 fun HomeScreen(nav: Nav) {
     val vm: HomeViewModel = viewModel(factory = RiyoViewModels.Factory)
     val experiment by vm.activeExperiment.collectAsStateWithLifecycle()
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
-    val prefs by settingsVm.settings.collectAsStateWithLifecycle()
-    val riyoOnlyOffer by vm.riyoOnlyOffer.collectAsStateWithLifecycle()
-    val priorityOffer by vm.priorityOffer.collectAsStateWithLifecycle()
     val glimpses by vm.glimpses.collectAsStateWithLifecycle()
     val inRiyo by vm.inRiyo.collectAsStateWithLifecycle()
-    // Back from WhatsApp (or any Riyo-only app): what you saw there leaves Attention.
+    val suggestions by vm.suggestionCount.collectAsStateWithLifecycle()
+    val signalCounts by vm.signal.collectAsStateWithLifecycle()
+    val packages by vm.packages.collectAsStateWithLifecycle()
+    // Back from WhatsApp (or any app Riyo relays): what you saw there leaves Attention.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.reconcileSeen(); onPauseOrDispose { } }
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
     val lioVm: com.riyo.app.ui.LioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val lio by lioVm.ui.collectAsStateWithLifecycle()
-    var lioRate by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
-    var waitingOpen by rememberSaveable { mutableStateOf(false) }
-    // The horizon layer you chose; null = the closest one with anything in it.
-    var chosen by rememberSaveable { mutableStateOf<com.riyo.app.domain.engine.HorizonLayer?>(null) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // After a yes to Lio: "How was it?" (one tap, optional), in the same place.
+    var lioRate by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val health = ListenerHealth.check(granted, RiyoNotificationListener.connected, state.lastCapturedAt, state.now)
     val ui = uiRaw.copy(protection = HomeUiModel.protection(state.processingEnabled, granted, health))
-    val plan = state.snapshot?.plan
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {
         vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
     }
@@ -178,47 +178,39 @@ fun HomeScreen(nav: Nav) {
         onDispose { lifecycle.lifecycle.removeObserver(obs); vm.markSeen() }
     }
 
-    @Composable
-    fun Thread(h: com.riyo.app.ui.HomeThread) {
-        SwipeThread(onHandled = { handled(h.thread) }, onNotImportant = { notImportant(h.thread) }) {
-            AttentionCard(h.lead, state.now, nav, vm, snackbar, scope, plan?.threadOf(h.lead), state.reminders[h.lead.id], h.thread, h.summary,
-                onHandled = { handled(h.thread) }, onNotImportant = { notImportant(h.thread) })
-        }
-    }
-
-    // The horizon, from current evidence only. NOW: events in motion. NEXT: approaching, and ones cancelled
-    // recently (so they aren't missed). Never terminal in NOW. One real thing, one object: threads that are
-    // an event shown in NOW fold into it (and still move the pulse).
+    // THE FLOW, from what the domain already decided (planner, live events, freshness, coming up, asks, habits).
+    val zone = java.time.ZoneId.systemDefault()
     val current = ui.live.filter { com.riyo.app.domain.engine.Horizon.isNow(it) }
     val approaching = ui.live.filter { !com.riyo.app.domain.engine.Horizon.isNow(it) }
-    val critical = ui.urgent.count { com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(it.lead) }
-    val nextCount = ui.upcoming.size + ui.asks.size + ui.waiting.size + approaching.size
-    // LATER counts things worth knowing (one each), never what Riyo kept out of your way.
-    val shadeOffer = prefs?.autoClearNoise == false && granted && "shade_offer" !in prefs?.noticedDeclined.orEmpty()
-    val worth = listOf(riyoOnlyOffer != null, shadeOffer, ui.noticed != null, ui.noticed == null && ui.digestOffer != null, priorityOffer).count { it }
-    val urgent = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).map { ui.urgent[it] }
-    val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, nextCount, ui.held?.count ?: 0, folded = ui.urgent.size - urgent.size,
-        invites = (if (lifeMoment != null) 1 else 0) + (if (lio.open.isNotEmpty() || lioRate != null) 1 else 0), worth = worth)
-    // Something new arriving in NOW brings you back to NOW, whichever layer you were looking at.
-    val nowKeys = urgent.map { it.lead.id.toString() } + current.map { it.key }
-    var seenNow by remember { mutableStateOf(nowKeys.toSet()) }
-    androidx.compose.runtime.LaunchedEffect(nowKeys) {
-        if ((nowKeys - seenNow).isNotEmpty()) chosen = null
-        seenNow = nowKeys.toSet()
+    val invites = buildList {
+        lifeMoment?.let { v -> add(com.riyo.app.ui.FlowObject("moment:${v.moment.id}", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
+            null, "Moments", v.title, v.what, v.whenText, needsYou = false)) }
+        lioRate?.let { r -> add(com.riyo.app.ui.FlowObject("lio-rate", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
+            null, "Lio", r.second, "How was it?", "", needsYou = false)) }
+        if (lioRate == null)         lio.open.firstOrNull()?.let { cand -> add(com.riyo.app.ui.FlowObject("lio:${cand.id}", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
+            null, "Lio", cand.placeLabel, "A moment to confirm, if you like", formatTime(cand.start), needsYou = false)) }
     }
-    val layer = chosen ?: horizon.start
+    val bands = com.riyo.app.ui.HomeFlow.of(current, approaching, ui.urgent, ui.waiting, ui.people, ui.upcoming, ui.asks, invites,
+        routines = com.riyo.app.ui.HomeFlow.routines(glimpses?.habits.orEmpty(), now = state.now, zone = zone),
+        now = state.now, zone = zone, pkgOf = { id -> packages[id] })
+    val critical = ui.urgent.count { com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(it.lead) }
+    val urgentShown = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).size
+    val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, bands[1].objects.size, ui.held?.count ?: 0,
+        folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size)
+        // "Kept out of your way" is said once, in the signal line below (one window, one number).
+        .copy(now = bands[0].objects.size, next = bands[1].objects.size, later = bands[2].objects.size, kept = 0)
+    val quiet = bands.all { it.objects.isEmpty() } && horizon.pulse == com.riyo.app.domain.engine.PulseLevel.STILL
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
+            state = list,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.s, bottom = RiyoSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.s),
         ) {
-            // 1. Header: who, and three quiet controls.
             item(key = "header") {
-                HomeHeader(state.greeting, state.userName, state.mode,
-                    onEndMode = { changeMode(com.riyo.app.domain.model.AttentionMode.NORMAL) }, onYou = { nav.to(Routes.SETTINGS) },
-                    inRiyo = inRiyo, onCentre = { nav.to(Routes.CENTRE) })
+                HomeTop(state.now, state.mode, onEndMode = { changeMode(com.riyo.app.domain.model.AttentionMode.NORMAL) },
+                    waits = inRiyo > 0 || suggestions > 0, onRiyo = { nav.to(Routes.CENTRE) })
             }
             // Only when something is actually wrong with Riyo's ability to help.
             if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
@@ -241,140 +233,80 @@ fun HomeScreen(nav: Nav) {
                         modifier = Modifier.padding(horizontal = 4.dp).clickable { nav.to(Routes.SRIO) })
                 }
             }
-
             if (!ui.loaded) {
                 item(key = "loading") { RiyoSkeleton(height = 220.dp) }
                 return@LazyColumn
             }
 
-            // HOME 2.0: the attention surface, then the one layer of the horizon you're looking at.
+            // The living sky and the horizon path: the pulse is felt (glow, breath, brightness), never labelled.
             item(key = "surface") {
                 val boats = ui.live.filter { it.kind == com.riyo.app.domain.engine.EventKind.DELIVERY || it.kind == com.riyo.app.domain.engine.EventKind.RIDE || it.kind == com.riyo.app.domain.engine.EventKind.TRAVEL }.map { e ->
                     com.riyo.app.ui.design.SkyBoat(e.stepIndex?.let { i -> if (e.steps.size > 1) i / (e.steps.size - 1f) else 0.5f } ?: 0.5f, e.done, e.kind == com.riyo.app.domain.engine.EventKind.DELIVERY)
                 }
-                Column { AttentionSurface(horizon, layer, { chosen = it }, sky = SkyState(ui.hour, ui.tide, 0, boats)) }
-            }
-            item(key = "horizon") { HorizonSelector(horizon, layer) { chosen = it } }
-            when (layer) {
-                com.riyo.app.domain.engine.HorizonLayer.NOW -> {
-                    // Invitations from your life (one at a time) belong to now, under the surface.
-                    lifeMoment?.let { v ->
-                        item(key = "moment-${v.moment.id}") {
-                            fun acted(open: suspend () -> Unit) = scope.launch {
-                                open(); vm.momentHandled(v)
-                                say("Done for this time. Riyo will remember next time") { vm.momentUndo(v) }
-                            }
-                            com.riyo.app.ui.people.LifeMomentCard(v,
-                                onCall = { acted { com.riyo.app.ui.people.MomentActions.call(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
-                                onMessage = { acted { com.riyo.app.ui.people.MomentActions.message(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
-                                onPlan = { acted { com.riyo.app.ui.people.MomentActions.plan(context, v) } },
-                                onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
-                                onOpen = { nav.to(Routes.PEOPLE) },
-                                modifier = Modifier.animateItem())
-                        }
-                    }
-                    lioRate?.let { (id, place) -> item(key = "lio-rate") { com.riyo.app.ui.lio.LioRateCard(place, onRate = { r -> lioVm.rate(id, r); lioRate = null }, onSkip = { lioRate = null }) } }
-                    lio.open.firstOrNull()?.let { cand ->
-                        item(key = "lio-${cand.id}") {
-                            com.riyo.app.ui.lio.LioPromptCard(cand,
-                                onYes = { lioVm.confirm(cand, cand.guess ?: com.riyo.app.domain.lio.ExperienceType.OTHER, true) { id -> id?.let { lioRate = it to cand.placeLabel } } },
-                                onChoose = { t -> lioVm.confirm(cand, t, false) { id -> id?.let { lioRate = it to cand.placeLabel } } },
-                                onNo = { lioVm.reject(cand) { say("Got it. Not remembered") { lioVm.reopen(cand) } } },
-                                onIgnore = { lioVm.ignore(cand) { muted -> say(if (muted) "Lio won't ask about ${cand.placeLabel} again" else "Won't ask about this again") { lioVm.reopen(cand) } } },
-                                onWhy = { nav.to(Routes.LIO) }, modifier = Modifier.animateItem())
-                        }
-                    }
-                    items(current, key = { "e${it.key}" }) { e -> NowEvent(e, state.now) { nav.notification(e.leadId) } }
-                    if (ui.people.isNotEmpty()) item(key = "you") {
-                        WaitingObject(ui.people) { p -> if (p.isConversation) nav.thread(p.threadId) else nav.notification(p.leadId) }
-                    }
-                    if (urgent.isNotEmpty()) item(key = "needs-label") { LayerLabel("Needs you", RiyoTheme.colors.sun) }
-                    items(urgent, key = { "u${it.lead.id}" }) { h -> Thread(h) }
-                    if (horizon.now == 0 && horizon.next > 0) item(key = "now-quiet") { LayerNote("${horizon.next} coming up next. Swipe the field to see.") }
-                    // Focus and Wind down only when they'd help: something is asking for you.
-                    if (horizon.now > 0 && ui.actions.isNotEmpty()) item(key = "actions") {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = RiyoSpacing.xs),
-                            horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
-                            ui.actions.forEach { a ->
-                                RiyoChip(a.label, false, onClick = { changeMode(a.mode) },
-                                    glyph = when (a.mode) {
-                                        com.riyo.app.domain.model.AttentionMode.FOCUS -> RiyoGlyphs.Insight
-                                        com.riyo.app.domain.model.AttentionMode.SLEEP -> RiyoGlyphs.Quiet
-                                        else -> RiyoGlyphs.Home
-                                    })
-                            }
-                        }
-                    }
-                }
-                com.riyo.app.domain.engine.HorizonLayer.NEXT -> {
-                    if (ui.upcoming.isNotEmpty()) item(key = "upcoming") { ComingUpCard(ui.upcoming) { nav.notification(it.leadId) } }
-                    items(approaching, key = { "x${it.key}" }) { e -> NowEvent(e, state.now) { nav.notification(e.leadId) } }
-                    if (ui.asks.isNotEmpty()) item(key = "asks") {
-                        OpenAsksCard(ui.asks, state.now, onOpen = { a -> nav.thread(a.threadId) }, onDone = { a ->
-                            vm.doneIds(a.memberIds)
-                            say("Done. It stays in History") { vm.reopenIds(a.memberIds) }
-                        })
-                    }
-                    if (ui.waiting.isNotEmpty()) {
-                        item(key = "waiting-label") {
-                            LayerLabel("Waiting · no rush" + if (ui.learnedToWait > 0) " · ${ui.learnedToWait} you usually let wait" else "", RiyoTheme.colors.teal)
-                        }
-                        items(ui.waiting, key = { "w${it.lead.id}" }) { h -> Thread(h) }
-                    }
-                    if (nextCount == 0) item(key = "next-quiet") { LayerNote("Nothing coming up.") }
-                }
-                com.riyo.app.domain.engine.HorizonLayer.LATER -> {
-                    ui.held?.let { h -> item(key = "held") { KeptQuietly(h.count, h.heldByMode) { nav.space(VirtualCategory.FILTERED) } } }
-                    // One tap: keep a chat app in Riyo only (its messages leave the phone's shade; opening the app marks them seen).
-                    riyoOnlyOffer?.let { (pkg, appName) ->
-                        item(key = "riyo-only-$pkg") {
-                            SuggestionCompact("Keep $appName messages in Riyo only?", "New $appName notifications leave your phone's notification shade as they arrive and wait here. " +
-                                "When you open $appName yourself, Riyo sees it and clears them here too. Calls, codes and money always stay on your phone. " +
-                                "Android still plays $appName's sound when a message arrives.",
-                                "Keep in Riyo", onAccept = { vm.setRiyoOnly(pkg, true); vm.riyoOnlyOffer.value = null; say("$appName now lives in Riyo") { vm.setRiyoOnly(pkg, false) } },
-                                onDecline = { vm.declineNoticedKey("riyo_only:$pkg"); vm.riyoOnlyOffer.value = null })
-                        }
-                    }
-                    // One tap to let Riyo clear what you've seen here from the phone's shade (asked once; Settings can change it).
-                    if (priorityOffer) item(key = "priority-offer") {
-                        SuggestionCompact("Who should reach you at once?", "Riyo moves your notifications out of the shade and tells you about them. " +
-                            "Tick the people and chats who should alert you right away; everyone else waits, bundled, one quiet line per app. Riyo suggests from the messages it has seen.",
-                            "Choose people", onAccept = { nav.to(Routes.settings(SettingsSection.PRIORITY)) }, onDecline = { vm.declineNoticedKey("priority_offer") })
-                    }
-                    if (shadeOffer) item(key = "shade-offer") {
-                        SuggestionCompact("Clear what you've seen here from your phone?", "Once you open something in Riyo, mark it Handled, or its order or trip finishes, " +
-                            "its notification leaves your phone's shade. Codes, money, security, calls and anything still needing you always stay. Riyo keeps its own record.",
-                            "Turn on", onAccept = { settingsVm.setAutoClearNoise(true); say("Done. What you've dealt with in Riyo leaves your notification shade") { settingsVm.setAutoClearNoise(false) } },
-                            onDecline = { vm.declineNoticedKey("shade_offer") })
-                    }
-                    ui.noticed?.let { n ->
-                        item(key = "noticed-${n.key}") {
-                            SuggestionCompact(n.title, n.line, n.action, onAccept = {
-                                vm.acceptNoticed(n)
-                                say(if (n.kind == com.riyo.app.domain.engine.NoticedKind.ALWAYS_THROUGH) "Done. They'll always reach you" else "Done. ${n.appName} will be held quietly") { vm.undoNoticed(n) }
-                            }, onDecline = { vm.declineNoticed(n) })
-                        }
-                    }
-                    if (ui.noticed == null) ui.digestOffer?.let { hours ->
-                        item(key = "digest-offer") {
-                            val canPost = rememberCanPost()
-                            DigestOfferCard(hours, onTurnOn = {
-                                vm.enableDigest(hours)
-                                // Never a permission dialog here: without Riyo's own alerts it says so; Riyo access can change it.
-                                if (canPost()) say("Calm summary on: ${com.riyo.app.domain.engine.DigestTimes.label(hours)}")
-                                else say("Calm summary on. Allow Riyo's reminders in Settings → Riyo access to receive it")
-                            }, onNotNow = { vm.declineDigest() })
-                        }
-                    }
-                    // Riyo checking itself, honestly. Phone-use facts belong to Srio, not Home.
-                    ui.selfCheck?.let { s -> item(key = "self-check") { LayerNote(s) } }
-                    if (ui.held == null && ui.noticed == null && ui.digestOffer == null && prefs?.autoClearNoise != false) item(key = "later-quiet") { LayerNote("Nothing is being held. Riyo has nothing to keep from you.") }
+                Column {
+                    AttentionSurface(horizon, com.riyo.app.domain.engine.HorizonLayer.NOW, {
+                        // A tap on the path brings the flow into view.
+                        if (!quiet) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(3).coerceAtLeast(0)) }
+                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }))
                 }
             }
-            // Glimpses into each world, and at most one observation. Real data only; a world with none is left out.
-            glimpses?.takeIf { it.glimpses.isNotEmpty() || it.observation != null }?.let { g ->
-                item(key = "glimpses") {
-                    HomeGlimpseRow(g) { k -> nav.to(when (k) {
+
+            if (quiet) {
+                // Nothing needs you: that is the message. Only the quiet signal, nothing invented to fill the space.
+                signalCounts?.let { s -> item(key = "signal") { SignalLine(s.received, s.surfaced, s.heldQuietly) { nav.tab(Routes.SPIO) } } }
+                return@LazyColumn
+            }
+
+            item(key = "flow") {
+                AttentionFlow(bands, horizon.pulse,
+                    onOpen = { o ->
+                        when {
+                            o.kind == com.riyo.app.ui.FlowKind.INVITE && o.key.startsWith("moment:") -> nav.to(Routes.PEOPLE)
+                            o.kind == com.riyo.app.ui.FlowKind.INVITE -> nav.tab(Routes.LIO)
+                            o.kind == com.riyo.app.ui.FlowKind.ROUTINE -> nav.to(Routes.LEARNED)
+                            o.thread != null -> if (o.thread.thread.count > 1 || o.thread.thread.isConversation) nav.thread(o.thread.thread.id) else nav.notification(o.thread.lead.id)
+                            o.threadId != null -> nav.thread(o.threadId)
+                            o.leadId != null -> nav.notification(o.leadId)
+                        }
+                    },
+                    actions = { o -> FlowActions(o, state.now, vm, nav, snackbar, scope, ::handled, ::notImportant, state.reminders) },
+                    expanded = expanded.mapNotNull { runCatching { com.riyo.app.ui.FlowZone.valueOf(it) }.getOrNull() }.toSet(),
+                    onExpand = { z -> expanded = if (z.name in expanded) expanded - z.name else expanded + z.name },
+                    waitingObject = { o -> WaitingObject(o.people) { p -> if (p.isConversation) nav.thread(p.threadId) else nav.notification(p.leadId) } },
+                    invite = { o ->
+                        val v = lifeMoment
+                        val cand = lio.open.firstOrNull()
+                        val rate = lioRate
+                        when {
+                            o.key.startsWith("moment:") && v != null -> {
+                                fun acted(open: suspend () -> Unit) = scope.launch {
+                                    open(); vm.momentHandled(v)
+                                    say("Done for this time. Riyo will remember next time") { vm.momentUndo(v) }
+                                }
+                                com.riyo.app.ui.people.LifeMomentCard(v,
+                                    onCall = { acted { com.riyo.app.ui.people.MomentActions.call(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
+                                    onMessage = { acted { com.riyo.app.ui.people.MomentActions.message(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
+                                    onPlan = { acted { com.riyo.app.ui.people.MomentActions.plan(context, v) } },
+                                    onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
+                                    onOpen = { nav.to(Routes.PEOPLE) })
+                            }
+                            o.key == "lio-rate" && rate != null ->
+                                com.riyo.app.ui.lio.LioRateCard(rate.second, onRate = { r -> lioVm.rate(rate.first, r); lioRate = null }, onSkip = { lioRate = null })
+                            o.key.startsWith("lio:") && cand != null ->
+                                com.riyo.app.ui.lio.LioPromptCard(cand,
+                                    onYes = { lioVm.confirm(cand, cand.guess ?: com.riyo.app.domain.lio.ExperienceType.OTHER, true) { id -> id?.let { lioRate = it to cand.placeLabel } } },
+                                    onChoose = { t -> lioVm.confirm(cand, t, false) { id -> id?.let { lioRate = it to cand.placeLabel } } },
+                                    onNo = { lioVm.reject(cand) { say("Got it. Not remembered") { lioVm.reopen(cand) } } },
+                                    onIgnore = { lioVm.ignore(cand) { muted -> say(if (muted) "Lio won't ask about ${cand.placeLabel} again" else "Won't ask about this again") { lioVm.reopen(cand) } } },
+                                    onWhy = { nav.tab(Routes.LIO) })
+                        }
+                    },
+                )
+            }
+            signalCounts?.let { s -> item(key = "signal") { SignalLine(s.received, s.surfaced, s.heldQuietly) { nav.tab(Routes.SPIO) } } }
+            glimpses?.takeIf { it.glimpses.isNotEmpty() }?.let { g ->
+                item(key = "life-signal") {
+                    LifeSignal(g) { k -> nav.tab(when (k) {
                         com.riyo.app.domain.engine.GlimpseKind.SPIO -> Routes.SPIO
                         com.riyo.app.domain.engine.GlimpseKind.SRIO -> Routes.SRIO
                         com.riyo.app.domain.engine.GlimpseKind.LIO -> Routes.LIO
@@ -382,117 +314,38 @@ fun HomeScreen(nav: Nav) {
                     }) }
                 }
             }
+            glimpses?.observation?.let { o -> item(key = "observation") { ObservationLine(o) } }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 
-/** Greeting on the left; Mode, History and Protection as compact icon buttons on the right. */
-@Composable
 /**
- * Greeting, the day (or the mode you're in, with a way out), and you: your initial opens Settings,
- * "Your Riyo". No control icons on the page: modes, protection and access live in Settings.
+ * The real actions of a NOW object, only where Riyo can do them: open the source app (through its own tap action when
+ * Riyo still has it, else its launcher), Handled and Not important for threads, and the item's menu.
  */
-private fun HomeHeader(
-    greeting: String, name: String, mode: com.riyo.app.domain.model.AttentionMode,
-    onEndMode: () -> Unit, onYou: () -> Unit,
-    inRiyo: Int = 0, onCentre: () -> Unit = {},
+@Composable
+private fun FlowActions(
+    o: com.riyo.app.ui.FlowObject, now: Long, vm: HomeViewModel, nav: Nav, snackbar: SnackbarHostState, scope: CoroutineScope,
+    handled: (AttentionThread) -> Unit, notImportant: (AttentionThread) -> Unit, reminders: Map<Long, Reminder>,
 ) {
+    val context = LocalContext.current
     val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(if (name.isNotBlank()) "Hello, $name" else greeting, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            // The mode is news only when it isn't Normal; otherwise just the day.
-            val day = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.ENGLISH))
-            Text(listOfNotNull(if (name.isNotBlank() && greeting != "Hello") greeting else null,
-                    if (mode == com.riyo.app.domain.model.AttentionMode.NORMAL) day else "${mode.label} mode").joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            if (mode != com.riyo.app.domain.model.AttentionMode.NORMAL) TextButton(onClick = onEndMode, contentPadding = PaddingValues(0.dp)) { Text("Back to Normal", color = c.teal) }
-        }
-        // The Notification Centre: what Riyo kept for you, today, and search. The dot says something waits.
-        Box {
-            RiyoIconButton(RiyoGlyphs.Notification, if (inRiyo > 0) "Notifications, $inRiyo waiting in Riyo" else "Notifications", onClick = onCentre)
-            if (inRiyo > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 6.dp).size(16.dp).clip(CircleShape).background(c.sun), contentAlignment = Alignment.Center) {
-                Text(if (inRiyo > 9) "9+" else "$inRiyo", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = c.background)
+    val pkg = o.packageName ?: return
+    val lead = o.thread?.lead
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (lead?.isDemo != true) TextButton(onClick = {
+            if (ActiveNotificationCache.open(context, lead?.key.orEmpty(), pkg) == ActiveNotificationCache.OpenResult.UNAVAILABLE) {
+                scope.launch { snackbar.showSnackbar("${o.appName} can't be opened from here.") }
             }
-        }
-        Spacer(Modifier.width(6.dp))
-        val initial = name.trim().firstOrNull()?.uppercase() ?: "R"
-        Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open settings", onClick = onYou)
-            .semantics { contentDescription = "Your Riyo: settings" }, contentAlignment = Alignment.Center) {
-            Text(initial, style = MaterialTheme.typography.titleMedium, color = c.teal)
+        }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Open ${o.appName}", color = c.teal, maxLines = 1) }
+        o.thread?.let { h ->
+            TextButton(onClick = { handled(h.thread) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Handled", color = c.textSecondary) }
+            TextButton(onClick = { notImportant(h.thread) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Not important", color = c.textSecondary) }
+            Spacer(Modifier.weight(1f))
+            CardMenu(h.lead, now, vm, nav, snackbar, scope, reminders[h.lead.id])
         }
     }
-}
-
-
-
-/** The current mode as a compact icon button with the full menu (a mode changes Riyo, not the phone). */
-@Composable
-private fun ModeButton(current: com.riyo.app.domain.model.AttentionMode, onPick: (com.riyo.app.domain.model.AttentionMode) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        RiyoIconButton(if (current == com.riyo.app.domain.model.AttentionMode.NORMAL) RiyoGlyphs.Notification else RiyoGlyphs.Quiet,
-            "Attention mode: ${current.label}. Change mode", tint = if (current == com.riyo.app.domain.model.AttentionMode.NORMAL) null else RiyoTheme.colors.teal) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            com.riyo.app.domain.model.AttentionMode.entries.forEach { m ->
-                DropdownMenuItem(
-                    text = {
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            Text(m.label, style = MaterialTheme.typography.titleSmall)
-                            Text(m.description, style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary)
-                        }
-                    },
-                    trailingIcon = if (m == current) ({ Icon(RiyoIcons.Check, "Current mode") }) else null,
-                    onClick = { open = false; onPick(m) },
-                )
-            }
-        }
-    }
-}
-
-/**
- * A THREAD CARD: one person, one conversation, or one thing that deserves attention, however many
- * notifications it took. Shoulder-safe: built only from [ThreadSummary] (app, who/where, how many,
- * when, how important, why), never the message text. Tap to open the thread and read it.
- */
-@Composable
-private fun AttentionCard(
-    n: RiyoNotification,
-    now: Long,
-    nav: Nav,
-    vm: HomeViewModel,
-    snackbar: SnackbarHostState,
-    scope: CoroutineScope,
-    /** The real-world event this is the latest update of ("Package delivery · Out for delivery · 3 updates"). */
-    thread: EventThread? = null,
-    reminder: Reminder? = null,
-    /** The attention thread [n] leads (its active notifications). */
-    at: AttentionThread = AttentionThread(ThreadResolver.threadId(n), n, listOf(n)),
-    /** Home's summary (with the attention-value reason); null = build it here. */
-    summaryOverride: ThreadSummary? = null,
-    onHandled: () -> Unit,
-    onNotImportant: () -> Unit,
-) {
-    val summary = summaryOverride ?: ThreadSummary.of(at, now, ::formatTime, thread)
-    RiyoThreadCard(
-        summary = summary,
-        packageName = n.packageName,
-        level = at.level,
-        count = at.count,
-        onOpen = { if (at.count > 1 || at.isConversation) nav.thread(at.id) else nav.notification(n.id) },
-        reminderLine = reminder?.let { r ->
-            when {
-                r.isDue(now) -> "You asked to be reminded"
-                r.kind == ReminderKind.SNOOZE -> "Snoozed until ${formatTime(r.remindAt)}"
-                else -> "Reminder at ${formatTime(r.remindAt)}"
-            }
-        },
-        menu = { CardMenu(n, now, vm, nav, snackbar, scope, reminder) },
-        onNotImportant = onNotImportant,
-        onHandled = onHandled,
-    )
 }
 
 @Composable

@@ -28,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -147,30 +149,28 @@ fun SpaceBadge(spaceId: String, catalog: SpaceCatalog, size: Dp = 40.dp) {
     if (custom != null) CustomSpaceBadge(custom, size) else CategoryBadge(SpaceIds.defaultOf(spaceId) ?: Category.OTHER, size)
 }
 
-// ------------------------------------------------------------------ app icons (cached, on-device)
+// ------------------------------------------------------------------ app icons (one resolver, cached, on-device)
 
-private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
-private val missingIcons = ConcurrentHashMap.newKeySet<String>()
-
-private fun loadAppIcon(context: Context, pkg: String): ImageBitmap? {
-    iconCache[pkg]?.let { return it }
-    if (pkg in missingIcons) return null
-    val bmp = runCatching {
-        context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
-    }.getOrNull()
-    if (bmp != null) iconCache[pkg] = bmp else missingIcons += pkg
-    return bmp
-}
-
+/**
+ * The source app's own icon (service/AppIdentityResolver). Decoded once, off the main thread; until then (or when the
+ * app isn't installed) a quiet letter. The content description is the app's name, never "icon".
+ */
 @Composable
 fun AppIcon(packageName: String, appName: String, size: Dp = 36.dp) {
     val context = LocalContext.current
-    val bitmap = remember(packageName) { loadAppIcon(context, packageName) }
-    if (bitmap != null) {
-        Image(bitmap = bitmap, contentDescription = appName, modifier = Modifier.size(size).clip(CircleShape))
+    var bitmap by remember(packageName) { androidx.compose.runtime.mutableStateOf(com.riyo.app.service.AppIdentityResolver.cachedIcon(packageName)) }
+    androidx.compose.runtime.LaunchedEffect(packageName) {
+        if (bitmap == null) bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.riyo.app.service.AppIdentityResolver.icon(context.applicationContext, packageName)
+        }
+    }
+    val b = bitmap
+    if (b != null) {
+        Image(bitmap = b, contentDescription = appName, modifier = Modifier.size(size).clip(CircleShape))
     } else {
         Box(
-            Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)
+                .semantics { contentDescription = appName },
             contentAlignment = Alignment.Center,
         ) {
             Text(

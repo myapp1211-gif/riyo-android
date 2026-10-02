@@ -128,7 +128,7 @@ class RiyoUiTest {
         start()
         // Contract v1.5: HOME / SPIO / SRIO / LIO / TRIO. The old names are gone from every screen.
         val old = Regex("""\b(Spaces?|Life Tree)\b""")
-        tab("Spio"); runCatching { compose.waitUntil(5_000) { allText().contains("Across all areas") } }; assertTrue(allText().contains("Across all areas"))
+        tab("Spio"); runCatching { compose.waitUntil(5_000) { allText().contains("Across all areas") } }; assertTrue(allText().joinToString(" | "), allText().contains("Across all areas"))
         assertFalse(allText().joinToString(" | "), allText().any { old.containsMatchIn(it) })
         tab("Srio"); assertTrue(allText().contains("A mirror of your digital behaviour."))
         tab("Lio"); assertTrue(allText().contains("Real-life moments, remembered only when you say so."))

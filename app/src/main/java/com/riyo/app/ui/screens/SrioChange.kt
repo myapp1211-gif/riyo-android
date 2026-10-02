@@ -138,7 +138,7 @@ private fun SuggestionCard(s: Suggestion, days: Int, onTry: () -> Unit, onNotNow
 }
 
 @Composable
-private fun ActiveCard(v: ExperimentView, label: (String) -> String, onStop: () -> Unit) {
+internal fun ActiveCard(v: ExperimentView, label: (String) -> String, onStop: () -> Unit) {
     val e = v.experiment
     var confirmStop by remember { mutableStateOf(false) }
     RiyoCard {
@@ -179,7 +179,7 @@ private fun Figure(label: String, value: String, modifier: Modifier = Modifier) 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ResultCard(v: ExperimentView, label: (String) -> String, vm: SrioViewModel) {
+internal fun ResultCard(v: ExperimentView, label: (String) -> String, vm: SrioViewModel) {
     val e = v.experiment
     val r = v.result
     RiyoCard {
@@ -229,7 +229,7 @@ private fun ResultCard(v: ExperimentView, label: (String) -> String, vm: SrioVie
 }
 
 @Composable
-private fun GoalCard(g: GoalView, label: (String) -> String, onCancel: () -> Unit) {
+internal fun GoalCard(g: GoalView, label: (String) -> String, onCancel: () -> Unit) {
     val m = g.goal.metric
     RiyoCard {
         Text(g.goal.title, style = MaterialTheme.typography.titleMedium)

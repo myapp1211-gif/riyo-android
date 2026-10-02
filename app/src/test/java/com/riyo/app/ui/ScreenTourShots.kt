@@ -13,6 +13,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
 import com.riyo.app.domain.lio.MomentMeaning
@@ -65,6 +68,40 @@ abstract class ScreenTour {
         compose.onAllNodes(hasText(name)).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
+    }
+
+    /** Demo notifications plus ten days of synthetic phone use (fixed seed), as ScreenshotTest does. */
+    suspend fun seedLife() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.PACKAGE_USAGE_STATS)
+        app.container.repository.loadDemoData()
+        val zone = java.time.ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val today = java.time.LocalDate.now(zone)
+        val rnd = kotlin.random.Random(7)
+        val apps = listOf("com.whatsapp", "com.android.chrome", "com.google.android.youtube", "com.slack", "com.instagram.android")
+        val rows = mutableListOf<com.riyo.app.data.local.UsageSessionEntity>()
+        for (d in 10 downTo 0) {
+            val start = today.minusDays(d.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+            for (i in 0 until 60) {
+                val hour = listOf(7, 8, 9, 10, 10, 11, 13, 16, 18, 20, 21, 21, 22, 22, 23).random(rnd)
+                val t = start + hour * 3_600_000L + rnd.nextLong(0, 3_500_000L)
+                if (t > now - 60_000) continue
+                val len = if (rnd.nextInt(4) == 0) rnd.nextLong(300_000, 1_500_000) else rnd.nextLong(8_000, 90_000)
+                rows += com.riyo.app.data.local.UsageSessionEntity(packageName = "", start = t - 2_000, end = t + len + 2_000, kind = "SCREEN")
+                rows += com.riyo.app.data.local.UsageSessionEntity(packageName = "", start = t - 1_000, end = t - 1_000, kind = "UNLOCK")
+                rows += com.riyo.app.data.local.UsageSessionEntity(packageName = apps.random(rnd), start = t, end = t + len, kind = "APP")
+            }
+        }
+        app.container.database.usage().insertSessions(rows)
+        app.container.settings.setBehaviourEnabled(true)
+        app.container.settings.saveMeasurementVersion(4)
+        app.container.settings.saveProgress(now, today.minusDays(10).atStartOfDay(zone).toInstant().toEpochMilli(), now)
+        app.container.behaviour.collect()
+    }
+
+    fun scroll(times: Int = 1) = repeat(times) {
+        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performTouchInput { swipeUp() } }
+        compose.mainClock.advanceTimeBy(800)
     }
 
     fun shot(name: String) {
@@ -134,5 +171,36 @@ class TrioTourShots : ScreenTour() {
         compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         shot("trio_reading")
+    }
+}
+
+class SrioTourShots : ScreenTour() {
+    @Test fun srio() {
+        start { seedLife() }
+        tab("Srio")
+        runCatching { compose.waitUntil(20_000) { allText().contains("on screen") } }
+        compose.mainClock.advanceTimeBy(2_000)
+        shot("srio")
+        scroll(); shot("srio2"); scroll(); shot("srio3"); scroll(); shot("srio4")
+        runCatching { compose.onAllNodes(hasText("CHECKING")).onFirst().performClick() }
+        compose.mainClock.advanceTimeBy(1_500); shot("srio_checking")
+    }
+}
+
+class SrioTourShotsHour : ScreenTour() {
+    @Test fun hour() {
+        start { seedLife() }
+        tab("Srio")
+        runCatching { compose.waitUntil(20_000) { allText().contains("on screen") } }
+        compose.mainClock.advanceTimeBy(2_000)
+        // Open 10 AM on the orbit through its accessibility action (the same path TalkBack uses).
+        repeat(11) {
+            runCatching {
+                val node = compose.onAllNodes(hasContentDescription("Your day as an orbit", substring = true)).onFirst().fetchSemanticsNode()
+                compose.runOnIdle { node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { a -> a.label == "Next hour" }.action() }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        shot("srio_hour")
     }
 }

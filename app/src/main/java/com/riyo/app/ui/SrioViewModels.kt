@@ -99,6 +99,10 @@ data class SrioState(
     val trendDaysNeeded: Int = 0,
     /** Apps used recently (for "one app" experiments and goals), most used first. */
     val recentApps: List<Pair<String, String>> = emptyList(),
+    /** The selected day against your usual day of its type (by this time, for today). Null = no baseline yet. */
+    val vsUsual: com.riyo.app.domain.behaviour.TodayVsUsual? = null,
+    /** Complete days of the same type, newest first: "your usual" for checks, switches and stretches. */
+    val comparable: List<DayRollup> = emptyList(),
     val now: Long = System.currentTimeMillis(),
 ) {
     val active: List<ExperimentView> get() = experiments.filter { it.experiment.status == com.riyo.app.domain.behaviour.ExperimentStatus.ACTIVE }
@@ -167,6 +171,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         val modes = c.settings.modeHistory(i.now)?.takeIf { it.coveredFrom < dayTo }?.periods
         val rollup = rollupOf[date]
 
+        var vsUsual: TodayVsUsual? = null
         val day = i.days.firstOrNull { it.day == date }?.let { usage ->
             var comparison: String? = null
             var forming: String? = null
@@ -177,6 +182,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
                     val vs = if (isToday) Baseline.byNowFromRollups(i.days, rollupOf, today, i.now, zone, usage.screenTimeMs)
                     else if (usage.complete) TodayVsUsual(usage.screenTimeMs, status.usualMs, status.days, status.type) else null
                     if (vs != null) {
+                        vsUsual = vs
                         comparison = if (isToday) SrioText.comparison(vs) else SrioText.dayComparison(vs)
                         available = BehaviourMetrics.available(vs)
                     } else if (isToday) forming = SrioText.forming(com.riyo.app.domain.behaviour.BaselineStatus.Forming(status.type, 0, Baseline.need(status.type)))
@@ -226,6 +232,8 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
             profile = BehaviourProfile.build(profileDays, shares),
             types = DayTypes.summarize(i.rollups, complete),
             history = i.days.filter { it.day < today }.take(30).map { HistoryDay(it.day, it.screenTimeMs, it.sessions, it.complete, rollupOf[it.day]) },
+            vsUsual = vsUsual,
+            comparable = (if (isToday) history else BehaviourHistory.of(i.rollups, complete, date)).days,
         ).withChange(i, patterns, today, appDays)
     }
 

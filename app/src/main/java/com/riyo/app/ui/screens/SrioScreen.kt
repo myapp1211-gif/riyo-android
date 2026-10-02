@@ -99,6 +99,11 @@ import com.riyo.app.ui.components.AppIcon
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.components.SectionLabel
 import com.riyo.app.ui.components.formatTime
+import com.riyo.app.domain.behaviour.SignalKind
+import androidx.compose.ui.unit.sp
+import com.riyo.app.domain.behaviour.PatternTile
+import com.riyo.app.domain.behaviour.SrioGlance
+import com.riyo.app.ui.theme.RiyoTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -125,6 +130,8 @@ fun SrioScreen(nav: Nav) {
     var propose by remember { mutableStateOf<Proposal?>(null) }
     var goalFor by remember { mutableStateOf<Proposal?>(null) }
     var picking by remember { mutableStateOf<String?>(null) }     // "experiment" or "goal"
+    var sheet by remember { mutableStateOf<SrioSheet?>(null) }
+    var why by remember { mutableStateOf<Why?>(null) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -155,20 +162,13 @@ fun SrioScreen(nav: Nav) {
             return@RiyoScaffold
         }
         when (tab) {
-            // Today tells the story in the spec's order; 7 and 30 days show how the days have looked.
+            // Today: SEE (orbit) → UNDERSTAND (signals, one insight) → EXPLORE (map, patterns) → ACT (one experiment).
+            // Everything else is one tap away. 7 and 30 days show how the days have looked.
             SrioTab.TODAY -> {
-                today(s, vm, nav, picked, { picked = it }, quietApps, life, forecast, planFocus, flow, vm::setFlowGuard,
-                    onProtect = { a ->
-                        vm.protectApp(a.packageName, a.label)
-                        scope.launch {
-                            val r = snackbar.showSnackbar("${a.label}: routine notifications will be held quietly", actionLabel = "Undo", withDismissAction = true)
-                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.unprotectApp(a.packageName)
-                        }
-                    },
-                    onUnprotect = { a -> vm.unprotectApp(a.packageName) }) { open = it }
-                trends(s)
-                patterns(s, vm, onTry = {}) { open = it }
-                experiments(s, vm, label, onPropose = { propose = it }, onNewExperiment = { picking = "experiment" }, onNewGoal = { picking = "goal" })
+                today(s, vm, picked, { picked = it }, onSheet = { sheet = it }, onWhy = { why = it },
+                    onPropose = { propose = it }, onNewExperiment = { picking = "experiment" }, onNewGoal = { picking = "goal" },
+                    extras = Extras(life != null, forecast != null, s.day?.isToday == true && (flow.first || (s.rollup?.longestMs ?: 0L) >= 30 * 60_000L),
+                        s.settings.notificationAnalysis && s.day?.apps?.any { (it.afterNotification ?: 0) > 0 } == true))
             }
             SrioTab.WEEK -> {
                 if (!weekAnswered) item(key = "week-q") {
@@ -179,15 +179,24 @@ fun SrioScreen(nav: Nav) {
                         else scope.launch { snackbar.showSnackbar("Thanks. Riyo will suggest something once your days show a clear pattern.") }
                     })
                 }
-                history(s, 7); profile(s)
+                history(s, 7); trends(s); profile(s)
             }
-            SrioTab.MONTH -> { history(s, 30); profile(s) }
+            SrioTab.MONTH -> { history(s, 30); trends(s); profile(s) }
         }
-        item {
-            Column(Modifier.padding(horizontal = 4.dp, vertical = 12.dp)) {
-                Muted("Measured from Android's own usage records and the times of notifications Riyo saw: never what you read, " +
-                    "typed or watched, and never your intent. It stays on this phone.", Modifier)
-                TextButton(onClick = { nav.to(Routes.BEHAVIOUR) }, contentPadding = PaddingValues(0.dp)) { Text("Behaviour & privacy") }
+        item(key = "about") { SrioRow("Behaviour & privacy", "How Srio measures this", onClick = { sheet = SrioSheet.About }) }
+    }
+    why?.let { w -> WhySheet(w, s, onHide = { p -> vm.notNow(p); why = null }) { why = null } }
+    sheet?.let { sh ->
+        ModalBottomSheet(onDismissRequest = { sheet = null }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp).navigationBarsPadding()) {
+                SheetBody(sh, s, vm, nav, label, quietApps, life, forecast, flow, planFocus,
+                    onProtect = { a ->
+                        vm.protectApp(a.packageName, a.label)
+                        scope.launch {
+                            val r = snackbar.showSnackbar("${a.label}: routine notifications will be held quietly", actionLabel = "Undo", withDismissAction = true)
+                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.unprotectApp(a.packageName)
+                        }
+                    }, onWhy = { sheet = null; why = it }, onClose = { sheet = null })
             }
         }
     }
@@ -278,69 +287,269 @@ private fun Line(label: String, value: String) {
 
 // ====================================================================== TODAY
 
+
+/** What a tap on Srio opens: one focused surface at a time. */
+private sealed class SrioSheet {
+    data class Signal(val kind: SignalKind) : SrioSheet()
+    data class Tile(val tile: PatternTile) : SrioSheet()
+    data class Experiment(val id: Long) : SrioSheet()
+    data class Result(val id: Long) : SrioSheet()
+    data class Goal(val id: Long) : SrioSheet()
+    object Focus : SrioSheet()
+    object Where : SrioSheet()
+    object Movement : SrioSheet()
+    object Pulls : SrioSheet()
+    object Tomorrow : SrioSheet()
+    object Flow : SrioSheet()
+    object TimeBack : SrioSheet()
+    object About : SrioSheet()
+}
+
+/** "See why" for an insight, with its pattern when it has one. */
+private data class Why(val insight: Insight, val pattern: BehaviourPattern? = null)
+
+/** Which of the quieter extras exist today (each becomes one compact row, never a card). */
+private data class Extras(val timeBack: Boolean, val tomorrow: Boolean, val flow: Boolean, val pulls: Boolean)
+
 private fun LazyListScope.today(
-    s: SrioState, vm: SrioViewModel, nav: Nav, picked: Int, onPick: (Int) -> Unit, quietApps: Set<String>,
-    life: com.riyo.app.domain.behaviour.LifeMinutes?, forecast: com.riyo.app.domain.behaviour.Forecast?, onPlan: (Int) -> Unit,
-    flow: Pair<Boolean, Int>, onFlow: (Boolean) -> Unit,
-    onProtect: (AppLine) -> Unit, onUnprotect: (AppLine) -> Unit, onInsight: (Insight) -> Unit,
+    s: SrioState, vm: SrioViewModel, picked: Int, onPick: (Int) -> Unit,
+    onSheet: (SrioSheet) -> Unit, onWhy: (Why) -> Unit,
+    onPropose: (Proposal) -> Unit, onNewExperiment: () -> Unit, onNewGoal: () -> Unit, extras: Extras,
 ) {
     val d = s.day
     val todayDate = LocalDate.now()
     if (s.selectable.size > 1) {
-        item {
+        item(key = "days") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                s.selectable.forEach { day ->
-                    com.riyo.app.ui.design.RiyoChip(dayName(day, todayDate), (d?.day ?: todayDate) == day, onClick = { vm.select(if (day == todayDate) null else day) })
+                s.selectable.take(7).forEach { day ->
+                    com.riyo.app.ui.design.RiyoChip(dayName(day, todayDate), (d?.day ?: todayDate) == day, onClick = { onPick(-1); vm.select(if (day == todayDate) null else day) })
                 }
             }
         }
     }
     if (d == null) {
-        item {
-            RiyoCard {
-                Text("Your picture is forming", style = MaterialTheme.typography.titleMedium)
-                Muted("Riyo is reading what Android has recorded. Come back in a moment.", Modifier)
-            }
-        }
+        item { Muted("Your picture is forming. Riyo is reading what Android has recorded; come back in a moment.", Modifier.padding(horizontal = 4.dp, vertical = 24.dp)) }
         return
     }
-    item(key = "ring-${d.day}") {
-        DayRingHero(d, s.rollup, s.headline, s.focusPeriods, s.settings.notificationAnalysis, picked, onPick, onEnableAnalysis = vm::enableAnalysis,
-            onInsight = { s.headline?.let(onInsight) })
-    }
-    if (d.isToday) s.active.forEach { v -> item(key = "active-${v.experiment.id}") { ActiveLine(v) } }
-    if (d.isToday) life?.let { l -> item(key = "life") { LifeMinutesCard(l) } }
-    if (d.isToday) forecast?.let { f -> item(key = "forecast") { ForecastCard(f, onPlan) } }
-    val longest = s.rollup?.longestMs ?: 0L
-    if (d.isToday && (flow.first || longest >= 30 * 60_000L)) item(key = "flow") { FlowGuardCard(flow.first, flow.second, longest, onFlow) }
-    if (s.settings.notificationAnalysis && d.apps.any { (it.afterNotification ?: 0) > 0 }) item(key = "pulls-${d.day}") {
-        PullsCard(d.apps, quietApps, onProtect, onUnprotect)
-    }
-    item(key = "rhythm-${d.day}") { Rhythm(d, s.lanes, picked, onPick) }
-
     val r = s.rollup
-    item(key = "checking-${d.day}") {
-        Section("Checking", r?.checks?.let { "$it estimated checks · ${r.unlocks} unlocks" } ?: "${d.unlocks} unlocks") { Checking(d, r) }
+    val nowHour = if (d.isToday) java.time.LocalTime.now().hour else null
+
+    // SEE: the day orbit, the number, you against you.
+    item(key = "orbit-${d.day}") {
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AttentionOrbit(d, r, s.focusPeriods, picked, onPick, Modifier.fillMaxWidth(0.94f))
+            CompareWithYou(s.vsUsual, d.comparison ?: d.forming)
+            d.measuredFrom?.let { Muted("Measured since ${formatTime(it)}", Modifier.padding(top = 6.dp)) }
+        }
     }
-    item(key = "focus-${d.day}") {
-        Section("Focus", focusSummary(s)) { Focus(s) }
+    if (picked >= 0) item(key = "hour") { HourPanel(SrioGlance.hour(picked, r, d)) { onPick(-1) } }
+
+    // UNDERSTAND: three signals, then the day's one revealed fact.
+    item(key = "signals-${d.day}") {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            SignalRow(SrioGlance.signals(r, d, s.comparable, nowHour)) { onSheet(SrioSheet.Signal(it)) }
+            if (picked < 0) Text("Touch or drag around the orbit to open an hour.", style = MaterialTheme.typography.labelSmall, color = RiyoTheme.colors.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp).fillMaxWidth())
+        }
     }
-    if (d.categories.isNotEmpty()) {
-        item(key = "where-${d.day}") {
-            Section("Where your time went", d.categories.firstOrNull()?.let { "Most in ${it.category.label.lowercase()}" }) {
-                WhereTimeWent(d, onCategory = vm::setCategory)
+    val insights = (listOfNotNull(s.headline) + s.todayInsights + s.patterns.map { it.second }).distinctBy { it.id }.take(4)
+    if (insights.isNotEmpty()) {
+        item(key = "insights") {
+            SrioLabel("Noticed")
+            InsightCarousel(insights) { i -> onWhy(Why(i, s.patterns.firstOrNull { it.second.id == i.id }?.first)) }
+        }
+    } else SrioGlance.reveal(r, d, nowHour)?.let { line ->
+        item(key = "reveal") { SrioLabel("Noticed"); Text(line, style = MaterialTheme.typography.titleMedium, color = RiyoTheme.colors.textPrimary, modifier = Modifier.padding(horizontal = 4.dp)) }
+    }
+
+    // EXPLORE: the day as a ribbon, then patterns.
+    if (s.lanes.any { it.total > 0 }) item(key = "map-${d.day}") {
+        SrioLabel("Your day", SrioText.busiestPart(d.parts))
+        BehaviourMap(s.lanes)
+    }
+    item(key = "patterns") {
+        SrioLabel("Patterns")
+        val tiles = SrioGlance.tiles(s.patterns)
+        when {
+            tiles.isNotEmpty() -> PatternTiles(tiles) { onSheet(SrioSheet.Tile(it)) }
+            s.patternsForming != null -> Muted("Forming: ${s.patternsForming.first} of ${s.patternsForming.second} comparable days so far. Srio names a pattern only once it's there.")
+            else -> Muted("Nothing has been consistent enough across your recent days to call a pattern.")
+        }
+    }
+
+    // ACT: one small experiment, and what you're already trying.
+    s.suggestions.firstOrNull()?.let { sg ->
+        item(key = "try") {
+            SrioLabel("Try something", "One small experiment")
+            val c = RiyoTheme.colors
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface.copy(alpha = 0.6f)).padding(18.dp)) {
+                Text(sg.title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text(sg.noticed, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 3, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.riyo.app.ui.design.RiyoPrimaryButton("Try ${s.settings.experimentDays} days", {
+                        onPropose(Proposal(sg.type, sg.title, sg.hypothesis, sg.metric, sg.interventions, sg.key))
+                    })
+                    TextButton(onClick = { vm.notNow(sg) }) { Text("Not now", color = c.textSecondary) }
+                }
             }
         }
-    } else if (!s.settings.perAppDetail) {
-        item { Muted("Per-app detail is off, so Srio shows totals only. Turn it on in Behaviour & privacy.") }
     }
-    item(key = "movement-${d.day}") {
-        Section("Movement", r?.let { "${it.switches} switches · longest stretch ${SrioText.duration(it.longestMs)}" }) {
-            Movement(d, r, s.settings.notificationAnalysis) { nav.to(Routes.BEHAVIOUR) }
+    val running = s.active.size
+    if (s.active.isNotEmpty() || s.finished.isNotEmpty() || s.goals.isNotEmpty()) item(key = "experiments") {
+        SrioLabel("Experiments", if (running > 0) "$running active" else null)
+        val c = RiyoTheme.colors
+        Column(Modifier.fillMaxWidth()) {
+            s.active.forEach { v ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open experiment") {
+                    onSheet(SrioSheet.Experiment(v.experiment.id))
+                }.padding(horizontal = 4.dp, vertical = 10.dp)) {
+                    Text(v.experiment.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    DayDots(v.dayNumber, v.experiment.durationDays, Modifier.padding(top = 6.dp))
+                }
+            }
+            s.finished.take(3).forEach { v ->
+                SrioRow("Finished", v.experiment.title, v.result?.let { "See how it went" } ?: "Nothing to compare", onClick = { onSheet(SrioSheet.Result(v.experiment.id)) })
+            }
+            s.goals.forEach { g -> SrioRow("Goal", g.goal.title, if (g.met) "At or past your target" else null, onClick = { onSheet(SrioSheet.Goal(g.goal.id)) }) }
         }
     }
-    item(key = "available-${d.day}") { Available(d) }
-    d.riyo?.let { rr -> item(key = "riyo-${d.day}") { RiyoItself(rr) } }
+    item(key = "own") {
+        Row(Modifier.padding(horizontal = 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onNewExperiment) { Text("Start your own experiment") }
+            TextButton(onClick = onNewGoal) { Text("Set a goal") }
+        }
+    }
+
+    // DEEPER: compact rows, each opening to the full detail.
+    item(key = "deeper-${d.day}") {
+        SrioLabel("More about today")
+        Column(Modifier.fillMaxWidth()) {
+            val focus = s.focusPeriods
+            SrioRow("Focus", when {
+                focus == null -> "Not recorded for this day"
+                focus.isEmpty() || (r?.focusMs ?: 0L) == 0L -> "None recorded ${if (d.isToday) "today" else "this day"}"
+                else -> "${focus.size} focused ${if (focus.size == 1) "period" else "periods"} · ${SrioText.duration(r?.focusMs ?: 0)}"
+            }, onClick = { onSheet(SrioSheet.Focus) })
+            if (d.categories.isNotEmpty()) SrioRow("Where your time went", d.categories.first().let { "Most in ${it.category.label.lowercase()}" },
+                d.categories.filter { it.category != AttentionCategory.UNCATEGORISED }.take(2).joinToString(" · ") { "${it.category.label} ${SrioText.duration(it.foregroundMs)}" }.ifBlank { null },
+                visual = { SplitBar(d.categories.map { it.foregroundMs }) }, onClick = { onSheet(SrioSheet.Where) })
+            else SrioRow("Where your time went", if (s.settings.perAppDetail) SrioText.NOT_ENOUGH else "Per-app detail is off", onClick = { onSheet(SrioSheet.Where) })
+            SrioRow("Movement", r?.let { "${it.switches} ${if (it.switches == 1) "switch" else "switches"} · ${SrioText.duration(it.longestMs)} longest stretch" } ?: SrioText.NOT_ENOUGH,
+                onClick = { onSheet(SrioSheet.Movement) })
+            if (extras.pulls) SrioRow("Pulled in", "Notifications that led to opening an app", onClick = { onSheet(SrioSheet.Pulls) })
+            if (extras.timeBack) SrioRow("Time back", "Time away from your phone, against your usual", onClick = { onSheet(SrioSheet.TimeBack) })
+            if (extras.tomorrow) SrioRow("Tomorrow", "What your days suggest for tomorrow", onClick = { onSheet(SrioSheet.Tomorrow) })
+            if (extras.flow) SrioRow("Flow guard", "Hold notifications during long stretches", onClick = { onSheet(SrioSheet.Flow) })
+        }
+    }
+}
+
+/** The body of whichever sheet is open. The old detail, intact, one tap deep. */
+@Composable
+private fun SheetBody(
+    sh: SrioSheet, s: SrioState, vm: SrioViewModel, nav: Nav, label: (String) -> String, quietApps: Set<String>,
+    life: com.riyo.app.domain.behaviour.LifeMinutes?, forecast: com.riyo.app.domain.behaviour.Forecast?, flow: Pair<Boolean, Int>, planFocus: (Int) -> Unit,
+    onProtect: (AppLine) -> Unit, onWhy: (Why) -> Unit, onClose: () -> Unit,
+) {
+    val d = s.day
+    val r = s.rollup
+    val c = RiyoTheme.colors
+    @Composable fun details(title: String, content: @Composable () -> Unit) {
+        var open by rememberSaveable(title) { mutableStateOf(false) }
+        TextButton(onClick = { open = !open }, contentPadding = PaddingValues(0.dp)) { Text(if (open) "Hide details" else title, color = c.teal) }
+        AnimatedVisibility(open) { Column { content() } }
+    }
+    when (sh) {
+        is SrioSheet.Signal -> {
+            val nowHour = if (d?.isToday == true) java.time.LocalTime.now().hour else null
+            val sig = d?.let { SrioGlance.signals(r, it, s.comparable, nowHour).firstOrNull { x -> x.kind == sh.kind } }
+            if (sig == null) { Text(SrioText.NOT_ENOUGH, color = c.textSecondary); return }
+            SignalDetail(sig) {
+                when (sh.kind) {
+                    SignalKind.CHECKING -> {
+                        val runs = r?.repeatedApps.orEmpty()
+                        if (runs.isNotEmpty()) {
+                            var apps by rememberSaveable { mutableStateOf(false) }
+                            Text("${r?.repeatedRuns ?: 0} runs of short, repeated sessions", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                            TextButton(onClick = { apps = !apps }, contentPadding = PaddingValues(0.dp)) { Text(if (apps) "Hide apps" else "See apps", color = c.teal) }
+                            AnimatedVisibility(apps) {
+                                Column { runs.entries.sortedByDescending { it.value }.forEach { (pkg, n) -> Line(label(pkg), "$n ${if (n == 1) "run" else "runs"}") } }
+                            }
+                        }
+                        details("How checking is counted") { Checking(d, r) }
+                    }
+                    SignalKind.SWITCHING -> details("Switching in detail") { Movement(d, r, s.settings.notificationAnalysis) { onClose(); nav.to(Routes.BEHAVIOUR) } }
+                    SignalKind.QUIET -> Muted("Quiet means an hour between 7 AM and 11 PM with at most a minute of screen time. " +
+                        "It isn't a measure of rest: only of the phone staying put.", Modifier)
+                }
+            }
+        }
+        is SrioSheet.Tile -> TileItems(sh.tile, label) { (p, i) -> onWhy(Why(i, p)) }
+        is SrioSheet.Experiment -> s.active.firstOrNull { it.experiment.id == sh.id }?.let { ActiveCard(it, label) { vm.stop(it.experiment.id); onClose() } }
+        is SrioSheet.Result -> s.finished.firstOrNull { it.experiment.id == sh.id }?.let { ResultCard(it, label, vm) }
+        is SrioSheet.Goal -> s.goals.firstOrNull { it.goal.id == sh.id }?.let { GoalCard(it, label) { vm.setGoalStatus(it.goal.id, com.riyo.app.domain.behaviour.GoalStatus.CANCELLED); onClose() } }
+        SrioSheet.Focus -> { Text("Focus", style = MaterialTheme.typography.titleLarge, color = c.textPrimary); Spacer(Modifier.height(8.dp)); Focus(s) }
+        SrioSheet.Where -> {
+            Text("Where your time went", style = MaterialTheme.typography.titleLarge, color = c.textPrimary); Spacer(Modifier.height(8.dp))
+            if (d != null && d.categories.isNotEmpty()) WhereTimeWent(d, onCategory = vm::setCategory)
+            else Muted(if (s.settings.perAppDetail) SrioText.NOT_ENOUGH else "Per-app detail is off, so Srio shows totals only. Turn it on in Behaviour & privacy.", Modifier)
+        }
+        SrioSheet.Movement -> { Text("Movement", style = MaterialTheme.typography.titleLarge, color = c.textPrimary); Spacer(Modifier.height(8.dp))
+            if (d != null) Movement(d, r, s.settings.notificationAnalysis) { onClose(); nav.to(Routes.BEHAVIOUR) } }
+        SrioSheet.Pulls -> d?.let { PullsCard(it.apps, quietApps, onProtect) { a -> vm.unprotectApp(a.packageName) } }
+        SrioSheet.TimeBack -> life?.let { LifeMinutesCard(it) }
+        SrioSheet.Tomorrow -> forecast?.let { ForecastCard(it) { h -> planFocus(h); onClose() } }
+        SrioSheet.Flow -> FlowGuardCard(flow.first, flow.second, r?.longestMs ?: 0L, vm::setFlowGuard)
+        SrioSheet.About -> {
+            Text("Behaviour & privacy", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text("Measured from Android's own usage records and the times of notifications Riyo saw: never what you read, typed or watched, " +
+                "and never your intent. It stays on this phone.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+            Text("An estimated check is the screen being on for 2 seconds or more. A switch is opening another app within a minute. " +
+                "Your usual is the median of your own complete days of the same kind: weekdays with weekdays, weekends with weekends.",
+                style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+            d?.let { Available(it) }
+            d?.riyo?.let { RiyoItself(it) }
+            TextButton(onClick = { onClose(); nav.to(Routes.BEHAVIOUR) }, contentPadding = PaddingValues(0.dp)) { Text("Open Behaviour & privacy") }
+        }
+    }
+}
+
+/** "See why": the evidence as bars by day when there is a pattern, then the full explanation one tap deeper. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhySheet(w: Why, s: SrioState, onHide: (BehaviourPattern) -> Unit, onDismiss: () -> Unit) {
+    val c = RiyoTheme.colors
+    val i = w.insight
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp).navigationBarsPadding()) {
+            Text(i.title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Box(Modifier.padding(top = 6.dp)) { QuietConfidence(i.confidence) }
+            w.pattern?.let { p ->
+                val (unit, series) = SrioGlance.series(p, s.history.mapNotNull { it.rollup })
+                WhyBars(unit, series, c.teal)
+            } ?: Text(i.why, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.padding(top = 12.dp))
+            var more by rememberSaveable(i.id) { mutableStateOf(false) }
+            TextButton(onClick = { more = !more }, contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Text(if (more) "Less" else "How Srio knows this", color = c.teal)
+            }
+            AnimatedVisibility(more) {
+                Column {
+                    @Composable fun block(label: String, text: String?) {
+                        if (text.isNullOrBlank()) return
+                        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.4.sp, modifier = Modifier.padding(top = 12.dp))
+                        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                    }
+                    block("What was noticed", i.summary)
+                    if (w.pattern != null) block("Why", i.why)
+                    block("Your usual", i.usual)
+                    block("Observed", i.observed)
+                    block("Time period", i.window)
+                    block("Kind of evidence", i.basis.label)
+                    block("How it's calculated", i.calculation)
+                }
+            }
+            w.pattern?.let { p -> TextButton(onClick = { onHide(p) }, contentPadding = PaddingValues(0.dp)) { Text("Hide for a week", color = c.textSecondary) } }
+        }
+    }
 }
 
 @Composable

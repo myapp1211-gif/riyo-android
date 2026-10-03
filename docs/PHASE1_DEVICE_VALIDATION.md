@@ -285,3 +285,24 @@ The battery restriction is still set on the phone (user's choice to keep or reve
 **Section A summary (OnePlus 13R, Android 16):** A1 PASS, A2 PASS, A3 PASS (PIN change; biometrics change not
 covered), A4 PASS, A5 PASS (session 3), A6 PASS (session 2: no plaintext fallback). The Decision 7 launch-gate checks
 pass on this one device/OEM; other target OEMs (Pixel, Samsung, Xiaomi) remain untested.
+
+### Session 5 — 2026-10-03 12:26, install 0.32.3 (versionCode 45) over 0.32.2
+
+Device: OnePlus 13R CPH2691, Android 16, CPH2691_16.0.10.500(EX01). Installed with `adb install -r` (no uninstall,
+no data clear). APK SHA-256 31f754cc12962449d9c44721bb9a1a716de06c915157032a61ceb44902297688. Evidence:
+`validation/evidence-s5/` (pre.txt, install.txt, post.txt, open.png; logcat kept local, not committed).
+
+| Check | Result |
+|---|---|
+| versionName / versionCode | 0.32.3 / 45 — PASS |
+| App opens, data visible (385 notifications today) | PASS (opened on last-used Spio tab) |
+| Key file SHA-256 unchanged (05e45068…e3e377) | PASS |
+| Salt file SHA-256 unchanged (a5abc9b4…69a720) | PASS |
+| riyo_storage prefs (no data_lost_at / salt_reset_at) | PASS — no prefs file |
+| No `.source` / `.convert` / `.previous` files | PASS |
+| riyo.db header not plaintext | PASS (encrypted bytes) |
+| RiyoStorage log lines / crash buffer entries | 0 / 0 — PASS |
+
+This confirms an upgrade over an already-encrypted database opens it with the existing key. It does **not** cover
+F4 (gap detection under OEM restriction), F3 relay recovery, or the F6 wording on the real device; those remain for
+the daytime session (gate B, C). The "Restrict background activity" setting was still on at install time.

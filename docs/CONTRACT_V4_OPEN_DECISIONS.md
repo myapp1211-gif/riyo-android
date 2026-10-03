@@ -3,7 +3,9 @@
 Items the contract requires but does not specify precisely enough to implement without inventing a value.
 Engineering does not choose these. Each stays unimplemented until a product decision is recorded here.
 
-## OD-1 — "Materially different amount or deadline" (Decision 4, category (e))
+## OD-1 — "Materially different amount or deadline" (Decision 4, category (e)) — **DECIDED 2026-10-04**
+
+_Status: closed. The decided rule is at the end of this section; the history below is kept as it was._
 
 **Contract text:** "(e) Materially different amount or deadline on the same event" starts a new attention instance.
 Banking example: "Same amount/counterparty/time repost updates in place."
@@ -27,7 +29,51 @@ Recommended minimal answer to unblock (for product to accept or reject, not adop
 amount, (2) a different calendar day, (3) no. Engineering will implement exactly what is recorded here, with a
 regression test per line.
 
-**Decision:** _not yet made._
+**Decision (approved by the product owner, 2026-10-04):** no money, percentage or other materiality threshold. Rule (e)
+is replaced by a due-date rule for unresolved dated obligations (bills, card payments, EMIs, auto-debits):
+
+1. **Final 3 days.** On T-3, T-2 and T-1 the obligation is eligible for attention **once per calendar day**.
+2. **Due date.** On T-0 it is eligible for **NOW** attention until it is resolved.
+3. **Daily idempotency.** At most **one** attention opportunity per obligation per calendar day. Recomposition, app
+   restart, listener reconnect, repeated notification updates, Home refreshes and repeated reconciliation never create
+   another one for the same day.
+4. **User control.** *Close / Complete / Paid* ends attention immediately and stops further deadline resurfacing; the
+   item moves to its terminal state and History. *Snooze* suppresses the current attention only: it does not mark the
+   obligation Handled, does not lower its importance, teaches nothing, and the obligation stays OPEN; when the snooze
+   ends it can be eligible again under the deadline rule.
+5. **Amount change** updates the existing event or card; by itself it never creates a new attention instance
+   (₹1,200 → ₹1,201 updates, does not re-surface).
+6. **Deadline change** (a different calendar due date) updates the existing event with the new deadline and
+   recalculates its deadline window; the normal rule then applies (₹1,200 due Oct 10 → ₹1,450 due Oct 8).
+7. **First appearance** of an amount or a deadline on an existing event updates it and does not by itself create a new
+   attention instance; the deadline then controls attention through T-3…T-0.
+8. **After the due date** the existing overdue handling applies (still OPEN until due date + 1 day, then EXPIRED; Coming
+   up shows "Overdue" for at most 3 days). No endless daily resurfacing; OPEN, overdue and terminal stay distinct.
+9. **Attention vs event.** Daily T-3…T-1 resurfacing is attention planning; it never creates duplicate events.
+10. **Learning.** Deadline resurfacing is no learning evidence. Close means completion, not "less important". Snooze
+    means timing, not low importance.
+
+Days are the user's **local calendar days**, not elapsed 24-hour intervals.
+
+**Implemented (0.34.0):** `domain/engine/Obligations.kt` (obligation key = type, app, counterparty; local-day window;
+latest update speaks for the obligation; closed for its due date once completed). `AttentionPlanner.bucket`: T-0 and
+overdue NOW, T-3…T-1 TODAY, earlier LATER; superseded or closed obligation rows are not planned. `ComingUp.of`: one
+entry per obligation, honours active snoozes, carries the window. `HomeFlow`: T-0 and overdue in the NOW zone as
+"needs you", T-3…T-1 in "Coming up", earlier in "Further ahead". `Instances.meaningful`: (e) never starts an instance.
+Tests: `Od1ObligationTest` (A–P, Home placement, no row changes).
+
+**Interpretations made in implementing (for review):**
+- *Same obligation* = same event type, same app and same counterparty (when the text names one). Two concurrent
+  obligations of the same type from the same app with no counterparty (for example two EMIs from one bank) are treated
+  as one; the newest wins.
+- *Closed* applies to the due date it was closed for: a later update with the same due day stays closed; a new due date
+  (the next cycle, or a moved deadline after payment) is a new occurrence and can surface.
+- An update to an obligation whose earlier notification already ended by the lifecycle (for example a bill without a
+  date, which stops asking after 48 h) starts a new instance by Decision 4 Rule 1, as before.
+- Before T-3 the obligation is still visible as information ("Further ahead" on Home, LATER in the plan); OD-1 does not
+  hide it.
+- Appointments keep their previous placement; the rule covers payment obligations only.
+- Snooze is honoured on Home (plan and Coming up); the home-screen widget's "due today" count does not see snoozes.
 
 ---
 

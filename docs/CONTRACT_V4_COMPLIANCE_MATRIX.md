@@ -34,7 +34,7 @@ a real phone (opt-in with `-PriyoRealDb`). Lint reported 0 errors and 30 warning
 | D3.3 | No untouched −0.3 (reg. 10) | PASS | `InstanceRegressionTest.regression10_noUntouchedPenalty` | — |
 | D4.1 | Three-rule transition logic | PASS / DEVICE | `InstanceRegressionTest` (7 tests) | F1–F3 |
 | D4.2 | (a) time-critical stage, (b) failed/cancelled, (c) priority rise, (d) new distinct ask | PASS / DEVICE | `regression13_*`, `aNewDistinctAskStartsANewInstance_aRepeatDoesNot` | F2 |
-| D4.3 | (e) materially different amount/deadline | **OPEN (OD-1)** | not applied by design; `ContractV4FixesTest.amountOrDeadlineChange_*`; see `CONTRACT_V4_OPEN_DECISIONS.md` | — |
+| D4.3 | (e) amount/deadline (OD-1, decided 2026-10-04) | **IMPLEMENTED (0.34.0)** | no threshold; amount/deadline changes and first appearances update in place; dated payment obligations surface T-3…T-1 once per local day and T-0 NOW (`Obligations`); `Od1ObligationTest` (A–P), `ContractV4FixesTest.amountOrDeadlineChange_*`; see `CONTRACT_V4_OPEN_DECISIONS.md` | — |
 | D4.4 | Same-stage update in place (reg. 14) | PASS / DEVICE | `regression14_sameStageUpdateUpdatesInPlace` | F3 |
 | D4.5 | COMPLETED settles; removed from Now (reg. 12) | PASS / DEVICE | `regression12_eventCompletionRemovesNow` | F4 |
 | D4.6 | Newer OTP supersedes older | PASS / DEVICE | `aNewerCodeSupersedesTheOlder` | F5 |
@@ -70,6 +70,7 @@ a real phone (opt-in with `-PriyoRealDb`). Lint reported 0 errors and 30 warning
 
 ## Open items
 
-- **OD-1** (Decision 4 (e)): **OPEN**, product decision required. Engineering made no decision.
+- **OD-1** (Decision 4 (e)): **DECIDED 2026-10-04 and implemented in 0.34.0** (see `CONTRACT_V4_OPEN_DECISIONS.md`); not
+  yet observed on a device.
 - **Invariant 8 exhaustive audit**: **OPEN**. Engineering audit not yet performed.
 - **No automated navigation test for Decision 12**: covered only by manual device checks.

@@ -18,7 +18,9 @@ import org.junit.Test
 /** Attention = what needs you now. History = what happened. Handling moves between them, never deletes. */
 class AttentionHistoryTest {
     private val open = note(title = "Card due", event = event(EventType.CARD_DUE, dueAt = now + 3_600_000L * 20), minutesAgo = 30)
-    private val handled = open.copy(id = 99, state = AttentionState.HANDLED)
+    // A different obligation (another app). OD-1 (2026-10-04): a handled copy of the SAME card due would close that
+    // obligation for its due date, which [handlingOneUpdateOfAnObligationClosesIt] checks.
+    private val handled = open.copy(id = 99, packageName = "com.other.bank", state = AttentionState.HANDLED)
     private val dismissed = note(title = "Promo-ish", state = AttentionState.DISMISSED, minutesAgo = 40)
     private val expired = note(title = "Old", minutesAgo = 3 * 24 * 60)
     private val quiet = note(title = "Liked your photo", level = PriorityLevel.NOISE, minutesAgo = 5)
@@ -30,6 +32,14 @@ class AttentionHistoryTest {
         assertFalse(handled in attention)
         assertTrue(handled in History.select(all, HistoryFilter.ALL, "", now))
         assertEquals(listOf(handled), History.select(all, HistoryFilter.HANDLED, "", now))
+    }
+
+    /** OD-1: Close/Complete on one update of an obligation ends it for that due date; both stay in History. */
+    @Test fun handlingOneUpdateOfAnObligationClosesIt() {
+        val sameCardPaid = open.copy(id = 98, state = AttentionState.HANDLED)
+        val items = listOf(open, sameCardPaid)
+        assertTrue(AttentionPlanner.plan(items, now, zone).values.flatten().isEmpty())
+        assertEquals(2, History.select(items, HistoryFilter.ALL, "", now).size)
     }
 
     @Test fun everyStateHasItsHistoryFilter() {

@@ -117,9 +117,17 @@ object HomeFlow {
         val laterObjs = ArrayList<FlowObject>()
         upcoming.forEach { u ->
             if (!fresh(u.leadId)) return@forEach
-            val o = FlowObject("due:${u.key}", if (u.dueAt < endOfTomorrow) FlowZone.NEXT else FlowZone.LATER, FlowKind.DUE, u.packageName, u.appName,
-                u.label, null, u.whenLine, needsYou = u.overdue, leadId = u.leadId)
-            if (o.zone == FlowZone.NEXT) nextObjs += o else laterObjs += o
+            // OD-1: a dated payment obligation is NOW (needs you) on its due date and when overdue, "Coming up" on
+            // T-3…T-1, and further ahead before that. Anything else dated keeps the earlier rule.
+            val zone = when (u.window) {
+                com.riyo.app.domain.engine.Obligations.Window.DUE_DAY, com.riyo.app.domain.engine.Obligations.Window.OVERDUE -> FlowZone.NOW
+                com.riyo.app.domain.engine.Obligations.Window.FINAL_DAYS -> FlowZone.NEXT
+                com.riyo.app.domain.engine.Obligations.Window.BEFORE -> FlowZone.LATER
+                null -> if (u.dueAt < endOfTomorrow) FlowZone.NEXT else FlowZone.LATER
+            }
+            val o = FlowObject("due:${u.key}", zone, FlowKind.DUE, u.packageName, u.appName,
+                u.label, null, u.whenLine, needsYou = u.overdue || zone == FlowZone.NOW, leadId = u.leadId)
+            when (o.zone) { FlowZone.NOW -> nowObjs += o; FlowZone.NEXT -> nextObjs += o; FlowZone.LATER -> laterObjs += o }
         }
         approaching.forEach { e -> if (fresh(e.leadId)) nextObjs += event(e, FlowZone.NEXT, ago) }
         asks.forEach { a ->

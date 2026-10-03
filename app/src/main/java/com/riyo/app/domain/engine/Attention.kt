@@ -48,6 +48,13 @@ object AttentionPlanner {
 
         return when {
             type in ALWAYS_NOW && age <= DAY -> AttentionBucket.NOW
+            // OD-1 (approved 2026-10-04): a dated payment obligation follows the user's calendar day of its due date: T-0 and
+            // overdue are NOW, T-3…T-1 are TODAY (eligible once per day), earlier is LATER. See [Obligations].
+            due != null && Obligations.key(n) != null -> when (Obligations.window(due, now, zone)) {
+                Obligations.Window.DUE_DAY, Obligations.Window.OVERDUE -> AttentionBucket.NOW
+                Obligations.Window.FINAL_DAYS -> AttentionBucket.TODAY
+                Obligations.Window.BEFORE -> AttentionBucket.LATER
+            }
             due != null && due <= now + 6 * HOUR -> AttentionBucket.NOW          // due within hours, or overdue
             type in PLAN_CHANGES && age <= 12 * HOUR -> AttentionBucket.NOW
             // "Your driver is 2 minutes away" matters now, and only for a little while.
@@ -97,12 +104,15 @@ object AttentionPlanner {
         }
         val due = byTarget.filterValues { it.isDue(now) }.keys
         val snoozed = byTarget.filterValues { it.kind == ReminderKind.SNOOZE && !it.isDue(now) }.keys
+        // OD-1: one obligation is one object (its latest update), and a completed one does not resurface.
+        val obligations = Obligations.Index(items, zone)
         // Active = open, not snoozed, not an older update of an event that has moved on.
         val active = items.asSequence()
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
             // Contract v4 Decision 2: tapped or swiped stays OPEN (findable in the Centre) but leaves the Home flow, unless an obligation remains.
             .filter { !AttentionLifecycle.leavesHomeFlow(it) }
             .filter { it.id !in snoozed }
+            .filter { n -> n.id in due || !obligations.hides(n) }
             .filter { n -> n.id in due || !EventThreads.isSuperseded(n, threads).also { if (it && n.needsAttention) superseded++ } }
             // A finished event (delivered, trip completed, refunded) leaves Attention; a new problem in it stays.
             .filter { n -> n.id in due || !EventThreads.isSettled(n, threads).also { if (it && n.needsAttention) completed++ } }

@@ -11,8 +11,10 @@ import com.riyo.app.domain.model.RiyoNotification
  *   3. Otherwise it updates IN PLACE: content, count, time. No new alert and no re-relay.
  *
  * Meaningful: (a) an event entering a time-critical or action-required stage, (b) FAILED or CANCELLED, (c) the priority
- * class rising to a higher band or the safety floor, (d) a new, distinct ask. (e) "materially different amount or deadline"
- * awaits a product decision (docs/CONTRACT_V4_OPEN_DECISIONS.md, OD-1) and is not applied. COMPLETED is not a new instance: it SETTLES the event (earlier instances end; it shows in History only).
+ * class rising to a higher band or the safety floor, (d) a new, distinct ask. (e) Amount and deadline, decided as OD-1
+ * (2026-10-04): an amount change, a deadline change, or either appearing for the first time UPDATES the event in place and
+ * never starts an instance by itself; a dated payment obligation instead gets its attention from its due date
+ * ([Obligations]: T-3…T-1 once per calendar day, T-0 NOW). No money or percentage threshold exists. COMPLETED is not a new instance: it SETTLES the event (earlier instances end; it shows in History only).
  * A newer one-time code supersedes the older one. A promotion is no instance at all. Pure; the repository stores it.
  */
 enum class Transition { NEW, MEANINGFUL, IN_PLACE, SETTLES, NONE }
@@ -42,7 +44,7 @@ object Instances {
     fun ended(prev: RiyoNotification, now: Long): Boolean =
         AttentionLifecycle.endReason(prev, now) != null || AttentionLifecycle.disposition(prev) != SourceDisposition.NONE
 
-    /** Rule 2: (a)–(d); (e) awaits OD-1. */
+    /** Rule 2: (a)–(d). (e) never starts an instance (OD-1): see [Obligations]. */
     fun meaningful(prev: RiyoNotification, next: RiyoNotification): Boolean {
         val ps = EventThreads.stageOf(prev); val ns = EventThreads.stageOf(next)
         if (ns != null && ns != ps) {
@@ -54,9 +56,8 @@ object Instances {
         // (d) a new, distinct ask: the chat was not already asking. A repeated or reworded ask ("call me… please call me")
         // is the same request and updates in place.
         if (next.conversation != null && AskDetector.isAsk(next.text) && !AskDetector.isAsk(prev.text)) return true
-        // (e) "materially different amount or deadline" is NOT implemented: the contract defines no threshold and Riyo
-        // does not invent one. Pending product decision: docs/CONTRACT_V4_OPEN_DECISIONS.md (OD-1). Until then such an
-        // update is judged by (a)–(d) only.
+        // (e) OD-1 (approved 2026-10-04): an amount or deadline change, or one appearing for the first time, is never
+        // meaningful by itself; it updates in place, and the due date drives attention through [Obligations].
         return false
     }
 

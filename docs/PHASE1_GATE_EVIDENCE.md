@@ -182,6 +182,6 @@ JVM regression 18 is PROVEN. On a device it needs synthetic data on the emulator
 | Raw identifiers on device (E) | PROVEN on the API 35 emulator for every unencrypted file (session 17); declined/forgotten keys JVM-only |
 | Deep-sleep false-gap rate | UNPROVEN. New evidence: OxygenOS freezes Riyo for 30–45 min while locked even in Smart mode, so trust notifications fire although nothing was lost (2 of 2 freezes); copy or policy decision needed |
 | Product decisions | open: F6 final copy, F9 salt-reset disclosure in UI, failure-state wording approval, retry policy and plaintext lifetime (§23 of the review) |
-| OD-1 | OPEN |
+| OD-1 | DECIDED 2026-10-04; implemented in 0.34.0 (`Obligations`, `Od1ObligationTest`); not yet observed on a device |
 | Open findings from device sessions 6–7 | slow reconnect backfill (2.5–5 min, main-thread jank); Android 15+ OTP redaction reaches Riyo (truthful-wording decision); Home not updated while open after revoke or restore; "may be missing" is a false alarm after OEM freezes |
 | New finding (session 17) | After an erase, messages that arrive while capture is locked are not caught up when setup finishes, and Home may say "Nothing needs you" with an unread message in the shade. Decision needed |

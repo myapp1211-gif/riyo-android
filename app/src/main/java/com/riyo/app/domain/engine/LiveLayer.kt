@@ -95,6 +95,8 @@ data class Upcoming(
     val packageName: String,
     val leadId: Long,
     val type: EventType,
+    /** OD-1: where a dated payment obligation is in its deadline window; null for anything else (appointments). */
+    val window: Obligations.Window? = null,
 )
 
 object ComingUp {
@@ -123,24 +125,35 @@ object ComingUp {
         }
     }
 
-    fun of(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault(), days: Int = 7, max: Int = 5): List<Upcoming> =
-        items.asSequence()
+    /**
+     * [snoozed]: notification ids the user snoozed (still active). A snooze hides the item until it ends; it is timing,
+     * not a state. OD-1: a dated payment obligation is ONE entry, from its latest update (an amount or deadline change
+     * updates it, never adds one), and a completed one is not shown again; see [Obligations].
+     */
+    fun of(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault(), days: Int = 7, max: Int = 5,
+           snoozed: Set<Long> = emptySet()): List<Upcoming> {
+        val obligations = Obligations.Index(items, zone)
+        val snoozedObligations = items.filter { it.id in snoozed }.mapNotNull { Obligations.key(it) }.toSet()
+        return items.asSequence()
             .filter { it.event?.type in KINDS && it.event?.dueAt != null }
             .filter { it.state == AttentionState.OPEN }                                   // ✓ or "Not important" = dealt with
+            .filter { it.id !in snoozed }
+            .filter { n -> Obligations.key(n)?.let { k -> !obligations.hides(n) && k !in snoozedObligations } ?: true }
             .filter { it.event!!.dueAt!! in (now - 3 * DAY)..(now + days * DAY) }
             .sortedByDescending { it.postedAt }
             .distinctBy { n ->
-                val d = Instant.ofEpochMilli(n.event!!.dueAt!!).atZone(zone).toLocalDate()
-                Triple(n.event.type, n.packageName, d)
+                Obligations.key(n) ?: Triple(n.event!!.type, n.packageName, Instant.ofEpochMilli(n.event.dueAt!!).atZone(zone).toLocalDate()).toString()
             }
             .map { n ->
                 val due = n.event!!.dueAt!!
                 Upcoming("${n.event.type}:${n.packageName}:$due", label(n.event.type), whenLine(due, now, zone), due, due < now,
-                    n.appName, n.packageName, n.id, n.event.type)
+                    n.appName, n.packageName, n.id, n.event.type,
+                    window = if (Obligations.key(n) != null) Obligations.window(due, now, zone) else null)
             }
             .sortedBy { it.dueAt }
             .take(max)
             .toList()
+    }
 }
 
 /**

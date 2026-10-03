@@ -199,7 +199,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs,
             model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now, prefs.learningResetAt),
             moment = com.riyo.app.domain.engine.Moment(s.mode),
-            lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone).let { u ->
+            lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone,
+            snoozed = s.reminders.filterValues { it.kind == com.riyo.app.domain.model.ReminderKind.SNOOZE && !it.isDue(s.now) }.keys).let { u ->
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
                 val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
                 if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u

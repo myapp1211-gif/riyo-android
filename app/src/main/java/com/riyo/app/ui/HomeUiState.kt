@@ -144,6 +144,8 @@ object HomeUiModel {
         rules: List<Rule> = emptyList(),
         declined: Set<String> = emptySet(),
         zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        /** Notification ids with an active snooze (the user's timing; OD-1: hides an obligation until it ends). */
+        snoozed: Set<Long> = emptySet(),
     ): HomeUiState {
         val plan = snap.plan
         fun threads(b: AttentionBucket) = plan[b].map { n ->
@@ -179,7 +181,7 @@ object HomeUiModel {
         }
         val local = java.time.Instant.ofEpochMilli(now).atZone(zone)
         val hour = local.hour + local.minute / 60f
-        val upcoming = ComingUp.of(all, now, zone)
+        val upcoming = ComingUp.of(all, now, zone, snoozed = snoozed)
         val dueToday = upcoming.count { it.whenLine == "Today" || it.overdue }
         // The day has a shape: a morning brief and an evening close, only with real numbers.
         val brief = when {

@@ -89,7 +89,7 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 | F4 | Trip completed | Leaves Now; appears in History only | NOT TESTED | | | |
 | F5 | Two OTPs | Newer supersedes older | NOT TESTED | | | |
 | F6 | Promotions | No event, never on Home | NOT TESTED | | | |
-| — | Amount/deadline change | **Not validated: OD-1 is OPEN.** Record what you see for information only; it is neither PASS nor FAIL | n/a | | | |
+| — | Amount/deadline change | OD-1 decided 2026-10-04 (0.34.0): an amount change updates the card in place; a due-date change moves it; T-3…T-1 "Coming up", T-0 NOW | NOT TESTED on a device | | | |
 
 ## G. Privacy with "Hide names on Home" on (Decision 10)
 
@@ -663,3 +663,11 @@ itself is not Riyo's to clear.
 `adb install -r` 00:41:19–00:41:32, APK 2367eb9e…f29d709. Key and salt SHA-256 unchanged, no prefs, header encrypted,
 0 RiyoStorage lines, crash buffer empty, new pid 20207. PASS. To observe after the night: the PD-1 "Your phone paused
 Riyo…" notice and the PD-2 hidden-text line in details.
+
+**0.34.0 (OD-1 decided 2026-10-04).** Dated payment obligations: T-3…T-1 once per local calendar day, T-0 NOW, one
+obligation per (type, app, counterparty), Close ends it for its due date, Snooze honoured on Home. First gate run: 1
+failure, `AttentionHistoryTest.handledLeavesAttentionButStaysInHistory`. Its fixture made the handled item a copy of the
+open card due (the same obligation), which OD-1 now correctly closes; the fixture now uses another app, and a new test
+`handlingOneUpdateOfAnObligationClosesIt` asserts the OD-1 behaviour. Second run: **975 tests, 0 failures**, lint
+0 errors / 36 warnings, both APKs. APK SHA-256 2c14316e85a3ad6c846799e4b95b9a26d7fb5db8e8106d92e97407631eacbfb3.
+Not installed on any device.

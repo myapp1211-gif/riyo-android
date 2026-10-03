@@ -388,3 +388,24 @@ waited for the phone to be unlocked, then succeeded.
 
 The fix itself is unit-tested only. On the device it is NOT YET observed: that needs a reconnect where the backfill
 relays something, with no spurious `relay_restored`.
+
+**B1b (session 7, 14:55–15:43, 0.32.4): items posted and removed while OxygenOS has Riyo frozen.** Battery = Smart,
+phone locked, USB-powered (no Doze). Removal now uses the quoted key and is verified after every snooze. Probe text is
+letters only (`fzK<word>` kept, `fzT<word>` removed after 60 s) to avoid OTP redaction. An earlier attempt at 14:53 was
+void (the user unplugged USB, which disconnected adb); its first pair (alpha) remained.
+
+| Observation | Evidence |
+|---|---|
+| `Hans update:[10056=true]` at 14:56:06; no thaw until `[10056=false]` at 15:41:37 (unlock); WAL unchanged 14:56:01 → 15:41:51 | b1b2-run.txt, freeze/thaw logcat (kept local) |
+| 8 kept + 8 transient probes posted 14:55:57–15:31:17; all 8 removals verified (`cmd notification list` no longer had them); 7 of the 8 pairs were posted and removed entirely inside the freeze | b1b2-run.txt |
+| On thaw: trust notification at 15:41:38 and Home notice "Riyo couldn't see notifications between 2:55 pm and 3:41 pm…" | dumpsys, home-after-thaw.png |
+| Centre search `fzT`: **9 found** (2:53 alpha, never removed, plus 2:55 india, then 3:01, 3:06, 3:11, 3:16, 3:21, 3:26, 3:31): **every removed-while-frozen probe was stored after thaw** | search-fzT.png |
+| Centre search `fzK`: 9 found (alpha + 8) | search-fzK.png |
+| No `relay_restored` after this thaw (0.32.4) | health log |
+
+Result: **PASS. No loss across a 45-minute OxygenOS freeze.** Android queued the listener callbacks of the frozen
+process and delivered them on thaw, including for notifications already gone from the shade. So on this device the
+trust notification's "may be missing" was again a false alarm: the gap was real, nothing was lost. `gap_reconciled` had
+not been logged within ~1 min of the thaw (backfill still running); the gap itself was recorded. Main thread skipped
+309 frames during thaw processing (performance note). Still not covered: battery power / Doze, Restrict mode, a frozen
+process that is killed (queued callbacks would then be lost), and queue limits under heavy traffic.

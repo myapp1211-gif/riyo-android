@@ -597,3 +597,9 @@ access" card (rendered exactly when access is not granted), but the tests looked
 the list, which is not always laid out when the test reads the screen. The tests now accept either signal and still fail
 on "Nothing needs you" or on a missed restore (the session 8 bug still fails them). Second gate run: **954 tests,
 0 failures**, lint, both APKs. APK SHA-256 aa88f6b754217d9699a2a498e2ee4e07a1657aceb0ec0f3b1ec4131035709868.
+
+### Session 16 — 2026-10-04 00:02, install 0.33.0 (versionCode 52) over 0.32.9
+
+`adb install -r` 00:02:45–00:02:56 (phone locked), APK aa88f6b7…709868. Key and salt SHA-256 unchanged, no prefs, header
+encrypted, 0 RiyoStorage lines, crash buffer empty, new pid 2446. PASS. The new PD-1 and PD-2 wording is unit-tested; on
+the device it is **not yet observed** (it needs the next freeze of 10 min or more, and a hidden-text item opened in details).

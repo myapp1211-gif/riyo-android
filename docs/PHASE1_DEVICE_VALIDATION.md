@@ -657,3 +657,9 @@ PD-3 **PASS** on the emulator.
 post-setup reconciliation stored it again as a current notification. This follows the approved boundary ("reconcile
 notifications currently active when setup completes"). Erase still removed everything Riyo had stored; Android's shade
 itself is not Riyo's to clear.
+
+### Session 19 — 2026-10-04 00:41, install 0.33.1 (versionCode 53) on the OnePlus
+
+`adb install -r` 00:41:19–00:41:32, APK 2367eb9e…f29d709. Key and salt SHA-256 unchanged, no prefs, header encrypted,
+0 RiyoStorage lines, crash buffer empty, new pid 20207. PASS. To observe after the night: the PD-1 "Your phone paused
+Riyo…" notice and the PD-2 hidden-text line in details.

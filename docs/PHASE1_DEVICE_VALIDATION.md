@@ -574,3 +574,4 @@ after 60 s, all 8 removals verified.
 - Under Restrict, Riyo cannot detect or report a gap until something unfreezes it (here the unlock, 57 min later). In
   Smart mode its own alarm thawed it after about 30 min (session 6). Detection latency under Restrict is therefore
   unbounded by Riyo.
+User set Riyo's battery back to **Smart** after session 14 (2026-10-03 19:54).

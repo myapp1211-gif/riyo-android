@@ -337,7 +337,9 @@ class NotificationRepository(
         return TidyWindow(since, rows, rows.maxOfOrNull { it.id } ?: 0L)
     }
 
-    suspend fun tidyKeysFor(id: Long, androidCategory: String?, window: TidyWindow? = null): List<String> {
+    suspend fun tidyKeysFor(id: Long, androidCategory: String?, window: TidyWindow? = null, timing: LongArray? = null): List<String> {
+        var mark = System.nanoTime()
+        fun lap(i: Int) { if (timing != null) { val t = System.nanoTime(); timing[i] += t - mark; mark = t } }
         val s = settings.current()
         val e = dao.getById(id) ?: return emptyList()
         // Apps you send straight to Riyo go through the relay (which tells you before it removes anything), not here.
@@ -348,11 +350,14 @@ class NotificationRepository(
             val fresh = e.toDomain()
             window.rows.filter { it.postedAt >= from }.map { if (it.id == id) fresh else it }   // this item as it is now
         } else dao.getSince(from).map { it.toDomain() }
+        lap(0)                                                     // [0] rows: from the window or the database
         val threads = EventThreads.link(recent)
+        lap(1)                                                     // [1] linking those rows into threads
         val out = ArrayList<String>()
         if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey
         threads[id]?.takeIf { it.isSettled }?.items?.filter { it.id != id && it.reaction == ShadeReaction.NONE &&
             com.riyo.app.domain.engine.ShadeTidy.decide(it, threads[it.id], true) == com.riyo.app.domain.engine.Disposition.DISMISS }?.forEach { out += it.key }
+        lap(2)                                                     // [2] the decisions
         return out.distinct()
     }
 

@@ -504,3 +504,13 @@ catch-up stores a new row or relays one, and an item outside the window reads th
 `tidyWithASharedWindow_decidesExactlyAsWithout` compares the decisions with and without the window for varied items,
 including one stored after the window was loaded.
 Gate for 0.32.7: 951 tests, 0 failures, lint, both APKs. APK SHA-256 4d8aeb6aa871b3276a8cfb7fcee02c1d443d6f29e23beaf45df92f7ffd45be97.
+
+### Session 10 — 2026-10-03 17:32, 0.32.7 on the device
+
+Install 17:32:47–17:32:57, APK 4d8aeb6a…45be97. Key and salt unchanged, no prefs, header encrypted, 0 RiyoStorage lines,
+crash buffer empty. Catch-up: `backfill 127 in 157s`, `read=275ms ingest=19875ms relay=10319ms tidy=115412ms
+hold=10571ms`. **The 0.32.7 change did not help** (tidy 115 s against 120 s before). Reloading the rows was not the main
+cost, or the window was reloaded for most items (many were `ALREADY_RELAYED`, which counts as relayed and forces a
+reload). The change is behaviour-neutral (equivalence test) and stays. **0.32.8** adds finer timing only (window
+loads, row slicing, thread linking, decisions, shade dismissal, plus the window load count and size) to find the real cost.
+Gate for 0.32.8: 951 tests, 0 failures, lint, both APKs. APK SHA-256 171264585d2cb5aa6b30b6673e06c279ee6db448658191a2200441a1536327e4.

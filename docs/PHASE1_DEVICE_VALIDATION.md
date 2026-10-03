@@ -44,8 +44,8 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 
 | ID | Check | Steps | Expected | Result | Device / Android | Observed | Evidence |
 |---|---|---|---|---|---|---|---|
-| B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | PASS — Smart mode only (session 6) | OnePlus 13R / 16 | Frozen by OxygenOS Hans 12:31–13:00 with the listener bound; on the first thaw Riyo recorded the 30-min gap, showed the Home notice and one trust notification; 17/17 probes captured | evidence-s6 |
-| B2 | 10–30 min loss | `disallow_listener` with Riyo in the background, wait ~15 min, `allow_listener` | One inline Home notice "Riyo couldn't see notifications between ‹t1› and ‹t2›."; dismissible; **no** trust notification | NOT TESTED | | | |
+| B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | PASS — Smart mode only (session 6) | OnePlus 13R / 16 | Frozen by OxygenOS Hans 12:31–13:00 with the listener bound; on the first thaw Riyo recorded the 30-min gap, showed the Home notice and one trust notification; 17/17 probes captured, but **all were still in the shade** (removal step failed, see session 6 correction), so capture of items removed while frozen is NOT TESTED | evidence-s6 |
+| B2 | 10–30 min loss | `disallow_listener` with Riyo in the background, wait ~15 min, `allow_listener` | One inline Home notice "Riyo couldn't see notifications between ‹t1› and ‹t2›."; dismissible; **no** trust notification | PASS (session 6) | OnePlus 13R / 16 | Cut 13:19:13–13:34:19 with Riyo in the background: Home notice "Riyo couldn't see notifications between 1:19 pm and 1:34 pm…" with Dismiss; no new trust notification (only the 13:00:44 one from B1); listener_disconnected / listener_connected logged; probes still in the shade (b2K1–4, b2T1–4) captured on reconnect | evidence-s6 |
 | B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | NOT TESTED | | | |
 | B4 | Unknown visibility | Fresh install before granting access; and right after a revoke | Home never says "Nothing needs you" | NOT TESTED | | | |
 | B5 | PAUSED | Pause Riyo | Home says "Paused"; no trust notification; distinct from the blind wording | NOT TESTED | | | |
@@ -312,7 +312,9 @@ the daytime session (gate B, C). Whether "Restrict background activity" is still
 Setting: Riyo battery = **Smart** (OxygenOS default; user-confirmed), phone locked and untouched, **USB-powered**
 (deep idle stayed ACTIVE, so this is not a Doze test). Oracle independent of Riyo: 17 synthetic notifications posted
 from adb as `com.android.shell` with title "RiyoProbe" (no personal content): S0 at 12:30:32, then every 5 min a kept
-probe P1–P8 and a transient probe Q1–Q8 that was removed from the shade (snooze) 60 s later.
+probe P1–P8 and a probe Q1–Q8 meant to be removed from the shade (snooze) 60 s later. **Correction (13:40): the snooze
+command failed silently** (the unquoted key `0|com.android.shell|…` was split by the device shell on `|`), so every Q
+probe stayed in the shade.
 
 | Observation | Evidence |
 |---|---|
@@ -321,10 +323,16 @@ probe P1–P8 and a transient probe Q1–Q8 that was removed from the shade (sno
 | On thaw: `gap_reconciled 30m shade=44 postedInGap=25` (F4 fix working on device) | b1-health.txt |
 | Trust notification posted 13:00:44: "Riyo couldn't see notifications between 12:30 pm and 1:00 pm…" | dumpsys |
 | Home: same inline notice; headline "5 people are waiting on you", **no** "Nothing needs you yet." (F6 on device) | home-gap.png |
-| Centre search "RiyoProbe": **17 found** — S0, P1–P8 and all of Q1–Q8, including the transient probes posted and removed while Riyo was frozen | search.png |
+| Centre search "RiyoProbe": **17 found** — S0, P1–P8, Q1–Q8. All 17 were still in the shade at thaw, so the post-gap reconciliation alone could have captured them | search.png |
 
-Result: B1 PASS for this setting. Zero loss in this run: the frozen listener's callbacks were queued and delivered on
-thaw. The gap was real (Riyo did not run for 30 min) and correctly reported, but nothing was actually missing, so the
-trust notification's "may be missing" was a false alarm this time. How often Smart-mode freezing produces such
+Result: B1 PASS for this setting (gap detected and reported). Whether callbacks are queued during a freeze, i.e. whether an
+item posted **and removed** while frozen is kept, is **NOT TESTED** by this run. Of what remained in the shade, nothing was
+missing. How often Smart-mode freezing produces such
 notifications in normal use is **UNPROVEN** (one 40-minute run). Not covered: Restrict mode, battery power / Doze, a
 frozen process that is then killed, queue overflow under heavy traffic.
+
+**B2 (13:19–13:35):** `cmd notification disallow_listener` for 15 min with Riyo in the background (Home pressed), then
+`allow_listener`. PASS: one inline Home notice for 1:19–1:34 pm, no trust notification, disconnect/connect in the
+health log. 8 probes were posted during the cut; because of the same quoting fault none was actually removed, so all 8
+were in the shade at reconnect and Riyo stored all 8 (Centre search b2K: 4 found, b2T: 4 found). That shows the
+reconnect backfill; it says nothing about items removed during the cut (expected to be unrecoverable).

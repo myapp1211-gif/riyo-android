@@ -450,3 +450,11 @@ as scripted checks this session.
   measure it on the device before any change.
 Full gate: 949 tests, 0 failures, lint, app and androidTest APKs. APK SHA-256
 7301f4e034c7bb3bdb2951bdee276f0d25279821b446b201dfb1ba6a3a81e7c2.
+
+### Session 8 — 2026-10-03 16:36, install 0.32.5 (versionCode 47) over 0.32.4
+
+`adb install -r` 16:36:06–16:36:18, phone unlocked, no prompt. APK SHA-256 7301f4e0…a81e7c2. Key and salt SHA-256
+unchanged, no riyo_storage prefs, no conversion leftovers, header encrypted, 0 RiyoStorage lines, crash buffer empty.
+New pid 5366; app_start and listener_connected 16:36:18–19. Home opened normally ("5 people are waiting on you" plus a
+gap notice for 4:19–4:30 pm, which 0.32.4 had recorded at 16:35:57 as `gap_reconciled 11m shade=102 postedInGap=4`).
+Shade size at reconnect: about 102 notifications. PASS.

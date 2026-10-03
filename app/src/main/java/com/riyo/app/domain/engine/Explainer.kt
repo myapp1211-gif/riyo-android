@@ -121,7 +121,7 @@ object Explainer {
         // 4. The user's own say, when it is what put it here.
         if (n.isPinned) add("You kept this in Attention")
         if (Reason.KNOWN_CONTACT in codes) add("From a saved contact")
-        if (Reason.LEARNED_UP in codes) add("You usually act on these")
+        if (Reason.LEARNED_UP in codes) add("You usually act on these (inferred)")
 
         if (isEmpty()) add("Riyo rated this as important")
     }
@@ -145,7 +145,7 @@ object Explainer {
         if (Reason.OFF_HOURS in codes) add("Routine work, outside work hours")
         if (Reason.PROMOTIONAL in codes) add("Looks like a promotion")
         if (Reason.SOCIAL_ACTIVITY in codes) add("Social activity, not a message to you")
-        if (Reason.LEARNED_DOWN in codes) add("You often mark these not important")
+        if (Reason.LEARNED_DOWN in codes) add("You often mark these not important (inferred)")
         if (Reason.BURST in codes) add("This app is sending a lot right now")
         if (Reason.GROUP_CHAT in codes) add("Group chat")
         if (Reason.LATE_NIGHT in codes) add("Low-value and late at night")

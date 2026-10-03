@@ -200,12 +200,13 @@ fun HomeScreen(nav: Nav) {
     val critical = ui.urgent.count { com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(it.lead) }
     val urgentShown = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).size
     val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, bands[1].objects.size, ui.held?.count ?: 0,
-        folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size)
+        folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size,
+        needsYou = com.riyo.app.ui.HomeFlow.needsYou(bands), allClearAllowed = com.riyo.app.domain.engine.Visibility.allClear(visibility, gapNotice))
         // "Kept out of your way" is said once, in the signal line below (one window, one number).
         .copy(now = bands[0].objects.size, next = bands[1].objects.size, later = bands[2].objects.size, kept = 0)
     // The all-clear is a claim about visibility: only while Riyo observes (never paused, blind or unknown).
     val empty = bands.all { it.objects.isEmpty() } && horizon.pulse == com.riyo.app.domain.engine.PulseLevel.STILL
-    val quiet = empty && visibility.allClearAllowed
+    val quiet = empty && com.riyo.app.domain.engine.Visibility.allClear(visibility, gapNotice)
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -254,7 +255,9 @@ fun HomeScreen(nav: Nav) {
                     AttentionSurface(horizon, com.riyo.app.domain.engine.HorizonLayer.NOW, {
                         // A tap on the path brings the flow into view.
                         if (!quiet) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(3).coerceAtLeast(0)) }
-                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }), blocked = blocked)
+                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }),
+                        // Recovered from a gap with nothing to show: never an all-clear (Decision 9).
+                        blocked = blocked ?: if (empty && gapNotice != null) com.riyo.app.domain.engine.Visibility.RECOVERED else null)
                 }
             }
 

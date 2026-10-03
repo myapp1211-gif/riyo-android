@@ -203,7 +203,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
                 val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
                 if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u
-                else u.copy(digestOffer = com.riyo.app.domain.engine.DigestTimes.infer(rollups))
+                else u.copy(digestOffer = com.riyo.app.domain.engine.DigestTimes.infer(rollups), digestBasisDays = com.riyo.app.domain.engine.DigestTimes.inferredDays(rollups))
             }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, HomeUiState())
 
@@ -752,6 +752,10 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
 
     // You opened it in Riyo: with "Clear what you've seen" on, the phone's copy can go.
     init { viewModelScope.launch { runCatching { c.repository.seenInRiyo(listOf(id)) } } }
+
+    /** Invariant 8: the user's own choices behind a learned ranking, or null. */
+    val learningEvidence: StateFlow<String?> = kotlinx.coroutines.flow.flow { emit(runCatching { c.repository.learningEvidence(id) }.getOrNull()) }
+        .stateIn(viewModelScope, WhileSubscribed, null)
 
     val notification: StateFlow<RiyoNotification?> =
         c.repository.observeNotification(id).stateIn(viewModelScope, WhileSubscribed, null)

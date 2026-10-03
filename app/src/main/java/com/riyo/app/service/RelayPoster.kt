@@ -207,6 +207,10 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         const val EXTRA_SOURCE = "riyo.relay.source"
         const val EXTRA_IDS = "riyo.relay.ids"
         private const val ID = 5501
+        /** The ids carried by Riyo's relays among [active] (its own notifications only). */
+        fun presentedIds(active: List<android.service.notification.StatusBarNotification>, ownPackage: String): Set<Long> = active
+            .filter { it.packageName == ownPackage && it.tag?.let { t -> t.startsWith(ALERT_PREFIX) || t.startsWith(BUNDLE_PREFIX) } == true }
+            .flatMap { it.notification.extras.getLongArray(EXTRA_IDS)?.toList().orEmpty() }.toSet()
         const val ALERT_PREFIX = "relay-alert:"
         const val BUNDLE_PREFIX = "relay-bundle:"
         private const val HOUR = 3_600_000L

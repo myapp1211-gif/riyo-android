@@ -212,9 +212,9 @@ object AttentionValue {
             safety -> "Possible security or payment problem"
             dueAt != null && due > 0.2 -> if (n.event.type.isDue) dueLine(dueAt, now) else whenLine(dueAt, now)
             stage != null && (STAGE_URGENCY[stage] ?: 0.0) >= 0.6 -> stage.label
-            pace != null && pace <= 20 * 60_000L && relevance.mean >= 0.5 -> "You usually open these within ${paceLabel(pace)}"
-            relevance.high -> "You usually act on these"
-            relevance.low -> "You usually let these wait"
+            pace != null && pace <= 20 * 60_000L && relevance.mean >= 0.5 -> "You usually open these within ${paceLabel(pace)} (inferred)"
+            relevance.high -> "You usually act on these (inferred)"
+            relevance.low -> "You usually let these wait (inferred)"
             moment.cost > 0.2 && !n.level.needsAttention -> "Kept quiet: you're in ${moment.mode.label}"
             n.event != null -> n.event.type.label
             else -> "${n.level.label} · from ${n.appName}"

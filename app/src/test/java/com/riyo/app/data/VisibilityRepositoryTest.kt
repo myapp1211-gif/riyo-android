@@ -96,4 +96,42 @@ class VisibilityRepositoryTest {
         assertTrue("gap notice already seen", posted.isEmpty())
         assertFalse(repo.periods(0).any { it.notified })
     }
+
+    // ------------------------------------------------------------ Phase 1 gate P0 F4: gaps while "bound"
+
+    /** The OnePlus case: bound the whole time, but no sign of life for 37 minutes. Recorded, never healthy. */
+    @Test fun f4_aHeartbeatAfterA37MinSilence_recordsTheGap_andTheLadderRuns() = runBlocking {
+        repo.onConnected(t0); repo.alive(t0)
+        val gap = repo.alive(t0 + 37 * min)
+        assertNotNull("the silence is recorded", gap)
+        assertEquals(t0, gap!!.start); assertEquals(t0 + 37 * min, gap.end)
+        assertEquals(VisibilityRepository.REASON_UNEXPLAINED, gap.reason)
+        assertEquals("≥30 min: exactly one trust notification", 1, posted.size)
+        assertNotNull("the Home notice is due", com.riyo.app.domain.engine.Visibility.notice(repo.periods(0), t0 + 38 * min))
+        assertFalse("no all-clear until it is seen", com.riyo.app.domain.engine.Visibility.allClear(com.riyo.app.domain.engine.VisibilityState.OBSERVING,
+            com.riyo.app.domain.engine.Visibility.notice(repo.periods(0), t0 + 38 * min)))
+        // The next heartbeat is on time: nothing more is recorded, nothing repeats.
+        assertNull(repo.alive(t0 + 42 * min)); assertEquals(1, posted.size)
+    }
+
+    @Test fun f4_ladder_15MinGapIsANoticeWithoutNotification_shortGapsAreNotRecorded() = runBlocking {
+        repo.onConnected(t0); repo.alive(t0)
+        assertNull("a late heartbeat within the staleness limit is not a gap", repo.alive(t0 + 9 * min))
+        val g = repo.alive(t0 + 9 * min + 15 * min)!!
+        assertEquals(com.riyo.app.domain.engine.GapLevel.NOTICE, com.riyo.app.domain.engine.Visibility.level(g.duration(0)))
+        assertTrue("10–30 min: notice only, no trust notification", posted.isEmpty())
+    }
+
+    @Test fun f4_whileDisconnected_heartbeatsNeverOpenASecondPeriod() = runBlocking {
+        repo.onConnected(t0); repo.alive(t0)
+        repo.onDisconnected(t0 + min)
+        assertNull(repo.alive(t0 + 40 * min))
+        assertEquals("only the disconnect period", 1, repo.periods(0).size)
+    }
+
+    @Test fun f4_inRiyo_theGapIsRecorded_butNoNotification() = runBlocking {
+        inRiyo = true
+        repo.onConnected(t0); repo.alive(t0)
+        assertNotNull(repo.alive(t0 + 40 * min)); assertTrue(posted.isEmpty())
+    }
 }

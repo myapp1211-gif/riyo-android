@@ -170,7 +170,7 @@ internal fun AttentionFlow(
 private fun ZoneLabel(band: FlowBand, modifier: Modifier) {
     val c = RiyoTheme.colors
     val tone = when (band.zone) { FlowZone.NOW -> c.sun; FlowZone.NEXT -> c.teal; FlowZone.LATER -> c.textMuted }
-    val hint = when (band.zone) { FlowZone.NOW -> "Needs you now"; FlowZone.NEXT -> "Coming up"; FlowZone.LATER -> "Further ahead" }
+    val hint = com.riyo.app.ui.HomeFlow.hint(band)
     Row(modifier.padding(bottom = 8.dp).semantics(mergeDescendants = true) { heading(); contentDescription = "${band.zone.label}, ${band.objects.size}, $hint" },
         verticalAlignment = Alignment.CenterVertically) {
         Text(band.zone.name, style = MaterialTheme.typography.labelLarge, color = tone, letterSpacing = 1.6.sp, fontWeight = FontWeight.SemiBold)

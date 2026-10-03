@@ -52,11 +52,24 @@ class RiyoNotificationListener : NotificationListenerService() {
     /** Decision 9: a persisted sign of life while bound, so a silent stop is found later as an unobserved interval. */
     private fun heartbeat() = scope.launch {
         while (true) {
-            val now = System.currentTimeMillis()
-            lastAliveAt = now
-            runCatching { container.visibility.alive(now) }
+            evidence()
             kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.HEARTBEAT_MS)
         }
+    }
+
+    /**
+     * A sign of life. If Riyo had none for longer than the contract's staleness limit, the gap is recorded (unexplained,
+     * never healthy) and what is in the shade now is reconciled: anything still showing that Riyo missed is captured
+     * (dedupe makes this idempotent). Notifications removed during the gap can't be known, and nothing claims they were.
+     */
+    private suspend fun evidence() {
+        val now = System.currentTimeMillis()
+        lastAliveAt = now
+        val gap = runCatching { container.visibility.alive(now) }.getOrNull() ?: return
+        val active = runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName }
+        val inGap = active.count { it.postTime in gap.start..now }
+        active.forEach { runCatching { handle(it) } }
+        PilotLog.event("gap_reconciled", "${(now - gap.start) / 60_000L}m shade=${active.size} postedInGap=$inGap")   // counts only
     }
 
     override fun onListenerConnected() {
@@ -76,8 +89,13 @@ class RiyoNotificationListener : NotificationListenerService() {
             // Backfill whatever is currently in the shade (dedupe makes this idempotent).
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
             active.forEach { handle(it) }
-            // Relayed before Riyo stopped, but the original is still showing (§4): finish taking it away.
-            runCatching { container.repository.relayedStillShowing(active.map { it.key }).takeIf { it.isNotEmpty() }?.let { takeAway(it) } }
+            // Riyo stopped between marking, posting and confirming a relay (Decision 1). An original may go only if Riyo's
+            // relay carrying that exact item is showing now; otherwise it is restored and stays.
+            runCatching {
+                val r = container.repository.relayRecovery(active.filter { it.packageName != packageName }.map { it.key }, RelayPoster.presentedIds(active.toList(), packageName))
+                if (r.clear.isNotEmpty()) takeAway(r.clear)
+                if (r.restored.isNotEmpty()) PilotLog.event("relay_restored", r.restored.size.toString())
+            }
         }
     }
 
@@ -100,7 +118,11 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
-        scope.launch { handle(notification, live = true) }
+        scope.launch {
+            // A callback is evidence of life too (at most once a minute).
+            if (System.currentTimeMillis() - (lastAliveAt ?: 0L) > EVIDENCE_EVERY_MS) runCatching { evidence() }
+            handle(notification, live = true)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
@@ -348,6 +370,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** Flow Guard holds for this long; Android shows the notification again then. */
         private const val FLOW_HOLD_MS = 25 * 60_000L
         private const val SEEN_CHECK_MS = 90_000L
+        private const val EVIDENCE_EVERY_MS = 60_000L
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set

@@ -94,4 +94,49 @@ class RelayDeliveryTest {
         assertTrue(poster.deliver(repo.get(again)!!, RelayKind.ALREADY_RELAYED))
         assertTrue("nothing new posted", mine().isEmpty())
     }
+
+    // ------------------------------------------------------------ Phase 1 gate P0 F3: restart recovery
+
+    private fun presented() = RelayPoster.presentedIds(nm.activeNotifications.toList(), context.packageName)
+
+    /** Killed after MARK, before POST: no relay shows the item, so the original is restored and never cleared. */
+    @Test fun f3_deathAfterMark_beforePost_restoresTheOriginal() = runBlocking {
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        repo.markRelayed("k1")
+        val r = repo.relayRecovery(listOf("k1"), presented())
+        assertTrue("nothing may be cleared", r.clear.isEmpty())
+        assertEquals(listOf(id), r.restored)
+        assertEquals(ShadeReaction.NONE, repo.get(id)!!.reaction)
+        assertTrue("not presented by any relay", repo.relayWaiting(wa).isEmpty())
+    }
+
+    /** Killed after POST and CONFIRM, before the original was cleared: the relay shows this exact item, so it may go. */
+    @Test fun f3_deathAfterConfirmedPost_clearsTheOriginal() = runBlocking {
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        repo.markRelayed("k1")
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE))
+        assertTrue(id in presented())
+        val r = repo.relayRecovery(listOf("k1"), presented())
+        assertEquals(listOf("k1"), r.clear); assertTrue(r.restored.isEmpty())
+    }
+
+    /** Killed after POST but the relay is not (or no longer) showing: not confirmed, so the original is restored. */
+    @Test fun f3_postNotConfirmed_restoresTheOriginal() = runBlocking {
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        repo.markRelayed("k1")
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE))
+        nm.cancelAll()                                                       // the relay is gone before the restart
+        val r = repo.relayRecovery(listOf("k1"), presented())
+        assertTrue(r.clear.isEmpty()); assertEquals(listOf(id), r.restored)
+    }
+
+    /** A relay for one item never licenses clearing a different original. */
+    @Test fun f3_aRelayForAnotherItem_doesNotClearThisOne() = runBlocking {
+        val a = msg("k1", "Asha", "Dinner at 8?"); val b = msg("k2", "Ravi", "Call me when free", ago = 30_000L)
+        repo.markRelayed("k1"); repo.markRelayed("k2")
+        assertTrue(poster.deliver(repo.get(a)!!, RelayKind.ALERT))
+        val shown = presented().filter { it == a }.toSet()                    // only Asha's relay is showing
+        val r = repo.relayRecovery(listOf("k1", "k2"), shown)
+        assertEquals(listOf("k1"), r.clear); assertEquals(listOf(b), r.restored)
+    }
 }

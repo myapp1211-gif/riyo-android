@@ -233,7 +233,7 @@ internal fun WaitingObject(people: List<com.riyo.app.domain.engine.PersonWaiting
 
 /** A suggestion, collapsed: one line and two choices; the reason on request. */
 @Composable
-internal fun SuggestionCompact(title: String, line: String, action: String, onAccept: () -> Unit, onDecline: () -> Unit) {
+internal fun SuggestionCompact(title: String, line: String, action: String, onAccept: () -> Unit, onDecline: () -> Unit, provenance: String? = null) {
     val c = RiyoTheme.colors
     var why by rememberSaveable(title) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface.copy(alpha = 0.45f)).padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize()) {
@@ -241,6 +241,8 @@ internal fun SuggestionCompact(title: String, line: String, action: String, onAc
             Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
             TextButton(onClick = { why = !why }) { Text(if (why) "Less" else "Why", color = c.textSecondary) }
         }
+        // Invariant 8: where an inferred suggestion comes from, always visible (not behind "Why").
+        provenance?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.textMuted) }
         if (why) Text(line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Row {
             TextButton(onClick = onAccept, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text(action, color = c.teal) }

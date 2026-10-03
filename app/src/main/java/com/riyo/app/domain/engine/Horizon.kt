@@ -51,8 +51,13 @@ object Horizon {
      * @param held items Riyo kept out of your way (said as [HorizonView.keptLine], not counted in LATER)
      * @param worth things worth knowing in LATER (suggestions, offers, an observation)
      * @param folded of [urgent], threads shown as the live event they belong to
+     * @param needsYou how many objects on Home need you: the ONE definition ([com.riyo.app.ui.HomeFlow.needsYou]). When it
+     *   is above zero, nothing here says that nothing needs you.
+     * @param allClearAllowed whether Riyo may claim that nothing needs you at all (observing, storage healthy, no
+     *   unresolved gap: [Visibility.allClear]). Required: no caller gets an all-clear by omission.
      */
-    fun of(urgent: Int, critical: Int, live: List<LiveEvent>, waitingPeople: Int, next: Int, held: Int, folded: Int = 0, invites: Int = 0, worth: Int = 0): HorizonView {
+    fun of(urgent: Int, critical: Int, live: List<LiveEvent>, waitingPeople: Int, next: Int, held: Int, folded: Int = 0, invites: Int = 0, worth: Int = 0,
+           needsYou: Int, allClearAllowed: Boolean): HorizonView {
         val current = live.filter { !it.done }
         // [folded] urgent threads are shown as their event: they still move the pulse, but are one object.
         // [invites]: a life moment or one Lio question. They sit in NOW (gentle), but never move the pulse.
@@ -60,16 +65,22 @@ object Horizon {
         val pulse = when {
             critical > 0 || urgent >= 3 -> PulseLevel.STRONG
             urgent > 0 -> PulseLevel.PRESENT
-            current.isNotEmpty() || waitingPeople > 0 -> PulseLevel.GENTLE
+            current.isNotEmpty() || waitingPeople > 0 || needsYou > 0 -> PulseLevel.GENTLE   // something needs you: never still
             else -> PulseLevel.STILL
         }
+        val mayDenyNeeds = needsYou == 0 && allClearAllowed
         val (centre, sub) = when (pulse) {
             PulseLevel.STRONG, PulseLevel.PRESENT -> "$urgent ${if (urgent == 1) "thing needs" else "things need"} you" to
                 (if (critical > 0) "One of them is about your safety." else "The most important first.")
             PulseLevel.GENTLE -> (current.firstOrNull()?.let { "${it.title} · ${it.stage.label}" }
-                ?: "$waitingPeople ${if (waitingPeople == 1) "person is" else "people are"} waiting on you") to "Nothing needs you yet."
-            PulseLevel.STILL -> if (invites > 0) "Nothing urgent." to "One small thing is in Now, whenever you have a moment."
-                else "Nothing needs you." to (if (next > 0) "$next coming up next. Nothing urgent." else "Go live your life.")
+                ?: if (waitingPeople > 0) "$waitingPeople ${if (waitingPeople == 1) "person is" else "people are"} waiting on you"
+                else "$needsYou ${if (needsYou == 1) "thing needs" else "things need"} you") to
+                (if (mayDenyNeeds) "Nothing needs you yet." else null)
+            PulseLevel.STILL -> when {
+                !allClearAllowed -> "Riyo can't confirm what needs you" to null
+                invites > 0 -> "Nothing urgent." to "One small thing is in Now, whenever you have a moment."
+                else -> "Nothing needs you." to (if (next > 0) "$next coming up next. Nothing urgent." else "Go live your life.")
+            }
         }
         val start = when {
             nowCount > 0 -> HorizonLayer.NOW

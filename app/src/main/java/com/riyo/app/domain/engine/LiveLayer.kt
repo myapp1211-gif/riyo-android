@@ -163,9 +163,20 @@ data class Noticed(
     val title: String,
     val line: String,
     val action: String,
+    /** Invariant 8: provenance and the counts behind it, always shown with the suggestion. */
+    val evidence: String = "",
 )
 
 object Noticing {
+    /** What you did with [list] (the last two weeks): counts only, explicit choices and taps (Decisions 2, 3). */
+    private fun evidence(list: List<RiyoNotification>): String {
+        val opened = list.count { it.reaction == com.riyo.app.domain.model.ShadeReaction.OPENED }
+        val useful = list.count { it.feedback == 1 }
+        val pinned = list.count { it.isPinned }
+        val notImportant = list.count { it.feedback == -1 }
+        return "Inferred from the last two weeks: ${list.size} notifications, $opened opened, $useful marked useful, $pinned pinned, $notImportant not important."
+    }
+
     fun of(
         items: List<RiyoNotification>,
         model: AttentionModel,
@@ -174,7 +185,7 @@ object Noticing {
         now: Long,
     ): Noticed? {
         val recent = items.filter { !it.isDemo && now - it.postedAt <= 14 * 86_400_000L }
-        // People and chats you always get to quickly.
+        // People and chats whose notifications you act on (taps, 👍, Pin): high learned relevance with enough evidence.
         val people = recent.filter { RelevanceModel.senderKey(it) != null && it.event?.type?.isFinancial != true }
             .groupBy { RelevanceModel.senderKey(it)!! }
             .mapNotNull { (k, list) ->
@@ -185,16 +196,19 @@ object Noticing {
                 val scope = if (group != null) RuleScope.CONVERSATION else RuleScope.SENDER
                 val ruled = rules.any { it.scope == scope && it.packageName == n.packageName && it.sender.equals(who, true) }
                 if (!r.high || r.evidence < 5 || ruled || "p:" + com.riyo.app.data.local.IdHash.of(k) in declined) null
-                else Triple(r, n, who to (group != null))
+                else Triple(r, list, who to (group != null))
             }
             .maxByOrNull { it.first.mean * it.first.evidence }
-            ?.let { (_, n, w) ->
+            ?.let { (_, list, w) ->
+                val n = list.maxBy { it.postedAt }
                 val name = PrivacyPresentationPolicy.mask(w.first)
+                val acted = list.count { it.reaction == com.riyo.app.domain.model.ShadeReaction.OPENED || it.feedback == 1 || it.isPinned }
                 Noticed(NoticedKind.ALWAYS_THROUGH, "p:" + com.riyo.app.data.local.IdHash.of(RelevanceModel.senderKey(n)!!), n.packageName, n.appName, w.first, w.second,
-                    "Riyo noticed", "You open $name on ${n.appName} quickly almost every time. Let them always reach you?", "Always let through")
+                    "Riyo noticed", "You opened, kept or marked useful $acted of $name's ${list.size} notifications on ${n.appName}. Let them always reach you?",
+                    "Always let through", evidence(list))
             }
         if (people != null) return people
-        // Apps you never open.
+        // Apps whose notifications you mark not important (low learned relevance with enough evidence).
         return recent.groupBy { it.packageName }
             .filter { (_, list) -> list.size >= 6 && list.none { AttentionPlanner.isSafetyCritical(it) || it.event?.type?.isFinancial == true } }
             .mapNotNull { (pkg, list) ->
@@ -205,9 +219,10 @@ object Noticing {
             .minByOrNull { it.first.mean }
             ?.let { (_, pkg, list) ->
                 val app = list.first().appName
+                val notImportant = list.count { it.feedback == -1 }
                 Noticed(NoticedKind.HOLD_QUIETLY, "a:$pkg", pkg, app, null, false, "Riyo noticed",
-                    "You rarely open notifications from $app (${list.size} in the last two weeks). Hold them quietly? Real updates still come through.",
-                    "Hold quietly")
+                    "You marked $notImportant of $app's ${list.size} notifications not important in the last two weeks. Hold them quietly? Real updates still come through.",
+                    "Hold quietly", evidence(list))
             }
     }
 }

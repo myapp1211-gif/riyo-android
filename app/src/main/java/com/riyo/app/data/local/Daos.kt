@@ -96,6 +96,10 @@ interface NotificationDao {
     @Query("UPDATE notifications SET instanceEnd = :end WHERE id IN (:ids) AND instanceEnd IS NULL")
     suspend fun setInstanceEnd(ids: List<Long>, end: Int)
 
+    /** Rows of this Android notification marked as presented by Riyo's relay (restart recovery, Decision 1). */
+    @Query("SELECT * FROM notifications WHERE sbnKey = :key AND shadeReaction = 7")
+    suspend fun relayedByKey(key: String): List<NotificationEntity>
+
     @Query("SELECT * FROM notifications WHERE packageName = :pkg AND relayState IN (1, 3)")
     suspend fun relayPosted(pkg: String): List<NotificationEntity>
 

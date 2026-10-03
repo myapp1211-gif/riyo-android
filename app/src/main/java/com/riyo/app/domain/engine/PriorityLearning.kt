@@ -27,10 +27,22 @@ data class PrioritySuggestion(
     /** Display name: the person, or the conversation. */
     val name: String,
     val isConversation: Boolean,
+    /** The explicit choices behind it (Invariant 8): 👍, Pin, Not important. */
+    val useful: Int = 0,
+    val pinned: Int = 0,
+    val notUseful: Int = 0,
 ) {
+    /** A fact about what you did, then the question. Never "often" without the numbers behind it. */
     val question: String
-        get() = if (isConversation) "You often act on messages in $name. Treat this conversation as important?"
-        else "You often act on messages from $name. Treat $name as important?"
+        get() {
+            val acted = useful + pinned
+            val times = if (acted == 1) "1 time" else "$acted times"
+            return if (isConversation) "You marked messages in $name useful or pinned them $times. Treat this conversation as important?"
+            else "You marked messages from $name useful or pinned them $times. Treat $name as important?"
+        }
+
+    /** Provenance and evidence, always shown with the question. */
+    val evidence: String get() = "Inferred from your own choices: $useful useful, $pinned pinned, $notUseful not important."
 
     /** What a Yes creates: a Prioritize rule at this scope. */
     val scope: RuleScope get() = if (isConversation) RuleScope.CONVERSATION else RuleScope.SENDER
@@ -62,6 +74,7 @@ object PriorityLearning {
             val hasRule = rules.any {
                 it.action.affectsPriority && it.scope == scope && it.packageName == row.packageName && it.sender.equals(name, ignoreCase = true)
             }
-            if (hasRule) null else PrioritySuggestion(row.packageName, row.appName, row.key, name, isConv)
+            if (hasRule) null else PrioritySuggestion(row.packageName, row.appName, row.key, name, isConv,
+                row.snapshot.useful, row.snapshot.pinned, row.snapshot.notUseful)
         }
 }

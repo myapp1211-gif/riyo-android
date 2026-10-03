@@ -98,6 +98,8 @@ data class HomeUiState(
     val learnedToWait: Int = 0,
     /** Phase 4F: offer the calm summary at these (inferred) hours, until answered. */
     val digestOffer: List<Int>? = null,
+    /** Measured days behind [digestOffer] (0 = default hours, not inferred from you). */
+    val digestBasisDays: Int = 0,
     /** Phase 4H: how high the water stands (0 clear … 1 a lot waiting). */
     val tide: Float = 0f,
     /** Held quietly, drawn as lanterns on the horizon (the real count). */

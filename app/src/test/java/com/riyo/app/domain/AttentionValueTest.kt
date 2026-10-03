@@ -117,7 +117,7 @@ class AttentionValueTest {
         val history = (1..6).map { openedQuickly(wa("Asha", minutesAgo = 200L * it), afterMin = 4) }
         val model = AttentionModel.learn(history, now)
         val s = AttentionValue.score(wa("Asha", 2), now, model)
-        assertEquals("You usually open these within 4 min", s.reason)
+        assertEquals("You usually open these within 4 min (inferred)", s.reason)
         assertEquals(AttentionDecision.NOW, s.decision)
     }
 

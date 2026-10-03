@@ -87,15 +87,44 @@ object IdHash {
 
     fun isHashed(value: String) = value.startsWith("h:")
 
-    /** The salt for this phone: random, kept sealed by [SecretBox] in app-private storage. */
+    private sealed class Salt { class Ok(val bytes: ByteArray) : Salt(); object Unavailable : Salt(); object Lost : Salt() }
+
+    /** Reads the sealed salt through the Keystore. Damaged or unsealable for good = Lost; anything transient = Unavailable. */
+    private fun read(f: File): Salt {
+        val stored = try { f.readText() } catch (t: Throwable) { return Salt.Unavailable }
+        val sealed = runCatching { java.util.Base64.getDecoder().decode(stored.removePrefix("e1:")) }.getOrNull()
+        if (!stored.startsWith("e1:") || sealed == null || sealed.size < 29) return Salt.Lost
+        val plain = try {
+            String(SecretBox.cipher.open(sealed), Charsets.UTF_8)
+        } catch (e: javax.crypto.AEADBadTagException) { return Salt.Lost }
+        catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) { return Salt.Lost }
+        catch (e: java.security.UnrecoverableKeyException) { return Salt.Lost }
+        catch (t: Throwable) { return Salt.Unavailable }
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(plain) }.getOrNull()
+        return if (bytes != null && bytes.size == 32) Salt.Ok(bytes) else Salt.Lost
+    }
+
+    /**
+     * The salt for this phone: random, kept sealed by [SecretBox] in app-private storage, written durably and read back.
+     * Null = unavailable right now (never overwritten). A salt that can never be opened again is replaced, which orphans
+     * the stored hashes (no content is lost); that replacement is recorded ([SALT_RESET]), never silent.
+     */
     fun loadOrCreate(context: Context): ByteArray? {
         val f = File(context.filesDir, SALT_FILE)
-        SecretBox.open(f.takeIf { it.exists() }?.readText())?.let { return java.util.Base64.getDecoder().decode(it) }
+        DurableFiles.discardLeftover(f)
+        if (f.exists()) when (val s = read(f)) {
+            is Salt.Ok -> return s.bytes
+            is Salt.Unavailable -> return null
+            is Salt.Lost -> context.getSharedPreferences(DatabaseStorage.PREFS, Context.MODE_PRIVATE).edit().putLong(SALT_RESET, System.currentTimeMillis()).commit()
+        }
         val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val sealed = SecretBox.seal(java.util.Base64.getEncoder().encodeToString(fresh)) ?: return null
-        f.writeText(sealed)
-        return fresh
+        runCatching { DurableFiles.write(f, sealed.toByteArray(Charsets.UTF_8)) }.getOrElse { return null }
+        return (read(f) as? Salt.Ok)?.bytes?.takeIf { it.contentEquals(fresh) }
     }
+
+    /** When the salt had to be replaced (hashes orphaned), or 0. */
+    const val SALT_RESET = "salt_reset_at"
 
     const val SALT_FILE = "riyo_id_salt"
 }

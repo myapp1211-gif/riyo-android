@@ -46,7 +46,7 @@ class PrioritySuggestionTest {
         val suggestions = f.repo.observePrioritySuggestions().first()
         val conv = suggestions.single { it.isConversation }
         assertEquals("Sales Team", conv.name)
-        assertEquals("You often act on messages in Sales Team. Treat this conversation as important?", conv.question)
+        assertEquals("You marked messages in Sales Team useful or pinned them 3 times. Treat this conversation as important?", conv.question)
         // Nothing became a rule on its own.
         assertTrue(f.rules().isEmpty())
     }

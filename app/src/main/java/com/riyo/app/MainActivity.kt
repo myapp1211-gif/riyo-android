@@ -54,16 +54,30 @@ class MainActivity : ComponentActivity() {
  * your data unencrypted, and nothing is captured until this is resolved.
  */
 @androidx.compose.runtime.Composable
-private fun StorageErrorScreen(reason: String, onRetry: () -> Unit) {
+private fun StorageErrorScreen(problem: StorageProblem, onRetry: () -> Unit) {
     val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    val (headline, advice) = storageWords(problem.kind)
     androidx.compose.foundation.layout.Column(
         androidx.compose.ui.Modifier.fillMaxSize().background(c.background).padding(24.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        androidx.compose.material3.Text("Riyo can't open its encrypted storage", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-        androidx.compose.material3.Text("$reason Riyo keeps your data encrypted and won't run without it, so it isn't reading notifications right now. " +
-            "Unlocking your phone and trying again usually helps.",
+        androidx.compose.material3.Text(headline, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        androidx.compose.material3.Text("${problem.message} Riyo won't use your data unencrypted, so it isn't reading notifications right now. $advice",
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = androidx.compose.ui.Modifier.padding(top = 12.dp))
         androidx.compose.material3.TextButton(onClick = onRetry, modifier = androidx.compose.ui.Modifier.padding(top = 12.dp)) { androidx.compose.material3.Text("Try again", color = c.teal) }
     }
+}
+
+/** Contract v4 Decision 7: say what is true about the user's data for each storage state. */
+internal fun storageWords(kind: com.riyo.app.data.local.StorageFailure): Pair<String, String> = when (kind) {
+    com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING ->
+        "Riyo hasn't encrypted your data yet" to "Unlocking your phone and trying again usually helps."
+    com.riyo.app.data.local.StorageFailure.CONVERSION_FAILED ->
+        "Riyo couldn't encrypt your data" to "Your data is safe and unchanged on this phone. Try again later."
+    com.riyo.app.data.local.StorageFailure.CONVERSION_INTERRUPTED ->
+        "Riyo was interrupted while encrypting your data" to "Every copy was kept. Riyo won't open anything until it can finish safely."
+    com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE ->
+        "Riyo can't open its encrypted storage right now" to "Unlocking your phone and trying again usually helps."
+    com.riyo.app.data.local.StorageFailure.INSUFFICIENT_STORAGE ->
+        "Riyo needs more free space" to "Free up some space on your phone, then try again."
 }

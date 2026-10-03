@@ -43,7 +43,8 @@ class EncryptedConversionDeviceTest {
 
     @Before fun clean() {
         check(NAME != RiyoDatabase.NAME && KEY != DatabaseStorage.KEY_FILE) { "this test must never touch the app's own files" }
-        all().forEach { it.delete() }; File(context.filesDir, KEY).delete()
+        all().forEach { it.delete() }; File(context.filesDir, KEY).delete(); File(context.filesDir, "$KEY.tmp").delete()
+        context.getSharedPreferences(DatabaseStorage.PREFS, 0).edit().clear().commit()
     }
     @After fun tidy() = clean()
 
@@ -121,6 +122,89 @@ class EncryptedConversionDeviceTest {
         val again = DatabaseStorage(context, MemoryCipher(), SqlCipherConverter, name = NAME, keyFileName = KEY).open()
         assertTrue(again is DatabaseStorage.Opened.Ready)
         assertTrue("the same key", pass.contentEquals((again as DatabaseStorage.Opened.Ready).passphrase))
+    }
+
+    // ------------------------------------------------------------ Phase 1 gate A: failure branches with REAL SQLCipher
+
+    private fun storage() = DatabaseStorage(context, MemoryCipher(), SqlCipherConverter, name = NAME, keyFileName = KEY)
+    private val keyFile get() = File(context.filesDir, KEY)
+    private val prefs get() = context.getSharedPreferences(DatabaseStorage.PREFS, 0)
+
+    /** A real encrypted database (converted by the app's own path), returning its passphrase. */
+    private fun convertedOnce(): String {
+        plaintextV16WithWal()
+        return String((storage().open() as DatabaseStorage.Opened.Ready).passphrase)
+    }
+
+    @Test fun gateA2_sqliteSequenceIsPreserved() {
+        System.loadLibrary("sqlcipher")
+        helper.createDatabase(NAME, 16).use { d ->
+            d.execSQL("CREATE TABLE seq_probe (id INTEGER PRIMARY KEY AUTOINCREMENT, x TEXT)")
+            repeat(5) { d.execSQL("INSERT INTO seq_probe (x) VALUES ('a')") }
+            d.execSQL("DELETE FROM seq_probe")                                  // rows gone, the counter stays at 5
+        }
+        val pass = String((storage().open() as DatabaseStorage.Opened.Ready).passphrase)
+        val census = SqlCipherConverter.verify(db, pass)
+        assertEquals(5L, census.sequences["seq_probe"])
+    }
+
+    @Test fun gateA3_truncatedKey_plaintextDb_isKeptAndConverted() {
+        val (behavior, _) = plaintextV16WithWal()
+        keyFile.writeBytes(ByteArray(10) { 1 })
+        val r = storage().open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals(behavior, SqlCipherConverter.verify(db, String((r as DatabaseStorage.Opened.Ready).passphrase)).rows["behavior"])
+        assertEquals("no loss reported", 0L, prefs.getLong("data_lost_at", 0L))
+    }
+
+    @Test fun gateA4_truncatedKey_encryptedDb_startsCleanAndSaysSo_noCrash() {
+        convertedOnce()
+        keyFile.writeBytes(ByteArray(10) { 1 })
+        val r = storage().open()
+        assertTrue(r is DatabaseStorage.Opened.Ready)
+        assertTrue("disclosed", prefs.getLong("data_lost_at", 0L) > 0)
+        prefs.edit().clear().commit()
+    }
+
+    @Test fun gateA5_missingKey_encryptedDb_neverOpenedWithANewKey() {
+        convertedOnce()
+        keyFile.delete()
+        val r = storage().open()
+        assertTrue(r is DatabaseStorage.Opened.Ready)
+        assertTrue("disclosed as lost", prefs.getLong("data_lost_at", 0L) > 0)
+        prefs.edit().clear().commit()
+    }
+
+    /** Wrong key with the REAL library: an explicit state, the file untouched (SQLCipher's handler must not delete it). */
+    @Test fun gateA6_wrongKey_isUnavailable_andNothingIsDeleted() {
+        convertedOnce()
+        val before = db.readBytes()
+        keyFile.writeBytes(MemoryCipher().seal("0".repeat(64).toByteArray()))  // a valid key that is not this database's
+        val r = storage().open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Failed && r.kind == com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE)
+        assertTrue("the encrypted database is untouched", before.contentEquals(db.readBytes()))
+    }
+
+    @Test fun gateA7_interruptedDuringExport_leftoversDiscarded_retryConverts() {
+        val (behavior, _) = plaintextV16WithWal()
+        File(db.path + ".source").writeText("partial snapshot"); File(db.path + ".convert").writeBytes(ByteArray(4096) { 7 })
+        val r = storage().open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals(behavior, SqlCipherConverter.verify(db, String((r as DatabaseStorage.Opened.Ready).passphrase)).rows["behavior"])
+        listOf(".source", ".convert").forEach { assertFalse(it, File(db.path + it).exists()) }
+    }
+
+    @Test fun gateA8_interruptedDuringSwap_isFinishedOrUndone_deterministically() {
+        val (behavior, _) = plaintextV16WithWal()
+        // Build the state "original set aside, checked encrypted copy written, not yet moved in" with the real library.
+        val pass = String((storage().open() as DatabaseStorage.Opened.Ready).passphrase)
+        File(db.path).renameTo(File(db.path + ".convert"))                 // the encrypted DB back to its working name
+        helper.createDatabase("$NAME.previous", 16).close()                  // a plaintext original set aside
+        assertTrue(DatabaseStorage.isPlaintextSqlite(File(db.path + ".previous")))
+        val r = storage().open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertFalse(File(db.path + ".previous").exists()); assertFalse(File(db.path + ".convert").exists())
+        assertEquals("the checked copy was moved in", behavior, SqlCipherConverter.verify(db, pass).rows["behavior"])
     }
 
     companion object {

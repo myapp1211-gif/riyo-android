@@ -85,6 +85,16 @@ object Visibility {
         "Riyo couldn't see notifications between ${time(p.start)} and ${time(p.end ?: p.start)}. Items cleared during this time may be missing."
 
     /** What Home says instead of the all-clear when Riyo is not observing (Decision 9). */
+    /**
+     * The all-clear ("nothing needs you") is a claim about visibility: allowed only while Riyo observes now, storage is
+     * healthy, and no recent unobserved interval is still unresolved (the user has not seen or dismissed its notice).
+     */
+    fun allClear(state: VisibilityState, unresolvedGap: BlindPeriod?, storageOk: Boolean = true): Boolean =
+        state.allClearAllowed && unresolvedGap == null && storageOk
+
+    /** Recovered from a blind period, with nothing else to say: what Home says instead of an all-clear. */
+    val RECOVERED: Pair<String, String> = "Riyo couldn't see your notifications for a while" to "Anything that arrived then may be missing here."
+
     fun headline(state: VisibilityState): Pair<String, String>? = when (state) {
         VisibilityState.OBSERVING -> null
         VisibilityState.PAUSED -> "Paused" to "Riyo isn't reading new notifications until you resume."

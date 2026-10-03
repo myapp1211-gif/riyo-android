@@ -11,18 +11,37 @@ import java.time.ZoneId
  * same few counts, never content, so they are safe on a home screen or a lock screen.
  */
 
+/**
+ * Whether an out-of-app surface may say "All clear" (Contract v4 Decision 9, Invariant 1): only when Riyo observes now,
+ * storage is healthy and no unobserved interval is unresolved. Otherwise [title] and [line] say what is true instead.
+ * The default is UNKNOWN: no surface gets an all-clear by forgetting to ask.
+ */
+data class GlanceHealth(val allClear: Boolean, val title: String? = null, val line: String? = null) {
+    companion object {
+        val UNKNOWN = GlanceHealth(false, "Checking Riyo's connection", "Riyo hasn't confirmed it can see your notifications.")
+        fun of(state: VisibilityState, unresolvedGap: BlindPeriod?, storageProblem: Pair<String, String>?): GlanceHealth = when {
+            storageProblem != null -> GlanceHealth(false, storageProblem.first, storageProblem.second)
+            Visibility.allClear(state, unresolvedGap) -> GlanceHealth(true)
+            Visibility.headline(state) != null -> Visibility.headline(state)!!.let { (t, l) -> GlanceHealth(false, t, l) }
+            else -> GlanceHealth(false, Visibility.RECOVERED.first, Visibility.RECOVERED.second)
+        }
+    }
+}
+
 data class GlanceSummary(
     val needYou: Int,
     val waiting: Int,
     val dueToday: Int,
     val held: Int,
     val live: Int,
+    val health: GlanceHealth = GlanceHealth.UNKNOWN,
 ) {
-    val quiet: Boolean get() = needYou == 0
+    /** Nothing needs you AND Riyo can vouch for that. */
+    val quiet: Boolean get() = needYou == 0 && health.allClear
 
-    /** "All clear" / "1 thing needs you" / "3 things need you". */
+    /** "All clear" (only when [health] allows it) / "1 thing needs you" / "3 things need you" / what Riyo can't see. */
     val title: String get() = when (needYou) {
-        0 -> "All clear"
+        0 -> if (health.allClear) "All clear" else health.title ?: GlanceHealth.UNKNOWN.title!!
         1 -> "1 thing needs you"
         else -> "$needYou things need you"
     }
@@ -33,13 +52,14 @@ data class GlanceSummary(
         if (live > 0) (if (live == 1) "1 thing on its way" else "$live things on their way") else null,
         if (waiting > 0) "$waiting can wait" else null,
         if (held > 0) "$held held quietly" else null,
-    ).joinToString(" · ").ifEmpty { "Nothing new. No need to check." }
+    ).joinToString(" · ").ifEmpty { if (health.allClear) "Nothing new. No need to check." else health.line ?: GlanceHealth.UNKNOWN.line!! }
 
     /** A summary is worth a notification only when there is something to say. */
     val worthSaying: Boolean get() = needYou > 0 || dueToday > 0 || waiting > 0
 
     companion object {
-        fun of(items: List<RiyoNotification>, now: Long, mode: ModeContext = ModeContext.NORMAL, zone: ZoneId = ZoneId.systemDefault()): GlanceSummary {
+        fun of(items: List<RiyoNotification>, now: Long, mode: ModeContext = ModeContext.NORMAL, zone: ZoneId = ZoneId.systemDefault(),
+               health: GlanceHealth = GlanceHealth.UNKNOWN): GlanceSummary {
             val plan = AttentionPlanner.planWithGuard(items, now, zone, mode)
             val needYou = plan[AttentionBucket.NOW].size
             val waiting = plan[AttentionBucket.TODAY].size + plan[AttentionBucket.LATER].size
@@ -48,7 +68,7 @@ data class GlanceSummary(
             } + plan.heldBack.size
             val up = ComingUp.of(items, now, zone)
             return GlanceSummary(needYou, waiting, up.count { it.overdue || it.whenLine == "Today" }, held,
-                LiveEvents.of(items, now).count { !it.done })
+                LiveEvents.of(items, now).count { !it.done }, health)
         }
     }
 }
@@ -67,6 +87,18 @@ object DigestTimes {
         val avg = (0 until 24).map { h -> recent.sumOf { it.hourUnlocks[h] }.toDouble() / recent.size }
         fun peak(range: IntRange, fallback: Int) = range.maxByOrNull { avg[it] }?.takeIf { avg[it] >= 1.0 } ?: fallback
         return listOf(peak(11..15, 13), peak(18..21, 20))
+    }
+
+    /**
+     * Invariant 8: how many measured days [infer] used, or 0 when the hours are Riyo's defaults (too little data, or no
+     * clear peak). Only a non-zero basis may be described as "when you usually pick up your phone".
+     */
+    fun inferredDays(rollups: List<DayRollup>): Int {
+        val recent = rollups.sortedByDescending { it.day }.take(14).filter { it.hourUnlocks.size == 24 }
+        if (recent.size < 4) return 0
+        val avg = (0 until 24).map { h -> recent.sumOf { it.hourUnlocks[h] }.toDouble() / recent.size }
+        val bothMeasured = listOf(11..15, 18..21).all { r -> r.any { avg[it] >= 1.0 } }
+        return if (bothMeasured) recent.size else 0
     }
 
     fun label(hours: List<Int>): String = hours.joinToString(" and ") { h ->

@@ -62,6 +62,19 @@ data class FlowBand(val zone: FlowZone, val objects: List<FlowObject>) {
 }
 
 object HomeFlow {
+    /**
+     * THE definition of "needs you" on Home (Contract v4 Invariant 1): the objects the flow marks [FlowObject.needsYou].
+     * The horizon's words and the band labels both read this count; nothing else decides it.
+     */
+    fun needsYou(bands: List<FlowBand>): Int = bands.sumOf { b -> b.objects.count { it.needsYou } }
+
+    /** A band's label: "Needs you now" only when something in it needs you. */
+    fun hint(band: FlowBand): String = when (band.zone) {
+        FlowZone.NOW -> if (band.objects.any { it.needsYou }) "Needs you now" else "Now"
+        FlowZone.NEXT -> "Coming up"
+        FlowZone.LATER -> "Further ahead"
+    }
+
     /** At most this many primary objects per zone; the rest are "+N more". */
     const val CAP = 3
     private const val DAY = 86_400_000L

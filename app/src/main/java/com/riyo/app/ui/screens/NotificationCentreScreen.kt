@@ -146,13 +146,13 @@ fun NotificationCentreScreen(nav: Nav) {
         if (suggestionCount > 0) item(key = "suggestions-label") { SrioLabel("Suggestions", "$suggestionCount") }
         prioritySuggestions.forEach { p ->
             item(key = "learned-priority-${p.packageName}|${p.key}") {
-                SuggestionCompact(p.question, p.appName, "Yes", onAccept = { learning.acceptPriority(p) }, onDecline = { learning.declinePriority(p) })
+                SuggestionCompact(p.question, p.appName, "Yes", onAccept = { learning.acceptPriority(p) }, onDecline = { learning.declinePriority(p) }, provenance = p.evidence)
             }
         }
         moveSuggestions.forEach { m ->
             item(key = "learned-move-${m.packageName}|${m.toSpaceId}") {
                 SuggestionCompact(m.question, "Riyo noticed you keep moving these. Nothing changes unless you say so.", "Always do this",
-                    onAccept = { learning.accept(m) }, onDecline = { learning.decline(m) })
+                    onAccept = { learning.accept(m) }, onDecline = { learning.decline(m) }, provenance = "From your own moves on this phone. Nothing changes unless you say so.")
             }
         }
         if (priorityOffer) item(key = "priority-offer") {
@@ -176,10 +176,10 @@ fun NotificationCentreScreen(nav: Nav) {
         }
         homeUi.noticed?.let { n ->
             item(key = "noticed-${n.key}") {
-                SuggestionCompact(n.title, n.line, n.action, onAccept = {
+                SuggestionCompact(n.line, n.title, n.action, onAccept = {
                     home.acceptNoticed(n)
                     say(if (n.kind == com.riyo.app.domain.engine.NoticedKind.ALWAYS_THROUGH) "Done. They'll always reach you" else "Done. ${n.appName} will be held quietly") { home.undoNoticed(n) }
-                }, onDecline = { home.declineNoticed(n) })
+                }, onDecline = { home.declineNoticed(n) }, provenance = n.evidence)
             }
         }
         if (homeUi.noticed == null) homeUi.digestOffer?.let { hours ->
@@ -188,7 +188,7 @@ fun NotificationCentreScreen(nav: Nav) {
                 DigestOfferCard(hours, onTurnOn = {
                     home.enableDigest(hours)
                     say(if (canPost()) "Calm summary on: ${com.riyo.app.domain.engine.DigestTimes.label(hours)}" else "Calm summary on. Allow Riyo's notifications in Permissions to receive it")
-                }, onNotNow = { home.declineDigest() })
+                }, onNotNow = { home.declineDigest() }, basisDays = homeUi.digestBasisDays)
             }
         }
 

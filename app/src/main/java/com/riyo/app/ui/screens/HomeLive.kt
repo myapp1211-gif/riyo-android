@@ -128,7 +128,7 @@ internal fun rememberCanPost(): () -> Boolean {
 
 /** "A calm summary instead of checking?" at the times the user already picks up the phone. */
 @Composable
-internal fun DigestOfferCard(hours: List<Int>, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
+internal fun DigestOfferCard(hours: List<Int>, onTurnOn: () -> Unit, onNotNow: () -> Unit, basisDays: Int = 0) {
     val c = RiyoTheme.colors
     RiyoSurface(color = c.sandContainer) {
         Row(verticalAlignment = Alignment.Top) {
@@ -136,7 +136,10 @@ internal fun DigestOfferCard(hours: List<Int>, onTurnOn: () -> Unit, onNotNow: (
             Spacer(Modifier.width(RiyoSpacing.s))
             Column(Modifier.weight(1f)) {
                 Text("A calm summary instead of checking?", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                Text("Riyo can tell you what needs you at ${com.riyo.app.domain.engine.DigestTimes.label(hours)}, when you usually pick up your phone anyway. " +
+                // Invariant 8: "when you usually pick up your phone" only when that was measured; otherwise they are defaults.
+                val why = if (basisDays > 0) ", the hours you unlocked your phone most over your last $basisDays measured days (inferred; it can be wrong). "
+                    else ". These are Riyo's default times: it doesn't know your routine yet. "
+                Text("Riyo can tell you what needs you at ${com.riyo.app.domain.engine.DigestTimes.label(hours)}$why" +
                     "Silent, counts only, and only when there's something to say.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 Row {

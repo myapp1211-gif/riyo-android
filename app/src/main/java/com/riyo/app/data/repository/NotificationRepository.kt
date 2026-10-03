@@ -450,7 +450,26 @@ class NotificationRepository(
     suspend fun hasRelayWaiting(now: Long = System.currentTimeMillis()): Boolean =
         dao.countWithReaction(ShadeReaction.RELAYED_BY_RIYO.ordinal, now - 2 * DAY) > 0
 
-    /** Keys of relayed items Android still shows (Riyo stopped between posting and cancelling, §4): cancel them now. */
+    /** What to do after a restart with originals that were marked relayed: clear these keys; these rows were restored. */
+    data class RelayRecovery(val clear: List<String>, val restored: List<Long>)
+
+    /**
+     * Contract v4 Decision 1, after Riyo stopped between marking, posting and confirming a relay: an original Android
+     * still shows may be cleared only if a relay that carries that exact item is showing now ([presentedIds], read from
+     * Riyo's own active notifications). Otherwise nothing presents it, so it is put back: the original stays.
+     */
+    suspend fun relayRecovery(shadeKeys: Collection<String>, presentedIds: Set<Long>): RelayRecovery {
+        val clear = ArrayList<String>(); val restored = ArrayList<Long>()
+        for (k in shadeKeys) {
+            val ids = dao.relayedByKey(k).map { it.id }
+            if (ids.isEmpty()) continue
+            if (ids.any { it in presentedIds }) clear += k
+            else { unmarkRelayed(ids); restored += ids }
+        }
+        return RelayRecovery(clear, restored)
+    }
+
+    /** Keys Android still shows whose latest row is marked relayed (diagnostics; recovery uses [relayRecovery]). */
     suspend fun relayedStillShowing(keys: Collection<String>): List<String> =
         keys.filter { k -> dao.latestByKey(k)?.let { it.shadeReaction == ShadeReaction.RELAYED_BY_RIYO.ordinal } == true }
 
@@ -519,6 +538,17 @@ class NotificationRepository(
         (raw.title + "\u0000" + raw.text + (raw.messageAt?.let { "\u0000$it" } ?: "")).hashCode()
 
     // ---------------------------------------------------------------- user actions
+
+    /**
+     * Invariant 8: the evidence behind a learned ranking, in the user's own choices ("You opened 2 and marked 5 not
+     * useful."). Null when Riyo has none to show. Person or chat first, then the app.
+     */
+    suspend fun learningEvidence(id: Long): String? {
+        val e = dao.getById(id) ?: return null
+        val rows = listOfNotNull(e.convKey()?.let { behaviorDao.get(e.packageName, it) }, e.sender?.let { behaviorDao.get(e.packageName, it) }, behaviorDao.get(e.packageName, ""))
+        val b = rows.map { it.toSnapshot() }.firstOrNull { it.opened + it.useful + it.pinned + it.notUseful > 0 } ?: return null
+        return com.riyo.app.domain.engine.LearningExplainer.describe(b)
+    }
 
     /** One stored notification (for the listener's Phase 3C hold check). */
     suspend fun get(id: Long): RiyoNotification? = dao.getById(id)?.toDomain()

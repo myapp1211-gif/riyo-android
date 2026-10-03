@@ -27,9 +27,21 @@ class VisibilityRepository(
 
     suspend fun lastAliveAt(): Long? = dao.liveness()?.lastAliveAt
 
-    /** A sign of life from the listener (connected and running). */
-    suspend fun alive(now: Long = System.currentTimeMillis()) = lock.withLock {
+    /**
+     * A sign of life from the listener while bound (its heartbeat, or a notification callback). If the previous sign of
+     * life is older than [Visibility.ALIVE_STALE_MS], Riyo had no evidence in between: that interval is recorded as an
+     * UNEXPLAINED unobserved period (an OEM freeze, the process starved, anything Android did not report) and goes
+     * through the normal 10/30-minute ladder. It is never treated as healthy, and it never claims notifications were
+     * lost: it says Riyo could not see. Returns the recorded period, or null.
+     */
+    suspend fun alive(now: Long = System.currentTimeMillis()): BlindPeriod? = lock.withLock {
+        val previous = dao.liveness()
+        val recorded = previous?.takeIf { dao.openPeriod() == null && now - it.lastAliveAt > Visibility.ALIVE_STALE_MS }?.let { p ->
+            val gap = BlindPeriodEntity(start = p.lastAliveAt, end = now, reason = REASON_UNEXPLAINED)
+            gap.copy(id = dao.insertPeriod(gap))
+        }
         dao.setLiveness(LivenessEntity(lastAliveAt = now, connected = true, updatedAt = now))
+        recorded?.let { trustLocked(it, now) }?.toDomain()
     }
 
     /**
@@ -85,5 +97,7 @@ class VisibilityRepository(
     companion object {
         const val REASON_DISCONNECTED = "DISCONNECTED"
         const val REASON_UNOBSERVED = "UNOBSERVED"
+        /** No evidence of life for longer than [Visibility.ALIVE_STALE_MS] while Android reported the listener bound. */
+        const val REASON_UNEXPLAINED = "UNEXPLAINED"
     }
 }

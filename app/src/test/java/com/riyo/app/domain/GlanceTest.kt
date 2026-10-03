@@ -38,7 +38,8 @@ class GlanceTest {
     }
 
     @Test fun nothingToSayMeansNoNotification() {
-        val s = GlanceSummary.of(listOf(note(level = PriorityLevel.NOISE, title = "Promo", text = "x")), now, zone = zone)
+        val s = GlanceSummary.of(listOf(note(level = PriorityLevel.NOISE, title = "Promo", text = "x")), now, zone = zone,
+            health = com.riyo.app.domain.engine.GlanceHealth.of(com.riyo.app.domain.engine.VisibilityState.OBSERVING, null, null))
         assertEquals("All clear", s.title)
         assertFalse(s.worthSaying)
     }

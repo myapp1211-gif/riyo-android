@@ -6,7 +6,12 @@ import java.io.File
  * What a database holds, for checking a conversion: its schema version and the row count of every table.
  * Counts only, never content.
  */
-data class DatabaseCensus(val userVersion: Int, val rows: Map<String, Long>)
+data class DatabaseCensus(
+    val userVersion: Int,
+    val rows: Map<String, Long>,
+    /** AUTOINCREMENT counters (`sqlite_sequence`), so a converted database never reuses an id. */
+    val sequences: Map<String, Long> = emptyMap(),
+)
 
 /**
  * Turns a plaintext SQLite database into an encrypted one (Contract v4 Decision 7). The only code that touches SQLCipher;
@@ -18,10 +23,19 @@ interface DatabaseConverter {
 
     /** Opens [target] on its own with [passphrase] and checks it: SQLCipher's page check and SQLite's integrity check. Throws on failure. */
     fun verify(target: File, passphrase: String): DatabaseCensus
+
+    /** Can [passphrase] open [target]? A light check for every start (schema readable). Throws if not; never deletes anything. */
+    fun probe(target: File, passphrase: String) { verify(target, passphrase) }
 }
 
 /** SQLCipher, as the app uses it. */
 object SqlCipherConverter : DatabaseConverter {
+    /**
+     * Explicit: a database SQLCipher can't read (wrong key, damaged file) is reported, never deleted. SQLCipher's own
+     * default handler also returns early when a codec is present, but Riyo does not rely on that.
+     */
+    private val keepFiles = net.zetetic.database.DatabaseErrorHandler { }
+
     /**
      * The plaintext source is opened read-write AND create-if-necessary. SQLite gives every ATTACHed database the main
      * connection's open flags, so without CREATE the encrypted target (a new file) can't be created: SQLITE_CANTOPEN (14),
@@ -34,7 +48,7 @@ object SqlCipherConverter : DatabaseConverter {
         System.loadLibrary("sqlcipher")
         require(source.exists()) { "no source database" }
         require(!target.exists()) { "the conversion target already exists" }
-        val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(source.path, "", null, SOURCE_FLAGS, null, null)
+        val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(source.path, "", null, SOURCE_FLAGS, keepFiles, null)
         try {
             val census = census(db, "main")
             require(passphrase.all { it.isLetterOrDigit() }) { "unexpected passphrase format" }
@@ -57,7 +71,7 @@ object SqlCipherConverter : DatabaseConverter {
     override fun verify(target: File, passphrase: String): DatabaseCensus {
         System.loadLibrary("sqlcipher")
         val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
-            target.path, passphrase, null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY, null, null,
+            target.path, passphrase, null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY, keepFiles, null,
         )
         try {
             // Any row from cipher_integrity_check is a page that failed its HMAC.
@@ -69,11 +83,21 @@ object SqlCipherConverter : DatabaseConverter {
         }
     }
 
+    override fun probe(target: File, passphrase: String) {
+        System.loadLibrary("sqlcipher")
+        net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            target.path, passphrase, null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY, keepFiles, null,
+        ).use { db -> db.rawQuery("SELECT COUNT(*) FROM sqlite_master", null).use { it.moveToFirst() } }
+    }
+
     private fun census(db: net.zetetic.database.sqlcipher.SQLiteDatabase, schema: String): DatabaseCensus {
         val version = db.rawQuery("PRAGMA $schema.user_version", null).use { c -> c.moveToFirst(); c.getInt(0) }
         val tables = db.rawQuery("SELECT name FROM $schema.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name", null)
             .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
         val rows = tables.associateWith { t -> db.rawQuery("SELECT COUNT(*) FROM $schema.\"$t\"", null).use { c -> c.moveToFirst(); c.getLong(0) } }
-        return DatabaseCensus(version, rows)
+        val hasSequence = db.rawQuery("SELECT COUNT(*) FROM $schema.sqlite_master WHERE name = 'sqlite_sequence'", null).use { c -> c.moveToFirst(); c.getInt(0) > 0 }
+        val sequences = if (!hasSequence) emptyMap() else db.rawQuery("SELECT name, seq FROM $schema.sqlite_sequence ORDER BY name", null)
+            .use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) } }
+        return DatabaseCensus(version, rows, sequences)
     }
 }

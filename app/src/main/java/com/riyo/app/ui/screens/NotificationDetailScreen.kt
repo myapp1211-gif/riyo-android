@@ -82,6 +82,7 @@ fun NotificationDetailScreen(nav: Nav) {
     val n by vm.notification.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
     val spaceRule by vm.spaceRule.collectAsStateWithLifecycle()
+    val learningEvidence by vm.learningEvidence.collectAsStateWithLifecycle()
     val suggestion by vm.spaceSuggestion.collectAsStateWithLifecycle()
     val prioritySuggestion by vm.prioritySuggestion.collectAsStateWithLifecycle()
     val thread by vm.thread.collectAsStateWithLifecycle()
@@ -187,6 +188,12 @@ fun NotificationDetailScreen(nav: Nav) {
                         Spacer(Modifier.width(10.dp))
                         Text(r, style = MaterialTheme.typography.bodyLarge)
                     }
+                }
+                // Invariant 8: a learned reason is an inference about you: say where it comes from.
+                if (com.riyo.app.domain.model.Reason.LEARNED_UP in note.reasonCodes || com.riyo.app.domain.model.Reason.LEARNED_DOWN in note.reasonCodes) {
+                    Text("Inferred from your earlier choices on this phone, not something you told Riyo. " +
+                        (learningEvidence ?: "Riyo can't show the evidence for this right now."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

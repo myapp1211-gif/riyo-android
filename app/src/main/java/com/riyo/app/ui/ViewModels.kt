@@ -171,7 +171,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             loaded = true,
             greeting = greeting(),
             userName = prefs.userName,
-            snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders),
+            snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders,
+                billLinks = { raw -> prefs.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }),
             processingEnabled = prefs.processingEnabled,
             captureLocked = prefs.captureLocked,
             now = now,
@@ -200,7 +201,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now, prefs.learningResetAt),
             moment = com.riyo.app.domain.engine.Moment(s.mode),
             lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone,
-            snoozed = s.reminders.filterValues { it.kind == com.riyo.app.domain.model.ReminderKind.SNOOZE && !it.isDue(s.now) }.keys).let { u ->
+            snoozed = s.reminders.filterValues { it.kind == com.riyo.app.domain.model.ReminderKind.SNOOZE && !it.isDue(s.now) }.keys,
+            billLinks = { raw -> prefs.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }).let { u ->
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
                 val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
                 if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u
@@ -309,6 +311,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun declineNoticed(n: com.riyo.app.domain.engine.Noticed) = viewModelScope.launch { c.settings.declineNoticed(n.key) }
     fun declineNoticedKey(key: String) = viewModelScope.launch { c.settings.declineNoticed(key) }
+    /** "Same bill?" answered: remembered (hashed) for alerts with the same signatures. Teaches nothing about importance. */
+    fun answerBill(q: com.riyo.app.domain.engine.Obligations.Question, same: Boolean) = viewModelScope.launch { c.settings.linkBills(q.pairKey, same) }
 
     /** The chat app Riyo would offer to keep in Riyo only (busiest, not yet chosen or declined), when usage access allows it. */
     val riyoOnlyOffer = MutableStateFlow<Pair<String, String>?>(null)
@@ -322,7 +326,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** How many suggestions wait in the Riyo Centre (offers and "Riyo noticed"): they never appear in Home's flow. */
     val suggestionCount: StateFlow<Int> = combine(priorityOffer, riyoOnlyOffer, c.settings.settings, ui) { p, r, s, u ->
-        listOf(p, r != null, !s.autoClearNoise && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null).count { it }
+        listOf(p, r != null, !s.autoClearNoise && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null, u.billQuestion != null).count { it }
     }.catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
 
     /** Home's signal line: received, surfaced and kept quietly in the last 24 hours (the same window as Spio). */

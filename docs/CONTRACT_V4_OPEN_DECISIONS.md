@@ -63,9 +63,8 @@ entry per obligation, honours active snoozes, carries the window. `HomeFlow`: T-
 Tests: `Od1ObligationTest` (A–P, Home placement, no row changes).
 
 **Interpretations made in implementing (for review):**
-- *Same obligation* = same event type, same app and same counterparty (when the text names one). Two concurrent
-  obligations of the same type from the same app with no counterparty (for example two EMIs from one bank) are treated
-  as one; the newest wins.
+- ~~*Same obligation* = same event type, same app and same counterparty.~~ Superseded the same day by **PD-4** below
+  (one bill across apps, cross-verified).
 - *Closed* applies to the due date it was closed for: a later update with the same due day stays closed; a new due date
   (the next cycle, or a moved deadline after payment) is a new occurrence and can surface.
 - An update to an obligation whose earlier notification already ended by the lifecycle (for example a bill without a
@@ -123,3 +122,26 @@ until it finishes. Tests: `SetupReconcileTest` (a–f plus the Home gate); all 7
 
 **Still deferred by product (2026-10-04):** OD-1 stays open. The storage decisions (salt-reset disclosure, failure
 wording, retry policy, plaintext lifetime) are not decided; the owner will review them one by one.
+
+### PD-4 — One bill, many apps (approved 2026-10-04)
+
+**Owner's direction:** "a credit card bill alert from PhonePe, Paytm, the bank (IDFC) and Amazon Pay … cross-verify last
+four digits, card name, amount, date; just give one alert; when in doubt ask the user to confirm, to learn."
+
+**Rule (implemented in 0.35.0, `Obligations.match` / `Obligations.Index`):** alerts about dated payment obligations are
+compared on what their own text says: card or account last 4 digits, issuer (IDFC, HDFC, SBI…), amount, due date.
+- **SAME:** the same last digits; or the same issuer and the same due date (amounts may differ: total vs minimum due);
+  or the same app's own updates (a biller or bank app; for apps that announce many people's bills, such as PhonePe,
+  Paytm, Amazon, Google Pay or CRED, only when the date or the amount agrees).
+- **DIFFERENT (never merged):** different last digits; different issuers; different bill types without matching digits.
+  Merges are checked group-wide, so a chain of alerts can never join two cards.
+- **UNSURE:** the same issuer on different dates; the same amount and date without names; an aggregator's two bills
+  with different amounts and dates. They stay **apart** and Riyo asks once in the Centre, "Same bill?", showing the
+  evidence ("Inferred from the two alerts' text: the same due date, the same amount. Riyo can't be sure, so it asks.").
+  "Same bill" / "Different" is remembered for alerts with the same signatures (type, app, issuer, digits, title), stored
+  only as a hash, sealed, expiring after 180 days untouched, and forgotten by Reset learning. It teaches nothing about
+  importance.
+- **What the user sees:** one entry per real bill on Home and in Coming up (the latest alert speaks for it) with "Also in
+  PhonePe, Paytm…"; completing or snoozing it in any app applies to the whole obligation; OD-1 timing applies to it.
+- The apps' own notifications stay in Android's shade (money alerts are protected from tidying by design).
+**Tests:** `BillAcrossAppsTest` (10), `StoragePrivacyTest.billAnswers_storedHashedAndSealed_forgottenOnReset`.

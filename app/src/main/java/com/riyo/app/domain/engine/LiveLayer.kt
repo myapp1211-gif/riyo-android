@@ -97,6 +97,8 @@ data class Upcoming(
     val type: EventType,
     /** OD-1: where a dated payment obligation is in its deadline window; null for anything else (appointments). */
     val window: Obligations.Window? = null,
+    /** Other apps that announced the same bill (cross-verified), for "Also in …" (Invariant 8: where it came from). */
+    val alsoFrom: List<String> = emptyList(),
 )
 
 object ComingUp {
@@ -131,24 +133,25 @@ object ComingUp {
      * updates it, never adds one), and a completed one is not shown again; see [Obligations].
      */
     fun of(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault(), days: Int = 7, max: Int = 5,
-           snoozed: Set<Long> = emptySet()): List<Upcoming> {
-        val obligations = Obligations.Index(items, zone)
-        val snoozedObligations = items.filter { it.id in snoozed }.mapNotNull { Obligations.key(it) }.toSet()
+           snoozed: Set<Long> = emptySet(), obligations: Obligations.Index = Obligations.Index(items, zone)): List<Upcoming> {
+        // One bill announced by several apps is one obligation (cross-verified); a snooze on any of its alerts holds it.
+        val snoozedObligations = items.filter { it.id in snoozed }.mapNotNull { obligations.groupOf(it) }.toSet()
         return items.asSequence()
             .filter { it.event?.type in KINDS && it.event?.dueAt != null }
             .filter { it.state == AttentionState.OPEN }                                   // ✓ or "Not important" = dealt with
             .filter { it.id !in snoozed }
-            .filter { n -> Obligations.key(n)?.let { k -> !obligations.hides(n) && k !in snoozedObligations } ?: true }
+            .filter { n -> obligations.groupOf(n)?.let { g -> !obligations.hides(n) && g !in snoozedObligations } ?: true }
             .filter { it.event!!.dueAt!! in (now - 3 * DAY)..(now + days * DAY) }
             .sortedByDescending { it.postedAt }
             .distinctBy { n ->
-                Obligations.key(n) ?: Triple(n.event!!.type, n.packageName, Instant.ofEpochMilli(n.event.dueAt!!).atZone(zone).toLocalDate()).toString()
+                obligations.groupOf(n)?.toString() ?: Triple(n.event!!.type, n.packageName, Instant.ofEpochMilli(n.event.dueAt!!).atZone(zone).toLocalDate()).toString()
             }
             .map { n ->
                 val due = n.event!!.dueAt!!
                 Upcoming("${n.event.type}:${n.packageName}:$due", label(n.event.type), whenLine(due, now, zone), due, due < now,
                     n.appName, n.packageName, n.id, n.event.type,
-                    window = if (Obligations.key(n) != null) Obligations.window(due, now, zone) else null)
+                    window = if (Obligations.key(n) != null) Obligations.window(due, now, zone) else null,
+                    alsoFrom = obligations.alsoFrom(n))
             }
             .sortedBy { it.dueAt }
             .take(max)

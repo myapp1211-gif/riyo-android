@@ -90,6 +90,20 @@ class StoragePrivacyTest {
         assertFalse(disk.contains("73311")); assertFalse(disk.contains("Riyaz")); assertFalse(disk.contains("com.game"))
     }
 
+    /** "Same bill?" answers hold card digits in their pair key: only the hash is stored, sealed; reset learning forgets them. */
+    @Test fun billAnswers_storedHashedAndSealed_forgottenOnReset() = runBlocking {
+        val pair = "CARD_DUE|com.phonepe.app|idfc|4321|credit card payment~CARD_DUE|net.one97.paytm|idfc|4321|credit card payment"
+        settings.linkBills(pair, same = true)
+        assertEquals(true, settings.current().billLinks[IdHash.of(pair)])
+        settings.linkBills(pair, same = false)                                       // a later answer replaces it
+        assertEquals(mapOf(IdHash.of(pair) to false), settings.current().billLinks)
+        val disk = raw()
+        assertFalse("no card digits on disk", disk.contains("4321"))
+        assertFalse("no app names on disk", disk.contains("phonepe"))
+        settings.resetLearningKeys()
+        assertTrue(settings.current().billLinks.isEmpty())
+    }
+
     @Test fun declinedKeysExpireAfter180DaysUntouched() = runBlocking {
         val old = LocalDate.now().minusDays(181).toEpochDay()
         store.edit { it[stringPreferencesKey("e_noticed_declined")] = SecretBox.seal("old@$old\nfresh@${LocalDate.now().toEpochDay()}")!! }

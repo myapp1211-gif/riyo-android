@@ -88,6 +88,8 @@ object AttentionPlanner {
         mode: ModeContext = ModeContext.NORMAL,
         /** Active reminders and snoozes (the user's own "remind me" / "later"), by notification id. */
         reminders: Map<Long, Reminder> = emptyMap(),
+        /** The user's "Same bill?" answers by pair key (true = one bill); see [Obligations.Index]. */
+        billLinks: (String) -> Boolean? = { null },
     ): AttentionPlan {
         // Context layer (after priority, before planning): SURFACE / DEFER → LATER / QUIET → held
         // back / BRING_FORWARD → TODAY. Normal mode decides SURFACE for everything, exactly as before.
@@ -105,7 +107,7 @@ object AttentionPlanner {
         val due = byTarget.filterValues { it.isDue(now) }.keys
         val snoozed = byTarget.filterValues { it.kind == ReminderKind.SNOOZE && !it.isDue(now) }.keys
         // OD-1: one obligation is one object (its latest update), and a completed one does not resurface.
-        val obligations = Obligations.Index(items, zone)
+        val obligations = Obligations.Index(items, zone, billLinks)
         // Active = open, not snoozed, not an older update of an event that has moved on.
         val active = items.asSequence()
             .filter { AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN }
@@ -367,12 +369,13 @@ object Dashboard {
         catalog: SpaceCatalog = SpaceCatalog.EMPTY,
         mode: ModeContext = ModeContext.NORMAL,
         reminders: Map<Long, Reminder> = emptyMap(),
+        billLinks: (String) -> Boolean? = { null },
     ): DashboardSnapshot {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         // Handled items still happened today: counts describe what arrived, not what is open.
         val todays = items.filter { it.postedAt >= start }
-        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, reminders)
+        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, reminders, billLinks)
         // Waiting quietly = held back right now (would need attention), plus anything the mode held
         // when it arrived since this mode started, as long as it is still open.
         val waiting = if (mode.mode == AttentionMode.NORMAL) 0 else (plan.heldBack.map { it.id } + items.filter {

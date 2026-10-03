@@ -51,6 +51,8 @@ data class RiyoSettings(
     val lastSeenAt: Long = 0L,
     /** Phase 4: "Riyo noticed" suggestions the user said "Not now" to (by key). */
     val noticedDeclined: Set<String> = emptySet(),
+    /** "Same bill?" answers: hashed pair key → true (one bill) / false (two). Sealed; expire after 180 days untouched. */
+    val billLinks: Map<String, Boolean> = emptyMap(),
     /** Apps kept in Riyo only: their notifications leave the phone's shade on arrival (protected ones never). */
     val riyoOnlyApps: Set<String> = emptySet(),
     /** Missed calls may be relayed too (never a ringing or ongoing call). Off by default. */
@@ -164,6 +166,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val eDeclined = stringPreferencesKey("e_noticed_declined")
         val eForgotten = stringPreferencesKey("e_forgotten_learning")
         val eMemory = stringPreferencesKey("e_suggestion_memory")
+        val eBillLinks = stringPreferencesKey("e_bill_links")
         /** Erase everything (Decision 6): no capture until onboarding is completed again. */
         val captureLocked = booleanPreferencesKey("capture_locked")
         /** Reset learning (Decision 6): evidence before this moment no longer teaches. */
@@ -249,6 +252,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             noticedDeclined = values(sealedSet(p[Keys.eDeclined])),
+            billLinks = values(sealedSet(p[Keys.eBillLinks])).filter { '=' in it }
+                .associate { it.substringBeforeLast('=') to (it.substringAfterLast('=') == "1") },
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
             relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
             forgottenLearning = values(sealedSet(p[Keys.eForgotten])),
@@ -385,6 +390,16 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
     /** Sender-derived keys arrive already hashed (Noticing); every entry is touched today and expires after 180 days untouched. */
     suspend fun declineNoticed(key: String) = write { touch(it, Keys.eDeclined, key) }
+
+    /**
+     * Remember the user's "Same bill?" answer for this pair of alert signatures. The pair key holds card digits, so only
+     * its hash is stored (sealed), and a later answer for the same pair replaces the earlier one.
+     */
+    suspend fun linkBills(pairKey: String, same: Boolean) = write { p ->
+        val h = if (IdHash.isHashed(pairKey)) pairKey else IdHash.of(pairKey)
+        sealSet(p, Keys.eBillLinks, sealedSet(p[Keys.eBillLinks]).filterNot { it.substringBeforeLast('@').substringBeforeLast('=') == h }.toSet())
+        touch(p, Keys.eBillLinks, "$h=${if (same) 1 else 0}")
+    }
     /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */
     suspend fun clearNoticed(prefix: String) = write { sealSet(it, Keys.eDeclined, sealedSet(it[Keys.eDeclined]).filterNot { e -> e.startsWith(prefix) }.toSet()) }
 
@@ -431,11 +446,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun pruneLearningKeys() = write { p ->
         sealSet(p, Keys.eDeclined, sealedSet(p[Keys.eDeclined]).filter { live(it) }.toSet())
         sealSet(p, Keys.eForgotten, sealedSet(p[Keys.eForgotten]).filter { live(it) }.toSet())
+        sealSet(p, Keys.eBillLinks, sealedSet(p[Keys.eBillLinks]).filter { live(it) }.toSet())
     }
 
     /** Reset learning (Decision 6, D only): declined and forgotten keys go, and older evidence stops teaching. */
     suspend fun resetLearningKeys(now: Long = System.currentTimeMillis()) = write { p ->
-        p.remove(Keys.eDeclined); p.remove(Keys.eForgotten); p.remove(Keys.eMemory); p[Keys.learningResetAt] = now
+        p.remove(Keys.eDeclined); p.remove(Keys.eForgotten); p.remove(Keys.eMemory); p.remove(Keys.eBillLinks); p[Keys.learningResetAt] = now
     }
 
     suspend fun setCaptureLocked(locked: Boolean) = write { it[Keys.captureLocked] = locked }

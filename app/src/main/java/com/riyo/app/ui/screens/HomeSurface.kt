@@ -233,7 +233,8 @@ internal fun WaitingObject(people: List<com.riyo.app.domain.engine.PersonWaiting
 
 /** A suggestion, collapsed: one line and two choices; the reason on request. */
 @Composable
-internal fun SuggestionCompact(title: String, line: String, action: String, onAccept: () -> Unit, onDecline: () -> Unit, provenance: String? = null) {
+internal fun SuggestionCompact(title: String, line: String, action: String, onAccept: () -> Unit, onDecline: () -> Unit, provenance: String? = null,
+                                declineLabel: String = "Not now") {
     val c = RiyoTheme.colors
     var why by rememberSaveable(title) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface.copy(alpha = 0.45f)).padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize()) {
@@ -247,7 +248,7 @@ internal fun SuggestionCompact(title: String, line: String, action: String, onAc
         Row {
             TextButton(onClick = onAccept, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text(action, color = c.teal) }
             Spacer(Modifier.width(18.dp))
-            TextButton(onClick = onDecline, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text("Not now", color = c.textSecondary) }
+            TextButton(onClick = onDecline, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text(declineLabel, color = c.textSecondary) }
         }
     }
 }

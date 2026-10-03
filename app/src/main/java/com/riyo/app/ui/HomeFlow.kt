@@ -126,7 +126,8 @@ object HomeFlow {
                 null -> if (u.dueAt < endOfTomorrow) FlowZone.NEXT else FlowZone.LATER
             }
             val o = FlowObject("due:${u.key}", zone, FlowKind.DUE, u.packageName, u.appName,
-                u.label, null, u.whenLine, needsYou = u.overdue || zone == FlowZone.NOW, leadId = u.leadId)
+                u.label, u.alsoFrom.takeIf { it.isNotEmpty() }?.let { "Also in ${it.joinToString(", ")}" }, u.whenLine,
+                needsYou = u.overdue || zone == FlowZone.NOW, leadId = u.leadId)
             when (o.zone) { FlowZone.NOW -> nowObjs += o; FlowZone.NEXT -> nextObjs += o; FlowZone.LATER -> laterObjs += o }
         }
         approaching.forEach { e -> if (fresh(e.leadId)) nextObjs += event(e, FlowZone.NEXT, ago) }

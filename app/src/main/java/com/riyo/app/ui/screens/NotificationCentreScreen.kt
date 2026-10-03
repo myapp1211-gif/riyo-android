@@ -141,9 +141,16 @@ fun NotificationCentreScreen(nav: Nav) {
 
         // SUGGESTIONS: what Riyo would change for you, one tap, always undoable. Never on Home.
         val shadeOffer = prefs?.autoClearNoise == false && "shade_offer" !in prefs?.noticedDeclined.orEmpty()
-        val suggestionCount = listOf(priorityOffer, riyoOnlyOffer != null, shadeOffer, homeUi.noticed != null, homeUi.noticed == null && homeUi.digestOffer != null).count { it } +
-            prioritySuggestions.size + moveSuggestions.size
+        val suggestionCount = listOf(priorityOffer, riyoOnlyOffer != null, shadeOffer, homeUi.noticed != null, homeUi.noticed == null && homeUi.digestOffer != null,
+            homeUi.billQuestion != null).count { it } + prioritySuggestions.size + moveSuggestions.size
         if (suggestionCount > 0) item(key = "suggestions-label") { SrioLabel("Suggestions", "$suggestionCount") }
+        // One bill, many apps (approved 2026-10-04): when Riyo can't tell, it asks once and remembers the answer.
+        homeUi.billQuestion?.let { q ->
+            item(key = "bill-question-${q.first.id}-${q.second.id}") {
+                SuggestionCompact(q.title, q.line, "Same bill", onAccept = { home.answerBill(q, true); say("Riyo will show it once") },
+                    onDecline = { home.answerBill(q, false); say("Riyo will keep them apart") }, provenance = q.evidence, declineLabel = "Different")
+            }
+        }
         prioritySuggestions.forEach { p ->
             item(key = "learned-priority-${p.packageName}|${p.key}") {
                 SuggestionCompact(p.question, p.appName, "Yes", onAccept = { learning.acceptPriority(p) }, onDecline = { learning.declinePriority(p) }, provenance = p.evidence)

@@ -671,3 +671,7 @@ open card due (the same obligation), which OD-1 now correctly closes; the fixtur
 `handlingOneUpdateOfAnObligationClosesIt` asserts the OD-1 behaviour. Second run: **975 tests, 0 failures**, lint
 0 errors / 36 warnings, both APKs. APK SHA-256 2c14316e85a3ad6c846799e4b95b9a26d7fb5db8e8106d92e97407631eacbfb3.
 Not installed on any device.
+
+**0.35.0 (PD-4, one bill across apps, approved 2026-10-04).** Gate: **986 tests, 0 failures**, lint 0 errors /
+36 warnings, both APKs. APK SHA-256 9d81610cad0855245297724ec70a3085e9da115049374b860003e08fd64cb999. Not installed.
+Grouping is tested on synthetic alerts in typical wording; not yet checked against real alerts on a device.

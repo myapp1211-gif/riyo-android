@@ -92,6 +92,8 @@ data class HomeUiState(
     val hour: Float = 12f,
     /** One proposal from what the user did, accepted with one tap. */
     val noticed: Noticed? = null,
+    /** "Same bill?": two bill alerts Riyo could not tell apart, asked once in the Centre (approved 2026-10-04). */
+    val billQuestion: com.riyo.app.domain.engine.Obligations.Question? = null,
     /** Riyo's honest weekly check on itself. */
     val selfCheck: String? = null,
     /** Sources that usually wait, moved out of Now by what the user does (count). */
@@ -146,6 +148,8 @@ object HomeUiModel {
         zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
         /** Notification ids with an active snooze (the user's timing; OD-1: hides an obligation until it ends). */
         snoozed: Set<Long> = emptySet(),
+        /** The user's "Same bill?" answers (raw pair key in, true = one bill); see [Obligations.Index]. */
+        billLinks: (String) -> Boolean? = { null },
     ): HomeUiState {
         val plan = snap.plan
         fun threads(b: AttentionBucket) = plan[b].map { n ->
@@ -181,7 +185,8 @@ object HomeUiModel {
         }
         val local = java.time.Instant.ofEpochMilli(now).atZone(zone)
         val hour = local.hour + local.minute / 60f
-        val upcoming = ComingUp.of(all, now, zone, snoozed = snoozed)
+        val obligations = com.riyo.app.domain.engine.Obligations.Index(all, zone, billLinks)
+        val upcoming = ComingUp.of(all, now, zone, snoozed = snoozed, obligations = obligations)
         val dueToday = upcoming.count { it.whenLine == "Today" || it.overdue }
         // The day has a shape: a morning brief and an evening close, only with real numbers.
         val brief = when {
@@ -219,6 +224,11 @@ object HomeUiModel {
             urgent = urgent, waiting = waiting, held = held, impact = impact, actions = actions, protection = protection, mode = mode,
             live = LiveEvents.of(all, now), upcoming = upcoming, since = sinceLine(urgent, waiting, lastSeenAt, now, time), hour = hour,
             noticed = Noticing.of(all, model, rules, declined, now), selfCheck = SelfCheck.of(all, now).line,
+            billQuestion = obligations.question(now) { n ->
+                val label = ComingUp.label(n.event!!.type).let { if (it == "EMI") it else it.lowercase() }
+                (if (label.first().lowercaseChar() in "aeiou") "an " else "a ") + label +
+                    (n.event.dueAt?.let { " due " + ComingUp.whenLine(it, now, zone).let { w -> if (w == "Today" || w == "Tomorrow") w.lowercase() else w } } ?: "")
+            },
             learnedToWait = learnedWait.size,
             tide = com.riyo.app.domain.engine.HomeMoments.tide(urgent.size, waiting.size), lanterns = held?.count ?: 0, marks = marks,
             clearUntil = clearUntil, ritual = ritual,

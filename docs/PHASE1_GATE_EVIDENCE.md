@@ -176,10 +176,11 @@ JVM regression 18 is PROVEN. On a device it needs synthetic data on the emulator
 | Item | Status |
 |---|---|
 | Real-SQLCipher tests (gate A) | NOT RUN: needs emulator download (permission) |
-| OnePlus visibility (B) | NOT TESTED: daytime session |
-| Relay process death on device (C) | NOT TESTED |
+| OnePlus visibility (B) | PROVEN on this device for: B1 gap reporting (Smart mode, USB power), B1b no loss across a 45-min OxygenOS freeze, B2, B3 (one run), B4 revoke, B5. NOT TESTED: battery power / Doze, Restrict mode, B3 repeat, B4 fresh install. Sessions 6–7 |
+| Relay process death on device (C) | PROVEN for death after a confirmed post (session 7). Mark→post and post→confirm windows: unit tests only, NOT TESTED on device. F3 stale-snapshot defect found on device (session 6) and fixed in 0.32.4 (regression test); fix not yet observed on device |
 | Erase file tree (D) | NOT TESTED (emulator) |
 | Raw identifiers on device (E) | NOT TESTED |
-| Deep-sleep false-gap rate | UNPROVEN |
+| Deep-sleep false-gap rate | UNPROVEN. New evidence: OxygenOS freezes Riyo for 30–45 min while locked even in Smart mode, so trust notifications fire although nothing was lost (2 of 2 freezes); copy or policy decision needed |
 | Product decisions | open: F6 final copy, F9 salt-reset disclosure in UI, failure-state wording approval, retry policy and plaintext lifetime (§23 of the review) |
 | OD-1 | OPEN |
+| Open findings from device sessions 6–7 | slow reconnect backfill (2.5–5 min, main-thread jank); Android 15+ OTP redaction reaches Riyo (truthful-wording decision); Home not updated while open after revoke or restore; "may be missing" is a false alarm after OEM freezes |

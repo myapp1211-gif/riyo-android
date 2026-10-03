@@ -171,3 +171,13 @@ share the failure screen and recovery path.
 - No automatic background retries.
 - Before attempting, check available storage and report immediately if it is insufficient.
 - The retry uses the same encryption-migration path (`DatabaseStorage.open`), not a separate recovery mechanism.
+
+### SD-3 — Running on unencrypted data while stuck (§23 item 3) — decided 2026-10-04: **A, never**
+
+- While migration is stuck Riyo never opens or operates on the unencrypted database.
+- No new notifications are read, stored, relayed or processed.
+- Existing Centre and history data stay inaccessible until encryption succeeds.
+- Riyo stays on the migration/recovery screen; "Try again" is the only recovery action during the 7-day window.
+- Riyo's operational data is only ever processed from encrypted storage.
+- After 7 days the explicit choice from SD-1 appears; still no automatic deletion.
+(This is today's behaviour; SD-3 confirms it as the rule.)

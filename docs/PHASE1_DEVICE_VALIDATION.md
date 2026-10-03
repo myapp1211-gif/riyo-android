@@ -603,3 +603,36 @@ on "Nothing needs you" or on a missed restore (the session 8 bug still fails the
 `adb install -r` 00:02:45–00:02:56 (phone locked), APK aa88f6b7…709868. Key and salt SHA-256 unchanged, no prefs, header
 encrypted, 0 RiyoStorage lines, crash buffer empty, new pid 2446. PASS. The new PD-1 and PD-2 wording is unit-tested; on
 the device it is **not yet observed** (it needs the next freeze of 10 min or more, and a hidden-text item opened in details).
+
+### Session 17 — 2026-10-04 00:07–00:15, emulator `riyo35` (Android 15, API 35, x86_64, `emulator-5560`), 0.33.0
+
+Emulator 37.2.12 with the `system-images;android-35;default;x86_64` image, both installed by the user. Every command
+targeted `emulator-5560` by serial; erase and data clears were guarded by a model check (`Android SDK built for x86_64`).
+The OnePlus was connected but never targeted. App APK aa88f6b7…709868, test APK 45d12017…dbc81.
+
+**Gate A, real SQLCipher (`am instrument` EncryptedConversionDeviceTest): OK (9 tests).** rootCause_attachNeedsCreate,
+convertsTheV16PlaintextDatabase_andTheAppOpensIt, A2 sqlite_sequence preserved, A3 truncated key + plaintext kept and
+converted, A4 truncated key + encrypted starts clean and says so, A5 missing key never opened with a new key, A6 wrong
+key unavailable and nothing deleted, A7 interrupted export retried, A8 interrupted swap finished or undone. Evidence:
+evidence-emu/gateA-raw.txt.
+
+**B4, fresh install:** `pm clear`, then intro → "Not now". Home: the "Notification access" card plus "Riyo can't see
+your notifications — Notification access is off…". Never "Nothing needs you". PASS.
+
+**D, Erase everything:** sample data loaded (29 notifications; DB+WAL about 1.2 MB, key, salt, settings, pilot logs).
+Privacy Center → Erase everything → Delete. Riyo showed "Riyo erased everything it stored", restarted (new pid) and
+returned to the intro. Erase record `riyo_erase.xml`: ok=true, remaining="" (nothing left). The remaining tree is the
+fresh empty store recreated at the restart (new key, salt and DB at 00:11, WAL 0.23 MB, logs containing only the new
+app_start and onboarding entries). Capture stayed locked until onboarding was finished (Decision 6). PASS.
+
+**E, raw identifiers:** notification access granted on the emulator; synthetic messages from "Zelda Quill",
+"+91 98765 43210" and "9876543210" (messaging style, plain, payment). After capture (Home "1 person is waiting on you"),
+every Riyo file except the database was scanned: **0 hits** in settings, pilot logs, prefs, key and salt. Database
+header encrypted, 0 plaintext hits in DB+WAL. PASS for the unencrypted files. The declined and forgotten learning-key
+path is proven by the JVM regression test only (not exercised on the device).
+
+**New finding (not fixed; decision needed):** three synthetic messages posted *while capture was locked after the
+erase* (zq1–zq3, 00:12) were never stored, although they were still in the shade after setup; right after setup Home said
+**"Nothing needs you."** (00:13) while an unread message sat in the shade. Capture resuming does not trigger a catch-up
+of the shade, and the all-clear does not wait for one. Options: catch up on the shade when capture resumes, or withhold
+the all-clear until Riyo has read the shade once. This touches Decision 6 (erase) and Invariant 1.

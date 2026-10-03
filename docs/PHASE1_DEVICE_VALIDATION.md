@@ -680,3 +680,7 @@ Grouping is tested on synthetic alerts in typical wording; not yet checked again
 
 `adb install -r` 01:47:41–01:47:54, APK 9d81610c…64cb999. Key and salt SHA-256 unchanged, no prefs, header encrypted,
 0 RiyoStorage lines, crash buffer empty, new pid 8732. PASS.
+First look at real data on 0.35.0 (01:50, read from Riyo's Home entries only, no message text): one dated obligation,
+"Card payment · Wed" in **Coming up** (Sunday Oct 4 → due Wednesday Oct 7 = T-3, FINAL_DAYS: as OD-1 specifies), from
+one app, no "Also in …", and no "Same bill?" question in the Centre. There is nothing to merge yet; cross-app grouping
+on real alerts is **NOT YET OBSERVED** (it needs the same bill announced by two or more apps).

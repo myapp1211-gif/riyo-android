@@ -44,7 +44,7 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 
 | ID | Check | Steps | Expected | Result | Device / Android | Observed | Evidence |
 |---|---|---|---|---|---|---|---|
-| B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | NOT TESTED | | | |
+| B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | PASS — Smart mode only (session 6) | OnePlus 13R / 16 | Frozen by OxygenOS Hans 12:31–13:00 with the listener bound; on the first thaw Riyo recorded the 30-min gap, showed the Home notice and one trust notification; 17/17 probes captured | evidence-s6 |
 | B2 | 10–30 min loss | `disallow_listener` with Riyo in the background, wait ~15 min, `allow_listener` | One inline Home notice "Riyo couldn't see notifications between ‹t1› and ‹t2›."; dismissible; **no** trust notification | NOT TESTED | | | |
 | B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | NOT TESTED | | | |
 | B4 | Unknown visibility | Fresh install before granting access; and right after a revoke | Home never says "Nothing needs you" | NOT TESTED | | | |
@@ -306,3 +306,25 @@ no data clear). APK SHA-256 31f754cc12962449d9c44721bb9a1a716de06c915157032a61ce
 This confirms an upgrade over an already-encrypted database opens it with the existing key. It does **not** cover
 F4 (gap detection under OEM restriction), F3 relay recovery, or the F6 wording on the real device; those remain for
 the daytime session (gate B, C). Whether "Restrict background activity" is still on was not re-checked in this session.
+
+### Session 6 — 2026-10-03 12:29–13:15, B1 under OxygenOS "Smart" battery mode (0.32.3)
+
+Setting: Riyo battery = **Smart** (OxygenOS default; user-confirmed), phone locked and untouched, **USB-powered**
+(deep idle stayed ACTIVE, so this is not a Doze test). Oracle independent of Riyo: 17 synthetic notifications posted
+from adb as `com.android.shell` with title "RiyoProbe" (no personal content): S0 at 12:30:32, then every 5 min a kept
+probe P1–P8 and a transient probe Q1–Q8 that was removed from the shade (snooze) 60 s later.
+
+| Observation | Evidence |
+|---|---|
+| Riyo wrote nothing 12:30:59 → 13:00:51 (WAL mtime); pid 752 unchanged throughout | b1-run.txt |
+| OxygenOS "Hans" freezer held uid 10056 (Riyo); first thaw `Hans update:[10056=false]` at 13:00:44 when one of Riyo's inexact alarms fired; refrozen 13:01:20 and again after 13:03:13 | logcat (kept local) |
+| On thaw: `gap_reconciled 30m shade=44 postedInGap=25` (F4 fix working on device) | b1-health.txt |
+| Trust notification posted 13:00:44: "Riyo couldn't see notifications between 12:30 pm and 1:00 pm…" | dumpsys |
+| Home: same inline notice; headline "5 people are waiting on you", **no** "Nothing needs you yet." (F6 on device) | home-gap.png |
+| Centre search "RiyoProbe": **17 found** — S0, P1–P8 and all of Q1–Q8, including the transient probes posted and removed while Riyo was frozen | search.png |
+
+Result: B1 PASS for this setting. Zero loss in this run: the frozen listener's callbacks were queued and delivered on
+thaw. The gap was real (Riyo did not run for 30 min) and correctly reported, but nothing was actually missing, so the
+trust notification's "may be missing" was a false alarm this time. How often Smart-mode freezing produces such
+notifications in normal use is **UNPROVEN** (one 40-minute run). Not covered: Restrict mode, battery power / Doze, a
+frozen process that is then killed, queue overflow under heavy traffic.

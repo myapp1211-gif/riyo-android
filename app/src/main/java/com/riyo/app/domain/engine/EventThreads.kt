@@ -418,23 +418,38 @@ object EventThreads {
     }
 
     /**
-     * Links [items] into threads. Returns every thread, keyed by each member's notification id.
-     * Items without a recognised stage are not in the map.
+     * Remembers [stageOf] and [identifiersOf] per notification object across [link] calls over the same rows. Both are
+     * pure functions of the notification, so results are identical; device session 11: re-classifying ~1,600 rows for
+     * each of 127 shade items took most of an 8-minute reconnect catch-up.
      */
-    fun link(items: List<RiyoNotification>): Map<Long, EventThread> {
+    class LinkMemo {
+        private val stages = java.util.IdentityHashMap<RiyoNotification, Any>()
+        private val ids = java.util.IdentityHashMap<RiyoNotification, MutableMap<EventKind, Set<String>>>()
+        internal fun stage(n: RiyoNotification): EventStage? = stages.getOrPut(n) { stageOf(n) ?: NO_STAGE } as? EventStage
+        internal fun ids(n: RiyoNotification, kind: EventKind): Set<String> = ids.getOrPut(n) { HashMap() }.getOrPut(kind) { identifiersOf(n, kind) }
+    }
+    private val NO_STAGE = Any()
+
+    /**
+     * Links [items] into threads. Returns every thread, keyed by each member's notification id.
+     * Items without a recognised stage are not in the map. [memo] only saves work; it never changes the result.
+     */
+    fun link(items: List<RiyoNotification>, memo: LinkMemo? = null): Map<Long, EventThread> {
         val done = mutableListOf<Open>()
         val open = mutableListOf<Open>()
+        fun stageFor(n: RiyoNotification) = if (memo != null) memo.stage(n) else stageOf(n)
+        fun idsFor(n: RiyoNotification, kind: EventKind) = if (memo != null) memo.ids(n, kind) else identifiersOf(n, kind)
         for (n in items.sortedWith(compareBy<RiyoNotification> { it.postedAt }.thenBy { it.id })) {
-            var stage = stageOf(n) ?: continue
+            var stage = stageFor(n) ?: continue
             // "Payment successful" from the app whose payment was processing closes that payment.
             if (stage.kind == EventKind.TRANSACTION) {
-                val pay = identifiersOf(n, EventKind.PAYMENT)
+                val pay = idsFor(n, EventKind.PAYMENT)
                 val waiting = open.firstOrNull { t -> t.kind == EventKind.PAYMENT && t.pkg == n.packageName && t.stages.last() == EventStage.PAYMENT_PROCESSING &&
                     t.ids.any { it in pay } && n.postedAt - t.items.last().postedAt <= EventKind.PAYMENT.windowMs }
                 if (waiting != null && P_SUCCESS.containsMatchIn("${n.title}\n${n.text}")) stage = EventStage.PAYMENT_SUCCEEDED
             }
             val kind = stage.kind
-            val ids = identifiersOf(n, kind)
+            val ids = idsFor(n, kind)
             val candidates = open.filter { t ->
                 t.kind == kind && sameSource(t, n, stage, ids) && n.postedAt - t.items.last().postedAt <= kind.windowMs &&
                     (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids })

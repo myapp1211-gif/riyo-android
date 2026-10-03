@@ -152,4 +152,24 @@ class EventThreadTest {
         val travel = Dashboard.summarizeSpaces(all, now, zone).single { it.space == Category.TRAVEL_DELIVERY }
         assertEquals(1, travel.needsAttention)
     }
+
+    /** Device session 11: one memo is shared by every link in a reconnect catch-up. It must never change a thread. */
+    @Test fun linkWithASharedMemo_isIdenticalToWithout() {
+        val items = listOf(
+            uber("Your Uber is booked", 200), uber("Your driver is arriving", 190), uber("Trip completed", 150),
+            amazon("Shipped", "Your package with order #402-1112223 has shipped.", 3_000),
+            amazon("Out for delivery", "Your package with order #402-1112223 is out for delivery.", 120),
+            amazon("Delivered", "Your package with order #402-1112223 was delivered.", 10),
+            flight("Check-in open", "Web check-in is open for 6E 2134, PNR ABC123.", 900),
+            flight("Gate changed", "6E 2134 PNR ABC123: gate changed to 14.", 60),
+            run(Msg.app("com.synthetic.news", "News", "Headlines", "Markets close higher.", 30)),
+        )
+        val memo = EventThreads.LinkMemo()
+        // The catch-up links overlapping slices of the same rows, one per shade item; compare every slice.
+        for (from in items.indices) {
+            val slice = items.drop(from)
+            assertEquals("slice from $from", EventThreads.link(slice), EventThreads.link(slice, memo))
+        }
+        assertEquals("and again with a warm memo", EventThreads.link(items), EventThreads.link(items, memo))
+    }
 }

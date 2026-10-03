@@ -514,3 +514,22 @@ cost, or the window was reloaded for most items (many were `ALREADY_RELAYED`, wh
 reload). The change is behaviour-neutral (equivalence test) and stays. **0.32.8** adds finer timing only (window
 loads, row slicing, thread linking, decisions, shade dismissal, plus the window load count and size) to find the real cost.
 Gate for 0.32.8: 951 tests, 0 failures, lint, both APKs. APK SHA-256 171264585d2cb5aa6b30b6673e06c279ee6db448658191a2200441a1536327e4.
+
+### Session 11 — 2026-10-03 17:51–18:00, 0.32.8 on the device
+
+Install 17:51:18–17:51:28, APK 17126458…6327e4. Key and salt unchanged, no prefs, header encrypted, 0 RiyoStorage lines,
+crash buffer empty. Catch-up: `backfill 127 in 542s`, `read=253ms ingest=14022ms relay=11375ms window=396ms
+rows=11937ms link=492924ms decide=128ms dismiss=0ms hold=9830ms windowLoads=1 windowRows=1621`.
+- The wall time includes two OxygenOS freezes during the catch-up (Hans 17:52:33–17:57:03 and 17:58:04–18:00:09, about
+  6.5 min), attributed mostly to `link`.
+- **Cause found: `EventThreads.link`** re-classifies every row (`stageOf`: TextSignals plus many regexes, and
+  `identifiersOf`) for each shade item, about 1,621 × 127 ≈ 206k classifications. Loading the rows (0.4 s, once),
+  decisions (0.1 s) and dismissal (0 s) are not the cost.
+- New finding: OxygenOS freezes Riyo even in the middle of a reconnect catch-up, so a slow catch-up stretches into
+  many minutes in which Riyo's view is incomplete.
+
+**0.32.9 (code):** `EventThreads.LinkMemo` remembers `stageOf` and `identifiersOf` per row object (both are pure functions
+of the notification); the catch-up's shared window carries one memo, and link without a memo is unchanged. Test
+`linkWithASharedMemo_isIdenticalToWithout` compares threads with and without the memo over overlapping slices and a warm
+memo. Not yet measured on the device.
+Gate for 0.32.9: 952 tests, 0 failures, lint, both APKs. APK SHA-256 019efcfb75c5d1ac287687779bdb5bd37106e04bb590007affe5aa1eaee12d6b.

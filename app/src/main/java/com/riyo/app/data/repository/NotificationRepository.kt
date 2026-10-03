@@ -329,6 +329,8 @@ class NotificationRepository(
      */
     class TidyWindow internal constructor(internal val since: Long, internal val rows: List<RiyoNotification>, internal val maxId: Long) {
         internal fun covers(id: Long, from: Long) = id <= maxId && from >= since
+        /** Classifications of [rows], shared by every link over them (identical results, computed once). */
+        internal val memo = EventThreads.LinkMemo()
     }
 
     suspend fun tidyWindow(oldestPostedAt: Long): TidyWindow {
@@ -351,7 +353,7 @@ class NotificationRepository(
             window.rows.filter { it.postedAt >= from }.map { if (it.id == id) fresh else it }   // this item as it is now
         } else dao.getSince(from).map { it.toDomain() }
         lap(0)                                                     // [0] rows: from the window or the database
-        val threads = EventThreads.link(recent)
+        val threads = EventThreads.link(recent, window?.takeIf { it.covers(id, from) }?.memo)
         lap(1)                                                     // [1] linking those rows into threads
         val out = ArrayList<String>()
         if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey

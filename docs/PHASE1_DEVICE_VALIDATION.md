@@ -706,3 +706,10 @@ App APK SHA-256 455295da52a837dc25771c61d514f89376def00f287503825e84d1e55abbbdc2
 (identical to the emulator run). The emulator ran app APK 58ec944b…3d112, built incrementally from the **same source**
 (no code change between them); debug builds are not byte-reproducible between incremental and clean builds. Not
 installed on the OnePlus.
+
+### Session 22 — 2026-10-04 02:39, install 0.36.0 (versionCode 56) on the OnePlus
+
+`adb install -r` 02:39:09–02:39:19, APK 455295da…bbdc2. Key and salt SHA-256 unchanged, header encrypted, 0 RiyoStorage
+lines, crash buffer empty, new pid 19570; Home normal ("5 people are waiting on you"). New: an empty
+`riyo_storage.xml` (`<map />`), created when a successful open clears the SD-1 clock key that was never set; no stuck
+or data-lost marker. PASS. The storage error screens did not appear (storage healthy), as expected.

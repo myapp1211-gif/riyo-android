@@ -367,3 +367,24 @@ checked after each snooze (no failures logged). Results:
 
 Not tested this session: B3 second repetition, B4, B5, C (relay death), Restrict mode, battery power / Doze, and whether
 items posted *and removed* while OxygenOS has Riyo frozen are delivered after thaw.
+
+### Session 7 — 2026-10-03 14:47–14:53, install 0.32.4 (versionCode 46) over 0.32.3
+
+0.32.4 changes only the F3 reconnect recovery (session 6 finding 1): recovery now reads the shade fresh, runs before the
+backfill, and judges only marks made before the connection. Regression test
+`f3_aRelayMadeAfterTheConnect_isNotRestoredByAStaleSnapshot` fails without the fix ("not restored") and passes with it;
+full gate 948 tests, 0 failures, lint and both APKs built. APK SHA-256
+0f83386562f4f6a62ce4740ba6dd0fe8b4079cb18a770c172dc8fa361c86a27d. `adb install -r` (no uninstall, no data clear); it
+waited for the phone to be unlocked, then succeeded.
+
+| Check | Result |
+|---|---|
+| versionName / versionCode | 0.32.4 / 46 — PASS |
+| Key and salt SHA-256 unchanged (05e45068…, a5abc9b4…) | PASS |
+| riyo_storage prefs, conversion leftovers | none / none — PASS |
+| riyo.db header | encrypted — PASS |
+| RiyoStorage lines / crash buffer | 0 / 0 — PASS |
+| New process (pid 21738): app_start and listener_connected 14:52:20 | PASS |
+
+The fix itself is unit-tested only. On the device it is NOT YET observed: that needs a reconnect where the backfill
+relays something, with no spurious `relay_restored`.

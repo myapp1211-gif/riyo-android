@@ -218,6 +218,22 @@ object Obligations {
                 .map { it.appName }.distinct()
         }
 
+        /**
+         * Invariant 8 #6: why the other apps' alerts were taken as the same bill (the merge is an inference), or null when
+         * nothing was merged from another app. Strongest evidence first.
+         */
+        fun matchedBy(n: RiyoNotification): String? {
+            val others = group(n)?.filter { it.packageName != n.packageName } ?: return null
+            if (others.isEmpty()) return null
+            val e = ev[n.id] ?: return null
+            val oe = others.mapNotNull { ev[it.id] }
+            return when {
+                e.digits != null && oe.any { it.digits == e.digits } -> "matched by card ending"
+                e.issuer != null && oe.any { it.issuer == e.issuer && it.dueDay == e.dueDay } -> "same issuer and date"
+                else -> "you said it's the same bill"
+            }
+        }
+
         /** The newest open pair Riyo could not tell apart, as one question; null when there is nothing to ask. */
         fun question(now: Long, words: (RiyoNotification) -> String): Question? {
             val (a, b) = unsure

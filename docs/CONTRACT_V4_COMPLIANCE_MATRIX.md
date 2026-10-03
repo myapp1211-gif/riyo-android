@@ -72,5 +72,5 @@ a real phone (opt-in with `-PriyoRealDb`). Lint reported 0 errors and 30 warning
 
 - **OD-1** (Decision 4 (e)): **DECIDED 2026-10-04 and implemented in 0.34.0** (see `CONTRACT_V4_OPEN_DECISIONS.md`); not
   yet observed on a device.
-- **Invariant 8 exhaustive audit**: **DONE 2026-10-04** (`docs/INVARIANT8_AUDIT.md`): not fully met; 2 high, 6 medium and 3 low findings, fixes awaiting product approval.
+- **Invariant 8 exhaustive audit**: **DONE 2026-10-04** (`docs/INVARIANT8_AUDIT.md`): 11 findings; all fixed in 0.37.0 (approved "fix all"; #11 and #12 needed no change).
 - **No automated navigation test for Decision 12**: covered only by manual device checks.

@@ -131,7 +131,7 @@ fun NotificationDetailScreen(nav: Nav) {
                         Text("$from${formatTime(note.postedAt)} · ${formatRelative(note.postedAt)}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    LevelChip(note.level)
+                    LevelChip(note.level, com.riyo.app.domain.engine.ClaimWords.levelLabel(note))         // Invariant 8 #1
                 }
                 Spacer(Modifier.height(16.dp))
                 if (note.title.isNotBlank()) Text(note.title, style = MaterialTheme.typography.titleLarge)
@@ -219,6 +219,11 @@ fun NotificationDetailScreen(nav: Nav) {
                                 Text(s.layer.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.width(96.dp))
                                 Text(s.text, style = MaterialTheme.typography.bodySmall)
+                            }
+                            // Invariant 8 #2: the counts behind a learned step, right where it is claimed.
+                            if (s.layer == com.riyo.app.domain.engine.TraceLayer.LEARNING) learningEvidence?.let { ev ->
+                                Text(ev, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 96.dp, bottom = 2.dp))
                             }
                         }
                         if (t.candidates.size > 1) {
@@ -355,13 +360,16 @@ fun NotificationDetailScreen(nav: Nav) {
                         e.counterparty?.let { EventField(if (e.type == EventType.CREDIT) "From" else "With", it) }
                         if (e.action != SuggestedAction.NONE) EventField("Suggested", e.action.label)
                         Spacer(Modifier.height(8.dp))
+                        when {
+                            e.type == EventType.UPI_REQUEST -> "Riyo can't approve or decline payments. Only approve requests you were expecting, inside your UPI app."
+                            e.type == EventType.SUSPICIOUS -> "If this wasn't you, contact your bank using the number on your card, not a number from a message."
+                            e.action == SuggestedAction.PAY -> "Riyo can't make payments. It helps you remember; you pay in your bank or UPI app."
+                            else -> null
+                        }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        // Invariant 8 #7: everything in this card, the due date included, is read from the alert's text: always say so.
                         Text(
-                            when {
-                                e.type == EventType.UPI_REQUEST -> "Riyo can't approve or decline payments. Only approve requests you were expecting, inside your UPI app."
-                                e.type == EventType.SUSPICIOUS -> "If this wasn't you, contact your bank using the number on your card, not a number from a message."
-                                e.action == SuggestedAction.PAY -> "Riyo can't make payments. It helps you remember; you pay in your bank or UPI app."
-                                else -> "Read from the notification text on this phone. It can be wrong."
-                            },
+                            if (e.dueAt != null) "Read from the notification text on this phone, the due date included. It can be wrong."
+                            else "Read from the notification text on this phone. It can be wrong.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

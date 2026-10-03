@@ -98,7 +98,7 @@ object Visibility {
 
     /** The notice for a gap. Interval only; never what was missed. */
     fun noticeText(p: BlindPeriod, time: (Long) -> String): String =
-        if (pausedByPhone(p)) "Your phone paused Riyo between ${time(p.start)} and ${time(p.end ?: p.start)}. Riyo caught up when it resumed."
+        if (pausedByPhone(p)) "Your phone paused Riyo between ${time(p.start)} and ${time(p.end ?: p.start)}. Riyo caught up with what Android kept for it."
         else "Riyo couldn't see notifications between ${time(p.start)} and ${time(p.end ?: p.start)}. Items cleared during this time may be missing."
 
     /** The trust notification's title for a recovered gap. */
@@ -106,7 +106,7 @@ object Visibility {
 
     /** What Home and the glance say for a recovered, still unresolved gap with nothing else to show. */
     fun recovered(p: BlindPeriod?): Pair<String, String> =
-        if (p != null && pausedByPhone(p)) "Your phone paused Riyo for a while" to "Riyo caught up when it resumed." else RECOVERED
+        if (p != null && pausedByPhone(p)) "Your phone paused Riyo for a while" to "Riyo caught up with what Android kept for it." else RECOVERED
 
     /** What Home says instead of the all-clear when Riyo is not observing (Decision 9). */
     /**

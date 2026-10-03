@@ -261,3 +261,8 @@ automatically; that becomes a stop-and-ask state.
 - **Tests:** `StorageScreenTest` (5), `StorageStatesTest` (truncated and missing key now KEY_LOST with nothing deleted;
   `sd6_startFresh_*`, `sd1_stuckClock_*`, `sd1_encryptedOnlyProblems_*`), `EncryptedStorageTest.keyLost_stopsAndAsks_*`,
   emulator gate A4/A5 updated to the SD-6 rule.
+
+### PD-1 amendment (2026-10-04, Invariant 8 audit #8, approved with "fix all")
+
+The phone-paused wording is softened from "Riyo caught up when it resumed." to **"Riyo caught up with what Android kept
+for it."** (notice, trust notification and Home fallback), so it claims only what Riyo can stand behind.

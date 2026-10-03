@@ -69,7 +69,7 @@ fun ThreadScreen(nav: Nav) {
                                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
                         s.lead?.let { com.riyo.app.ui.design.RiyoAttentionBadge(it.level,
-                            label = if (s.active.isEmpty()) "Handled" else "${s.active.size} open · ${it.level.label}") }
+                            label = if (s.active.isEmpty()) "Handled" else "${s.active.size} open · ${com.riyo.app.domain.engine.ClaimWords.levelLabel(it)}") }
                     }
                     if (s.active.isNotEmpty()) {
                         Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.m))
@@ -91,7 +91,7 @@ fun ThreadScreen(nav: Nav) {
                     .clickable { nav.notification(n.id) }.padding(horizontal = com.riyo.app.ui.theme.RiyoSpacing.s, vertical = com.riyo.app.ui.theme.RiyoSpacing.s)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formatTime(n.postedAt), style = com.riyo.app.ui.theme.RiyoType.numeric, color = c.textPrimary, modifier = Modifier.weight(1f))
-                        Text(stateLabel(n, now) ?: n.level.label, style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                        Text(stateLabel(n, now) ?: com.riyo.app.domain.engine.ClaimWords.levelLabel(n), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
                     }
                     if (reveal) {
                         n.sender?.takeIf { first.conversation?.isGroup == true }?.let {

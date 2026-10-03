@@ -367,7 +367,7 @@ class RuleBasedPriorityEngine(
             val sig = i.signals
             if (c.templateRepeats >= NoiseFingerprint.REPEATS && !c.templateEngaged && i.event == null &&
                 !sig.urgent && !sig.securityAlert && !sig.deadlineSoon && !sig.scheduleChange
-            ) s.add(-10, "Repeats ${c.templateRepeats} times and you never act on it", Reason.REPEATED_TEMPLATE)
+            ) s.add(-10, "Repeats ${c.templateRepeats} times and you haven't acted on it in the last 2 weeks", Reason.REPEATED_TEMPLATE)
         }
 
         /** Optional (contacts setting on): a direct message from a saved contact matters a little more. */

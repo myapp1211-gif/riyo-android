@@ -48,3 +48,22 @@
 Invariant 8 is **not fully met**: 2 high, 6 medium and 3 low findings. #1 and #2 are the ones that state certainty
 from no or unlabelled evidence. #8 is a product-approved wording that should be explicitly accepted as an exception or
 softened.
+
+**Update (0.37.0):** all findings that had a proposed change are fixed (table below); #8 was softened. No device
+observation of the new wording yet.
+
+## Fixes applied (approved "fix all", 2026-10-04; build 0.37.0)
+
+| # | Fix | Where | Test |
+|---|---|---|---|
+| 1 | Hidden-text items show "Not rated: Android hid its text" instead of a level | `ClaimWords.levelLabel`; detail chip, thread screen | `Invariant8FixesTest.hiddenText_isNotRated` |
+| 2 | "… (inferred, raised/lowered)" in How Riyo decided, with the counts shown under the step | `DecisionTrace`, detail screen | `decisionTrace_learnedSteps_areLabelledInferred` |
+| 3 | Forecast source line starts with a strength word ("Rough estimate · from your own last 4 similar days …") | `SrioLive`, `ClaimWords.strength` | `strengthWords_followTheEvidence` |
+| 4 | Home routine: second line "Seen on 3 Fridays in the last 28 days measured"; today's observation ends "(seen on …)" | `HomeFlow.routines`, `HomeGlimpses.observation` | `homeRoutine_carriesItsEvidence`, `HomeGlimpsesTest` |
+| 5 | Learned habits and people: "Inferred · <strength> · <evidence>" | `LearnedViewModel` | (wording via `ClaimWords.strength`) |
+| 6 | "Also in PhonePe, Paytm · matched by card ending" / "· same issuer and date" / "· you said it's the same bill" | `Obligations.Index.matchedBy`, `HomeFlow` | `mergedBill_saysWhyItWasMerged` |
+| 7 | "What Riyo understood" always states its source; for dated items "…, the due date included. It can be wrong." (it was hidden for bills behind the payment note) | detail screen | (UI wording) |
+| 8 | PD-1 softened: "Riyo caught up with what Android kept for it." | `Visibility.noticeText/recovered` | `phonePausedNotice_claimsOnlyWhatAndroidKept`, `VisibilityTest` |
+| 9 | "you haven't acted on it in the last 2 weeks" (the real 14-day window) instead of "never" | `PriorityEngine`, `Explainer`, `NoiseFingerprint`, `DecisionTrace` | `repeatedNoise_saysTheWindow_notNever` |
+| 10 | Lio "Why" sheet: "Inferred · fairly confident" / "Inferred · Riyo isn't sure, so it asks without guessing" (a weak candidate already asks openly) | `LioScreen.WhySheet` | (UI wording) |
+| 11, 12 | No change proposed (observed counts; already hedged) | — | — |

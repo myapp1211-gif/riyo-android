@@ -99,6 +99,8 @@ data class Upcoming(
     val window: Obligations.Window? = null,
     /** Other apps that announced the same bill (cross-verified), for "Also in …" (Invariant 8: where it came from). */
     val alsoFrom: List<String> = emptyList(),
+    /** Invariant 8 #6: why those alerts were merged into this one ("matched by card ending"), or null. */
+    val matchedBy: String? = null,
 )
 
 object ComingUp {
@@ -151,7 +153,7 @@ object ComingUp {
                 Upcoming("${n.event.type}:${n.packageName}:$due", label(n.event.type), whenLine(due, now, zone), due, due < now,
                     n.appName, n.packageName, n.id, n.event.type,
                     window = if (Obligations.key(n) != null) Obligations.window(due, now, zone) else null,
-                    alsoFrom = obligations.alsoFrom(n))
+                    alsoFrom = obligations.alsoFrom(n), matchedBy = obligations.matchedBy(n))
             }
             .sortedBy { it.dueAt }
             .take(max)

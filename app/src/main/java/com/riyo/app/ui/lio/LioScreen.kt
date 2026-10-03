@@ -176,6 +176,9 @@ private fun WhySheet(cand: MomentCandidate) {
     val c = RiyoTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
         Text("Why Lio asked", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+        // Invariant 8 #10: how sure Lio is, in words (no fake percentages).
+        Text(if (cand.strength == com.riyo.app.domain.lio.Strength.STRONG) "Inferred · fairly confident" else "Inferred · Riyo isn't sure, so it asks without guessing",
+            style = MaterialTheme.typography.labelMedium, color = c.textMuted)
         Spacer(Modifier.height(8.dp))
         Text("WHAT WAS OBSERVED", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
         cand.evidence.forEach { e -> Text("• ${e.observed}", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary) }

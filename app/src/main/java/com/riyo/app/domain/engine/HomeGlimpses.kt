@@ -67,7 +67,8 @@ object HomeGlimpses {
         fun near(h: Int?) = h != null && (h - t.hour) in -1..3
         val weekly = habits.firstOrNull { (h, _) -> h.kind == HabitKind.WEEKLY && h.weekday == t.dayOfWeek && near(h.hour) }
         val daily = habits.firstOrNull { (h, _) -> h.kind == HabitKind.DAILY && near(h.hour) }
-        return (weekly ?: daily)?.let { (h, name) -> Habits.line(h, name) + "." }
+        // Invariant 8 #4: the strength behind "often" / "most days", from the habit's own evidence.
+        return (weekly ?: daily)?.let { (h, name) -> Habits.line(h, name) + " (seen on ${Habits.evidence(h)})." }
     }
 
     fun duration(ms: Long): String {

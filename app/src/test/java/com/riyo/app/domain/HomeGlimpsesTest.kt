@@ -48,9 +48,12 @@ class HomeGlimpsesTest {
     @Test fun g3_oneObservation_aHabitThatFitsThisMoment() {
         val swiggy = Habit("weekly:in.swiggy.android:FRIDAY:20", "in.swiggy.android", HabitKind.WEEKLY, 20, DayOfWeek.FRIDAY, 2, 14)
         val clash = Habit("daily:com.supercell.clash", "com.supercell.clash", HabitKind.DAILY, 22, null, 12, 14)
-        assertEquals("On Fridays, you often open Swiggy around 8 PM.", HomeGlimpses.observation(listOf(clash to "Clash", swiggy to "Swiggy"), friday8pm, zone))
+        // Invariant 8 #4 (2026-10-04): the observation carries its own evidence.
+        assertEquals("On Fridays, you often open Swiggy around 8 PM (seen on 2 Fridays in the last 14 days measured).",
+            HomeGlimpses.observation(listOf(clash to "Clash", swiggy to "Swiggy"), friday8pm, zone))
         val monday = friday8pm + 3 * 86_400_000L
-        assertEquals("Most days, you open Clash around 10 PM.", HomeGlimpses.observation(listOf(clash to "Clash", swiggy to "Swiggy"), monday, zone))
+        assertEquals("Most days, you open Clash around 10 PM (seen on 12 of the last 14 days Riyo measured).",
+            HomeGlimpses.observation(listOf(clash to "Clash", swiggy to "Swiggy"), monday, zone))
         val morning = friday8pm - 12 * 3_600_000L
         assertNull("not the moment for either", HomeGlimpses.observation(listOf(clash to "Clash", swiggy to "Swiggy"), morning, zone))
     }

@@ -112,8 +112,9 @@ object DecisionTracer {
         }
 
         when {
-            Reason.LEARNED_UP in codes -> step(TraceLayer.LEARNING, "You usually act on these (raised)")
-            Reason.LEARNED_DOWN in codes -> step(TraceLayer.LEARNING, "You often mark these not important (lowered)")
+            // Invariant 8 #2: learned, so labelled inferred; the screen shows the counts under it.
+            Reason.LEARNED_UP in codes -> step(TraceLayer.LEARNING, "You usually act on these (inferred, raised)")
+            Reason.LEARNED_DOWN in codes -> step(TraceLayer.LEARNING, "You often mark these not important (inferred, lowered)")
         }
 
         val meaning = buildList {
@@ -133,7 +134,7 @@ object DecisionTracer {
             if (Reason.ROUTINE_INFO in codes) add("routine notice")
             if (Reason.PROMOTIONAL in codes) add("promotion")
             if (Reason.SOCIAL_ACTIVITY in codes) add("social activity")
-            if (Reason.REPEATED_TEMPLATE in codes) add("repeating pattern you never act on")
+            if (Reason.REPEATED_TEMPLATE in codes) add("repeating pattern you haven't acted on in 2 weeks")
             if (Reason.WORK_HOURS in codes) add("during work hours")
             if (Reason.OFF_HOURS in codes) add("outside work hours")
             if (Reason.OTP_CAP in codes) add("one-time code")

@@ -66,9 +66,9 @@ class VisibilityTest {
         fun gap(reason: String) = BlindPeriod(2, now - 60 * min, now - 40 * min, reason)
         val t = { p: BlindPeriod -> { x: Long -> if (x == p.start) "A" else "B" } }
         val paused = gap("UNEXPLAINED")
-        assertEquals("Your phone paused Riyo between A and B. Riyo caught up when it resumed.", Visibility.noticeText(paused, t(paused)))
+        assertEquals("Your phone paused Riyo between A and B. Riyo caught up with what Android kept for it.", Visibility.noticeText(paused, t(paused)))
         assertEquals("Your phone paused Riyo", Visibility.noticeTitle(paused))
-        assertEquals("Your phone paused Riyo for a while" to "Riyo caught up when it resumed.", Visibility.recovered(paused))
+        assertEquals("Your phone paused Riyo for a while" to "Riyo caught up with what Android kept for it.", Visibility.recovered(paused))
         for (reason in listOf("DISCONNECTED", "UNOBSERVED")) {
             val lost = gap(reason)
             assertEquals(reason, "Riyo couldn't see notifications between A and B. Items cleared during this time may be missing.", Visibility.noticeText(lost, t(lost)))

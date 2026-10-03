@@ -126,7 +126,7 @@ object HomeFlow {
                 null -> if (u.dueAt < endOfTomorrow) FlowZone.NEXT else FlowZone.LATER
             }
             val o = FlowObject("due:${u.key}", zone, FlowKind.DUE, u.packageName, u.appName,
-                u.label, u.alsoFrom.takeIf { it.isNotEmpty() }?.let { "Also in ${it.joinToString(", ")}" }, u.whenLine,
+                u.label, u.alsoFrom.takeIf { it.isNotEmpty() }?.let { "Also in ${it.joinToString(", ")}" + (u.matchedBy?.let { m -> " · $m" } ?: "") }, u.whenLine,
                 needsYou = u.overdue || zone == FlowZone.NOW, leadId = u.leadId)
             when (o.zone) { FlowZone.NOW -> nowObjs += o; FlowZone.NEXT -> nextObjs += o; FlowZone.LATER -> laterObjs += o }
         }
@@ -158,7 +158,8 @@ object HomeFlow {
                 val ahead = ((h.weekday!!.value - today.dayOfWeek.value) + 7) % 7
                 if (ahead !in 1..days) return@mapNotNull null
                 FlowObject("routine:${h.key}", FlowZone.LATER, FlowKind.ROUTINE, h.packageName, packageNames[h.packageName] ?: name,
-                    name + (h.hour?.let { ", usually around ${Habits.hourLabel(it)}" } ?: ""), null,
+                    name + (h.hour?.let { ", usually around ${Habits.hourLabel(it)}" } ?: ""),
+                    "Seen on ${Habits.evidence(h)}",                       // Invariant 8 #4: the strength behind "usually"
                     if (ahead == 1) "Tomorrow" else dayName(h.weekday), needsYou = false, predicted = true) to ahead
             }
             .sortedBy { it.second }.map { it.first }

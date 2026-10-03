@@ -1166,7 +1166,8 @@ class LearnedViewModel(private val c: AppContainer) : ViewModel() {
             val sessions = if (usageOn) runCatching { c.behaviour.sessions(now - 14 * DAY, now) }.getOrDefault(emptyList()) else emptyList()
             val habits = com.riyo.app.domain.behaviour.Habits.find(sessions, zone, java.time.LocalDate.now(zone), label = { c.apps.label(it) },
                 forgotten = prefs.forgottenLearning, exclude = setOf(c.apps.ownPackage))
-                .map { h -> val name = c.apps.label(h.packageName); HabitRow(h, name, com.riyo.app.domain.behaviour.Habits.line(h, name), com.riyo.app.domain.behaviour.Habits.evidence(h)) }
+                .map { h -> val name = c.apps.label(h.packageName); HabitRow(h, name, com.riyo.app.domain.behaviour.Habits.line(h, name),
+                    "Inferred · ${com.riyo.app.domain.engine.ClaimWords.strength(h.days)} · " + com.riyo.app.domain.behaviour.Habits.evidence(h)) }   // Invariant 8 #5
             val people = rows.filter { it.key.isNotBlank() && it.snapshot.posted >= 5 && com.riyo.app.domain.behaviour.LearningBoundary.appAllowed(it.packageName, it.appName) }
                 .sortedByDescending { it.snapshot.posted }.take(30).map { r ->
                     val group = r.key.startsWith(com.riyo.app.domain.model.Conversation.BEHAVIOR_PREFIX)
@@ -1177,7 +1178,7 @@ class LearnedViewModel(private val c: AppContainer) : ViewModel() {
                         acted == 0 && s.posted >= 15 -> "${s.posted} notifications, none opened in Riyo or your shade"
                         else -> "You opened or dealt with $acted of ${s.posted}"
                     }
-                    PersonRow(r.packageName, r.appName, r.key, name, group, line)
+                    PersonRow(r.packageName, r.appName, r.key, name, group, "Inferred · ${com.riyo.app.domain.engine.ClaimWords.strength(s.posted)} · $line")   // Invariant 8 #5
                 }
             State(true, usageOn, habits, people)
         }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())

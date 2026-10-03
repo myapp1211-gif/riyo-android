@@ -141,7 +141,7 @@ object Explainer {
         if (Reason.SMALL_TALK in codes) add("Just a greeting or a quick reply; nothing to act on")
         if (Reason.ROUTINE_INFO in codes) add("A routine update; nothing to act on")
         if (Reason.RULE_PRIORITIZE in codes) add("${ruleLine(codes)}, but this message doesn't need you")
-        if (Reason.REPEATED_TEMPLATE in codes) add("It keeps repeating and you never act on it")
+        if (Reason.REPEATED_TEMPLATE in codes) add("It keeps repeating and you haven't acted on it in the last 2 weeks")
         if (Reason.OFF_HOURS in codes) add("Routine work, outside work hours")
         if (Reason.PROMOTIONAL in codes) add("Looks like a promotion")
         if (Reason.SOCIAL_ACTIVITY in codes) add("Social activity, not a message to you")

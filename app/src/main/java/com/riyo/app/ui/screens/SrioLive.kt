@@ -183,7 +183,9 @@ internal fun ForecastCard(f: com.riyo.app.domain.behaviour.Forecast, onPlan: ((I
                     if (onPlan != null) TextButton(onClick = { onPlan(a) }) { Text("Plan Focus") }
                 }
             }
-            Text("From your own last ${f.days} similar days and what's already known for tomorrow.", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+            // Invariant 8 #3: an estimate says how sure it is.
+            Text("${com.riyo.app.domain.engine.ClaimWords.strength(f.days).replaceFirstChar { it.uppercase() }} · from your own last ${f.days} similar days " +
+                "and what's already known for tomorrow.", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
         }
     }
 }

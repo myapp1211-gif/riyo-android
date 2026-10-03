@@ -224,9 +224,9 @@ fun PriorityDot(level: PriorityLevel, size: Dp = 8.dp) {
 }
 
 @Composable
-fun LevelChip(level: PriorityLevel) {
+fun LevelChip(level: PriorityLevel, label: String = level.label) {
     Box(Modifier.clip(RoundedCornerShape(RiyoRadius.pill)).background(RiyoTheme.colors.surfaceMuted).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        RiyoAttentionBadge(level)
+        RiyoAttentionBadge(level, label = label)
     }
 }
 

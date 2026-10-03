@@ -13,7 +13,7 @@ enum class NoiseKind(val label: String) {
     OTP("One-time codes"),
     STATUS("Delivery & ride status"),
     SOCIAL("Social reactions"),
-    REPEATED("Repeated updates you never act on"),
+    REPEATED("Repeated updates you haven't acted on in 2 weeks"),
     SYSTEM("System & app housekeeping"),
     OTHER("Other low-value"),
 }

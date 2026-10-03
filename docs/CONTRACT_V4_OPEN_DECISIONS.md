@@ -199,3 +199,19 @@ share the failure screen and recovery path.
 - **No early erase**: during the 7-day window the only action is Try again; after it, the SD-1 choice.
 - Full path: migration fails → encrypted DB unavailable → Riyo stops → guidance + Try again → retry on startup or tap →
   up to 7 days → explicit choice (keep waiting or erase and start fresh) → never a silent deletion.
+
+### SD-6 — Automatic wipe and restart (§23 item 6) — decided 2026-10-04: **B, ask first**
+
+If Riyo determines that the encryption key is permanently lost:
+- Riyo stops normal operation and does **not** delete the encrypted database automatically.
+- The user sees a clear explanation that the previous encrypted history cannot currently be opened, with **Start fresh**
+  (explicit confirmation before deletion) and **Try again** (restart or retry, in case the condition was temporary or
+  misdiagnosed).
+- Until the user chooses, Riyo reads and stores no new notifications.
+- Any unencrypted recovery copy stays governed by SD-1 to SD-5 and is never silently destroyed.
+
+**Invariant (storage recovery):** Riyo never automatically destroys user data as a consequence of an encryption or key
+failure. Migration failure → preserve → retry → explicit choice. Permanent key loss → preserve what exists → explicit
+choice → only then a destructive reset.
+**Changes today's behaviour:** `DatabaseStorage.keyLost()` currently deletes encrypted-only data and starts clean
+automatically; that becomes a stop-and-ask state.

@@ -461,3 +461,27 @@ Shade size at reconnect: about 102 notifications. PASS.
 First on-device backfill measurement (0.32.5): connect 16:36:19 → `backfill 109 in 129s` at 16:38:33, about **1.2 s per
 shade item**, on the IO dispatcher, with the per-item work (ingest dedupe, relay decision, tidy, hold and flow-guard
 checks) running for items that are already stored. Cause not yet isolated; no change made.
+
+**0.32.5 open-Home check on the device (session 8, 16:39).** Riyo open on Home, screen on, no resume.
+- Revoke at 16:39:33: within 4 s the open Home switched to "Riyo isn't receiving notifications — Android disconnected
+  Riyo's notification access… Reconnect". The fix works for the loss; no "Nothing needs you".
+- Restore at 16:39:41 (listener_connected 16:39:40): the open Home **still** said "Riyo can't see your notifications —
+  Notification access is off" 18 s later. **Cause:** on this phone the connect and disconnect callbacks arrive *before*
+  Android updates the allowed-listeners setting that `isGranted` reads, so a re-check triggered by the callback reads the
+  old answer. That is also why the revoke showed "disconnected" rather than "access is off".
+- Also seen: `listener_connected` logged twice per connect (12:26:38, 16:36:19), with two concurrent backfills (`backfill
+  109 in 129s` and `in 131s`, one second apart).
+
+**0.32.6 (code):**
+- `rememberNotificationAccess` also observes `Settings.Secure enabled_notification_listeners` with a ContentObserver.
+  New test `homeLeftOpen_followsAccess_whenTheSettingChangesAfterTheCallback` reproduces the phone's order; it fails
+  without the observer (shows "Riyo isn't receiving notifications") and passes with it.
+- One reconnect catch-up at a time: a second connect cancels the running one (every step is idempotent).
+- `backfill_steps` health event: total ms per step (read, ingest, relay, tidy, hold) to find the slow one.
+- Test-only: ModeRepositoryTest reopened the same DataStore file before the old instance had shut down (timing-
+  dependent, and failing on the committed 0.32.5 code too); it now waits for shutdown (`cancelAndJoin`).
+Gate for 0.32.6: first full run failed 2 tests (ModeRepositoryTest, fixed above; and
+`AccessUiTest.homeLeftOpen_followsAccessLostAndRestored_withoutResume`, which showed the access screen after restore).
+AccessUiTest passed on its own, and the second full run was green: **950 tests, 0 failures**, lint, both APKs. The
+AccessUiTest failure is therefore **intermittent and not diagnosed** (suspected test timing or shared static state);
+recorded, not hidden. APK SHA-256 2413cbba9fcc3f6f7dd39da34660d980ca3523ed6fccc4b54d6fb326b4c61d27.

@@ -114,4 +114,23 @@ class AccessUiTest {
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
         assertFalse(allText().joinToString(" | "), allText().any { it.contains(blind) })
     }
+
+    /** Device session 8 (OnePlus 13R): the connect/disconnect callback arrives first, the allowed-listeners setting changes after. */
+    @Test fun homeLeftOpen_followsAccess_whenTheSettingChangesAfterTheCallback() {
+        start()
+        val off = "Riyo can't see your notifications"
+        val listeners = "${app.packageName}/com.riyo.app.service.RiyoNotificationListener"
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(false)            // callback first
+        compose.mainClock.advanceTimeBy(500); compose.waitForIdle()
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")  // then the setting
+        app.contentResolver.notifyChange(Settings.Secure.getUriFor("enabled_notification_listeners"), null)
+        compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        assertTrue(allText().joinToString(" | "), allText().any { it.contains(off) })
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)             // reconnected first
+        compose.mainClock.advanceTimeBy(500); compose.waitForIdle()
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", listeners)
+        app.contentResolver.notifyChange(Settings.Secure.getUriFor("enabled_notification_listeners"), null)
+        compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        assertFalse(allText().joinToString(" | "), allText().any { it.contains(off) })
+    }
 }

@@ -347,8 +347,10 @@ fun startOfToday(): Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).
 // ------------------------------------------------------------------ access state
 
 /**
- * Re-checks notification access whenever the screen resumes (e.g. back from Settings) and whenever Android connects or
- * disconnects the listener, so a screen left open never keeps showing a state that is no longer true.
+ * Re-checks notification access whenever the screen resumes (e.g. back from Settings), whenever Android connects or
+ * disconnects the listener, and whenever the system's list of allowed listeners changes, so a screen left open never
+ * keeps showing a state that is no longer true. (On the OnePlus 13R the connect/disconnect callbacks arrive before that
+ * list is updated, so the callback alone reads the old answer.)
  */
 @Composable
 fun rememberNotificationAccess(): Boolean {
@@ -357,6 +359,13 @@ fun rememberNotificationAccess(): Boolean {
     var granted by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
     val link by com.riyo.app.service.RiyoNotificationListener.link.collectAsState()
     androidx.compose.runtime.LaunchedEffect(link) { granted = NotificationAccess.isGranted(context) }
+    DisposableEffect(context) {
+        val listeners = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { granted = NotificationAccess.isGranted(context) }
+        }
+        context.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(NotificationAccess.LISTENERS_SETTING), false, listeners)
+        onDispose { context.contentResolver.unregisterContentObserver(listeners) }
+    }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) granted = NotificationAccess.isGranted(context)

@@ -10,6 +10,9 @@ import androidx.core.app.NotificationManagerCompat
 
 object NotificationAccess {
 
+    /** The secure setting Android keeps the allowed listeners in (what [isGranted] reads). */
+    const val LISTENERS_SETTING = "enabled_notification_listeners"
+
     /** True if the user has granted Riyo notification access in system settings. */
     fun isGranted(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

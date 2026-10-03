@@ -9,7 +9,7 @@ import com.riyo.app.domain.model.SpaceTreatment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +35,9 @@ class ModeRepositoryTest {
             val store = PreferenceDataStoreFactory.create(scope = scope) { file }
             return runBlocking { block(SettingsRepository(ApplicationProvider.getApplicationContext(), store)) }
         } finally {
-            scope.cancel()
+            // Wait until the old DataStore has really let go of the file: a plain cancel() finishes later, and reopening
+            // the same file before then fails ("multiple DataStores active") depending on timing.
+            runBlocking { scope.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin() }
         }
     }
 

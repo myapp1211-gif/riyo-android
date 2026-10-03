@@ -80,7 +80,10 @@ class RiyoNotificationListener : NotificationListenerService() {
         seenWatch?.cancel(); seenWatch = watchSeenInApp()
         Log.i(TAG, "Listener connected")
         val connectedAt = System.currentTimeMillis()
-        scope.launch {
+        // Android can report the connection twice in a row (seen on the OnePlus 13R): one catch-up at a time, the latest
+        // wins. Cancelling is safe because every step is idempotent (dedupe, recovery on marks before this connection).
+        catchUp?.cancel()
+        catchUp = scope.launch {
             // Decision 9: the listener is confirmed bound. Close the unobserved interval (or record the one Riyo slept through).
             runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
             lastAliveAt = System.currentTimeMillis()
@@ -101,9 +104,12 @@ class RiyoNotificationListener : NotificationListenerService() {
             // Backfill whatever is currently in the shade (dedupe makes this idempotent).
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
             val started = System.currentTimeMillis()
-            active.forEach { handle(it) }
-            // Device session 6: this took 2.5–5 min. Counts and duration only, to find out why before changing it.
+            val steps = LongArray(5)
+            active.forEach { handle(it, steps = steps) }
+            // Device sessions 6 and 8: this took 2–5 min. Counts and durations only, to find out why before changing it.
             PilotLog.event("backfill", "${active.size} in ${(System.currentTimeMillis() - started) / 1000}s")
+            PilotLog.event("backfill_steps", listOf("read", "ingest", "relay", "tidy", "hold").zip(steps.toList())
+                .joinToString(" ") { (k, ns) -> "$k=${ns / 1_000_000}ms" })
         }
     }
 
@@ -228,8 +234,11 @@ class RiyoNotificationListener : NotificationListenerService() {
     }
 
     /** [live] = a new post (counted for validation); false = the reconnect backfill (not re-counted). */
-    private suspend fun handle(sbn: StatusBarNotification, live: Boolean = false) {
+    private suspend fun handle(sbn: StatusBarNotification, live: Boolean = false, steps: LongArray? = null) {
+        var mark = System.nanoTime()
+        fun lap(i: Int) { if (steps != null) { val t = System.nanoTime(); steps[i] += t - mark; mark = t } }
         val raw = if (shouldCapture(sbn)) toRaw(sbn) else null
+        lap(0)
         if (raw == null) {
             // A summary re-posted by an app you send straight to Riyo, with no message left under it: it goes too.
             if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && runCatching { container.repository.relayCovers(sbn.packageName) }.getOrDefault(false))
@@ -256,18 +265,21 @@ class RiyoNotificationListener : NotificationListenerService() {
         val result = runCatching { container.repository.ingest(raw, live) }
             .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }
             .getOrNull() ?: return
-
+        lap(1)
         val relayed = runCatching { relay(sbn, result.id) }.onFailure { Log.w(TAG, "Relay failed", it) }.getOrDefault(false)
+        lap(2)
 
         // Tidy the shade (only with the user's switch on): this one if Riyo is done with it, and the earlier
         // notifications of an event it just finished. Protected and uncertain ones always stay.
         val tidy = runCatching { container.repository.tidyKeysFor(result.id, sbn.notification?.category) }.getOrDefault(emptyList())
             .filter { !relayed || it != sbn.key }
         if (tidy.isNotEmpty()) dismiss(tidy)
+        lap(3)
         if (!relayed && sbn.key !in tidy) runCatching {
             val held = holdIfApproved(sbn, result.id, result.level)
             if (!held) flowGuard(sbn, result.id, result.level)
         }
+        lap(4)
     }
 
     /**
@@ -382,6 +394,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set(value) { field = value; _link.value = value }
+        /** The running reconnect catch-up, process-wide (a second connect replaces it). */
+        @Volatile private var catchUp: kotlinx.coroutines.Job? = null
         private val _link = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
         /** [connected], observable: a screen that stays open learns the moment access is lost or comes back. */
         val link: kotlinx.coroutines.flow.StateFlow<Boolean?> = _link

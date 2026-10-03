@@ -163,3 +163,11 @@ compared on what their own text says: card or account last 4 digits, issuer (IDF
 survive restarts, so it lives outside the database (`riyo_storage` prefs, content-free timestamp); it resets when
 encryption succeeds. Implementation waits until the related storage decisions (SD-2 to SD-7) are decided, because they
 share the failure screen and recovery path.
+
+### SD-2 — When Riyo retries the encryption (§23 item 2) — decided 2026-10-04: **B**
+
+- On startup, as today.
+- Via an explicit **"Try again"** button on the migration-error screen.
+- No automatic background retries.
+- Before attempting, check available storage and report immediately if it is insufficient.
+- The retry uses the same encryption-migration path (`DatabaseStorage.open`), not a separate recovery mechanism.

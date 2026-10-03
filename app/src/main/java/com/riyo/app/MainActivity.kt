@@ -56,28 +56,83 @@ class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun StorageErrorScreen(problem: StorageProblem, onRetry: () -> Unit) {
     val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    val (headline, advice) = storageWords(problem.kind)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val s = storageScreen(problem)
+    val confirming = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(
         androidx.compose.ui.Modifier.fillMaxSize().background(c.background).padding(24.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        androidx.compose.material3.Text(headline, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-        androidx.compose.material3.Text("${problem.message} Riyo won't use your data unencrypted, so it isn't reading notifications right now. $advice",
-            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = androidx.compose.ui.Modifier.padding(top = 12.dp))
-        androidx.compose.material3.TextButton(onClick = onRetry, modifier = androidx.compose.ui.Modifier.padding(top = 12.dp)) { androidx.compose.material3.Text("Try again", color = c.teal) }
+        androidx.compose.material3.Text(s.title, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        androidx.compose.material3.Text(s.body, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = c.textSecondary,
+            modifier = androidx.compose.ui.Modifier.padding(top = 12.dp))
+        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(top = 12.dp)) {
+            androidx.compose.material3.TextButton(onClick = onRetry) { androidx.compose.material3.Text(s.retry, color = c.teal) }
+            s.destructive?.let { d ->
+                androidx.compose.material3.TextButton(onClick = { confirming.value = true }) { androidx.compose.material3.Text(d, color = c.attention) }
+            }
+        }
     }
+    // SD-1 / SD-6: a destructive reset only after an explicit confirmation; Riyo never does it by itself.
+    if (confirming.value && s.confirm != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirming.value = false },
+        title = { androidx.compose.material3.Text(s.confirm.title) },
+        text = { androidx.compose.material3.Text(s.confirm.body) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                confirming.value = false
+                com.riyo.app.data.local.DatabaseStorage(context).discardAndStartFresh()
+                onRetry()
+            }) { androidx.compose.material3.Text(s.confirm.action, color = c.attention) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirming.value = false }) { androidx.compose.material3.Text("Cancel") } },
+    )
 }
 
-/** Contract v4 Decision 7: say what is true about the user's data for each storage state. */
-internal fun storageWords(kind: com.riyo.app.data.local.StorageFailure): Pair<String, String> = when (kind) {
-    com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING ->
-        "Riyo hasn't encrypted your data yet" to "Unlocking your phone and trying again usually helps."
-    com.riyo.app.data.local.StorageFailure.CONVERSION_FAILED ->
-        "Riyo couldn't encrypt your data" to "Your data is safe and unchanged on this phone. Try again later."
-    com.riyo.app.data.local.StorageFailure.CONVERSION_INTERRUPTED ->
-        "Riyo was interrupted while encrypting your data" to "Every copy was kept. Riyo won't open anything until it can finish safely."
-    com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE ->
-        "Riyo can't open its encrypted storage right now" to "Unlocking your phone and trying again usually helps."
-    com.riyo.app.data.local.StorageFailure.INSUFFICIENT_STORAGE ->
-        "Riyo needs more free space" to "Free up some space on your phone, then try again."
+/** A destructive action's confirmation (SD-1, SD-6). */
+internal data class StorageConfirm(val title: String, val body: String, val action: String)
+
+/** What the storage error screen says and offers (SD-7, approved 2026-10-04). [retry] always reruns the one migration path. */
+internal data class StorageScreen(val title: String, val body: String, val retry: String = "Try again", val destructive: String? = null, val confirm: StorageConfirm? = null)
+
+/**
+ * SD-1 to SD-7 (approved 2026-10-04). Distinguishes data that is intact but inaccessible, data that has been deleted, and a
+ * state Riyo cannot currently establish; says Riyo isn't reading new notifications; names a cause only with evidence for it;
+ * "about N MB" comes from the actual migration requirement.
+ */
+internal fun storageScreen(p: StorageProblem, now: Long = System.currentTimeMillis()): StorageScreen {
+
+    val notReading = "Riyo isn't reading new notifications until encryption finishes."
+    val space = p.shortfallBytes?.takeIf { it > 0 }?.let { "Free up about ${(it + MB - 1) / MB} MB, then tap Try again." }
+        ?: "Free up some space on your phone, then tap Try again."
+    val base: StorageScreen = when (p.kind) {
+        com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING, com.riyo.app.data.local.StorageFailure.CONVERSION_FAILED -> StorageScreen("Riyo couldn't finish encrypting your data",
+            "Your notification history is safe and unchanged on this phone, but it isn't encrypted yet, so Riyo won't open it. $notReading " +
+                if (p.kind == com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING) "Restart your phone, then tap Try again."            // evidence: Android's key store wasn't available
+                else "Tap Try again. If it keeps failing, restarting your phone can help.")             // cause not established
+        com.riyo.app.data.local.StorageFailure.CONVERSION_INTERRUPTED -> StorageScreen("Riyo was interrupted while encrypting your data",
+            "Every copy of your data was kept. Riyo will finish or undo the change safely before it opens anything. Riyo isn't reading new notifications until then.")
+        com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE -> StorageScreen("Riyo can't open its encrypted storage right now",
+            "Nothing was deleted. Android didn't give Riyo access to its encryption key; this is often temporary. Riyo isn't reading new notifications until it can open its storage. " +
+                "Unlock or restart your phone, then tap Try again.")
+        com.riyo.app.data.local.StorageFailure.KEY_LOST -> StorageScreen("Riyo can't open your previous history",
+            "Riyo's encryption key is no longer available on this phone, so your previous Riyo history can't be opened. Nothing has been deleted. " +
+                "Riyo isn't reading new notifications until you choose. If you haven't yet, restart your phone and tap Try again; this can sometimes be temporary.",
+            destructive = "Start fresh",
+            confirm = StorageConfirm("Start fresh?", "Riyo deletes its previous history, which can't be opened, and starts again with new encrypted storage. This can't be undone.", "Start fresh"))
+        com.riyo.app.data.local.StorageFailure.INSUFFICIENT_STORAGE -> StorageScreen("Riyo needs more free space to encrypt your data",
+            "Your data is safe and unchanged. $notReading $space")
+    }
+    // SD-1: after 7 days stuck with unencrypted data, the explicit choice. The clock itself changes nothing.
+    val stuck = p.stuckSince?.let { now - it >= com.riyo.app.data.local.DatabaseStorage.RECOVERY_WINDOW_MS } == true &&
+        p.kind in setOf(com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING, com.riyo.app.data.local.StorageFailure.CONVERSION_FAILED, com.riyo.app.data.local.StorageFailure.CONVERSION_INTERRUPTED, com.riyo.app.data.local.StorageFailure.INSUFFICIENT_STORAGE)
+    return if (!stuck) base else StorageScreen("Riyo still can't encrypt your data",
+        base.body + " It's been 7 days. You can keep trying, or erase Riyo's data and start fresh with encrypted storage.",
+        retry = "Keep trying", destructive = "Erase and start fresh",
+        confirm = StorageConfirm("Erase Riyo's data?", "Your notification history on this phone will be deleted and Riyo starts fresh with encrypted storage. This can't be undone.", "Erase"))
 }
+private const val MB = 1024L * 1024L
+
+/** The headline for a storage state (out-of-app surfaces). */
+internal fun storageWords(kind: com.riyo.app.data.local.StorageFailure): Pair<String, String> =
+    storageScreen(StorageProblem(kind, "")).let { it.title to it.body }

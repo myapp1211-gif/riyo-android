@@ -5,6 +5,7 @@ import com.riyo.app.data.local.DatabaseStorage
 import com.riyo.app.data.local.MemoryCipher
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.SecretCipher
+import com.riyo.app.data.local.StorageFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,12 +52,21 @@ class EncryptedStorageTest {
         assertTrue(DatabaseStorage(context, broken).open() is DatabaseStorage.Opened.Failed)
     }
 
-    @Test fun keyLost_startsCleanAndSaysSo() {
+    /** SD-6 (2026-10-04): a lost key stops Riyo and asks; nothing is deleted until the user chooses Start fresh. */
+    @Test fun keyLost_stopsAndAsks_nothingDeleted_untilStartFresh() {
         DatabaseStorage(context, MemoryCipher(ByteArray(32) { 1 })).open()               // a key sealed with the old Keystore key
         dbFile.parentFile?.mkdirs(); dbFile.writeBytes(ByteArray(4096) { 9 })            // an encrypted database from before
-        val r = DatabaseStorage(context, MemoryCipher(ByteArray(32) { 2 })).open()      // the Keystore key is gone
-        assertTrue(r is DatabaseStorage.Opened.Ready)
-        assertFalse("unrecoverable data removed", dbFile.exists() && dbFile.length() == 4096L && dbFile.readBytes().all { it == 9.toByte() })
-        assertTrue("disclosed to the user", DatabaseStorage(context, MemoryCipher()).dataLostAt > 0)
+        val storage = DatabaseStorage(context, MemoryCipher(ByteArray(32) { 2 }))         // the Keystore key is gone
+        val r = storage.open()
+        assertEquals(StorageFailure.KEY_LOST, (r as DatabaseStorage.Opened.Failed).kind)
+        assertTrue("nothing deleted", dbFile.exists() && dbFile.length() == 4096L && dbFile.readBytes().all { it == 9.toByte() })
+        assertEquals("no loss is claimed: nothing was lost yet", 0L, storage.dataLostAt)
+        // Try again changes nothing either.
+        assertEquals(StorageFailure.KEY_LOST, (storage.open() as DatabaseStorage.Opened.Failed).kind)
+        assertTrue(dbFile.exists())
+        // Only the user's explicit Start fresh deletes, then Riyo starts clean.
+        storage.discardAndStartFresh()
+        assertFalse(dbFile.exists())
+        assertTrue(DatabaseStorage(context, MemoryCipher(ByteArray(32) { 2 })).open() is DatabaseStorage.Opened.Ready)
     }
 }

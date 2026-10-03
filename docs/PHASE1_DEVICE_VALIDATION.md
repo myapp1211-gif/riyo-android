@@ -684,3 +684,25 @@ First look at real data on 0.35.0 (01:50, read from Riyo's Home entries only, no
 "Card payment · Wed" in **Coming up** (Sunday Oct 4 → due Wednesday Oct 7 = T-3, FINAL_DAYS: as OD-1 specifies), from
 one app, no "Also in …", and no "Same bill?" question in the Centre. There is nothing to merge yet; cross-app grouping
 on real alerts is **NOT YET OBSERVED** (it needs the same bill announced by two or more apps).
+
+### Session 21 — 2026-10-04 02:23–02:27, storage decisions SD-1…SD-7 on the emulator `riyo35` (0.36.0)
+
+`emulator-5560` only (model-guarded); the OnePlus was not touched.
+- **Gate A, real SQLCipher: OK (9 tests)**, including A4 and A5 rewritten for SD-6 (truncated or missing key with
+  encrypted data → `KEY_LOST`, encrypted file byte-identical, no key made over it; Start fresh then opens clean). The
+  first attempt crashed before any test ran because the emulator still had Riyo's notification access from session 18,
+  so Android bound the real listener into the bare-Application test process (ClassCastException). Access was revoked
+  on the emulator and the run repeated. Environment only; the app's Application is always RiyoApplication.
+- **SD-6/SD-7 screen:** fresh install, then the key file truncated to 10 bytes via `run-as`. Riyo showed exactly the
+  approved "Riyo can't open your previous history … Nothing has been deleted. Riyo isn't reading new notifications until
+  you choose …" with **Try again** and **Start fresh**. Database hash unchanged (dfadc374…) after opening and after Try
+  again. Start fresh showed the approved "Start fresh?" confirmation with Cancel; after confirming, Riyo restarted at the
+  intro with a new 92-byte key and a new empty encrypted database. (The emulator's own System UI showed an ANR dialog
+  once; dismissed with Wait.)
+- The 7-day choice and the space and cause lines are unit-tested (`StorageScreenTest`), not shown on a device.
+**0.36.0 final gate (clean build):** 994 tests, 0 failures, lint 0 errors / 35 warnings (the three new ApplySharedPref
+hints on deliberate synchronous writes are suppressed with reasons; one pre-existing hint on `open()` is covered too).
+App APK SHA-256 455295da52a837dc25771c61d514f89376def00f287503825e84d1e55abbbdc2; androidTest APK 03151dc5…a8c91e
+(identical to the emulator run). The emulator ran app APK 58ec944b…3d112, built incrementally from the **same source**
+(no code change between them); debug builds are not byte-reproducible between incremental and clean builds. Not
+installed on the OnePlus.

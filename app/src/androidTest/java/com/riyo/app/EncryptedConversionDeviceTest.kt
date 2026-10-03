@@ -157,21 +157,28 @@ class EncryptedConversionDeviceTest {
         assertEquals("no loss reported", 0L, prefs.getLong("data_lost_at", 0L))
     }
 
-    @Test fun gateA4_truncatedKey_encryptedDb_startsCleanAndSaysSo_noCrash() {
+    // SD-6 (2026-10-04): permanent key loss stops and asks; the real encrypted file is never deleted by Riyo's diagnosis.
+    @Test fun gateA4_truncatedKey_encryptedDb_stopsAndAsks_nothingDeleted_noCrash() {
         convertedOnce()
         keyFile.writeBytes(ByteArray(10) { 1 })
+        val before = db.readBytes()
         val r = storage().open()
-        assertTrue(r is DatabaseStorage.Opened.Ready)
-        assertTrue("disclosed", prefs.getLong("data_lost_at", 0L) > 0)
+        assertEquals(com.riyo.app.data.local.StorageFailure.KEY_LOST, (r as DatabaseStorage.Opened.Failed).kind)
+        assertTrue("the encrypted database is untouched", before.contentEquals(db.readBytes()))
+        assertEquals("no loss claimed", 0L, prefs.getLong("data_lost_at", 0L))
+        storage().discardAndStartFresh()                                    // the user's explicit Start fresh
+        assertTrue(storage().open() is DatabaseStorage.Opened.Ready)
         prefs.edit().clear().commit()
     }
 
-    @Test fun gateA5_missingKey_encryptedDb_neverOpenedWithANewKey() {
+    @Test fun gateA5_missingKey_encryptedDb_neverOpenedWithANewKey_nothingDeleted() {
         convertedOnce()
         keyFile.delete()
+        val before = db.readBytes()
         val r = storage().open()
-        assertTrue(r is DatabaseStorage.Opened.Ready)
-        assertTrue("disclosed as lost", prefs.getLong("data_lost_at", 0L) > 0)
+        assertEquals(com.riyo.app.data.local.StorageFailure.KEY_LOST, (r as DatabaseStorage.Opened.Failed).kind)
+        assertTrue("the encrypted database is untouched", before.contentEquals(db.readBytes()))
+        assertFalse("no new key over the old data", keyFile.exists())
         prefs.edit().clear().commit()
     }
 

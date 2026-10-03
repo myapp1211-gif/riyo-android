@@ -94,22 +94,57 @@ class StorageStatesTest {
         assertEquals("5", db.readText().split("::")[2]); assertEquals(0L, prefs.getLong("data_lost_at", 0L))
     }
 
-    @Test fun f1_truncatedKey_encryptedDb_isDefinitiveLoss_startsCleanAndSaysSo() {
+    // SD-6 (2026-10-04): permanent key loss stops and asks; Riyo never deletes data on its own diagnosis.
+    @Test fun f1_truncatedKey_encryptedDb_isKeyLost_stopsAndAsks_nothingDeleted() {
         encrypted()
         keyFile.apply { parentFile?.mkdirs(); writeBytes(ByteArray(10) { 1 }) }
+        val before = db.readBytes(); val keyBefore = keyFile.readBytes()
         val r = storage().open()
-        assertTrue(r is DatabaseStorage.Opened.Ready)
-        assertFalse("unreadable encrypted data is removed", db.exists() && db.readText().startsWith("ENC::aaaa"))
-        assertTrue("disclosed", prefs.getLong("data_lost_at", 0L) > 0)
+        assertEquals(StorageFailure.KEY_LOST, failed(r))
+        assertArrayEquals("the encrypted data is kept", before, db.readBytes())
+        assertArrayEquals("the key file is kept (Try again can see it)", keyBefore, keyFile.readBytes())
+        assertEquals("no loss claimed", 0L, prefs.getLong("data_lost_at", 0L))
     }
 
-    @Test fun f1_missingKey_encryptedDb_isDefinitiveLoss_neverOpenedWithANewKey() {
+    @Test fun f1_missingKey_encryptedDb_isKeyLost_neverOpenedWithANewKey_nothingDeleted() {
         encrypted()
         val conv = Fake()
+        val before = db.readBytes()
         val r = storage(conv).open()
-        assertTrue(r is DatabaseStorage.Opened.Ready)
-        assertTrue("disclosed", prefs.getLong("data_lost_at", 0L) > 0)
+        assertEquals(StorageFailure.KEY_LOST, failed(r))
+        assertArrayEquals(before, db.readBytes())
+        assertFalse("no new key was made over the old data", keyFile.exists())
         assertTrue("the old file was never probed with a new key", conv.verifiedWith.isEmpty())
+    }
+
+    @Test fun sd6_startFresh_isTheOnlyDeletion_andThenRiyoStartsClean() {
+        encrypted()
+        storage().open()
+        assertTrue(db.exists())
+        storage().discardAndStartFresh()
+        assertFalse(db.exists())
+        assertTrue(storage().open() is DatabaseStorage.Opened.Ready)
+    }
+
+    // SD-1 (2026-10-04): the 7-day clock starts at the first failure that leaves unencrypted data, survives restarts,
+    // never deletes anything, and stops when encryption succeeds.
+    @Test fun sd1_stuckClock_startsOnce_survives_neverDeletes_clearsOnSuccess() {
+        plaintext(); val before = db.readBytes()
+        val first = storage(cipher = keystoreDown)
+        assertEquals(StorageFailure.CONVERSION_PENDING, failed(first.open()))
+        val since = first.stuckSince!!
+        Thread.sleep(5)
+        assertEquals(StorageFailure.CONVERSION_PENDING, failed(storage(cipher = keystoreDown).open()))
+        assertEquals("the clock does not restart", since, storage(cipher = keystoreDown).stuckSince)
+        assertArrayEquals("nothing changed by the clock", before, db.readBytes())
+        assertTrue(storage().open() is DatabaseStorage.Opened.Ready)
+        assertNull("cleared once encrypted", storage().stuckSince)
+    }
+
+    @Test fun sd1_encryptedOnlyProblems_neverStartTheClock() {
+        encrypted(); sealKeyWith(MemoryCipher())
+        assertEquals(StorageFailure.ENCRYPTED_UNAVAILABLE, failed(storage(cipher = keystoreDown).open()))
+        assertNull("nothing unencrypted is waiting", storage().stuckSince)
     }
 
     @Test fun f1_transientKeystore_encryptedDb_nothingDeleted() {

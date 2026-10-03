@@ -18,6 +18,11 @@ enum class StorageFailure {
     CONVERSION_INTERRUPTED,
     /** The encrypted database can't be opened right now (key temporarily unavailable, or the file can't be read). Nothing was deleted. */
     ENCRYPTED_UNAVAILABLE,
+    /**
+     * SD-6 (2026-10-04): the key is permanently lost and only encrypted data exists. Riyo stops and asks; nothing is
+     * deleted until the user chooses Start fresh ([DatabaseStorage.discardAndStartFresh]).
+     */
+    KEY_LOST,
     /** Not enough free space to encrypt; the plaintext database is untouched. */
     INSUFFICIENT_STORAGE,
 }
@@ -64,7 +69,27 @@ class DatabaseStorage(
 
     sealed class Opened {
         class Ready(val passphrase: ByteArray) : Opened()
-        class Failed(val kind: StorageFailure, val reason: String) : Opened()
+        /** [shortfallBytes]: for INSUFFICIENT_STORAGE, how much more free space the migration needs (SD-7 "about N MB"). */
+        class Failed(val kind: StorageFailure, val reason: String, val shortfallBytes: Long? = null) : Opened()
+    }
+
+    /**
+     * SD-1 (2026-10-04): when Riyo first failed to finish encrypting data that is still unencrypted on the phone, or null.
+     * Content-free, outside the database, survives restarts; cleared once encryption succeeds or the data is discarded.
+     * After 7 days the error screen offers the explicit choice; the clock itself never deletes or changes anything.
+     */
+    val stuckSince: Long? get() = prefs.getLong(STUCK_SINCE, 0L).takeIf { it > 0L }
+
+    /**
+     * SD-1 / SD-6: the user's explicit "Erase and start fresh" or "Start fresh". Deletes every database file (and the
+     * key, so a new one is made), nothing else. Only ever called after the user confirmed; Riyo never calls it itself.
+     */
+    @android.annotation.SuppressLint("ApplySharedPref")                  // synchronous on purpose: Riyo restarts right after
+    fun discardAndStartFresh() {
+        files().forEach { it.delete() }
+        keyFile.delete()
+        DurableFiles.discardLeftover(keyFile)
+        prefs.edit().remove(STUCK_SINCE).commit()
     }
 
     /** Set when encrypted data became unrecoverable and Riyo started clean; cleared once the user has been told. */
@@ -113,16 +138,38 @@ class DatabaseStorage(
         return if (back is Key.Ok && back.pass == hex) back else Key.Unavailable(IllegalStateException("the new key did not read back"))
     }
 
-    fun open(): Opened {
+    /** SD-1: unencrypted data is waiting because something else failed first (the salt's key): start the clock. */
+    @android.annotation.SuppressLint("ApplySharedPref")                  // the clock must be on disk before the screen reads it
+    fun noteStuck() { if (hasPlaintext() && stuckSince == null) prefs.edit().putLong(STUCK_SINCE, System.currentTimeMillis()).commit() }
+
+    /**
+     * Opens the storage (the one migration path: startup and the error screen's "Try again" both come here). SD-1: a
+     * failure that leaves unencrypted data starts the 7-day clock if it isn't running; success stops it.
+     */
+    @android.annotation.SuppressLint("ApplySharedPref")                  // the clock must be on disk before the screen reads it
+    fun open(): Opened = openNow().also { r ->
+        when {
+            r is Opened.Ready -> prefs.edit().remove(STUCK_SINCE).commit()
+            r is Opened.Failed && r.kind in STUCK && hasPlaintext() && stuckSince == null ->
+                prefs.edit().putLong(STUCK_SINCE, System.currentTimeMillis()).commit()
+        }
+    }
+
+    private fun openNow(): Opened {
         val pass = when (val k = readKey()) {
             is Key.Ok -> k.pass
             is Key.Unavailable -> return unavailable(k.cause)
             is Key.Missing -> {
-                // No key file but encrypted data: it can never be opened again (definitive).
-                if (hasEncryptedData() && !keyLost("there is encrypted data but no key file")) return interrupted()
+                // No key file but encrypted data: it can never be opened again. SD-6: if only encrypted data exists, stop
+                // and ask; never delete on Riyo's own diagnosis. With an unencrypted original, put it back (nothing lost).
+                if (hasEncryptedData()) {
+                    if (!hasPlaintext()) return lost("there is encrypted data but no key file")
+                    if (!keyLost("there is encrypted data but no key file")) return interrupted()
+                }
                 when (val c = createKey()) { is Key.Ok -> c.pass; is Key.Unavailable -> return unavailable(c.cause); else -> return unavailable(null) }
             }
             is Key.Lost -> {
+                if (hasEncryptedData() && !hasPlaintext()) return lost(k.why)                  // SD-6: ask, keep everything
                 if (!keyLost(k.why)) return interrupted()
                 when (val c = createKey()) { is Key.Ok -> c.pass; is Key.Unavailable -> return unavailable(c.cause); else -> return unavailable(null) }
             }
@@ -147,6 +194,12 @@ class DatabaseStorage(
 
     private fun interrupted() = Opened.Failed(StorageFailure.CONVERSION_INTERRUPTED, "Riyo was interrupted while encrypting your data. Every copy was kept.")
 
+    /** SD-6: the key is gone for good and only encrypted data exists. Nothing is touched; the user decides. */
+    private fun lost(why: String): Opened.Failed {
+        Log.w(TAG, "Database key lost ($why); keeping everything until the user chooses")
+        return Opened.Failed(StorageFailure.KEY_LOST, "Riyo's encryption key is no longer available, so the previous history can't be opened. Nothing was deleted.")
+    }
+
     /**
      * The key can never open anything it sealed. Destroys only what depended on it: encrypted copies. Any plaintext copy
      * survives: the set-aside original is put back in place if the main file is the encrypted copy. Returns false if the
@@ -163,11 +216,9 @@ class DatabaseStorage(
             if (dbFile.exists()) deleteWithWal(dbFile)
             return moveWithWal(previous, dbFile)
         }
-        // Only encrypted data existed: it is unrecoverable. Start clean and say so.
-        val hadData = dbFile.exists() || previous.exists()
-        files().forEach { it.delete() }
-        if (hadData) prefs.edit().putLong(KEY_LOST, System.currentTimeMillis()).commit()
-        return true
+        // SD-6 (2026-10-04): Riyo never destroys data on its own diagnosis. Encrypted-only data is the caller's to stop on
+        // (KEY_LOST, ask the user); here nothing that holds data is deleted.
+        return !hasEncryptedData()
     }
 
     private fun hasEncryptedData() = isEncryptedDb(dbFile) || isEncryptedDb(tmp) || isEncryptedDb(previous)
@@ -201,7 +252,9 @@ class DatabaseStorage(
     }.getOrElse { Log.w(TAG, "Encrypted database failed its check", it); false }
 
     /** Bytes needed to convert: the snapshot copy plus the encrypted copy, with a margin. */
-    private fun neededBytes(): Long = SIDE.sumOf { File(dbFile.path + it).let { f -> if (f.exists()) f.length() else 0L } } * 2 + SPACE_MARGIN
+    /** SD-7: how much more free space the migration needs now (never negative). */
+    private fun shortfall(): Long = (neededBytes() - freeSpace(dbFile.parentFile ?: dbFile)).coerceAtLeast(0L)
+    private fun neededBytes(): Long =SIDE.sumOf { File(dbFile.path + it).let { f -> if (f.exists()) f.length() else 0L } } * 2 + SPACE_MARGIN
 
     /**
      * Converts a plaintext database from an older version. Order: check space; copy the original (with its WAL) to a
@@ -214,7 +267,7 @@ class DatabaseStorage(
         deleteWithWal(snapshot)
         if (freeSpace(dbFile.parentFile ?: dbFile) < neededBytes()) {
             Log.w(TAG, "Not enough free space to encrypt the database; the original is untouched")
-            return Opened.Failed(StorageFailure.INSUFFICIENT_STORAGE, "Riyo needs more free space to encrypt your data. Your data is safe and unchanged.")
+            return Opened.Failed(StorageFailure.INSUFFICIENT_STORAGE, "Riyo needs more free space to encrypt your data. Your data is safe and unchanged.", shortfall())
         }
         try {
             // Work from a copy: opening the original would let SQLite fold its WAL in and change its files.
@@ -224,7 +277,7 @@ class DatabaseStorage(
         } catch (t: Throwable) {
             Log.w(TAG, "Encrypting the existing database failed; the original is untouched and Riyo will not open it unencrypted", t)
             deleteWithWal(tmp)
-            return if (isNoSpace(t)) Opened.Failed(StorageFailure.INSUFFICIENT_STORAGE, "Riyo needs more free space to encrypt your data. Your data is safe and unchanged.")
+            return if (isNoSpace(t)) Opened.Failed(StorageFailure.INSUFFICIENT_STORAGE, "Riyo needs more free space to encrypt your data. Your data is safe and unchanged.", shortfall())
             else Opened.Failed(StorageFailure.CONVERSION_FAILED, "Riyo couldn't encrypt your data. It is safe and unchanged, and Riyo won't use it unencrypted.")
         } finally {
             deleteWithWal(snapshot)                                         // a plaintext copy never outlives the attempt
@@ -307,6 +360,13 @@ class DatabaseStorage(
         private const val TAG = "RiyoStorage"
         const val PREFS = "riyo_storage"
         private const val KEY_LOST = "data_lost_at"
+        /** SD-1: when Riyo first failed to finish encrypting still-unencrypted data (epoch ms). */
+        private const val STUCK_SINCE = "migration_stuck_since"
+        /** Failures that leave unencrypted data waiting: the 7-day clock runs for these. */
+        private val STUCK = setOf(StorageFailure.CONVERSION_PENDING, StorageFailure.CONVERSION_FAILED,
+            StorageFailure.CONVERSION_INTERRUPTED, StorageFailure.INSUFFICIENT_STORAGE)
+        /** SD-1: the recovery window before the explicit choice. */
+        const val RECOVERY_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
         const val KEY_FILE = "riyo_db.key"
         private const val ALIAS = "riyo_db_key"
         const val CONVERT = ".convert"

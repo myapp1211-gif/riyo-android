@@ -23,7 +23,16 @@ import kotlinx.coroutines.flow.first
 class StorageOpen(val database: RiyoDatabase, val problem: StorageProblem?)
 
 /** Why storage can't be used, and the truthful sentence for it (Contract v4 Decision 7). */
-data class StorageProblem(val kind: com.riyo.app.data.local.StorageFailure, val message: String)
+/**
+ * Why Riyo isn't running. [shortfallBytes]: free space still needed (INSUFFICIENT_STORAGE). [stuckSince]: SD-1, when
+ * Riyo first failed to finish encrypting data still unencrypted on the phone (null when nothing unencrypted waits).
+ */
+data class StorageProblem(
+    val kind: com.riyo.app.data.local.StorageFailure,
+    val message: String,
+    val shortfallBytes: Long? = null,
+    val stuckSince: Long? = null,
+)
 
 class AppContainer(context: Context, opened: StorageOpen) {
     val appContext: Context = context.applicationContext
@@ -82,15 +91,18 @@ open class RiyoApplication : Application() {
     protected open fun openStorage(): StorageOpen {
         val salt = runCatching { com.riyo.app.data.local.IdHash.loadOrCreate(this) }.getOrNull()
         val problem: StorageProblem?
+        val storage = DatabaseStorage(this)
         val db = if (salt == null) {
             // The salt is sealed by the Keystore too: unavailable now, never treated as lost.
-            problem = if (DatabaseStorage(this).hasPlaintext())
-                StorageProblem(com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING, "Riyo's encryption key isn't available yet, so your data hasn't been encrypted.")
-            else StorageProblem(com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo's encryption key is unavailable right now. Nothing was deleted.")
+            problem = if (storage.hasPlaintext()) {
+                storage.noteStuck()
+                StorageProblem(com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING, "Riyo's encryption key isn't available yet, so your data hasn't been encrypted.",
+                    stuckSince = storage.stuckSince)
+            } else StorageProblem(com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo's encryption key is unavailable right now. Nothing was deleted.")
             null
-        } else when (val r = DatabaseStorage(this).open()) {
+        } else when (val r = storage.open()) {
             is DatabaseStorage.Opened.Ready -> { problem = null; RiyoDatabase.create(this, r.passphrase) }
-            is DatabaseStorage.Opened.Failed -> { problem = StorageProblem(r.kind, r.reason); null }
+            is DatabaseStorage.Opened.Failed -> { problem = StorageProblem(r.kind, r.reason, r.shortfallBytes, storage.stuckSince); null }
         }
         salt?.let { com.riyo.app.data.local.IdHash.install(it) }
         return StorageOpen(db ?: androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), problem)

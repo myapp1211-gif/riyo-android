@@ -235,3 +235,29 @@ automatically; that becomes a stop-and-ask state.
 
 **Storage decisions SD-1 to SD-7 are frozen (2026-10-04).** §23 items 7 (corrupt source), 8 (salt-loss disclosure) and
 10 (validation artefacts on the PC) were not part of this review and remain open (not exit-blocking per §24).
+
+### SD-1 to SD-7 — implementation (0.36.0)
+
+- **SD-1:** `DatabaseStorage.stuckSince` (`migration_stuck_since` in `riyo_storage` prefs, content-free) starts at the
+  first failure that leaves unencrypted data (`CONVERSION_PENDING`, `CONVERSION_FAILED`, `CONVERSION_INTERRUPTED`,
+  `INSUFFICIENT_STORAGE`; also the salt-unavailable path via `noteStuck()`), survives restarts and clears on success.
+  After `RECOVERY_WINDOW_MS` (7 days) the screen offers Keep trying / Erase and start fresh (confirmed). The clock changes
+  no data.
+- **SD-2:** Try again (and Keep trying) restarts Riyo through the one startup path (`DatabaseStorage.open`); the free-space
+  check runs first. No background retries exist.
+- **SD-3:** unchanged rule: a failed open runs Riyo on an empty in-memory database behind the error screen; the
+  unencrypted file is never opened.
+- **SD-4:** unchanged: `promote()` deletes `.previous` right after the in-place verification; an interrupted state keeps
+  it and is a stuck state under SD-1.
+- **SD-5:** the cause line follows the failure kind: `INSUFFICIENT_STORAGE` → "about N MB" from `shortfallBytes`
+  (needed − free, rounded up; no number when unknown); `CONVERSION_PENDING` (Android's key store unavailable) → restart;
+  `CONVERSION_FAILED` (cause not established) → generic. No export, no early erase.
+- **SD-6:** new `StorageFailure.KEY_LOST`. A truncated, undecryptable or missing key with **encrypted-only** data now stops
+  and asks; nothing is deleted (the key file is kept too). `keyLost()` keeps restoring an unencrypted original when one
+  exists (the encrypted copy it drops holds nothing that original lacks) and can no longer delete data-holding files.
+  `discardAndStartFresh()` is the only deletion, called only after the user confirms.
+- **SD-7:** `storageScreen()` in `MainActivity.kt` holds the approved texts and actions; destructive actions go through a
+  confirmation dialog.
+- **Tests:** `StorageScreenTest` (5), `StorageStatesTest` (truncated and missing key now KEY_LOST with nothing deleted;
+  `sd6_startFresh_*`, `sd1_stuckClock_*`, `sd1_encryptedOnlyProblems_*`), `EncryptedStorageTest.keyLost_stopsAndAsks_*`,
+  emulator gate A4/A5 updated to the SD-6 rule.

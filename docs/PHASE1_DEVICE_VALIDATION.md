@@ -713,3 +713,41 @@ installed on the OnePlus.
 lines, crash buffer empty, new pid 19570; Home normal ("5 people are waiting on you"). New: an empty
 `riyo_storage.xml` (`<map />`), created when a successful open clears the SD-1 clock key that was never set; no stuck
 or data-lost marker. PASS. The storage error screens did not appear (storage healthy), as expected.
+
+### Session 23 — 2026-10-04, install 0.37.0 (versionCode 57) on the OnePlus
+
+`adb install -r`: Success, versionName 0.37.0, data kept (database files present), notification listener bound
+again. No check run.
+
+### Session 24 — PLAN: F, G, I3/I4 on the OnePlus (0.37.0). Nothing below is run yet.
+
+Scope is Phase 1 exit validation only. No product or architecture change. Raw names, numbers or message text seen during
+these checks are compared in memory on the PC and never written to the repository. Screenshots stay local in
+`Desktop\Riyo\validation\session24\` and are never committed.
+
+**Preconditions (checked 2026-10-04):** 0.37.0 installed; USB power; listener bound; "Hide names on Home" never set (off).
+
+**Mandatory exit checks:**
+
+| ID | Check | Method on the OnePlus | Pass rule | Status |
+|---|---|---|---|---|
+| F1 | Ride booked | probe from `adb` (same title, words only, no digits so Android does not hide it): "Your ride is booked, finding you a driver" | one attention item for the ride | NOT RUN |
+| F2 | Driver assigned, then arriving | probes: "Your driver has been assigned", then "Your driver is arriving now at your pickup" | the same ride thread moves on; the earlier stage is replaced, not listed twice; arriving is in NOW | NOT RUN |
+| F3 | ETA changes | probe: "Your driver is arriving shortly at your pickup" | the same item updates; no second alert | NOT RUN |
+| F4 | Trip completed | probe: "Your trip is completed, rate your driver" | leaves NOW; shown in History only | NOT RUN |
+| F5 | Two OTPs | the tester requests two real one-time codes from one service, about a minute apart; also one `adb` probe pair | the newer replaces the older. **Known risk:** Android 16 hides OTP text from Riyo (session 15), so Riyo may only see "Sensitive notification content hidden". If so, record the result as observed, without a verdict, and raise it for a product decision; no invented behaviour | NOT RUN |
+| F6 | Promotions | the tester's real promotions in the shade, plus probe "Flat half price sale today only, shop now" | no event; never on Home (NOW/NEXT/LATER or cards) | NOT RUN |
+| G1 | Notification cards on Home, Hide names ON | screen text read with `uiautomator dump` and compared in memory with the sender names currently in the shade | app and count only; 0 names | NOT RUN |
+| G2 | Life Moment card on Home, Hide names ON | same | kind of moment only; no name, no title you wrote | NOT RUN (or N/A if no moment within the Home window) |
+| G3 | Spio, Centre, History collapsed lists, Hide names ON | same, on each screen | 0 names | NOT RUN |
+| G4 | Every collapsed card, switch OFF and ON | same, plus a check for amounts (₹ / Rs + digits) and message text | no message text, amounts, counterparties or financial/health/legal detail in any collapsed card, in either setting | NOT RUN |
+| I3 | Per-sender rows hashed (inside the encrypted database) | no screen shows them and the database cannot be read off the phone (Keystore key). Needs a method decision, see below | every person row's `source` starts with `h:` (counts only) | NOT RUN, method pending |
+| I4 | No raw names or numbers outside the encrypted store | `run-as` read of every Riyo file other than the database (DataStore, shared_prefs, files, cache, no_backup), streamed to the PC and searched in memory for the shade's sender names and for 10-digit phone numbers; the database files checked for an encrypted header and 0 plaintext hits | 0 hits outside the encrypted store | NOT RUN |
+
+**Method decision needed for I3:** (a) a new read-only instrumentation test that counts hashed vs raw `source` values and
+prints counts only, run on the OnePlus with `am instrument` (installs the test APK next to Riyo; never
+`connectedDebugAndroidTest`, which uninstalls the app); or (b) accept the emulator proof (session 17) for I3 and run
+I4 on the OnePlus. Needs explicit approval before either.
+
+**Next after these:** OD-1 (real card payment due Wed 2026-10-07) and PD-4 / wording (normal use). Optional hardening,
+not exit-blocking: real battery Doze, relay death between post and confirm on the device.

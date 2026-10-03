@@ -51,10 +51,15 @@ object Visibility {
     const val HEARTBEAT_MS = 5 * 60_000L
     const val ALIVE_STALE_MS = 2 * HEARTBEAT_MS
 
-    fun state(paused: Boolean, accessGranted: Boolean, connected: Boolean?, lastAliveAt: Long?, now: Long): VisibilityState = when {
+    /**
+     * [reconciling]: setup has just unlocked capture and Riyo has not yet read the shade once (approved option A). Until
+     * it has, it cannot vouch that nothing needs you, so it is not OBSERVING yet.
+     */
+    fun state(paused: Boolean, accessGranted: Boolean, connected: Boolean?, lastAliveAt: Long?, now: Long, reconciling: Boolean = false): VisibilityState = when {
         paused -> VisibilityState.PAUSED
         !accessGranted -> VisibilityState.NO_ACCESS
         connected == false -> VisibilityState.DISCONNECTED
+        reconciling -> VisibilityState.UNKNOWN
         connected == null || lastAliveAt == null || now - lastAliveAt > ALIVE_STALE_MS -> VisibilityState.UNKNOWN
         else -> VisibilityState.OBSERVING
     }

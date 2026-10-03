@@ -636,3 +636,7 @@ erase* (zq1–zq3, 00:12) were never stored, although they were still in the sha
 **"Nothing needs you."** (00:13) while an unread message sat in the shade. Capture resuming does not trigger a catch-up
 of the shade, and the all-clear does not wait for one. Options: catch up on the shade when capture resumes, or withhold
 the all-clear until Riyo has read the shade once. This touches Decision 6 (erase) and Invariant 1.
+
+**0.33.1 (PD-3, approved option A):** post-setup reconciliation of the active shade. Gate: **961 tests, 0 failures**,
+lint 0 errors / 36 warnings, app and androidTest APKs. APK SHA-256
+2367eb9e5b7e870d4e9e2b8816d1d5247dcefd75de91fb90417869de7f29d709. Not installed on any device.

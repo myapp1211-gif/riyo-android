@@ -1003,8 +1003,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun completeOnboarding(name: String) = viewModelScope.launch {
         if (name.isNotBlank()) c.settings.setUserName(name)
+        // Approved option A (2026-10-04): Home waits for the first read of the shade, capture resumes (Decision 6: only
+        // now), then what Android still shows is reconciled through the listener's normal catch-up.
+        com.riyo.app.service.RiyoNotificationListener.beginSetupReconcile()
         c.settings.setOnboardingDone(true)
         c.settings.setCaptureLocked(false)              // Decision 6: capture resumes only now
+        com.riyo.app.service.RiyoNotificationListener.runSetupReconcile()
     }
 
     fun replayOnboarding() = viewModelScope.launch { c.settings.setOnboardingDone(false) }

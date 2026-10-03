@@ -60,3 +60,20 @@ never held, because Riyo cannot tell what it is (`HoldProtection.isProtected` vi
 **Implemented:** 0.33.0; test `GateTruthTest.hiddenText_saidPlainly_andNeverTidiedOrHeldOnAGuess`.
 **Not changed (flagged):** its priority level is still computed from the placeholder (it showed as "Low"), and lists
 other than the details screen still show Android's placeholder text.
+
+### PD-3 — Reconcile the shade when setup completes (approved 2026-10-04, option A)
+
+**Evidence:** emulator session 17: after Erase Everything, three messages posted while capture was locked stayed in the
+shade, were never stored after setup, and Home said "Nothing needs you".
+
+**Decision:** ERASE → EMPTY RIYO STATE → SETUP → RECONCILE CURRENT ACTIVE NOTIFICATIONS → NORMAL OPERATION. Only what
+Android still shows when setup completes is reconciled, through the normal catch-up; nothing removed earlier is
+reconstructed or invented. Home is derived from the resulting state and may not say "Nothing needs you" before that
+first read. Erase semantics are unchanged.
+**Implemented:** 0.33.1. `SettingsViewModel.completeOnboarding` sets `RiyoNotificationListener.beginSetupReconcile()`,
+unlocks capture, then `runSetupReconcile()`; the listener's connect catch-up and this one share `reconcileShade()`
+(relay recovery, `activeNotifications` through `handle`, tidy). `Visibility.state(reconciling = true)` is `UNKNOWN`
+until it finishes. Tests: `SetupReconcileTest` (a–f plus the Home gate); all 7 fail without the setup call.
+
+**Still deferred by product (2026-10-04):** OD-1 stays open. The storage decisions (salt-reset disclosure, failure
+wording, retry policy, plaintext lifetime) are not decided; the owner will review them one by one.

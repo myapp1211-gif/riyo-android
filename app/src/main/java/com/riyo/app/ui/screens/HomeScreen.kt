@@ -153,8 +153,9 @@ fun HomeScreen(nav: Nav) {
     // After a yes to Lio: "How was it?" (one tap, optional), in the same place.
     var lioRate by remember { mutableStateOf<Pair<Long, String>?>(null) }
     // Decision 9: what Riyo can see right now. Unknown is never healthy; silence is never blindness.
+    val reconciling by RiyoNotificationListener.reconciling.collectAsStateWithLifecycle()
     val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !state.processingEnabled || state.captureLocked, accessGranted = granted,
-        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now)
+        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now, reconciling = reconciling)
     val blocked = com.riyo.app.domain.engine.Visibility.headline(visibility)
     val gapNotice by vm.gapNotice.collectAsStateWithLifecycle()
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))

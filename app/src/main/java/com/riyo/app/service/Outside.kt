@@ -38,7 +38,7 @@ private suspend fun summary(context: Context): GlanceSummary {
         ?: run {
             val state = com.riyo.app.domain.engine.Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
                 accessGranted = com.riyo.app.service.NotificationAccess.isGranted(context),
-                connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now)
+                connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value)
             val gap = com.riyo.app.domain.engine.Visibility.notice(c.visibility.periods(now - 2 * 86_400_000L), now)
             com.riyo.app.domain.engine.GlanceHealth.of(state, gap, null)
         }

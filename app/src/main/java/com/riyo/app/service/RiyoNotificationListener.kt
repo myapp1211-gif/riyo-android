@@ -88,7 +88,32 @@ class RiyoNotificationListener : NotificationListenerService() {
             runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
             lastAliveAt = System.currentTimeMillis()
             heartbeat?.cancel(); heartbeat = heartbeat()          // only after the gap was measured from the old sign of life
-            val prefs = container.settings.current()
+            reconcileShade(connectedAt)
+            _reconciling.value = false
+        }
+    }
+
+    /**
+     * Setup finished after an erase or a first install (approved option A, 2026-10-04): capture is allowed again, so
+     * what is in the shade now goes through the same catch-up as a reconnect. Only what Android still shows is read;
+     * nothing already removed is reconstructed. Replaces a running catch-up (every step is idempotent).
+     */
+    internal fun reconcileNow(): kotlinx.coroutines.Job {
+        catchUp?.cancel()
+        return scope.launch {
+            reconcileShade(System.currentTimeMillis())
+            _reconciling.value = false
+        }.also { catchUp = it }
+    }
+
+    /**
+     * The one catch-up of the shade, used on connect and after setup: relay recovery for marks made before [since],
+     * then every active notification through [handle] (ingest dedupes by key and content; the relay never re-posts an
+     * instance it already presented), then the shade tidy.
+     */
+    private suspend fun reconcileShade(since: Long) {
+        val connectedAt = since
+        run {
             container.retention.run()
             // Riyo stopped between marking, posting and confirming a relay (Decision 1). An original may go only if Riyo's
             // relay carrying that exact item is showing now; otherwise it is restored and stays. This runs before the
@@ -401,6 +426,26 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
             private set(value) { field = value; _link.value = value }
+        private val _reconciling = kotlinx.coroutines.flow.MutableStateFlow(false)
+        /**
+         * True from the moment setup unlocks capture until the shade has been read once (approved option A): until then
+         * Riyo has not seen what is in the shade, so it may not say "Nothing needs you" (Invariant 1).
+         */
+        val reconciling: kotlinx.coroutines.flow.StateFlow<Boolean> = _reconciling
+
+        /** Before capture is unlocked by setup: Home must wait for the first read of the shade. */
+        fun beginSetupReconcile() { _reconciling.value = true }
+
+        /**
+         * After capture is unlocked by setup: read the shade now if Android has the listener connected. If it is not
+         * connected yet, the catch-up in [onListenerConnected] does the same read when it connects and clears the flag.
+         */
+        fun runSetupReconcile(): kotlinx.coroutines.Job? = live?.get()?.takeIf { connected == true }?.reconcileNow()
+
+        /** Tests only. */
+        internal fun setReconcilingForTests(on: Boolean) { _reconciling.value = on }
+        internal fun runningCatchUpForTests(): kotlinx.coroutines.Job? = catchUp
+
         /** The running reconnect catch-up, process-wide (a second connect replaces it). */
         @Volatile private var catchUp: kotlinx.coroutines.Job? = null
         private val _link = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)

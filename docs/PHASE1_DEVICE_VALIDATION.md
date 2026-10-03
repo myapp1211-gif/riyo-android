@@ -426,3 +426,15 @@ Nothing new is being stored." and "Paused — Riyo isn't reading new notificatio
 from the blind wording (the older gap notice for 2:55–3:41 pm stayed). No "Nothing needs you". A probe posted at
 15:53:19 ("pausedprobe") was still in the shade and was not stored (Centre search: no matches). The trust notification
 was unchanged (still the 15:41:38 one). PASS.
+
+**C — relay process death (session 7, 15:55, 0.32.4).** Two bundle relays were showing (Messages and LinkedIn, each
+carrying 2 item IDs, with neither app's originals in the shade). `run-as com.riyo.app kill -9 21738` at 15:55:27.
+- Android restarted Riyo (pid 29849): app_start and listener_connected at 15:55:29.
+- Both relays still showing afterwards, unchanged (same `when`, 2 IDs each), not re-posted, and no originals back in the
+  shade.
+- No `relay_restored` in the 3 min after the restart (events: app_start, listener_connected, one relay decision, one
+  shade tidy). Crash buffer empty.
+Result: PASS for **death after a confirmed post**. Death between mark and post, or between post and confirm, cannot be
+timed by hand on a device. It is covered only by the unit tests (RelayDeliveryTest f3_*, including the 0.32.4
+stale-snapshot regression), so on the device it stays NOT TESTED. C1–C5 (the individual relay behaviours) were not run
+as scripted checks this session.

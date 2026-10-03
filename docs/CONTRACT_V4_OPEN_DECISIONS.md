@@ -145,3 +145,21 @@ compared on what their own text says: card or account last 4 digits, issuer (IDF
   PhonePe, Paytm…"; completing or snoozing it in any app applies to the whole obligation; OD-1 timing applies to it.
 - The apps' own notifications stay in Android's shade (money alerts are protected from tidying by design).
 **Tests:** `BillAcrossAppsTest` (10), `StoragePrivacyTest.billAnswers_storedHashedAndSealed_forgottenOnReset`.
+
+---
+
+## Storage decisions (engineering review §23), decided one at a time
+
+### SD-1 — How long Riyo may stay stuck with unencrypted data (§23 item 1) — decided 2026-10-04: **B, 7 days**
+
+- Riyo preserves the unencrypted database during the recovery window.
+- Riyo retries encryption on startup.
+- Riyo stays blocked from normal notification ingestion while unencrypted.
+- After **7 consecutive days** unable to complete encryption, Riyo presents an explicit choice: (1) keep waiting / retry,
+  or (2) Erase Everything and start fresh with encrypted storage.
+- No automatic deletion happens because the 7 days pass; the clock never deletes or alters the data by itself.
+
+**Engineering notes (for implementation, not yet done):** the 7-day clock starts at the first failed attempt and must
+survive restarts, so it lives outside the database (`riyo_storage` prefs, content-free timestamp); it resets when
+encryption succeeds. Implementation waits until the related storage decisions (SD-2 to SD-7) are decided, because they
+share the failure screen and recovery path.

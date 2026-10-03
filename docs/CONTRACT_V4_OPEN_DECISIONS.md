@@ -189,3 +189,13 @@ share the failure screen and recovery path.
 - If the migration or switch is interrupted, `.previous` stays available for recovery, governed by SD-1 to SD-3: 7-day
   window, startup + Try again, never operate on plaintext, no automatic deletion when the 7 days pass, explicit choice.
 - No extra post-success retention; no automatic deletion of the only recovery copy while migration is unresolved.
+
+### SD-5 — Recovery options on the error screen (§23 item 5) — decided 2026-10-04: **A**
+
+- **Cause-specific guidance: yes**, from the actual migration error, never claiming a cause Riyo cannot establish:
+  insufficient storage → "Free up approximately 200 MB, then tap Try again"; Keystore or system issue → "Restart your
+  phone, then tap Try again"; unknown failure → a concise generic instruction.
+- **No export** (it would reopen the unencrypted database and create a new plaintext copy).
+- **No early erase**: during the 7-day window the only action is Try again; after it, the SD-1 choice.
+- Full path: migration fails → encrypted DB unavailable → Riyo stops → guidance + Try again → retry on startup or tap →
+  up to 7 days → explicit choice (keep waiting or erase and start fresh) → never a silent deletion.

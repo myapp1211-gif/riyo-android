@@ -215,3 +215,23 @@ failure. Migration failure → preserve → retry → explicit choice. Permanent
 choice → only then a destructive reset.
 **Changes today's behaviour:** `DatabaseStorage.keyLost()` currently deletes encrypted-only data and starts clean
 automatically; that becomes a stop-and-ask state.
+
+### SD-7 — Error-screen wording (§23 item 9) — decided 2026-10-04: **approved as written**
+
+| State | Title | Body | Actions |
+|---|---|---|---|
+| Couldn't encrypt (failed / pending) | Riyo couldn't finish encrypting your data | Your notification history is safe and unchanged on this phone, but it isn't encrypted yet, so Riyo won't open it. Riyo isn't reading new notifications until encryption finishes. + cause line: "Free up about N MB, then tap Try again." / "Restart your phone, then tap Try again." / unknown: "Tap Try again. If it keeps failing, restarting your phone can help." | Try again |
+| Same, after 7 days | Riyo still can't encrypt your data | The above, plus "It's been 7 days. You can keep trying, or erase Riyo's data and start fresh with encrypted storage." | Keep trying · Erase and start fresh (confirm: "Erase Riyo's data? Your notification history on this phone will be deleted and Riyo starts fresh with encrypted storage. This can't be undone.") |
+| Interrupted | Riyo was interrupted while encrypting your data | Every copy of your data was kept. Riyo will finish or undo the change safely before it opens anything. Riyo isn't reading new notifications until then. | Try again |
+| Key temporarily unavailable | Riyo can't open its encrypted storage right now | Nothing was deleted. Android didn't give Riyo access to its encryption key; this is often temporary. Riyo isn't reading new notifications until it can open its storage. Unlock or restart your phone, then tap Try again. | Try again |
+| Key permanently lost | Riyo can't open your previous history | Riyo's encryption key is no longer available on this phone, so your previous Riyo history can't be opened. Nothing has been deleted. Riyo isn't reading new notifications until you choose. If you haven't yet, restart your phone and tap Try again; this can sometimes be temporary. | Try again · Start fresh (confirm: "Start fresh? Riyo deletes its previous history, which can't be opened, and starts again with new encrypted storage. This can't be undone.") |
+| Not enough space | Riyo needs more free space to encrypt your data | Your data is safe and unchanged. Riyo isn't reading new notifications until encryption finishes. Free up about N MB, then tap Try again. | Try again |
+
+- "About N MB" is computed from the actual migration requirement; a cause line appears only when Riyo has evidence for it.
+- No wording implies data loss unless Riyo knows it occurred. Riyo distinguishes *intact but inaccessible*, *deleted*,
+  and *cannot currently establish*.
+- F6 ("Nothing needs you yet.", already gated in code): **kept as is**. OEM background-activity guidance: **deferred
+  until after Phase 1**.
+
+**Storage decisions SD-1 to SD-7 are frozen (2026-10-04).** §23 items 7 (corrupt source), 8 (salt-loss disclosure) and
+10 (validation artefacts on the PC) were not part of this review and remain open (not exit-blocking per §24).

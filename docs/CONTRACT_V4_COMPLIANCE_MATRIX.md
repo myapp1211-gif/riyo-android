@@ -54,7 +54,7 @@ a real phone (opt-in with `-PriyoRealDb`). Lint reported 0 errors and 30 warning
 | D10.3 | Hide names on Home: Life Moment cards | PASS / DEVICE | `ContractV4FixesTest.hideNamesOnHome_lifeMomentCardsShowNoName` | G2 |
 | D11 | Learned / Rules / Profile split; Insights dissolved; suggestions in the Centre only | PASS | compile-level removal; UI suite green | — |
 | D12 | Back-stack rules | PASS / DEVICE | code in `Nav.tab` and `Nav.external`; **no dedicated automated navigation test** | manual |
-| Inv. 8 | Every claim carries provenance and confidence | **OPEN (audit)** | covered for Worth It, Trio glimpse, Learned patterns and Srio patterns; **no exhaustive audit across every world was performed** | — |
+| Inv. 8 | Every claim carries provenance and confidence | **IMPLEMENTED (0.37.0)** | exhaustive audit `INVARIANT8_AUDIT.md` (2026-10-04); all findings fixed; `Invariant8FixesTest` (7); wording not yet observed on a device | — |
 | Spio | No Handled / Needs You aggregates | PASS | `NotificationSignalTest`, `SpioMapTest` | — |
 | Trio | No Calm without evidence; confidence on Home (reg. 21) | PASS | `Phase4TruthTest.regression21_*` | — |
 | DB | Migration chain v2 → v17, and 16 → 17 schema | PASS / DEVICE | `MigrationTest.appOpensAnUpgradedV02DatabaseAndReadsEveryRow` (real Room, all migrations), `StoragePrivacyTest.migration16To17_*`, plus per-step tests | I1–I4 (`MigrationTest.realV02DeviceDatabaseUpgradesWithoutLoss` skipped: needs a pulled DB) |

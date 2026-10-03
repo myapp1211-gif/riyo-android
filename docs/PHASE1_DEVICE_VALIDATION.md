@@ -675,3 +675,8 @@ Not installed on any device.
 **0.35.0 (PD-4, one bill across apps, approved 2026-10-04).** Gate: **986 tests, 0 failures**, lint 0 errors /
 36 warnings, both APKs. APK SHA-256 9d81610cad0855245297724ec70a3085e9da115049374b860003e08fd64cb999. Not installed.
 Grouping is tested on synthetic alerts in typical wording; not yet checked against real alerts on a device.
+
+### Session 20 — 2026-10-04 01:47, install 0.35.0 (versionCode 55) on the OnePlus
+
+`adb install -r` 01:47:41–01:47:54, APK 9d81610c…64cb999. Key and salt SHA-256 unchanged, no prefs, header encrypted,
+0 RiyoStorage lines, crash buffer empty, new pid 8732. PASS.

@@ -58,6 +58,10 @@ class AccessUiTest {
         compose.mainClock.advanceTimeBy(1_500)
     }
 
+    /** Home shows access is off: its access card (shown exactly when access is not granted) or the blind headline. The
+     * headline sits lower in the list and is not always laid out when the test reads the screen, the card is first. */
+    private fun accessOffShown(): Boolean = allText().any { it == "Notification access" || it.contains("Riyo can't see your notifications") }
+
     private fun requested(): List<String> =
         Shadows.shadowOf(compose.activity).lastRequestedPermission?.requestedPermissions?.toList().orEmpty()
 
@@ -101,18 +105,18 @@ class AccessUiTest {
     @Test fun homeLeftOpen_followsAccessLostAndRestored_withoutResume() {
         start()
         val blind = "Riyo can't see your notifications"
-        assertFalse(allText().joinToString(" | "), allText().any { it.contains(blind) })
+        assertFalse(allText().joinToString(" | "), accessOffShown())
         // Revoked in system settings: Android unbinds the listener. No resume happens; the screen stays open.
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(false)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
-        assertTrue(allText().joinToString(" | "), allText().any { it.contains(blind) })
+        assertTrue(allText().joinToString(" | "), accessOffShown())
         assertFalse(allText().any { Regex("(?i)nothing needs you").containsMatchIn(it) })
         // Restored: Android binds it again.
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
-        assertFalse(allText().joinToString(" | "), allText().any { it.contains(blind) })
+        assertFalse(allText().joinToString(" | "), accessOffShown())
     }
 
     /** Device session 8 (OnePlus 13R): the connect/disconnect callback arrives first, the allowed-listeners setting changes after. */
@@ -125,12 +129,12 @@ class AccessUiTest {
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")  // then the setting
         app.contentResolver.notifyChange(Settings.Secure.getUriFor("enabled_notification_listeners"), null)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
-        assertTrue(allText().joinToString(" | "), allText().any { it.contains(off) })
+        assertTrue(allText().joinToString(" | "), accessOffShown())
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)             // reconnected first
         compose.mainClock.advanceTimeBy(500); compose.waitForIdle()
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", listeners)
         app.contentResolver.notifyChange(Settings.Secure.getUriFor("enabled_notification_listeners"), null)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
-        assertFalse(allText().joinToString(" | "), allText().any { it.contains(off) })
+        assertFalse(allText().joinToString(" | "), accessOffShown())
     }
 }

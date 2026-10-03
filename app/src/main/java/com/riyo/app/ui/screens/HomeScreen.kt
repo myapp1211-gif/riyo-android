@@ -257,7 +257,7 @@ fun HomeScreen(nav: Nav) {
                         if (!quiet) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(3).coerceAtLeast(0)) }
                     }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }),
                         // Recovered from a gap with nothing to show: never an all-clear (Decision 9).
-                        blocked = blocked ?: if (empty && gapNotice != null) com.riyo.app.domain.engine.Visibility.RECOVERED else null)
+                        blocked = blocked ?: if (empty && gapNotice != null) com.riyo.app.domain.engine.Visibility.recovered(gapNotice) else null)
                 }
             }
 

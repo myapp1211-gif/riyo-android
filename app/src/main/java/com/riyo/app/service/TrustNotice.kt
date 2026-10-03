@@ -34,7 +34,7 @@ object TrustNotice {
         })
         val time = { t: Long -> com.riyo.app.ui.components.formatTime(t) }
         val (title, text) = if (p.end == null) "Riyo can't see your notifications" to "Notification access was turned off or interrupted. Riyo may miss important activity."
-            else "Riyo couldn't see your notifications" to Visibility.noticeText(p, time)
+            else Visibility.noticeTitle(p) to Visibility.noticeText(p, time)
         val open = PendingIntent.getActivity(context, REQUEST, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(NOTIFICATION_ID, NotificationCompat.Builder(context, CHANNEL)

@@ -355,7 +355,10 @@ object HoldProtection {
             com.riyo.app.domain.engine.AttentionPlanner.isSafetyCritical(n) ||
             n.event?.type == com.riyo.app.domain.model.EventType.OTP ||
             n.event?.type?.isFinancial == true ||
-            n.isPinned
+            n.isPinned ||
+            // Android hid the words (a code, a bank alert, anything it judged sensitive): Riyo can't tell what it is, so it
+            // never takes it out of the shade or holds it on a guess.
+            com.riyo.app.domain.engine.TextSignals.isHidden(n.title, n.text)
 }
 
 /** A measure over your recent week against your own earlier weeks. Direction words only, no verdict. */

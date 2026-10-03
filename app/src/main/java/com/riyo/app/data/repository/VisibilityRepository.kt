@@ -98,6 +98,6 @@ class VisibilityRepository(
         const val REASON_DISCONNECTED = "DISCONNECTED"
         const val REASON_UNOBSERVED = "UNOBSERVED"
         /** No evidence of life for longer than [Visibility.ALIVE_STALE_MS] while Android reported the listener bound. */
-        const val REASON_UNEXPLAINED = "UNEXPLAINED"
+        const val REASON_UNEXPLAINED = com.riyo.app.domain.engine.Visibility.REASON_PAUSED_BY_PHONE
     }
 }

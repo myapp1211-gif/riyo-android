@@ -130,10 +130,16 @@ data class TextSignals(
             else -> RideStage.NONE
         }
 
+        /**
+         * Android (15+) or the app replaced the words with a placeholder ("Sensitive notification content hidden"). On the
+         * OnePlus 13R, Android 16 hides title and text from Riyo for anything it judges sensitive (device session 15).
+         */
+        fun isHidden(title: String, text: String): Boolean = HIDDEN.containsMatchIn(text) || (HIDDEN.containsMatchIn(title) && text.isBlank())
+
         fun extract(title: String, text: String): TextSignals {
             val all = "$title\n$text"
             // Redacted: only the sender/title is real. Read nothing into the placeholder.
-            if (HIDDEN.containsMatchIn(text) || (HIDDEN.containsMatchIn(title) && text.isBlank())) {
+            if (isHidden(title, text)) {
                 return TextSignals(bankMentioned = BANK.containsMatchIn(title), contentHidden = true)
             }
             val base = TextSignals(

@@ -47,7 +47,7 @@ class GateTruthTest {
             assertFalse("$s", t.title == "All clear" || t.line.contains("No need to check")); assertFalse(t.quiet)
         }
         val recovering = empty.copy(health = GlanceHealth.of(VisibilityState.OBSERVING, gap, null))
-        assertFalse("unresolved gap", recovering.title == "All clear"); assertEquals(Visibility.RECOVERED.first, recovering.title)
+        assertFalse("unresolved gap", recovering.title == "All clear"); assertEquals("Your phone paused Riyo for a while", recovering.title)
         val storage = empty.copy(health = GlanceHealth.of(VisibilityState.OBSERVING, null, "Riyo couldn't encrypt your data" to "Riyo isn't reading notifications right now."))
         assertEquals("Riyo couldn't encrypt your data", storage.title)
         assertEquals("something needs you is still said", "1 thing needs you", GlanceSummary(1, 0, 0, 0, 0).title)
@@ -108,6 +108,21 @@ class GateTruthTest {
         val busy = (0 until 6).map { i -> DayRollup(day.minusDays(i.toLong()), 50, 60, 20, 10, 30, 5, 1, 0, 9, 2, 6, emptyMap(), null, null, null, null, 0,
             null, null, null, null, hours(), hours(13, 20), hours(), hours(), hours(), null, null) }
         assertEquals(6, DigestTimes.inferredDays(busy))
+    }
+
+    // ------------------------------------------------------------ Approved 2026-10-03: text Android hid from Riyo
+
+    @Test fun hiddenText_saidPlainly_andNeverTidiedOrHeldOnAGuess() {
+        // What Riyo receives on the OnePlus 13R (Android 16) for a notification Android judged sensitive (device session 15).
+        val hidden = note(level = com.riyo.app.domain.model.PriorityLevel.LOW, space = Category.OTHER, title = "Shell", text = "Sensitive notification content hidden")
+        assertEquals("Android hid this notification's text from Riyo.", com.riyo.app.ui.screens.hiddenOr(hidden.title, hidden.text) { "unused" })
+        assertEquals("ordinary text is shown as it is", "Dinner at 8?", com.riyo.app.ui.screens.hiddenOr("Asha", "Dinner at 8?") { "Dinner at 8?" })
+        assertTrue("protected", com.riyo.app.domain.behaviour.HoldProtection.isProtected(hidden, null))
+        assertEquals("never taken out of the shade", com.riyo.app.domain.engine.Disposition.RETAIN, com.riyo.app.domain.engine.ShadeTidy.decide(hidden, null, enabled = true))
+        assertEquals("never taken out even after it is opened in Riyo", com.riyo.app.domain.engine.Disposition.RETAIN,
+            com.riyo.app.domain.engine.ShadeTidy.decide(hidden, null, enabled = true, seenInRiyo = true))
+        // The same low item with readable text is not protected by this rule.
+        assertFalse(com.riyo.app.domain.behaviour.HoldProtection.isProtected(hidden.copy(title = "Deals", text = "50% off today only"), null))
     }
 
     @Suppress("unused") private val unused = ShadeReaction.NONE

@@ -23,7 +23,7 @@ data class GlanceHealth(val allClear: Boolean, val title: String? = null, val li
             storageProblem != null -> GlanceHealth(false, storageProblem.first, storageProblem.second)
             Visibility.allClear(state, unresolvedGap) -> GlanceHealth(true)
             Visibility.headline(state) != null -> Visibility.headline(state)!!.let { (t, l) -> GlanceHealth(false, t, l) }
-            else -> GlanceHealth(false, Visibility.RECOVERED.first, Visibility.RECOVERED.second)
+            else -> Visibility.recovered(unresolvedGap).let { (t, l) -> GlanceHealth(false, t, l) }
         }
     }
 }

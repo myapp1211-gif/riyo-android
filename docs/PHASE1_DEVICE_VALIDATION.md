@@ -590,3 +590,10 @@ This is Android's own Doze, forced: **not** a real night on battery (OEM behavio
 - As with Restrict, the gap is reported only when something unfreezes Riyo (here the end of the test), so the warning
   can be late; nothing was lost.
 Real-battery Doze (wireless adb, about 1 h unplugged) remains **NOT TESTED**.
+
+**0.33.0 (approved product decisions PD-1 and PD-2, see CONTRACT_V4_OPEN_DECISIONS.md).** First gate run: 2 failures in
+AccessUiTest (the intermittent one from 0.32.6). **Diagnosed:** after a revoke, Home correctly shows its "Notification
+access" card (rendered exactly when access is not granted), but the tests looked only for the blind headline lower in
+the list, which is not always laid out when the test reads the screen. The tests now accept either signal and still fail
+on "Nothing needs you" or on a missed restore (the session 8 bug still fails them). Second gate run: **954 tests,
+0 failures**, lint, both APKs. APK SHA-256 aa88f6b754217d9699a2a498e2ee4e07a1657aceb0ec0f3b1ec4131035709868.

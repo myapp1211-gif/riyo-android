@@ -137,7 +137,8 @@ fun NotificationDetailScreen(nav: Nav) {
                 if (note.title.isNotBlank()) Text(note.title, style = MaterialTheme.typography.titleLarge)
                 if (note.text.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(AttentionLifecycle.displayText(note, System.currentTimeMillis()), style = MaterialTheme.typography.bodyLarge)
+                    // Approved 2026-10-03: say plainly when Android withheld the words, rather than repeating its placeholder.
+                    Text(hiddenOr(note.title, note.text) { AttentionLifecycle.displayText(note, System.currentTimeMillis()) }, style = MaterialTheme.typography.bodyLarge)
                 }
                 if (note.isDemo) {
                     Spacer(Modifier.height(10.dp))
@@ -467,3 +468,10 @@ fun NotificationDetailScreen(nav: Nav) {
         )
     }
 }
+
+/** The line shown when Android (15+) hid a notification's words from Riyo (approved 2026-10-03). */
+internal const val HIDDEN_TEXT_LINE = "Android hid this notification's text from Riyo."
+
+/** [HIDDEN_TEXT_LINE] when the stored text is Android's placeholder; otherwise what [shown] gives. */
+internal fun hiddenOr(title: String, text: String, shown: () -> String): String =
+    if (com.riyo.app.domain.engine.TextSignals.isHidden(title, text)) HIDDEN_TEXT_LINE else shown()

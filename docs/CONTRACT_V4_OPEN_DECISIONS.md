@@ -28,3 +28,35 @@ amount, (2) a different calendar day, (3) no. Engineering will implement exactly
 regression test per line.
 
 **Decision:** _not yet made._
+
+---
+
+## Decided 2026-10-03 (approved by the product owner in chat: "approve 1 and approve 2 yes")
+
+### PD-1 — Wording after the phone pauses Riyo (Decision 9)
+
+**Evidence:** OnePlus 13R, Android 16, 4 of 4 freezes with notification access still granted (OxygenOS Smart 45 min,
+Restrict 57 min, simulated Doze 40 min, plus session 6): every probe posted *and removed* during the freeze was stored
+after the thaw (sessions 7, 14, 15). An access cut (`disallow_listener`) did lose removed items (sessions 6, 13).
+
+**Decision:** a gap recorded while the listener stayed bound (reason `UNEXPLAINED`, "paused by the phone") says
+"Your phone paused Riyo between ‹t1› and ‹t2›. Riyo caught up when it resumed." (notification title "Your phone paused
+Riyo"; Home/glance fallback "Your phone paused Riyo for a while — Riyo caught up when it resumed."). Access cuts
+(`DISCONNECTED`) and a killed or stopped process (`UNOBSERVED`) keep "Items cleared during this time may be missing."
+The ladder (10 min notice, 30 min notification, once per loss) and the no-all-clear rule are unchanged.
+**Implemented:** 0.33.0, `Visibility.noticeText/noticeTitle/recovered`; test `VisibilityTest.gapWording_followsWhyRiyoCouldNotSee`.
+**Limit:** "caught up" rests on Android delivering queued callbacks on thaw, proven on one device and OEM only.
+
+### PD-2 — Text Android hides from Riyo (Invariant 8)
+
+**Evidence:** on Android 15+ an app without `RECEIVE_SENSITIVE_NOTIFICATIONS` receives notifications Android judges
+sensitive with the title replaced by the app name and the text "Sensitive notification content hidden" (session 15;
+about 100 such items stored on the user's phone in the retention window).
+
+**Decision:** the item is stored as now; its details show "Android hid this notification's text from Riyo." instead of
+the placeholder. No extra permission is requested.
+**Engineering consequence (applied with it):** such an item is protected: never taken out of the shade by the tidy and
+never held, because Riyo cannot tell what it is (`HoldProtection.isProtected` via `TextSignals.isHidden`).
+**Implemented:** 0.33.0; test `GateTruthTest.hiddenText_saidPlainly_andNeverTidiedOrHeldOnAGuess`.
+**Not changed (flagged):** its priority level is still computed from the placeholder (it showed as "Low"), and lists
+other than the details screen still show Android's placeholder text.

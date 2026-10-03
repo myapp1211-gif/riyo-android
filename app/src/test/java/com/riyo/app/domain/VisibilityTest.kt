@@ -61,6 +61,23 @@ class VisibilityTest {
             Visibility.noticeText(gap) { t -> if (t == gap.start) "A" else "B" })
     }
 
+    /** Approved 2026-10-03: a pause by the phone says Riyo caught up; an access cut or a killed process says items may be missing. */
+    @Test fun gapWording_followsWhyRiyoCouldNotSee() {
+        fun gap(reason: String) = BlindPeriod(2, now - 60 * min, now - 40 * min, reason)
+        val t = { p: BlindPeriod -> { x: Long -> if (x == p.start) "A" else "B" } }
+        val paused = gap("UNEXPLAINED")
+        assertEquals("Your phone paused Riyo between A and B. Riyo caught up when it resumed.", Visibility.noticeText(paused, t(paused)))
+        assertEquals("Your phone paused Riyo", Visibility.noticeTitle(paused))
+        assertEquals("Your phone paused Riyo for a while" to "Riyo caught up when it resumed.", Visibility.recovered(paused))
+        for (reason in listOf("DISCONNECTED", "UNOBSERVED")) {
+            val lost = gap(reason)
+            assertEquals(reason, "Riyo couldn't see notifications between A and B. Items cleared during this time may be missing.", Visibility.noticeText(lost, t(lost)))
+            assertEquals(reason, "Riyo couldn't see your notifications", Visibility.noticeTitle(lost))
+            assertEquals(reason, Visibility.RECOVERED, Visibility.recovered(lost))
+        }
+        assertEquals("no gap known: the cautious wording", Visibility.RECOVERED, Visibility.recovered(null))
+    }
+
     @Test fun trustNotification_oncePerMaterialLoss_neverWhenSuppressedSeenOrInRiyo() {
         val loss = BlindPeriod(1, now - 31 * min, now, "X")
         assertTrue(Visibility.trustDue(loss, now, inRiyo = false))

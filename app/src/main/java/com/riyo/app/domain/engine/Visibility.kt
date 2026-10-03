@@ -80,9 +80,28 @@ object Visibility {
     fun trustDue(p: BlindPeriod, now: Long, inRiyo: Boolean): Boolean =
         level(p.duration(now)) == GapLevel.NOTICE_AND_NOTIFY && !p.notified && !p.suppressed && !p.noticeSeen && !inRiyo
 
-    /** "Riyo couldn't see notifications between 9:10 PM and 10:02 PM." Interval only; never what was missed. */
+    /** The stored reason for a gap found while the listener stayed bound: the phone froze or starved Riyo. */
+    const val REASON_PAUSED_BY_PHONE = "UNEXPLAINED"
+
+    /**
+     * Approved product decision (2026-10-03): a gap during which Android kept Riyo's notification access but the phone
+     * paused Riyo (an OEM freeze, Doze). On the OnePlus 13R, 4 of 4 such gaps lost nothing: Android delivered what was
+     * queued when Riyo resumed (device sessions 7, 14, 15). An access cut or a killed process can really lose items, so
+     * those keep "may be missing".
+     */
+    fun pausedByPhone(p: BlindPeriod): Boolean = p.reason == REASON_PAUSED_BY_PHONE
+
+    /** The notice for a gap. Interval only; never what was missed. */
     fun noticeText(p: BlindPeriod, time: (Long) -> String): String =
-        "Riyo couldn't see notifications between ${time(p.start)} and ${time(p.end ?: p.start)}. Items cleared during this time may be missing."
+        if (pausedByPhone(p)) "Your phone paused Riyo between ${time(p.start)} and ${time(p.end ?: p.start)}. Riyo caught up when it resumed."
+        else "Riyo couldn't see notifications between ${time(p.start)} and ${time(p.end ?: p.start)}. Items cleared during this time may be missing."
+
+    /** The trust notification's title for a recovered gap. */
+    fun noticeTitle(p: BlindPeriod): String = if (pausedByPhone(p)) "Your phone paused Riyo" else "Riyo couldn't see your notifications"
+
+    /** What Home and the glance say for a recovered, still unresolved gap with nothing else to show. */
+    fun recovered(p: BlindPeriod?): Pair<String, String> =
+        if (p != null && pausedByPhone(p)) "Your phone paused Riyo for a while" to "Riyo caught up when it resumed." else RECOVERED
 
     /** What Home says instead of the all-clear when Riyo is not observing (Decision 9). */
     /**

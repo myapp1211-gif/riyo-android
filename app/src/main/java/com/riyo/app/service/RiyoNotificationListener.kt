@@ -79,6 +79,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         PilotLog.event("listener_connected")
         seenWatch?.cancel(); seenWatch = watchSeenInApp()
         Log.i(TAG, "Listener connected")
+        val connectedAt = System.currentTimeMillis()
         scope.launch {
             // Decision 9: the listener is confirmed bound. Close the unobserved interval (or record the one Riyo slept through).
             runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
@@ -86,16 +87,20 @@ class RiyoNotificationListener : NotificationListenerService() {
             heartbeat?.cancel(); heartbeat = heartbeat()          // only after the gap was measured from the old sign of life
             val prefs = container.settings.current()
             container.retention.run()
-            // Backfill whatever is currently in the shade (dedupe makes this idempotent).
-            val active = runCatching { activeNotifications }.getOrNull().orEmpty()
-            active.forEach { handle(it) }
             // Riyo stopped between marking, posting and confirming a relay (Decision 1). An original may go only if Riyo's
-            // relay carrying that exact item is showing now; otherwise it is restored and stays.
+            // relay carrying that exact item is showing now; otherwise it is restored and stays. This runs before the
+            // backfill, on a fresh read, and judges only marks left by the previous run (session 6: a relay the backfill
+            // made was restored against an older read).
             runCatching {
-                val r = container.repository.relayRecovery(active.filter { it.packageName != packageName }.map { it.key }, RelayPoster.presentedIds(active.toList(), packageName))
+                val shade = activeNotifications.orEmpty()
+                val r = container.repository.relayRecovery(shade.filter { it.packageName != packageName }.map { it.key },
+                    RelayPoster.presentedIds(shade.toList(), packageName), markedBefore = connectedAt)
                 if (r.clear.isNotEmpty()) takeAway(r.clear)
                 if (r.restored.isNotEmpty()) PilotLog.event("relay_restored", r.restored.size.toString())
             }
+            // Backfill whatever is currently in the shade (dedupe makes this idempotent).
+            val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+            active.forEach { handle(it) }
         }
     }
 

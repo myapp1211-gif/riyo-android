@@ -457,11 +457,13 @@ class NotificationRepository(
      * Contract v4 Decision 1, after Riyo stopped between marking, posting and confirming a relay: an original Android
      * still shows may be cleared only if a relay that carries that exact item is showing now ([presentedIds], read from
      * Riyo's own active notifications). Otherwise nothing presents it, so it is put back: the original stays.
+     * Only marks made before [markedBefore] (the connection) are in question: a relay made since then is this run's own
+     * and is confirmed by its own path, so evidence read earlier must not judge it.
      */
-    suspend fun relayRecovery(shadeKeys: Collection<String>, presentedIds: Set<Long>): RelayRecovery {
+    suspend fun relayRecovery(shadeKeys: Collection<String>, presentedIds: Set<Long>, markedBefore: Long = Long.MAX_VALUE): RelayRecovery {
         val clear = ArrayList<String>(); val restored = ArrayList<Long>()
         for (k in shadeKeys) {
-            val ids = dao.relayedByKey(k).map { it.id }
+            val ids = dao.relayedByKey(k).filter { (it.reactedAt ?: 0L) < markedBefore }.map { it.id }
             if (ids.isEmpty()) continue
             if (ids.any { it in presentedIds }) clear += k
             else { unmarkRelayed(ids); restored += ids }

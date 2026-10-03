@@ -130,6 +130,25 @@ class RelayDeliveryTest {
         assertTrue(r.clear.isEmpty()); assertEquals(listOf(id), r.restored)
     }
 
+    /**
+     * Device session 6: on reconnect the backfill relays an item (marked and posted) after the shade was read. Recovery
+     * must not judge that fresh relay by the older snapshot: only marks from before this connection are in question.
+     */
+    @Test fun f3_aRelayMadeAfterTheConnect_isNotRestoredByAStaleSnapshot() = runBlocking {
+        val connectedAt = System.currentTimeMillis()
+        val stalePresented = presented()                                       // read before the backfill relayed anything
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        repo.markRelayed("k1", now = connectedAt + 1_000L)                    // the backfill relays it
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE))
+        val r = repo.relayRecovery(listOf("k1"), stalePresented, markedBefore = connectedAt)
+        assertTrue("not restored", r.restored.isEmpty()); assertTrue("not cleared on stale evidence either", r.clear.isEmpty())
+        assertEquals(ShadeReaction.RELAYED_BY_RIYO, repo.get(id)!!.reaction)
+        // A mark left by the previous run is still recovered as before.
+        val old = msg("k2", "Ravi", "Call me when free", ago = 30_000L)
+        repo.markRelayed("k2", now = connectedAt - 5_000L)
+        assertEquals(listOf(old), repo.relayRecovery(listOf("k2"), presented(), markedBefore = connectedAt).restored)
+    }
+
     /** A relay for one item never licenses clearing a different original. */
     @Test fun f3_aRelayForAnotherItem_doesNotClearThisOne() = runBlocking {
         val a = msg("k1", "Asha", "Dinner at 8?"); val b = msg("k2", "Ravi", "Call me when free", ago = 30_000L)

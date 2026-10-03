@@ -181,3 +181,11 @@ share the failure screen and recovery path.
 - Riyo's operational data is only ever processed from encrypted storage.
 - After 7 days the explicit choice from SD-1 appears; still no automatic deletion.
 (This is today's behaviour; SD-3 confirms it as the rule.)
+
+### SD-4 — Lifetime of the unencrypted backup copy `.previous` (§23 item 4) — decided 2026-10-04: **A**
+
+- In a successful migration `.previous` exists only for the minimum time needed to verify and complete the atomic switch.
+- Once the encrypted database is verified and authoritative, `.previous` is deleted immediately (today's `promote()`).
+- If the migration or switch is interrupted, `.previous` stays available for recovery, governed by SD-1 to SD-3: 7-day
+  window, startup + Try again, never operate on plaintext, no automatic deletion when the 7 days pass, explicit choice.
+- No extra post-success retention; no automatic deletion of the only recovery copy while migration is unresolved.

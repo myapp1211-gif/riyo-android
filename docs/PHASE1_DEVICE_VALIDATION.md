@@ -47,7 +47,7 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 | B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | PASS — Smart mode only (session 6) | OnePlus 13R / 16 | Frozen by OxygenOS Hans 12:31–13:00 with the listener bound; on the first thaw Riyo recorded the 30-min gap, showed the Home notice and one trust notification; 17/17 probes captured, but **all were still in the shade** (removal step failed, see session 6 correction), so capture of items removed while frozen is NOT TESTED | evidence-s6 |
 | B2 | 10–30 min loss | `disallow_listener` with Riyo in the background, wait ~15 min, `allow_listener` | One inline Home notice "Riyo couldn't see notifications between ‹t1› and ‹t2›."; dismissible; **no** trust notification | PASS (session 6) | OnePlus 13R / 16 | Cut 13:19:13–13:34:19 with Riyo in the background: Home notice "Riyo couldn't see notifications between 1:19 pm and 1:34 pm…" with Dismiss; no new trust notification (only the 13:00:44 one from B1); listener_disconnected / listener_connected logged; probes still in the shade (b2K1–4, b2T1–4) captured on reconnect | evidence-s6 |
 | B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | PASS — one loss only; the "repeat a second time" step NOT TESTED (session 6) | OnePlus 13R / 16 | Cut 13:38:46–14:13:52, Riyo in the background: one trust notification at 14:09:00 (30 min in), none on recovery; Home notice 1:38–2:13 pm; 10/10 kept probes stored, 0/10 removed probes (expected) | evidence-s6 |
-| B4 | Unknown visibility | Fresh install before granting access; and right after a revoke | Home never says "Nothing needs you" | NOT TESTED | | | |
+| B4 | Unknown visibility | Fresh install before granting access; and right after a revoke | Home never says "Nothing needs you" | PARTIAL — revoke PASS; fresh install NOT TESTED (session 7) | OnePlus 13R / 16 | After revoke, reopened Home shows the access screen and "Riyo can't see your notifications"; never "Nothing needs you". Home already open does not update until resumed (finding) | evidence-s7/b4.txt |
 | B5 | PAUSED | Pause Riyo | Home says "Paused"; no trust notification; distinct from the blind wording | NOT TESTED | | | |
 
 ## C. Relay — Android 14 and 15 (Decision 1)
@@ -409,3 +409,14 @@ trust notification's "may be missing" was again a false alarm: the gap was real,
 not been logged within ~1 min of the thaw (backfill still running); the gap itself was recorded. Main thread skipped
 309 frames during thaw processing (performance note). Still not covered: battery power / Doze, Restrict mode, a frozen
 process that is killed (queued callbacks would then be lost), and queue limits under heavy traffic.
+
+**B4, revoke part (session 7, 15:44–15:46).** A first attempt at 15:43 was void (the screen had gone off). With Riyo
+open on Home: `disallow_listener` at 15:45:04, `allow_listener` at 15:45:22.
+- "Nothing needs you" never appeared in any captured state. PASS.
+- Reopened after the revoke: the access screen, "Riyo can't see your notifications — Notification access is off, so Riyo
+  may miss important activity." PASS.
+- **Finding:** Home does not react while it stays open. 5 s after the revoke it still showed "5 people are waiting on
+  you" with no access warning. After access was restored it kept showing the access screen until it was reopened
+  (15:45:46, normal Home). Visibility is read on resume, not observed. Low severity: nothing false is claimed, but the
+  open screen is stale for as long as it stays open.
+- Fresh-install case NOT TESTED: it would need a data wipe, which is not allowed on this phone (emulator item).

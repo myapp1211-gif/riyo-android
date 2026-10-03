@@ -247,6 +247,27 @@ class NotificationLifecycleTest {
         assertTrue("codes always stay", "otp1" !in tidied)
     }
 
+    /** Device session 9: the catch-up shares one load of stored rows. Every tidy decision must be the same as without it. */
+    @Test fun tidyWithASharedWindow_decidesExactlyAsWithout() = runBlocking {
+        tidyOn = true
+        val shop = "com.synthetic.shop"
+        fun raw(key: String, pkg: String, title: String, text: String, minAgo: Long) =
+            RawNotification(key, pkg, pkg.substringAfterLast('.'), title, text, postedAt = now() - minAgo * 60_000L)
+        val ids = listOf(
+            ingest(raw("p1", shop, "Out for delivery", "Your package with order #OD7770007 is out for delivery.", 300)),
+            ingest(raw("p2", shop, "Delivered", "Your package with order #OD7770007 was delivered.", 3)),
+            ingest(raw("n1", "com.synthetic.news", "Headlines", "Markets close higher today.", 40)),
+            ingest(raw("w1", "com.whatsapp", "Asha", "Are we still on for dinner tonight?", 20)),
+            ingest(raw("o1", "com.synthetic.bank", "OTP", "482913 is your OTP. Valid for 10 mins.", 1)),
+            ingest(raw("old", "com.synthetic.news", "Old", "Last week's digest.", 9 * 24 * 60)),
+        )
+        val window = repo.tidyWindow(now() - 2 * 24 * 3_600_000L)
+        for (id in ids) assertEquals("item $id", repo.tidyKeysFor(id, null).toSet(), repo.tidyKeysFor(id, null, window).toSet())
+        // Stored after the window was loaded: not covered, so it reads the database itself and still decides the same.
+        val late = ingest(raw("p3", shop, "Delivered", "Your package with order #OD8880008 was delivered.", 1))
+        assertEquals(repo.tidyKeysFor(late, null).toSet(), repo.tidyKeysFor(late, null, window).toSet())
+    }
+
     @Test fun openingInRiyoClearsThePhonesCopyOnlyWhenOnAndNeverAProtectedOne() = runBlocking {
         val chat = ingest(RawNotification("c9", "com.whatsapp", "WhatsApp", "Asha", "Are we still on for dinner tonight?", sender = "Asha", postedAt = now() - 60_000L))
         repo.seenInRiyo(listOf(chat))

@@ -323,12 +323,31 @@ class NotificationRepository(
      * that event's earlier notifications still in the shade. Decided by [ShadeTidy]; protected and
      * uncertain ones always stay.
      */
-    suspend fun tidyKeysFor(id: Long, androidCategory: String?): List<String> {
+    /**
+     * The stored rows a run of [tidyKeysFor] calls reads, loaded once (device session 9: reloading them per item made the
+     * reconnect catch-up take 2 minutes). Valid while nothing new is stored: [covers] says when a call can use it.
+     */
+    class TidyWindow internal constructor(internal val since: Long, internal val rows: List<RiyoNotification>, internal val maxId: Long) {
+        internal fun covers(id: Long, from: Long) = id <= maxId && from >= since
+    }
+
+    suspend fun tidyWindow(oldestPostedAt: Long): TidyWindow {
+        val since = oldestPostedAt - 7 * DAY
+        val rows = dao.getSince(since).map { it.toDomain() }
+        return TidyWindow(since, rows, rows.maxOfOrNull { it.id } ?: 0L)
+    }
+
+    suspend fun tidyKeysFor(id: Long, androidCategory: String?, window: TidyWindow? = null): List<String> {
         val s = settings.current()
         val e = dao.getById(id) ?: return emptyList()
         // Apps you send straight to Riyo go through the relay (which tells you before it removes anything), not here.
         if (!s.autoClearNoise) return emptyList()
-        val recent = dao.getSince(e.postedAt - 7 * DAY).map { it.toDomain() }
+        val from = e.postedAt - 7 * DAY
+        // The same rows getSince(from) returns, taken from the window when it covers them.
+        val recent = if (window != null && window.covers(id, from)) {
+            val fresh = e.toDomain()
+            window.rows.filter { it.postedAt >= from }.map { if (it.id == id) fresh else it }   // this item as it is now
+        } else dao.getSince(from).map { it.toDomain() }
         val threads = EventThreads.link(recent)
         val out = ArrayList<String>()
         if (com.riyo.app.domain.engine.ShadeTidy.decide(e.toDomain(), threads[id], true, androidCategory) == com.riyo.app.domain.engine.Disposition.DISMISS) out += e.sbnKey

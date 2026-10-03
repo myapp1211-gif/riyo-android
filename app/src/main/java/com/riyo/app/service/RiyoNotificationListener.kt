@@ -105,7 +105,8 @@ class RiyoNotificationListener : NotificationListenerService() {
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
             val started = System.currentTimeMillis()
             val steps = LongArray(5)
-            active.forEach { handle(it, steps = steps) }
+            val tidyRows = CatchUpTidy(container.repository, active.minOfOrNull { it.postTime } ?: System.currentTimeMillis())
+            active.forEach { handle(it, steps = steps, catchUp = tidyRows) }
             // Device sessions 6 and 8: this took 2–5 min. Counts and durations only, to find out why before changing it.
             PilotLog.event("backfill", "${active.size} in ${(System.currentTimeMillis() - started) / 1000}s")
             PilotLog.event("backfill_steps", listOf("read", "ingest", "relay", "tidy", "hold").zip(steps.toList())
@@ -234,7 +235,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     }
 
     /** [live] = a new post (counted for validation); false = the reconnect backfill (not re-counted). */
-    private suspend fun handle(sbn: StatusBarNotification, live: Boolean = false, steps: LongArray? = null) {
+    private suspend fun handle(sbn: StatusBarNotification, live: Boolean = false, steps: LongArray? = null, catchUp: CatchUpTidy? = null) {
         var mark = System.nanoTime()
         fun lap(i: Int) { if (steps != null) { val t = System.nanoTime(); steps[i] += t - mark; mark = t } }
         val raw = if (shouldCapture(sbn)) toRaw(sbn) else null
@@ -271,7 +272,9 @@ class RiyoNotificationListener : NotificationListenerService() {
 
         // Tidy the shade (only with the user's switch on): this one if Riyo is done with it, and the earlier
         // notifications of an event it just finished. Protected and uncertain ones always stay.
-        val tidy = runCatching { container.repository.tidyKeysFor(result.id, sbn.notification?.category) }.getOrDefault(emptyList())
+        // The catch-up shares one load of the stored rows; a new row or a relay (which changes reactions) reloads it.
+        val window = catchUp?.let { c -> runCatching { c.windowFor(result.id, relayed) }.getOrNull() }
+        val tidy = runCatching { container.repository.tidyKeysFor(result.id, sbn.notification?.category, window) }.getOrDefault(emptyList())
             .filter { !relayed || it != sbn.key }
         if (tidy.isNotEmpty()) dismiss(tidy)
         lap(3)
@@ -418,5 +421,19 @@ class RiyoNotificationListener : NotificationListenerService() {
             Notification.CATEGORY_SERVICE,
             Notification.CATEGORY_SYSTEM,
         )
+    }
+}
+
+/**
+ * One reconnect catch-up's view of the stored rows the shade tidy reads (device session 9: re-reading the last 7 days
+ * for every shade item took 120 of 147 s). Reloaded whenever the catch-up stores a new row or relays one, so each tidy
+ * decision sees the same rows it would have read itself.
+ */
+internal class CatchUpTidy(private val repository: com.riyo.app.data.repository.NotificationRepository, private val oldestPostedAt: Long) {
+    private var window: com.riyo.app.data.repository.NotificationRepository.TidyWindow? = null
+    suspend fun windowFor(id: Long, changed: Boolean): com.riyo.app.data.repository.NotificationRepository.TidyWindow {
+        val w = window
+        if (w != null && !changed && w.covers(id, Long.MAX_VALUE)) return w
+        return repository.tidyWindow(oldestPostedAt).also { window = it }
     }
 }

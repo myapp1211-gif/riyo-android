@@ -485,3 +485,22 @@ Gate for 0.32.6: first full run failed 2 tests (ModeRepositoryTest, fixed above;
 AccessUiTest passed on its own, and the second full run was green: **950 tests, 0 failures**, lint, both APKs. The
 AccessUiTest failure is therefore **intermittent and not diagnosed** (suspected test timing or shared static state);
 recorded, not hidden. APK SHA-256 2413cbba9fcc3f6f7dd39da34660d980ca3523ed6fccc4b54d6fb326b4c61d27.
+
+### Session 9 — 2026-10-03 17:09–17:25, 0.32.6 on the device
+
+Install 17:09:11–17:09:22 (`adb install -r`), APK 2413cbba…c61d27. Key and salt unchanged, no prefs, header encrypted,
+0 RiyoStorage lines, crash buffer empty. **One** `listener_connected` this time (17:09:22).
+- Catch-up: `backfill 122 in 147s`, `backfill_steps read=202ms ingest=9707ms relay=8739ms tidy=119862ms hold=7431ms`.
+  **The shade tidy is 82% of the time:** `tidyKeysFor` reloads every stored row from the last 7 days from the encrypted
+  database and re-links threads, once per shade item.
+- Open Home, revoke at 17:23:59: within 4 s it showed the "Notification access" screen. Restore at 17:24:07: within 5 s
+  it was back to normal Home. **PASS in both directions** (the session 8 restore failure is fixed).
+- OxygenOS Hans froze and thawed Riyo several times between 17:16 and 17:20 while the phone was unlocked (Riyo not in
+  the foreground).
+
+**0.32.7 (code):** the catch-up loads the tidy rows once (`NotificationRepository.TidyWindow`). Each decision gets
+exactly the slice `getSince(postedAt − 7 d)` would return, with the item itself re-read fresh. The window reloads when the
+catch-up stores a new row or relays one, and an item outside the window reads the database as before. New test
+`tidyWithASharedWindow_decidesExactlyAsWithout` compares the decisions with and without the window for varied items,
+including one stored after the window was loaded.
+Gate for 0.32.7: 951 tests, 0 failures, lint, both APKs. APK SHA-256 4d8aeb6aa871b3276a8cfb7fcee02c1d443d6f29e23beaf45df92f7ffd45be97.

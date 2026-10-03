@@ -46,7 +46,7 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 |---|---|---|---|---|---|---|---|
 | B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | PASS — Smart mode only (session 6) | OnePlus 13R / 16 | Frozen by OxygenOS Hans 12:31–13:00 with the listener bound; on the first thaw Riyo recorded the 30-min gap, showed the Home notice and one trust notification; 17/17 probes captured, but **all were still in the shade** (removal step failed, see session 6 correction), so capture of items removed while frozen is NOT TESTED | evidence-s6 |
 | B2 | 10–30 min loss | `disallow_listener` with Riyo in the background, wait ~15 min, `allow_listener` | One inline Home notice "Riyo couldn't see notifications between ‹t1› and ‹t2›."; dismissible; **no** trust notification | PASS (session 6) | OnePlus 13R / 16 | Cut 13:19:13–13:34:19 with Riyo in the background: Home notice "Riyo couldn't see notifications between 1:19 pm and 1:34 pm…" with Dismiss; no new trust notification (only the 13:00:44 one from B1); listener_disconnected / listener_connected logged; probes still in the shade (b2K1–4, b2T1–4) captured on reconnect | evidence-s6 |
-| B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | NOT TESTED | | | |
+| B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | PASS — one loss only; the "repeat a second time" step NOT TESTED (session 6) | OnePlus 13R / 16 | Cut 13:38:46–14:13:52, Riyo in the background: one trust notification at 14:09:00 (30 min in), none on recovery; Home notice 1:38–2:13 pm; 10/10 kept probes stored, 0/10 removed probes (expected) | evidence-s6 |
 | B4 | Unknown visibility | Fresh install before granting access; and right after a revoke | Home never says "Nothing needs you" | NOT TESTED | | | |
 | B5 | PAUSED | Pause Riyo | Home says "Paused"; no trust notification; distinct from the blind wording | NOT TESTED | | | |
 
@@ -336,3 +336,34 @@ frozen process that is then killed, queue overflow under heavy traffic.
 health log. 8 probes were posted during the cut; because of the same quoting fault none was actually removed, so all 8
 were in the shade at reconnect and Riyo stored all 8 (Centre search b2K: 4 found, b2T: 4 found). That shows the
 reconnect backfill; it says nothing about items removed during the cut (expected to be unrecoverable).
+
+**B3 (13:38–14:24):** `disallow_listener` for 35 min, Riyo in the background; removal step fixed (key quoted) and
+checked after each snooze (no failures logged). Results:
+- Trust notification (id 7101, replacing the B1 one) posted at **14:09:00**, 30 min into the cut: "Notification access
+  was turned off or interrupted. Riyo may miss important activity." No further post after reconnect at 14:13:52. PASS.
+- Home: "Riyo couldn't see notifications between 1:38 pm and 2:13 pm. Items cleared during this time may be missing." PASS.
+- Kept probes b3K1–K10 all stored (10/10, found by app name); removed probes b3T1–T10 not stored (0/10). The removed
+  ones are unrecoverable, which matches what the notice says.
+- b3K10 was not found by its text: Android flagged it `mSensitiveContent=true` (the text "b3K10" was treated as a possible
+  one-time code). Riyo lacks RECEIVE_SENSITIVE_NOTIFICATIONS (appops `ignore`), so it receives such notifications
+  redacted. Riyo stored the item with its time and app but not its words.
+- Repeat cut 14:21:17–14:21:52 (35 s, 5 probes rpK1–5): 5/5 stored, no notice (below the 10-min threshold). PASS.
+
+**New findings from session 6 (not fixed; no code changed):**
+1. **F3 recovery uses a stale shade snapshot (probable defect).** `onListenerConnected` reads `activeNotifications`
+   once, then backfills each item (which can mark and post new relays), then runs `relayRecovery` against relay IDs
+   taken from that same earlier snapshot. An item relayed during the backfill is marked but absent from the stale
+   presented set, so it is wrongly restored (unmarked) while its original was already taken from the shade. Seen as
+   `relay_restored 1` at 13:36:54 and 14:18:51, after connects at 13:34:19 and 14:13:52, each right after a backfill
+   `relay_posted`. Causation is inferred from code and timing, not proven per item. Suggested fix: run recovery before
+   the backfill, or re-read `activeNotifications` immediately before recovery, with a regression test first.
+2. **Reconnect catch-up is slow:** 2.5 min (13:34:19 → 13:36:54) and 5 min (14:13:52 → 14:18:51) from connect to the
+   end of the backfill and recovery coroutine, with about 45–60 items in the shade.
+3. **Android 15+ sensitive-notification redaction:** notifications that Android classifies as containing an OTP reach
+   Riyo redacted. This affects search, classification and any OTP-related behaviour, and should be stated truthfully
+   (Invariant 8). A product decision; nothing changed.
+4. The trust notification has two wordings: a frozen gap uses "between ‹t1› and ‹t2›", a listener cut uses "access was
+   turned off or interrupted". Both are accurate; noted for copy review.
+
+Not tested this session: B3 second repetition, B4, B5, C (relay death), Restrict mode, battery power / Doze, and whether
+items posted *and removed* while OxygenOS has Riyo frozen are delivered after thaw.

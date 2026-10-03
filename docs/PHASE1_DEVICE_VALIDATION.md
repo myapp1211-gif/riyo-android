@@ -305,4 +305,4 @@ no data clear). APK SHA-256 31f754cc12962449d9c44721bb9a1a716de06c915157032a61ce
 
 This confirms an upgrade over an already-encrypted database opens it with the existing key. It does **not** cover
 F4 (gap detection under OEM restriction), F3 relay recovery, or the F6 wording on the real device; those remain for
-the daytime session (gate B, C). The "Restrict background activity" setting was still on at install time.
+the daytime session (gate B, C). Whether "Restrict background activity" is still on was not re-checked in this session.

@@ -438,3 +438,15 @@ Result: PASS for **death after a confirmed post**. Death between mark and post, 
 timed by hand on a device. It is covered only by the unit tests (RelayDeliveryTest f3_*, including the 0.32.4
 stale-snapshot regression), so on the device it stays NOT TESTED. C1–C5 (the individual relay behaviours) were not run
 as scripted checks this session.
+
+**0.32.5 (code, not yet on the device).**
+- B4 finding fixed: `RiyoNotificationListener.link` (StateFlow) mirrors `connected`, and `rememberNotificationAccess`
+  re-checks access whenever it changes, so an open Home follows a revoke or restore at once.
+  **Severity raised:** the new UI test `AccessUiTest.homeLeftOpen_followsAccessLostAndRestored_withoutResume` fails
+  without the fix with Home still saying "Nothing needs you. Go live your life." after access was revoked: a false
+  all-clear (Invariant 1) for as long as the screen stays open. On the device in session 7 the open Home showed
+  "5 people are waiting on you", so the false all-clear was not visible there only because something needed the user.
+- Slow reconnect backfill: not changed. A `backfill` health-log event (item count and seconds, no content) is added to
+  measure it on the device before any change.
+Full gate: 949 tests, 0 failures, lint, app and androidTest APKs. APK SHA-256
+7301f4e034c7bb3bdb2951bdee276f0d25279821b446b201dfb1ba6a3a81e7c2.

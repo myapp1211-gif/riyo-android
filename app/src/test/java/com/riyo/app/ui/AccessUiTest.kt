@@ -96,4 +96,22 @@ class AccessUiTest {
         assertTrue("Trio asked for nothing", requested().isEmpty())
         assertFalse("no score anywhere on Trio", allText().any { Regex("(?i)\\bscore\\b").containsMatchIn(it) })
     }
+
+    /** Device session 7: Home left open kept its old state after access was revoked or restored. It must follow at once. */
+    @Test fun homeLeftOpen_followsAccessLostAndRestored_withoutResume() {
+        start()
+        val blind = "Riyo can't see your notifications"
+        assertFalse(allText().joinToString(" | "), allText().any { it.contains(blind) })
+        // Revoked in system settings: Android unbinds the listener. No resume happens; the screen stays open.
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(false)
+        compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        assertTrue(allText().joinToString(" | "), allText().any { it.contains(blind) })
+        assertFalse(allText().any { Regex("(?i)nothing needs you").containsMatchIn(it) })
+        // Restored: Android binds it again.
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)
+        compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        assertFalse(allText().joinToString(" | "), allText().any { it.contains(blind) })
+    }
 }

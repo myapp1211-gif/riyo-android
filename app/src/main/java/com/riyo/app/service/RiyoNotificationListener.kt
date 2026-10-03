@@ -100,7 +100,10 @@ class RiyoNotificationListener : NotificationListenerService() {
             }
             // Backfill whatever is currently in the shade (dedupe makes this idempotent).
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+            val started = System.currentTimeMillis()
             active.forEach { handle(it) }
+            // Device session 6: this took 2.5–5 min. Counts and duration only, to find out why before changing it.
+            PilotLog.event("backfill", "${active.size} in ${(System.currentTimeMillis() - started) / 1000}s")
         }
     }
 
@@ -378,7 +381,10 @@ class RiyoNotificationListener : NotificationListenerService() {
         private const val EVIDENCE_EVERY_MS = 60_000L
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null
-            private set
+            private set(value) { field = value; _link.value = value }
+        private val _link = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+        /** [connected], observable: a screen that stays open learns the moment access is lost or comes back. */
+        val link: kotlinx.coroutines.flow.StateFlow<Boolean?> = _link
         /** The last confirmed sign of life in this process (Decision 9); null = none yet. */
         @Volatile var lastAliveAt: Long? = null
             private set

@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.semantics
@@ -345,12 +346,17 @@ fun startOfToday(): Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).
 
 // ------------------------------------------------------------------ access state
 
-/** Re-checks notification access whenever the screen resumes (e.g. back from Settings). */
+/**
+ * Re-checks notification access whenever the screen resumes (e.g. back from Settings) and whenever Android connects or
+ * disconnects the listener, so a screen left open never keeps showing a state that is no longer true.
+ */
 @Composable
 fun rememberNotificationAccess(): Boolean {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
+    val link by com.riyo.app.service.RiyoNotificationListener.link.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(link) { granted = NotificationAccess.isGranted(context) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) granted = NotificationAccess.isGranted(context)

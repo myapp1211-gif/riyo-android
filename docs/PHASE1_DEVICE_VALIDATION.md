@@ -575,3 +575,18 @@ after 60 s, all 8 removals verified.
   Smart mode its own alarm thawed it after about 30 min (session 6). Detection latency under Restrict is therefore
   unbounded by Riyo.
 User set Riyo's battery back to **Smart** after session 14 (2026-10-03 19:54).
+
+### Session 15 — 2026-10-03 22:52–23:40, **simulated Doze** on the OnePlus (0.32.9, battery Smart)
+
+Phone locked, USB connected. `dumpsys battery unplug` + `dumpsys deviceidle force-idle deep` (state `IDLE`) for 40 min,
+re-forced every round; restored at the end (`deviceidle unforce`, `battery reset`; deep `ACTIVE`, USB powered true).
+This is Android's own Doze, forced: **not** a real night on battery (OEM behaviour on real battery can differ).
+- OxygenOS froze Riyo at 22:52:29 (`Hans update:[10056=true]`) and kept it frozen until the restore thawed it at
+  23:32:37. WAL unchanged 22:52:20 → thaw. Riyo's own alarms did not wake it during forced Doze.
+- 8 kept (`dzK<word>`) and 8 removed (`dzT<word>`, each removal verified) probes, posted 22:52–23:28.
+- After the thaw: trust notification at 23:32:38, "Riyo couldn't see notifications between 10:52 pm and 11:32 pm…".
+- Centre search: `dzK` 8 found; each of `dzTalfa` … `dzThotel` **1 found (8/8)**. **No loss under simulated Doze**:
+  callbacks queued while frozen were delivered on thaw.
+- As with Restrict, the gap is reported only when something unfreezes Riyo (here the end of the test), so the warning
+  can be late; nothing was lost.
+Real-battery Doze (wireless adb, about 1 h unplugged) remains **NOT TESTED**.

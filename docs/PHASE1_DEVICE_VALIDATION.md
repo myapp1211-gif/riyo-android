@@ -556,3 +556,21 @@ battery to **Restrict** at about 18:17 and locked the phone at 18:18. Probes wer
 - Centre search: `repK` **10 found**, `repT` no matches (0/10, expected). PASS.
 B3 now has two runs (sessions 6 and 13). Restrict mode makes the 30-min alert late by however long OxygenOS holds
 Riyo's alarms, so the alert's timeliness under Restrict is **not guaranteed**.
+Reconnect catch-up after this cut (18:48:48): `backfill 141 in 133s`, `ingest=87878ms ... link=12734ms windowLoads=18`.
+A 35-min cut leaves many *new* items to store, and each new row reloads the shared window, so ingest dominates here.
+This is slower than the 50 s restart catch-up, but no longer one step running away. Recorded; not changed.
+
+### Session 14 — 2026-10-03 18:52–19:53, B1 under **Restrict** (0.32.9), items posted and removed while frozen
+
+Battery = Restrict (user-set), phone locked, USB-powered (no Doze). Probes `rsK<word>` kept and `rsT<word>` removed
+after 60 s, all 8 removals verified.
+- 18:53:07 `proxyAlarmsByUid(com.riyo.app)` + `Hans update:[10056=true]`. **No thaw at all** until the user unlocked at
+  19:50:00 (`[10056=false]`, `unproxyAlarmsByUid`): **57 min frozen, alarms held throughout.** WAL unchanged
+  18:52:50 → thaw.
+- On thaw: trust notification at 19:50:00, "Riyo couldn't see notifications between 6:52 pm and 7:50 pm…", and the
+  same Home notice. PASS.
+- Centre search: each of `rsTquebec` … `rsTxray` **1 found** (8/8; 7 of them posted and removed inside the freeze),
+  `rsK` 8 found. **No loss under Restrict either**: the queued callbacks were delivered on thaw.
+- Under Restrict, Riyo cannot detect or report a gap until something unfreezes it (here the unlock, 57 min later). In
+  Smart mode its own alarm thawed it after about 30 min (session 6). Detection latency under Restrict is therefore
+  unbounded by Riyo.

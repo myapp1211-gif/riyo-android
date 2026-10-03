@@ -176,7 +176,7 @@ JVM regression 18 is PROVEN. On a device it needs synthetic data on the emulator
 | Item | Status |
 |---|---|
 | Real-SQLCipher tests (gate A) | NOT RUN: needs emulator download (permission) |
-| OnePlus visibility (B) | PROVEN on this device for: B1 gap reporting (Smart mode, USB power), B1b no loss across a 45-min OxygenOS freeze, B2, B3 (one run), B4 revoke, B5. NOT TESTED: battery power / Doze, Restrict mode, B3 repeat, B4 fresh install. Sessions 6–7 |
+| OnePlus visibility (B) | PROVEN on this device (USB power) for: B1 gap reporting and no loss across OxygenOS freezes in Smart (45 min) and Restrict (57 min, alarms held), B2, B3 (two runs), B4 revoke (open Home follows it, 0.32.6), B5. NOT TESTED: battery power / Doze, B4 fresh install. Under Restrict, gap detection waits for an unfreeze (unbounded). Sessions 6–14 |
 | Relay process death on device (C) | PROVEN for death after a confirmed post (session 7). Mark→post and post→confirm windows: unit tests only, NOT TESTED on device. F3 stale-snapshot defect found on device (session 6) and fixed in 0.32.4 (regression test); fix not yet observed on device |
 | Erase file tree (D) | NOT TESTED (emulator) |
 | Raw identifiers on device (E) | NOT TESTED |

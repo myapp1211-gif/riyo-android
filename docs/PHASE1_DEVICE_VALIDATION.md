@@ -46,7 +46,7 @@ adb shell run-as com.riyo.app head -c 16 databases/riyo.db | xxd   # must NOT re
 |---|---|---|---|---|---|---|---|
 | B1 | Realistic OEM kill | Apply OEM background restriction / battery saver; leave idle; record when the listener stops | Blind period recorded (Centre → "When Riyo couldn't see") | PASS — Smart mode only (session 6) | OnePlus 13R / 16 | Frozen by OxygenOS Hans 12:31–13:00 with the listener bound; on the first thaw Riyo recorded the 30-min gap, showed the Home notice and one trust notification; 17/17 probes captured, but **all were still in the shade** (removal step failed, see session 6 correction), so capture of items removed while frozen is NOT TESTED | evidence-s6 |
 | B2 | 10–30 min loss | `disallow_listener` with Riyo in the background, wait ~15 min, `allow_listener` | One inline Home notice "Riyo couldn't see notifications between ‹t1› and ‹t2›."; dismissible; **no** trust notification | PASS (session 6) | OnePlus 13R / 16 | Cut 13:19:13–13:34:19 with Riyo in the background: Home notice "Riyo couldn't see notifications between 1:19 pm and 1:34 pm…" with Dismiss; no new trust notification (only the 13:00:44 one from B1); listener_disconnected / listener_connected logged; probes still in the shade (b2K1–4, b2T1–4) captured on reconnect | evidence-s6 |
-| B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | PASS — one loss only; the "repeat a second time" step NOT TESTED (session 6) | OnePlus 13R / 16 | Cut 13:38:46–14:13:52, Riyo in the background: one trust notification at 14:09:00 (30 min in), none on recovery; Home notice 1:38–2:13 pm; 10/10 kept probes stored, 0/10 removed probes (expected) | evidence-s6 |
+| B3 | ≥30 min loss | Same, wait ≥35 min; repeat a second time | Notice **and exactly one** trust notification per loss; none on recovery; none if Riyo was in the foreground | PASS — two losses (sessions 6 and 13) | OnePlus 13R / 16 | Cut 13:38:46–14:13:52, Riyo in the background: one trust notification at 14:09:00 (30 min in), none on recovery; Home notice 1:38–2:13 pm; 10/10 kept probes stored, 0/10 removed probes (expected) | evidence-s6 |
 | B4 | Unknown visibility | Fresh install before granting access; and right after a revoke | Home never says "Nothing needs you" | PARTIAL — revoke PASS; fresh install NOT TESTED (session 7) | OnePlus 13R / 16 | After revoke, reopened Home shows the access screen and "Riyo can't see your notifications"; never "Nothing needs you". Home already open does not update until resumed (finding) | evidence-s7/b4.txt |
 | B5 | PAUSED | Pause Riyo | Home says "Paused"; no trust notification; distinct from the blind wording | PASS (session 7) | OnePlus 13R / 16 | Home: "Riyo is paused. Nothing new is being stored." / "Paused — Riyo isn't reading new notifications until you resume."; no new trust notification; probe posted while paused not stored | evidence-s7/b5.txt |
 
@@ -542,3 +542,17 @@ freezes), `read=195ms ingest=15373ms relay=9341ms window=1470ms rows=10054ms lin
 hold=8392ms windowLoads=4 windowRows=1628`. **Linking fell from ~115 s to 3.6 s.** About 0.38 s per item remains,
 spread over ingest (15 s), row slicing (10 s), relay (9 s) and hold checks (8 s). Further speed-ups are possible but no
 longer dominant; not changed.
+
+### Session 13 — 2026-10-03 18:13–18:52, B3 repeat (0.32.9), switched to Restrict during the cut
+
+`disallow_listener` 18:13:42 → `allow_listener` 18:48:48. Riyo was on screen when the cut began. The user set Riyo's
+battery to **Restrict** at about 18:17 and locked the phone at 18:18. Probes were letters only (`repK<a–j>` kept,
+`repT<a–j>` removed after 60 s, all removals verified).
+- **One** trust notification, "Notification access was turned off or interrupted…", posted at **18:46:47**. It was due
+  at 18:43:42 (30 min); under Restrict, OxygenOS held Riyo's alarms (`proxyAlarmsByUid`) and delivered this one
+  **about 3 min late**, on a brief thaw (`Hans update:[10056=false]` 18:46:46). None on recovery. PASS (with the delay
+  noted).
+- Home: "Riyo couldn't see notifications between 6:13 pm and 6:48 pm…". PASS.
+- Centre search: `repK` **10 found**, `repT` no matches (0/10, expected). PASS.
+B3 now has two runs (sessions 6 and 13). Restrict mode makes the 30-min alert late by however long OxygenOS holds
+Riyo's alarms, so the alert's timeliness under Restrict is **not guaranteed**.

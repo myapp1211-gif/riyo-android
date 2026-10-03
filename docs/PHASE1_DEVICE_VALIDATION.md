@@ -458,3 +458,6 @@ unchanged, no riyo_storage prefs, no conversion leftovers, header encrypted, 0 R
 New pid 5366; app_start and listener_connected 16:36:18–19. Home opened normally ("5 people are waiting on you" plus a
 gap notice for 4:19–4:30 pm, which 0.32.4 had recorded at 16:35:57 as `gap_reconciled 11m shade=102 postedInGap=4`).
 Shade size at reconnect: about 102 notifications. PASS.
+First on-device backfill measurement (0.32.5): connect 16:36:19 → `backfill 109 in 129s` at 16:38:33, about **1.2 s per
+shade item**, on the IO dispatcher, with the per-item work (ingest dedupe, relay decision, tidy, hold and flow-guard
+checks) running for items that are already stored. Cause not yet isolated; no change made.

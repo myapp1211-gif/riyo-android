@@ -533,3 +533,12 @@ of the notification); the catch-up's shared window carries one memo, and link wi
 `linkWithASharedMemo_isIdenticalToWithout` compares threads with and without the memo over overlapping slices and a warm
 memo. Not yet measured on the device.
 Gate for 0.32.9: 952 tests, 0 failures, lint, both APKs. APK SHA-256 019efcfb75c5d1ac287687779bdb5bd37106e04bb590007affe5aa1eaee12d6b.
+
+### Session 12 — 2026-10-03 18:11, 0.32.9 on the device
+
+Install 18:11:14–18:11:24 (phone locked), APK 019efcfb…e12d6b. Key and salt unchanged, no prefs, header encrypted,
+0 RiyoStorage lines, crash buffer empty. Catch-up: **`backfill 132 in 50s`** (was 147–157 s for 122–127 items without
+freezes), `read=195ms ingest=15373ms relay=9341ms window=1470ms rows=10054ms link=3629ms decide=277ms dismiss=193ms
+hold=8392ms windowLoads=4 windowRows=1628`. **Linking fell from ~115 s to 3.6 s.** About 0.38 s per item remains,
+spread over ingest (15 s), row slicing (10 s), relay (9 s) and hold checks (8 s). Further speed-ups are possible but no
+longer dominant; not changed.

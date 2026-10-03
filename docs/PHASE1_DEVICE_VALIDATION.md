@@ -640,3 +640,20 @@ the all-clear until Riyo has read the shade once. This touches Decision 6 (erase
 **0.33.1 (PD-3, approved option A):** post-setup reconciliation of the active shade. Gate: **961 tests, 0 failures**,
 lint 0 errors / 36 warnings, app and androidTest APKs. APK SHA-256
 2367eb9e5b7e870d4e9e2b8816d1d5247dcefd75de91fb90417869de7f29d709. Not installed on any device.
+
+### Session 18 — 2026-10-04 00:35–00:41, PD-3 on the emulator `riyo35` (0.33.1)
+
+APK 2367eb9e…f29d709 on `emulator-5560` only (model-guarded). `pm clear`, access granted, setup; `pre1` posted;
+Erase Everything at 00:37:11; then, with capture locked: `zqa` "Zelda Quill" and `zqb` "Bank alert" posted and left in
+the shade, `zqgone` posted and removed (snooze, verified gone). Setup finished at 00:37:46; Home sampled for 20 s:
+- 00:37:46: **"Checking Riyo's connection — Riyo hasn't confirmed it can see your notifications yet."** (the gate).
+- Catch-up `backfill 5 in 1s` (shade incl. Android's own items), then from 00:37:52: "3 notifications · 0 surfaced ·
+  2 kept out of your way" and "Nothing needs you." **Derived from the reconciled state:** Riyo stored the items and
+  judged none needs the user (Shell-posted synthetic messages are not a chat app).
+- Centre search: `Zelda` 1 found, `Bank` 1 found (**reconciled**), `Gone` no matches (**not reconstructed**), `Old`
+  (`pre1`) 1 found.
+PD-3 **PASS** on the emulator.
+**Note for the product owner:** `pre1` was posted *before* the erase and was still showing in Android's shade, so the
+post-setup reconciliation stored it again as a current notification. This follows the approved boundary ("reconcile
+notifications currently active when setup completes"). Erase still removed everything Riyo had stored; Android's shade
+itself is not Riyo's to clear.

@@ -781,3 +781,12 @@ not exit-blocking: real battery Doze, relay death between post and confirm on th
   lock-time clock, and anything computed from Home's `now` (NOW/NEXT, "Longest …") uses it too. The morning screenshot
   was taken inside this window. Severity low; it is a code fix (re-read the clock when Home comes back to the screen),
   pending approval. Not judged exit-blocking here; that is a product call.
+
+#### Session 24 — clock fix 0.37.1 (versionCode 58) verified on the OnePlus
+
+Install 11:0x IST (`adb install -r`, app APK SHA-256 `5aa81cb5…07cf46c0`; data kept; listener bound again).
+Riyo on Home, locked 11:04:45 to about 11:24:05 (frozen while locked). Samples after unlock, about 4 s apart:
+11:24:08 "11:24 am" (first sample, **correct**) … 11:25:02 "11:24 am", 11:25:06 "11:25 am".
+**Header clock finding: FIXED and verified on the device.** Right after unlock the header now shows the current time
+(it showed the lock time for up to 7 s on 0.37.0). The minute changes a few seconds after the real minute, within how
+fast the screen can be sampled (it was up to 60 s late before).

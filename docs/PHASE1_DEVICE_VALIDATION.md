@@ -895,3 +895,6 @@ reported counts only:
 `OK (1 test)`. Database files unchanged in name afterwards (`riyo.db`, `-wal`, `-shm`). Test APK uninstalled after the
 run (`com.riyo.app.test`); `com.riyo.app` untouched. Side effect: `am instrument` restarts Riyo's process, so the
 notification listener was disconnected after the run until Riyo was reopened (checked below).
+- After the run: listener not bound until the tester opened Riyo (12:16); then bound again
+  (`INotificationListener$Stub$Proxy` present). Capture checked with one probe ("Session check", 12:16), which appears in
+  History; probe removed from the shade afterwards. Temporary text captures on the PC deleted.

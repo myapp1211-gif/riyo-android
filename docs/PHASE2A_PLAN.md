@@ -187,3 +187,34 @@ until the plan is accepted and items 1–2 are answered (or you tell me to imple
 7. **Scope:** Phase 2A only; 2B, 2C-1, 2C-2, 2D not started.
 
 **Status: waiting for the Freeze v1.0 file before production code.**
+
+---
+
+## 12. Comparison with the Master Plan v1.0 (received 2026-10-04)
+
+The Master Plan (owner-ratified roadmap) was received in chat. It states it does **not** replace
+`PHASE2_ENGINEERING_FREEZE_V1.0.md`, which is still **not available** to Engineering. Changes to this 2A plan:
+
+| # | Master Plan says | Change to the 2A plan |
+|---|---|---|
+| 1 | Coverage precedence: NOT_PERMITTED → SOURCE_UNAVAILABLE → NOT_OBSERVED → DELAYED → UNKNOWN; anything but COVERED is never quiet/absent/zero (§13) | Resolves §10 item 1 for coverage. Coverage rules use this order; COVERED only when none applies |
+| 2 | "A PhoneCheck is not durable evidence in Phase 2A. Raw checks remain in Fio's existing short-lived structures. Riyo uses aggregated evidence." Exit: "no durable PhoneCheck" (§7, §48) | `PhoneCheck` removed as an evidence type. Hourly check **counts** go into the `AttentionWindow` aggregate (needed later by C5 "phone checks normalised by covered hour"). **To confirm:** an hourly count is "aggregated evidence", not a "durable PhoneCheck" |
+| 3 | Consent registry scoped by source, purpose, retention, cross-domain linkage; revocation stops processing, suppresses dependants, purges cache, survives replay (§14) | Adds `consent_registry` (replaces the narrower `bridge_policy`); every evidence record carries its consent scope; revocation is replay-safe |
+| 4 | Retention inheritance; no permanent behavioural aggregate (§15) | As in §11 |
+| 5 | Erase covers evidence, coverage, links, consent registry, replay queue, logs, learned associations (§47) | All in the encrypted database (deleted with its files) plus pilot logs; Erase verification extended to each new table |
+| 6 | 2A deliverables and exit (§48): envelope, coverage registry, consent registry, retention inheritance, layer, durable outbox, replay/rebuild, Dio evidence, Fio aggregated evidence, Lio confirmed Moments, deletion propagation, deterministic IDs, diagnostics, full failure injection; exit adds "no location", "no durable PhoneCheck" | Matches the plan with rows 2–3 applied |
+| 7 | Domain set will grow (Mio, Life Spaces, Zones…) without new stores or engines (§50) | `domain` is an open enum (DIO, FIO, LIO now; MIO reserved, unused); no Mio code |
+
+### New conflict found (affects 2C-1, decides a 2A source choice)
+
+**Dio evidence vs the weekly Mirror.** Under the retention answer, Dio evidence derived from the `notifications` table
+expires with notification content (user-chosen 1/3/7/30 days, default 7). The weekly Mirror (Monday → Sunday, settled 6 h
+after the week ends, P7/P8) needs Dio evidence for all seven days at Monday 06:00. With the default 7 days, Monday's
+early notifications are already gone by then; with 1 or 3 days most of the week is gone. C1–C3 would then be
+below coverage or wrong. Content-free hourly counts with their own retention would be a **new independently retained
+class**, which the answer says needs an owner decision. **Needed (before 2C-1, ideally now since it decides what 2A
+stores):** either (a) Dio Mirror evidence inherits notification-content retention, and the Mirror discloses the gap, or
+(b) a content-free hourly notification-count class with its own retention (owner to set the period). 2A will build (a)
+unless told otherwise.
+
+**Status:** still waiting for the Freeze v1.0 file before production code (owner gate, §11).

@@ -176,3 +176,16 @@ Confirm.
 
 **E. Labels per Moment.** Recommendation: at most **one Place label and one Activity label** per Moment, matching your
 wording. Alternative: several of each.
+
+## 10. Owner decisions A–E (FINAL, 2026-10-04): answers to §9
+
+| # | Decision | Implementation consequence |
+|---|---|---|
+| A | The 7-day window is measured from the Moment's original creation (recorded) time, never from now. Later edits don't extend or reset it, so an old Moment can't be kept editable by re-timing it. `created_at` is stored independently of `occurred_at` | Valid `occurred_at` ∈ [`createdAt` − 7 d, `createdAt`] and ≤ now. `createdAt` is never changed by an edit. Test: repeated edits can't move outside the window |
+| B | A "you confirmed" Moment's occurred time may be edited within the same window. Provenance stays "you confirmed" and never turns into "you recorded" | Provenance comes only from `confirmationSource`, never from `timeSource`. A time edit sets `timeSource = USER_ENTERED` and leaves `confirmationSource` alone. Test pins it |
+| C | Lio "Forget all" deletes Moments, user-created Place and Activity labels, Moment-label links and all user-authored Moment metadata, and propagates to dependent Phase 2 evidence under the 2A deletion contract | `forgetAll` clears `moment_labels`, `user_labels`, `lio_memories` (and candidates, as today) in one transaction. The 2A delete triggers queue `LIO_MOMENT` work per row, which leaves no evidence rows and turns links UNAVAILABLE. Test covers labels gone, evidence gone, links UNAVAILABLE |
+| D | People dates (birthdays, occasions) are a separate Phase 1 feature and stay unchanged. B1's text and provenance rules apply to Lio Moments only. No People redesign in 2B | People code is untouched. The B1 static test covers Lio Moment fields only |
+| E | At most one Place label and one Activity label per Moment. Labels are reusable across Moments and stay plain user-authored tags | `moment_labels` gets a unique (memoryId, kind) constraint (kind denormalised from the label). Setting a new label of the same kind replaces the old link. Test covers the limit and reuse |
+
+No further product decisions are open for 2B-lite. Production implementation starts immediately after the scheduled
+2A soak is green. 2B builds install only on explicit "install".

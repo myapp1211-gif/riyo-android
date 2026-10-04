@@ -389,3 +389,17 @@ queued work; revoking and restoring Usage access; and Phase 1 behaviour unchange
   Test: `usageAccessOffThenOn_isNotPermittedForExactlyThatStretch_andNeverQuiet`.
 - Note (Phase 1 behaviour, unchanged): after access returns, Phase 1 may collect Android's usage history for the off
   stretch. In 2A, NOT_PERMITTED takes precedence (Freeze precedence), so no 2A evidence is produced for that stretch.
+
+### 2A device validation results (OnePlus 13R; 0.38.0 → 0.38.3; 2026-10-04)
+
+| 2A exit item | Device result |
+|---|---|
+| Migration on the real encrypted database, data kept | PASS. 0.37.7 → 0.38.0 and each later build installed over it; the first reconcile built 1208 records |
+| Outbox publishes under real traffic | PASS from 0.38.1. NOTIFICATION_SUMMARY 1185 → 1196 when 18:00–19:00 finished; ATTENTION_WINDOW 263 → 264 |
+| Queue health | PASS. Only deferred current-hour or freshly queued work, 0 attempts, no error class, nothing dropped |
+| Process death (force-stop with queued work) | PASS. Restart reconcile found no drift; under 5 min, so no Dio gap (D11) |
+| Usage access off/on → NOT_PERMITTED, never quiet | PASS on 0.38.2+. 19:31:04–19:36:24 matches Android's state (seen off at 19:31:16, on at 19:36:33). The earlier 0.38.1 stretch 19:08:27–19:16:40 ended about 1 min late (the defect fixed in 0.38.2; cautious direction) |
+| Explain (Diagnostics) | PASS on 0.38.3. Per-interval times, reasons and permission changes; counts only |
+| No location: PLACE_STAY 0; location not grantable | PASS (device and JVM) |
+| Erase Everything leaves no Phase 2 row, resumable | PASS on the emulator with real SQLCipher (`EvidenceEraseDeviceTest`), run through `am instrument` on emulator-5560 only. The JVM test also passes |
+| Phase 1 behaviour unchanged | PASS so far. Over 3 h: 0 crashes; shade tidy 47, relay 34 (17 posted), listener and catch-up after every restart. A longer normal-use soak is recommended before closing 2A |

@@ -751,3 +751,18 @@ I4 on the OnePlus. Needs explicit approval before either.
 
 **Next after these:** OD-1 (real card payment due Wed 2026-10-07) and PD-4 / wording (normal use). Optional hardening,
 not exit-blocking: real battery Doze, relay death between post and confirm on the device.
+
+#### Session 24 — observation from the tester's screenshot (Home, 0.37.0), before any planned check
+
+- **Phone-paused notice, new wording (Invariant 8 #8):** shown on the OnePlus as "Your phone paused Riyo between 10:02 am
+  and 10:24 am. Riyo caught up with what Android kept for it." The wording renders as approved. Whether this notice is
+  correct is **under investigation** (next item).
+- **FINDING (open): Home header time disagrees with the clock.** The status bar says 10:25; the Home header says
+  "Sunday, 4 October · 3:15 am"; the paused notice (also Riyo's) says 10:02–10:24 am. 3:15 am matches the real
+  time of these sessions (session 22 at 02:39 IST). Two possible causes, not yet told apart: (1) the phone's wall clock
+  jumped about 7 h 10 min forward (the 10 minutes rule out a time zone change), so the notice is based on the
+  changed clock and may be a false pause; (2) Home's once-a-minute clock (`minuteTicker`, `ViewModels.kt`) stopped
+  while the app was frozen. Home planning (NOW/NEXT, expiry, "Longest 44h 21m") uses the same `now`, so this is not
+  just a cosmetic issue. Needs `adb shell date`, the auto-time setting and logcat; the phone dropped off USB at the time.
+- **OD-1 (observation only, not a verdict):** "PhonePe · Card payment · Wed" is in NEXT on Sunday (T-3, final days),
+  which matches the decided window. No "Also in …" was visible in the collapsed row; PD-4 is not judged from this.

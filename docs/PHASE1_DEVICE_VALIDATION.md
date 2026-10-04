@@ -814,7 +814,8 @@ Probes from `adb` (package `com.android.shell`, title "Ride update", tag `f24rid
   **no event**: Riyo did not see an OTP, because the text it received was Android's placeholder. Not on Home.
 - So "the newer code supersedes the older" (Decision 4) **cannot happen on this phone for real OTPs**: Riyo never gets
   the words that make it an OTP. Recorded as observed, with no PASS/FAIL, for a product decision (as planned). How many
-  codes the tester received is to be confirmed (one Riyo row).
+  codes the tester received: **one** (tester, 11:4x). A second code would reach Riyo the same way (hidden), so a repeat
+  would not change the observation.
 - Tester-safety note: one of the evidence commands printed a Truecaller notification title that may have been a code
   into the session output (not saved, not repeated). The filter has been fixed; the tester was told to treat the code
   as used.

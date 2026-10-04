@@ -6,7 +6,7 @@ on-device test APK `45d120177db330cadde6b335f66eb2e595acac60435d29e5c25eafc6137d
 Classification: **PROVEN** (a test or device run shows it) · **PLAUSIBLE** (code and bytecode show it, not yet run) ·
 **UNPROVEN** · **CONTRADICTED** · **NOT TESTED**.
 
-**Status: PHASE 1 NOT COMPLETE. PHASE 2 BLOCKED.** All P0 code fixes are implemented and pass on the JVM. The
+**Status (2026-10-04): PHASE 1 CLOSED** on build 0.37.7; see `PHASE1_EXIT_AUDIT.md` (Contract V4 exit audit PASSED). The text below is the 0.32.3 package, kept as history. Previously: **PHASE 1 NOT COMPLETE. PHASE 2 BLOCKED.** All P0 code fixes are implemented and pass on the JVM. The
 real-SQLCipher tests, the OnePlus visibility and relay runs, the erase and raw-identifier checks have **not been run**
 (sections 7–9).
 

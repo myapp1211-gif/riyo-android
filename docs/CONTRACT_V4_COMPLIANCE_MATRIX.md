@@ -1,5 +1,7 @@
 # Contract V4 — Compliance Matrix (Phase 1 validation build)
 
+> **2026-10-04: Phase 1 closed on build 0.37.7.** The final row-by-row verdicts are in `PHASE1_EXIT_AUDIT.md`; this matrix is the 0.32.1 snapshot, kept as history.
+
 Build: **0.32.1** (versionCode 43), commit `840b299`, debug APK SHA-256
 `4c97a88c62379a075cb7e599880fe8f7b448629357367fc84970779d89093877`.
 

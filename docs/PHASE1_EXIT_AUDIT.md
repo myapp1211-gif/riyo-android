@@ -1,9 +1,9 @@
-# Phase 1 exit audit against Contract V4 (2026-10-04, build 0.37.5)
+# Phase 1 exit audit against Contract V4 (2026-10-04, final build 0.37.7)
 
-**Build audited:** Riyo **0.37.5** (versionCode 62), commit `0916e35`, app APK SHA-256
-`9a912788788a42862ba8e2b7a0a38aca4992d54a17c870c56df7a6d6da047aec`; installed on the OnePlus 13R (CPH2691, Android 16)
-after its passing check. About shows "Riyo 0.37.5".
-**Automated check (sequential):** 1015 tests, 21 skipped (18 screenshot generators, 3 real-database tests), 0 failures;
+**Final build:** Riyo **0.37.7** (versionCode 64), commit `72d0578`, app APK SHA-256
+`b77e98751b9662e27e554f3a0742187f29d115cc56cb1a5100231fd60286d810`; installed on the OnePlus 13R (CPH2691, Android 16)
+after its passing check (one listener binding). Earlier rows name the build they were observed on (0.37.0–0.37.7).
+**Automated check (sequential, 0.37.7):** 1021 tests, 21 skipped (18 screenshot generators, 3 real-database tests), 0 failures;
 lint 0 errors; no INTERNET permission.
 **Gate source:** `RIYO_CONTRACT_V4.md` (Decisions 1–12, Engineering MUST / MUST NOT, Deferred, Final Invariants) and the
 Phase 1 exit list (`PHASE1_FINAL_ENGINEERING_REVIEW.md` §24).
@@ -40,9 +40,9 @@ the tester's data).
 | Requirement | Verdict | Evidence |
 |---|---|---|
 | A passive action is never Handled; never labelled handled/seen/read | PASS | `SourceLifecycleTest.regression6_8_*`, label scan; History on device shows "Opened in App", "Cleared in notification shade", "Removed by App" (session 24) |
-| Tap/swipe leaves the Home flow, stays in the Centre/History; an unresolved obligation or open ask stays on Home (E1–E3) | **FAIL** | Automated PASS (`SourceLifecycleTest.tappedOrSwiped_*`, `anUnresolvedObligationStaysOnHomeAfterATap`); **device check never run** (§24 requires the B–I checklist on the OnePlus) |
-| App clears its own notification: no state change, "Removed by App" (E4) | **FAIL** | Label seen in History on the device, but the "no state change / stays where it was" check was **never run** |
-| Visiting a relayed app clears bundle entries, ALERTs stay (E5) | **FAIL** | Automated PASS (`NotificationLifecycleTest.aRiyoOnlyApp*`); **device check never run** |
+| Tap/swipe leaves the Home flow, stays in the Centre/History; an unresolved obligation or open ask stays on Home (E1–E3) | PASS | Device (0.37.6–0.37.7): E1 tap on Riyo's Messages relay → "Opened in App", left Home; E2 swipe → "Cleared in notification shade", left Home; E3 "Asha · Open request" stayed. Defects found on the way and fixed: duplicate-delivery mislabel (0.37.6), over-tidy of an open request (0.37.6), swipe racing the store (0.37.7) |
+| App clears its own notification: no state change, "Removed by App" (E4) | PASS | Device (0.37.7): Phone app cancelled its missed call itself (reason 8); "Removed by App"; the item stayed on Home |
+| Visiting a relayed app clears bundle entries, ALERTs stay (E5) | PASS | Device (0.37.6): Messages opened 16:23:11; Riyo removed its Messages relay 16:23:35 |
 
 ## Decision 3: Handled learning
 
@@ -123,7 +123,7 @@ the tester's data).
 
 | Requirement | Verdict | Evidence |
 |---|---|---|
-| Tabs are peers; Back from a non-Home tab → Home; Back from Home exits; external entries open above Home | **FAIL** | Code in `Nav.tab` / `Nav.external`; **no automated test and no device check recorded** |
+| Tabs are peers; Back from a non-Home tab → Home; Back from Home exits; external entries open above Home | PASS | Device (0.37.5–0.37.6): Spio → Back → Home; Home→Trio→Spio → Back → Home; Back from Home exits; History → Back → Spio; tapping Riyo's relay opened Messages directly (no Riyo screen) |
 
 ## Engineering MUST NOT (Contract V4)
 
@@ -146,7 +146,7 @@ the tester's data).
 | 2 Silence ≠ blindness ≠ quiet | PASS | Decision 9 |
 | 3 Handled is explicit only | PASS | Decision 2–3 automated rows |
 | 4 Five end reasons only | PASS | Decision 4 |
-| 5 Passive action records a fact only | **FAIL** | Automated PASS (`SourceLifecycleTest`); the device behaviour is the Decision 2 E1–E5 rows, not yet run |
+| 5 Passive action records a fact only | PASS | E1–E5 on the device (above) |
 | 6 Signal, event, attention lifecycles separate | PASS | `regression12_*`, `SourceLifecycleTest` |
 | 7 Handled teaches completion only | PASS | Decision 3 |
 | 8 No uncertainty turned into certainty; provenance and confidence | PASS | `INVARIANT8_AUDIT.md` all fixed (0.37.0), `Invariant8FixesTest`; entity boundary (0.37.4–0.37.5) removes brands and app titles from "people waiting"; normal-use wording watch moved to Phase 2 (PD-4) |
@@ -166,22 +166,28 @@ the tester's data).
 | People semantics (only humans and human groups) | PASS | Device (0.37.3–0.37.5): Home waiting = people and a group only; Spio "12 people" after brands removed |
 | Home vs Spio counts, distinct and explained | PASS | `PEOPLE_COUNTS.md`; device (0.37.4): Spio "4 people in open chats · last 24 h", "waiting on you" only on Home |
 | History semantics (labels, no titles as names) | PASS | Device (0.37.3) |
-| Build/version identity | PASS | Device: About "Riyo 0.37.5"; `BuildConfigInfoTest` guards drift |
+| Build/version identity | PASS | Device (0.37.5): About "Riyo 0.37.5" matched the installed build; for 0.37.7 `BuildConfigInfoTest` (in the passing check) asserts About's label equals the build (0.37.7 / 64). Not re-read on the phone for 0.37.7 (phone locked) |
 | Real-data migration (I1–I5) | PASS | Sessions 2–3: I1, I2, I5 PASS; I3/I4 PASS in session 24 |
 | "Later" button on the moment card | N/A | Cosmetic (product decision 2026-10-04: must not delay closure); fixed in code (0.37.4), not yet seen on the device |
 
 ## Result
 
-**Phase 1 exit audit: NOT PASSED.** Every row is PASS or a documented N/A **except five FAIL rows (four in Decision 2
-and 12, plus Invariant 5, which depends on the Decision 2 rows), all of the same kind: behaviour implemented and covered
-by automated tests, but never checked on the device as the exit list requires.**
+**Phase 1 exit audit: PASSED.** Every row is PASS or N/A with a documented reason; no FAIL row remains and none was
+waived.
 
-| FAIL | What closes it |
-|---|---|
-| Decision 2, E1–E3: tap/swipe leaves Home, stays in Centre/History; an obligation/open ask stays | Device check, about 5 minutes with the tester (a probe notification tapped and swiped in the shade) |
-| Decision 2, E4: app clears its own notification, no state change | Same session (probe removed by its app) |
-| Decision 2, E5: visiting a relayed app clears bundle entries, ALERTs stay | Same session (open WhatsApp Business, which is relayed, for 3 s) |
-| Decision 12: back-stack | Same session (Back from each tab, Back from Home, open from a Riyo notification) |
+How the last FAIL rows were closed (0.37.5 → 0.37.7): device checks E1–E5 and Decision 12 found three real defects, each
+fixed, checked and retested on the OnePlus:
+1. A removal Android delivered twice (two live listener bindings) was recorded as "Removed by App" for Riyo's own tidy:
+   fixed in 0.37.6 (`OwnRemovals`).
+2. Riyo's shade tidy cleared the notification of an open request it still showed on Home: fixed in 0.37.6 (`ShadeTidy`).
+3. A swipe 1.4 s after arrival reached Riyo before the message was stored, was lost, and the relay re-delivered the
+   message: fixed in 0.37.7 (early removals, relay skips what left the shade). E2 then passed on the device.
 
-No FAIL is waived. When these four pass on the device, every row is PASS or N/A and Phase 1 can be declared closed
-with OD-1 and PD-4 carried into Phase 2 validation as decided.
+**N/A rows (documented):** relay on Android 14/15 (Contract V4 Deferred); launcher badges on other OEMs (post-Phase-1
+hardening); F5 OTP supersede (Android 15+ hides OTP text; product decision); real battery-only Doze (optional hardening;
+product decision); OD-1 real-bill and PD-4 normal-use validation (moved to Phase 2 validation; product decision);
+"Later" button on the device (cosmetic; product decision).
+
+**Open observations, not exit rows:** a relayed app's item stays on Home after the app is visited (contract D2.4 asks
+only that the relay leaves the shade; the code comment suggests more; for review); Robolectric UI tests can race on
+shared settings (a harness wait was added; keep watching).

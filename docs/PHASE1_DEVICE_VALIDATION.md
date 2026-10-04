@@ -1098,3 +1098,10 @@ Fix 0.37.7: a removal of a post not yet stored is kept (≤ 60 s) and applied wh
 stored; removals mark only that post and older rows of the key (`markShadeReactionUpTo`); the relay skips anything that
 already left the shade (`leftShade`). Tests: `EarlyRemovalTest` (2). **Sequential check: 1021 tests, 21 skipped, 0
 failures; lint 0 errors.** APK SHA-256 `b77e98751b9662e27e554f3a0742187f29d115cc56cb1a5100231fd60286d810`.
+
+#### Session 24 — E2 and E4 on 0.37.7 (16:59–17:01 IST), shade-tidy OFF (stored false), Flow Guard OFF, one binding
+
+| ID | Result | Observed |
+|---|---|---|
+| E2 swipe → leaves Home, "Cleared in notification shade" | **PASS** | SMS enqueued 16:59:13.596; Riyo relayed it 16:59:14 (original taken by Riyo, reason 10); the tester swiped Riyo's Messages relay 16:59:38.415 (reason 2). History: "Messages · R Shaik · 4:59 pm · Cleared in notification shade". Home: no Messages row for R Shaik any more (before: "R Shaik · 2 new messages") |
+| E4 app clears its own notification → "Removed by App", no state change | **PASS** | Missed call posted 17:00:03.985; the tester opened the Phone app's call log from the home screen (no tap on the notification); the Phone app cancelled it itself 17:00:29.075 (reason 8, no listener). History: "Phone · R Shaik · 5:00 pm · Removed by App". Home still shows "Phone · R Shaik · 1 new message · 5:00 pm" (state unchanged) |

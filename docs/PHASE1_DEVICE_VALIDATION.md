@@ -857,3 +857,21 @@ then deleted; nothing committed. Navigation finding: the tester could not find t
 
 Other observation: Home says "5 people are waiting on you" while Spio → Personal says "10 people waiting on you · oldest
 22 h" at the same time. Different scopes may explain it (not yet traced); raised, no change.
+
+#### Session 24 — I4 on the OnePlus (0.37.1), 12:15–12:25 IST: **PASS**
+
+"Hide names on Home" back off first (tester; stored value read back `false`).
+
+- Riyo's private storage (`run-as com.riyo.app find . -type f`): 11 files: `cache/riyo.db.lck`,
+  `databases/riyo.db`, `-wal`, `-shm`, `files/datastore/riyo_settings.preferences_pb`, `files/pilot/health.log`,
+  `files/pilot/usage.tsv`, `files/profileInstalled`, `files/riyo_db.key`, `files/riyo_id_salt`,
+  `shared_prefs/riyo_storage.xml`. No `.source`, `.convert` or `.previous` files.
+- Each file streamed to the PC and searched there in memory (temporary copies deleted), counts only:
+  - **names**: 17 sender/chat names (12 seen on Riyo's screens with names shown, plus messaging-app conversation titles
+    in the shade), case-insensitive: **0 hits in every file**;
+  - **phone numbers** (Indian mobile, optional +91, digit-bounded so timestamps don't match): **0 hits in every file**;
+  - `databases/riyo.db` header is not "SQLite format 3" (encrypted).
+- Method checks: the first run was invalid (name search aborted on binary data; the number pattern matched inside
+  timestamps) and was redone. Positive control on a sample containing a name and two numbers next to a timestamp:
+  names 1/1, numbers 2/2, timestamp not matched.
+- Result: **I4 PASS**: no raw names or phone numbers outside the encrypted database on the OnePlus.

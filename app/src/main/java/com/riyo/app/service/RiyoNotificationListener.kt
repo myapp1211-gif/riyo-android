@@ -113,6 +113,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         val connectedAt = since
         run {
             container.retention.run()
+            if (container.storageProblem == null) runCatching { container.evidence.runRetention() }
             // Riyo stopped between marking, posting and confirming a relay (Decision 1). An original may go only if Riyo's
             // relay carrying that exact item is showing now; otherwise it is restored and stays. This runs before the
             // backfill, on a fresh read, and judges only marks left by the previous run (session 6: a relay the backfill

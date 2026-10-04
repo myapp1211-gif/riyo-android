@@ -475,6 +475,11 @@ class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
     /** Lio: candidates by state and memories, counts only. */
     val lio: StateFlow<Map<String, Int>> = kotlinx.coroutines.flow.flow { emit(c.lio.counts()) }.catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
 
+    /** Phase 2A: the evidence layer as counts, coverage durations per day and link states (PHASE2A_PLAN §9 "Explain"). */
+    val evidence: StateFlow<com.riyo.app.data.repository.EvidenceRepository.Diagnostics?> =
+        kotlinx.coroutines.flow.flow { emit(if (c.storageProblem == null) c.evidence.diagnostics() else null) }.catch { emit(null) }
+            .stateIn(viewModelScope, WhileSubscribed, null)
+
     /** Life 4A: people and moments as counts only. */
     val people: StateFlow<List<Pair<String, Int>>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> com.riyo.app.domain.people.LifeMoments.diagnostics(p, m) }
         .stateIn(viewModelScope, WhileSubscribed, emptyList())

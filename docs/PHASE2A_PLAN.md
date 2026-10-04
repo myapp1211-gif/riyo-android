@@ -310,3 +310,52 @@ evidence retention*, *statement lifetime rule*, *user-content retention*.
   **2C-1 items and do not affect 2A**.
 
 **No unresolved semantic or product conflict remains for 2A. Implementation starts.**
+
+## 15. Implementation status (0.38.0, versionCode 65, 2026-10-04)
+
+**Built (JVM-verified; NOT yet validated on a real device).** Database v17 → v18 adds six tables only (`evidence_items`,
+`coverage_intervals`, `coverage_transitions`, `evidence_links`, `evidence_outbox`, `consent_registry`); no Phase 1 table,
+column or code path changes. SQLite triggers on Phase 1 source tables queue work in the same transaction (Freeze §28.2).
+The processor publishes versioned, content-free evidence; reconciliation on start repairs drift; retention follows each
+source's ceiling. Diagnostics (debug builds only) show counts, coverage per day and link states.
+
+| Exit item | Proof (JVM) |
+|---|---|
+| Outbox in the same transaction; finished work deleted (D3) | `EvidenceRepositoryTest.aSourceWrite_…` |
+| Phase 1 writes never fail because of the outbox | `…aSecondWriteToAQueuedUnit_…`, `EvidenceMigrationTest` |
+| Idempotent replay, versioning | `…replayIsIdempotent_…` |
+| Process death: queued work survives; recovery = rebuild | `…processDeath_…` (file database closed and reopened) |
+| Bounded retry, nothing partial, class name only in errors | `…failingWork_…` |
+| Rebuild = incremental; drift repaired | `…rebuild_equalsIncremental`, `…drift_isDetectedAndRepaired` |
+| Deletion propagation; links UNAVAILABLE; Diagnostics explains it | `…aDeletedMoment_…` |
+| Revocation purges, blocks reads, survives replay | `…revocation_…` |
+| No content (text, name, amount, number) in any Phase 2 row | `…aNotificationWithTextNameAndAmount_…` |
+| Retention ceilings; newest transition kept | `…nothingOutlivesItsSource_…` |
+| No durable PhoneCheck (D6) | `…noDurablePerCheckRecords` |
+| Unobserved time never quiet; NOT_OBSERVED recorded | `…unobservedTime_isNeverQuiet` |
+| Location (D1): not grantable, no PlaceStay, no location API in Phase 2 code | `…location_…`, `EvidenceMigrationTest.phase2Sources_referenceNoLocationApi` |
+| Erase Everything leaves no Phase 2 row | `…eraseEverything_leavesNoPhase2Rows` |
+| Migration 17 → 18 validated against the exported schema | `EvidenceMigrationTest.v17ToV18_…` |
+| Pure rules: precedence, UNKNOWN gaps, IST windows, schema allowlist, deterministic IDs | `EvidenceCoreTest` (12) |
+
+**Defects the tests found and fixed before any install:**
+1. A trigger's `INSERT OR IGNORE` is overridden by Room's outer `INSERT OR ABORT`, so a second Phase 1 write to an
+   already-queued unit would have **failed the Phase 1 write itself**. The fix uses `INSERT … WHERE NOT EXISTS`, and
+   triggers are dropped and re-created on every open.
+2. The consent registry was re-synced from Android's Usage access on every run. That would have silently undone a
+   user's Fio revocation (Freeze §11, "survives replay"). The registry now holds only the user's choice. Android
+   permissions decide coverage (NOT_PERMITTED), which matches §5 "revoking Usage access turns new Fio windows
+   NOT_PERMITTED".
+
+**Interpretations taken conservatively (owner may overrule; none widens data use):**
+- A Lio memory confirmed from a prompt whose evidence included a location signal is **not** indexed. Only manual
+  memories, and prompt-confirmed memories with no location signal, become LIFE_MOMENT (D1 + "LifeMoment = confirmed
+  or user-created").
+- Dio coverage is COVERED only from 2A's first run. Before that it is UNKNOWN, because Phase 1 kept no history of when
+  processing was paused.
+- DELAYED and SOURCE_UNAVAILABLE have no 2A producer yet: Phase 1 has no collection-failure signal for usage. They
+  stay in the model and the precedence.
+
+**Still to do for the 2A exit:** real-device validation (install on "install" only). That covers the migration on the
+real encrypted database; the triggers firing under real traffic; Diagnostics counts; process death (force-stop) with
+queued work; revoking and restoring Usage access; and Phase 1 behaviour unchanged. Erase is tested on the emulator only.

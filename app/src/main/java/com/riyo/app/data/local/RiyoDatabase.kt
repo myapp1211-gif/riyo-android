@@ -17,8 +17,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
         BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class,
         LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class, LioCandidateEntity::class, LioMemoryEntity::class,
-        LivenessEntity::class, BlindPeriodEntity::class],
-    version = 17,
+        LivenessEntity::class, BlindPeriodEntity::class,
+        // Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer, coverage and consent registries, durable outbox.
+        EvidenceItemEntity::class, CoverageIntervalEntity::class, CoverageTransitionEntity::class, EvidenceLinkEntity::class,
+        EvidenceOutboxEntity::class, ConsentEntity::class],
+    version = 18,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -37,6 +40,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun people(): PeopleDao
     abstract fun lio(): LioDao
     abstract fun visibility(): VisibilityDao
+    abstract fun evidence(): EvidenceDao
 
     companion object {
         /**
@@ -362,7 +366,32 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+        /**
+         * v17 → v18 (Phase 2A, docs/PHASE2A_PLAN.md): the Shared Life Event Layer, coverage and consent registries and the
+         * durable outbox. New tables only; no Phase 1 table or row changes. The layer fills by reconciliation after upgrade.
+         */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `evidence_items` (`id` TEXT NOT NULL, `version` INTEGER NOT NULL, `schemaVersion` INTEGER NOT NULL, `ruleVersion` INTEGER NOT NULL, `domain` TEXT NOT NULL, `type` TEXT NOT NULL, `subjectRef` TEXT NOT NULL, `start` INTEGER NOT NULL, `end` INTEGER NOT NULL, `offsetMinutes` INTEGER NOT NULL, `observedAt` INTEGER NOT NULL, `confidence` TEXT NOT NULL, `provenance` TEXT NOT NULL, `sourceKind` TEXT, `basisRefs` TEXT NOT NULL, `consentScope` TEXT NOT NULL, `sensitivity` TEXT NOT NULL, `retention` TEXT NOT NULL, `expiresAt` INTEGER, `summary` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `lifecycle` TEXT NOT NULL, `tombstoneReason` TEXT, `tombstonedAt` INTEGER, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`, `version`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_evidence_items_lifecycle_domain_type_start` ON `evidence_items` (`lifecycle`, `domain`, `type`, `start`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_evidence_items_expiresAt` ON `evidence_items` (`expiresAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_evidence_items_subjectRef` ON `evidence_items` (`subjectRef`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `coverage_intervals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `domain` TEXT NOT NULL, `source` TEXT NOT NULL, `start` INTEGER NOT NULL, `end` INTEGER NOT NULL, `state` TEXT NOT NULL, `reason` TEXT NOT NULL, `retention` TEXT NOT NULL, `expiresAt` INTEGER, `ruleVersion` INTEGER NOT NULL, `computedAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_coverage_intervals_domain_source_start` ON `coverage_intervals` (`domain`, `source`, `start`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_coverage_intervals_expiresAt` ON `coverage_intervals` (`expiresAt`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `coverage_transitions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `domain` TEXT NOT NULL, `source` TEXT NOT NULL, `at` INTEGER NOT NULL, `permitted` INTEGER NOT NULL, `reason` TEXT NOT NULL, `retention` TEXT NOT NULL, `expiresAt` INTEGER)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_coverage_transitions_domain_source_at` ON `coverage_transitions` (`domain`, `source`, `at`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_coverage_transitions_expiresAt` ON `coverage_transitions` (`expiresAt`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `evidence_links` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `ruleVersion` INTEGER NOT NULL, `fromId` TEXT NOT NULL, `toIds` TEXT NOT NULL, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_evidence_links_fromId` ON `evidence_links` (`fromId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_evidence_links_state` ON `evidence_links` (`state`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `evidence_outbox` (`workKey` TEXT NOT NULL, `kind` TEXT NOT NULL, `enqueuedAt` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `nextAttemptAt` INTEGER NOT NULL, `lastError` TEXT, PRIMARY KEY(`workKey`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_evidence_outbox_nextAttemptAt` ON `evidence_outbox` (`nextAttemptAt`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `consent_registry` (`scope` TEXT NOT NULL, `granted` INTEGER NOT NULL, `grantable` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `revokedAt` INTEGER, PRIMARY KEY(`scope`))")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
 
         const val NAME = "riyo.db"
 
@@ -378,7 +407,12 @@ abstract class RiyoDatabase : RoomDatabase() {
                 }
                 // Contract v4 (Decision 5): deleted content is overwritten, not just unlinked.
                 .addCallback(object : RoomDatabase.Callback() {
-                    override fun onOpen(db: SupportSQLiteDatabase) { runCatching { db.query("PRAGMA secure_delete = ON").close() } }
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        runCatching { db.query("PRAGMA secure_delete = ON").close() }
+                        // Phase 2A: outbox entries written with their source facts (Freeze §28.2). If this ever failed, Phase 1
+                        // keeps working and the start-up reconciliation repairs the layer (Freeze §28.6).
+                        runCatching { EvidenceTriggers.install(db) }
+                    }
                 })
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a
                 // normal user can't do, falls back to recreating the database.

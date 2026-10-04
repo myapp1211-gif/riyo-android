@@ -70,6 +70,20 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
     /** Lio: possible real-life moments and the experiences the user confirmed (opt-in; local only). */
     val lio = com.riyo.app.data.repository.LioRepository(database, settings, { repository.observeAll().first() }, com.riyo.app.data.repository.AndroidCalendarSource(context))
+    /**
+     * Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer. Content-free evidence, coverage and consent; it never
+     * outlives its sources and never reads location. Not run while storage is in its failure state.
+     */
+    val evidence by lazy {
+        com.riyo.app.data.repository.EvidenceRepository(database,
+            retentionDays = { settings.current().retentionDays },
+            dioPermitted = {
+                storageProblem == null && com.riyo.app.service.NotificationAccess.isGranted(appContext) &&
+                    settings.current().let { it.processingEnabled && !it.captureLocked }
+            },
+            fioPermitted = { behaviour.hasAccess() },
+            log = { kind, detail -> com.riyo.app.service.PilotLog.event(kind, detail) })
+    }
     /** Pilot: the counts-only report the tester can look at and share themselves. */
     val pilot: com.riyo.app.data.repository.PilotReporter by lazy { com.riyo.app.data.repository.PilotReporter(context.applicationContext, this) }
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
@@ -124,6 +138,8 @@ open class RiyoApplication : Application() {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             container.repository.observeAll().debounce(1_500).collect { items ->
                 runCatching { container.ledger.sync(items.filter { !it.isDemo }) }
+                // Phase 2A: publish what the triggers queued with these writes.
+                if (container.storageProblem == null) runCatching { container.evidence.processDue() }
                 runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
             }
         }
@@ -158,12 +174,18 @@ open class RiyoApplication : Application() {
             runCatching { container.change.refresh() }
             // Lio: look for possible real-life moments since last time (does nothing until the user turns Lio on).
             runCatching { container.lio.scan() }
+            // Phase 2A: retention by source ceiling, then repair drift (Freeze §28.6), then queued work. Phase 1 never waits on it.
+            if (container.storageProblem == null) runCatching {
+                container.evidence.runRetention()
+                container.evidence.reconcile()
+                container.evidence.processDue()
+            }
         }
     }
 }
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.37.7"
-    const val VERSION_CODE = 64
+    const val VERSION = "0.38.0"
+    const val VERSION_CODE = 65
 }

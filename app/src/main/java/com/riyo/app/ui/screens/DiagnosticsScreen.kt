@@ -32,6 +32,7 @@ fun DiagnosticsScreen(nav: Nav) {
     val ch by vm.change.collectAsStateWithLifecycle()
     val people by vm.people.collectAsStateWithLifecycle()
     val lio by vm.lio.collectAsStateWithLifecycle()
+    val ev by vm.evidence.collectAsStateWithLifecycle()
 
     RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
         val report = r ?: return@RiyoScaffold
@@ -141,6 +142,21 @@ fun DiagnosticsScreen(nav: Nav) {
         if (people.firstOrNull()?.second ?: 0 > 0) {
             item { SectionLabel("People and moments (counts only)", Modifier.padding(start = 4.dp)) }
             item { RiyoCard { people.forEach { (k, v) -> Text("$k: $v", style = MaterialTheme.typography.bodySmall) } } }
+        }
+        ev?.let { e ->
+            item { SectionLabel("Evidence layer (Phase 2A, counts only)", Modifier.padding(start = 4.dp)) }
+            item { Metrics(*(e.counts.map { (t, n) -> t.name to n } + ("Queued work" to e.pending) + e.links.map { (s, n) -> "Links $s" to n }).toTypedArray()) }
+            e.coverageByDay.forEach { (domain, days) ->
+                if (days.isNotEmpty()) item {
+                    RiyoCard {
+                        Text("Coverage · ${domain.name}", style = MaterialTheme.typography.titleSmall)
+                        days.forEach { (day, states) ->
+                            Text("$day · " + states.entries.sortedBy { it.key }.joinToString(" · ") { (s, ms) -> "$s ${ms / 60_000}m" },
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
         }
         candidates("False-positive candidates", report.falsePositives, nav)
         candidates("False-negative candidates", report.falseNegatives, nav)

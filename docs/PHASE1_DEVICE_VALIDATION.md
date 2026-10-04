@@ -790,3 +790,17 @@ Riyo on Home, locked 11:04:45 to about 11:24:05 (frozen while locked). Samples a
 **Header clock finding: FIXED and verified on the device.** Right after unlock the header now shows the current time
 (it showed the lock time for up to 7 s on 0.37.0). The minute changes a few seconds after the real minute, within how
 fast the screen can be sampled (it was up to 60 s late before).
+
+#### Session 24 — F on the OnePlus (0.37.1), 11:25–11:30 IST
+
+Probes from `adb` (package `com.android.shell`, title "Ride update", tag `f24ride`, words only), Home read with
+`uiautomator dump` (zones and the test rows only); screenshots local in `validation\session24\`, not committed.
+
+| ID | Result | Observed |
+|---|---|---|
+| F1 | **PASS** | 11:25:33 "Your ride is booked, finding you a driver" → one row in NEXT: "Shell · Ride booked · Ride" (NEXT 29 → 30) |
+| F2 | **PASS** | 11:27:03 "Your driver has been assigned" → the same row: "Ride · Driver assigned · 2 updates" (not listed twice). 11:27:18 "Your driver is arriving now at your pickup" → the row moved to **NOW**: "Ride · Driver arriving · 3 updates" |
+| F3 | **PASS** | 11:27:34 "Your driver is arriving shortly at your pickup" → same row, "4 updates", still NOW. Riyo's own notifications unchanged (only the existing WhatsApp Business relay bundle). Caveat: the shell app is not relay-enabled, so "no new alert" is trivially true for this source |
+| F4 | **PASS** | 11:27:50 "Your trip is completed, rate your driver" → gone from NOW and NEXT (NEXT back to 29; full Home scrolled, no ride row); History lists all five updates (11:25, 11:27 ×4) |
+| F6 | **PARTIAL — open question** | Probe 11:29:19 "Big Sale" / "Flat half price sale today only, shop now and use the coupon": not on Home (NEXT stays 29; "kept out of your way" 363 → 364). **But** real WhatsApp Business chats from brand accounts are in NEXT on Home: "Domino's Pizza India" (1 new message), "Prime Video India" (1), "The Economic Times" (3). Their text is no longer in the shade, so why Riyo kept them (promotion not recognised, or treated as a chat) is not yet known |
+| F5 | NOT RUN | needs the tester's two real one-time codes |

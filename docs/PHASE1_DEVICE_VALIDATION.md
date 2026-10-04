@@ -804,3 +804,19 @@ Probes from `adb` (package `com.android.shell`, title "Ride update", tag `f24rid
 | F4 | **PASS** | 11:27:50 "Your trip is completed, rate your driver" → gone from NOW and NEXT (NEXT back to 29; full Home scrolled, no ride row); History lists all five updates (11:25, 11:27 ×4) |
 | F6 | **PARTIAL — open question** | Probe 11:29:19 "Big Sale" / "Flat half price sale today only, shop now and use the coupon": not on Home (NEXT stays 29; "kept out of your way" 363 → 364). **But** real WhatsApp Business chats from brand accounts are in NEXT on Home: "Domino's Pizza India" (1 new message), "Prime Video India" (1), "The Economic Times" (3). Their text is no longer in the shade, so why Riyo kept them (promotion not recognised, or treated as a chat) is not yet known |
 | F5 | NOT RUN | needs the tester's two real one-time codes |
+
+#### Session 24 — F5 on the OnePlus (0.37.1), 11:35–11:39 IST: observed, no verdict
+
+- The tester requested IDFC FIRST Bank one-time codes (through an Amazon payment page). The codes arrived by SMS in
+  Google Messages (and a Truecaller copy). `dumpsys notification`: all three records `mSensitiveContent=true`, so
+  Android 16 hides their words from Riyo.
+- Riyo's History: one row, "Messages · 11:35 am · **Notification**". "Notification" is `Privacy.kind` when there is
+  **no event**: Riyo did not see an OTP, because the text it received was Android's placeholder. Not on Home.
+- So "the newer code supersedes the older" (Decision 4) **cannot happen on this phone for real OTPs**: Riyo never gets
+  the words that make it an OTP. Recorded as observed, with no PASS/FAIL, for a product decision (as planned). How many
+  codes the tester received is to be confirmed (one Riyo row).
+- Tester-safety note: one of the evidence commands printed a Truecaller notification title that may have been a code
+  into the session output (not saved, not repeated). The filter has been fixed; the tester was told to treat the code
+  as used.
+- Note for F6: the 11:29 "Big Sale" probe shows in History as "Shell · Notification", i.e. no event, consistent with
+  "no event, never on Home" for the probe.

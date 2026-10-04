@@ -52,7 +52,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         while (true) {
             evidence()
             // Phase 2A: queued evidence work (and units deferred to a window's end) never waits for the next notification.
-            if (container.storageProblem == null) runCatching { container.evidence.processDue() }
+            // A permission change Android did not report while Riyo was asleep is still found within one heartbeat.
+            if (container.storageProblem == null) runCatching { container.evidence.checkPermissions(); container.evidence.processDue() }
             kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.HEARTBEAT_MS)
         }
     }

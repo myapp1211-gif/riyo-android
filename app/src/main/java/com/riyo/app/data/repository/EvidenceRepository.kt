@@ -167,16 +167,32 @@ class EvidenceRepository(
     // ================================================================== coverage
 
     /** Riyo Core's record of permission changes (Phase 1 keeps none). Detected at each run; the first run starts Dio's record. */
-    private suspend fun recordTransitions(now: Long) {
+    private suspend fun recordTransitions(now: Long): Boolean {
+        var changed = false
         for ((domain, source, permitted, retention) in listOf(
             Quad(Domain.DIO, CoverageRules.SOURCE_NOTIFICATIONS, dioPermitted(), RetentionClass.NOTIFICATION_CONTENT),
             Quad(Domain.FIO, CoverageRules.SOURCE_USAGE, fioPermitted(), RetentionClass.USAGE_SESSIONS),
         )) {
             val last = dao.lastTransition(domain.name, source)
-            if (last == null || last.permitted != permitted) dao.insertTransition(CoverageTransitionEntity(domain = domain.name, source = source, at = now,
-                permitted = permitted, reason = if (last == null) "phase2_start" else if (permitted) "permitted" else "not_permitted", retention = retention.name,
-                expiresAt = null))
+            if (last == null || last.permitted != permitted) {
+                dao.insertTransition(CoverageTransitionEntity(domain = domain.name, source = source, at = now,
+                    permitted = permitted, reason = if (last == null) "phase2_start" else if (permitted) "permitted" else "not_permitted", retention = retention.name,
+                    expiresAt = null))
+                changed = true
+            }
         }
+        return changed
+    }
+
+    /**
+     * Samples Android's permission state now (called when Android reports a Usage access change, and on every listener
+     * heartbeat). A change is recorded at once and coverage and Fio evidence follow it, so a period without permission
+     * is NOT_PERMITTED (and never quiet) instead of waiting for the next unrelated refresh.
+     */
+    suspend fun checkPermissions(now: Long = System.currentTimeMillis()) = lock.withLock {
+        ensureConsent(now)
+        if (dao.lastTransition(Domain.DIO.name, CoverageRules.SOURCE_NOTIFICATIONS) == null) return@withLock   // 2A not started yet
+        db.withTransaction { if (recordTransitions(now)) rebuildFio(refreshCoverage(now), now) }
     }
 
     private data class Quad(val d: Domain, val s: String, val p: Boolean, val r: RetentionClass)

@@ -268,6 +268,24 @@ class EvidenceRepositoryTest {
         assertTrue(db.evidence().coverage(Domain.DIO.name).any { it.state == "NOT_OBSERVED" })
     }
 
+    /** Device finding (0.38.1): Usage access off then on left no NOT_PERMITTED record, because nothing sampled the state while off. */
+    @Test fun usageAccessOffThenOn_isNotPermittedForExactlyThatStretch_andNeverQuiet() = runBlocking {
+        seedEverything()
+        val l = layer()
+        l.reconcile(now - 3 * HOUR)
+        fioOn = false; l.checkPermissions(now - 2 * HOUR)                         // Android reported the switch-off
+        fioOn = true; l.checkPermissions(now - HOUR)                              // and the switch-on
+        l.checkPermissions(now - HOUR + 60_000L)                                  // no change: nothing new recorded
+        assertEquals(3, db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE).size)
+        l.reconcile(now)
+        val off = db.evidence().coverage(Domain.FIO.name).filter { it.state == "NOT_PERMITTED" }
+        assertEquals(listOf((now - 2 * HOUR) to (now - HOUR)), off.map { it.start to it.end })
+        listOf(EvidenceType.ATTENTION_WINDOW, EvidenceType.QUIET_PERIOD).forEach { t ->
+            assertTrue("$t inside the stretch", l.readActive(t, now - 2 * HOUR, now - HOUR).none { it.start >= now - 2 * HOUR && it.end <= now - HOUR })
+        }
+        assertTrue("losing Android access is not a consent revocation", l.readActive(EvidenceType.ATTENTION_WINDOW, 0, now - 3 * HOUR).isNotEmpty())
+    }
+
     // ------------------------------------------------------------------ fixtures
 
     private fun moment(manual: Boolean, evidence: String = "") = LioMemoryEntity(start = now - 3 * HOUR, end = now - 2 * HOUR, placeKey = null,

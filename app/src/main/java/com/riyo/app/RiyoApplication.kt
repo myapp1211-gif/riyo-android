@@ -143,6 +143,12 @@ open class RiyoApplication : Application() {
                 runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
             }
         }
+        // Phase 2A: Android reports a Usage access switch at the moment it happens (while Riyo runs); coverage follows it.
+        if (container.storageProblem == null) runCatching {
+            getSystemService(android.app.AppOpsManager::class.java)?.startWatchingMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, packageName) { _, _ ->
+                container.appScope.launch { runCatching { container.evidence.checkPermissions() } }
+            }
+        }
         // Life Tree: the optional step counter follows the user's choice.
         container.appScope.launch {
             container.settings.settings.map { it.stepsEnabled }.distinctUntilChanged().collect { on ->
@@ -186,6 +192,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.38.1"
-    const val VERSION_CODE = 66
+    const val VERSION = "0.38.2"
+    const val VERSION_CODE = 67
 }

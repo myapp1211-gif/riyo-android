@@ -375,3 +375,17 @@ queued work; revoking and restoring Usage access; and Phase 1 behaviour unchange
   Decision 9). An interruption is recorded as NOT_OBSERVED only when Phase 1 records a blind period, that is, more
   than 5 minutes without a sign of life. Shorter interruptions stay COVERED. Phase 1 re-captures what is still in the
   shade on reconnect. No 2A-only gap rule.
+
+### Device findings on 0.38.1 (2026-10-04)
+
+- New notifications are now counted once their hour ends. NOTIFICATION_SUMMARY went from 1185 to 1196 (the
+  18:00–19:00 window), ATTENTION_WINDOW from 263 to 264, and Dio coverage from 23m to 35m. Deferred work showed as
+  DIO_NOTIF with 0 attempts.
+- **Defect found and fixed in 0.38.2:** Usage access off (about 19:08) and back on (about 19:15) left no NOT_PERMITTED
+  record. Fio coverage simply ended at 19:06, so the stretch was UNKNOWN (no false COVERED or quiet claim), but §5
+  requires NOT_PERMITTED. Permission state was sampled only during a coverage refresh, and none happened while access
+  was off. Now Android's Usage access change callback (`AppOpsManager.startWatchingMode`) records the change when it
+  happens, and every listener heartbeat re-samples it as a fallback. Coverage and Fio evidence follow at once.
+  Test: `usageAccessOffThenOn_isNotPermittedForExactlyThatStretch_andNeverQuiet`.
+- Note (Phase 1 behaviour, unchanged): after access returns, Phase 1 may collect Android's usage history for the off
+  stretch. In 2A, NOT_PERMITTED takes precedence (Freeze precedence), so no 2A evidence is produced for that stretch.

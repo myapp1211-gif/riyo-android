@@ -918,3 +918,24 @@ message text). (5) G2 must be run with a controlled test moment, then the test d
 - Device, Home expanded: exactly five entries: a masked number (47h 1m), a group "Airtel AP … Alumni Group" (46h 53m),
   **Domino's Pizza India** (46h 26m), Mahesh MSL Jio (46h 2m), **The Economic Times** (27h 21m). Two of the five are
   brands. So "5" was a cap, not a count.
+
+#### Session 24 — 0.37.2 (versionCode 59) on the OnePlus, 12:50–13:10 IST
+
+Install: `adb install -r`, APK SHA-256 `04739172…81cab5ba`, data kept, listener bound. Gate before install: 1008 tests
+(21 skipped, 0 failures), lint 0 errors.
+
+| Check | Result | Observed |
+|---|---|---|
+| F6 re-run (brand chats) | **PARTIAL** | Home: "**7** people are waiting on you" (the true count; was capped at 5). Domino's Pizza India and The Economic Times are **gone**. **"TOI Money" (a brand) still counts**: its name has no organisation word and its wording wasn't caught. Fix pending (below) |
+| Home vs Spio count | Explained | Spio → Personal now "**6** people waiting on you · oldest 23 h" (was 10). Remaining 7 vs 6 is scope only: Home counts chat threads across all areas over two days ("Mahesh MSL Jio" twice: WhatsApp Business and Phone); Spio counts distinct names, today, Personal only. Not changed; reported for product |
+| History titles | **PARTIAL** | "Remo, see what's on Spotlight", "Temperature change today", "Amazon Now" no longer appear in History. **cult.fit "Peak scrolling hours 🌙" still shows as the "who"** (it reads like a short name). Fix pending (below) |
+| Switch location | **PASS** | Riyo Centre → Settings → Data & privacy → Controls: "Process notifications", "Keep history for", **"Hide names on Home"**, then "Encrypted on this phone, always" |
+| **G2** Life Moment card | **PASS** | Test moment typed into People → Tell Riyo: "Testgee's birthday 5 October" (Friend). Hide names **off**: "A MOMENT WORTH REMEMBERING · Testgee · Birthday · Tomorrow · Want to do something for Testgee?" (names are allowed off). Hide names **on** (stored `true`, set by the tester): "A MOMENT WORTH REMEMBERING · Birthday · Someone in your world · Tomorrow · Want to do something for them?"; "Testgee" appears **0** times on Home. Test person removed ("Testgee was removed from People"; Undo not tapped); clean-up check on Home/People pending (the phone locked) |
+
+Other observations (no change): Settings → About says "Riyo 0.31.0" (stale version label); the moment card's
+"Later" button wraps as "Late / r"; People suggests "You hear from Snapchat often" and "You hear from Truecaller often"
+(apps offered as people, same root as the title fallback).
+
+**Pending fix (same decisions, smallest change):** (a) an app's title may stand in for a sender only in messaging,
+SMS/calling and email apps (the classifier's Personal packages plus its contextual packages); (b) "money" added to the
+organisation words (TOI Money, PowerUp Money). Then re-run F6 and the History check.

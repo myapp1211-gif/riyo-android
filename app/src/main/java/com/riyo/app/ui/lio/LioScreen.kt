@@ -61,6 +61,10 @@ import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.Presence
 import com.riyo.app.domain.lio.Rating
 import com.riyo.app.domain.lio.RepeatIntent
+import com.riyo.app.domain.lio.LabelKind
+import com.riyo.app.domain.lio.MomentTime
+import com.riyo.app.domain.lio.TimeSource
+import com.riyo.app.domain.lio.UserLabel
 import com.riyo.app.domain.lio.ValueTag
 import com.riyo.app.domain.lio.Words
 import com.riyo.app.ui.LioViewModel
@@ -143,6 +147,8 @@ fun LioScreen(nav: Nav) {
                 Text("Nothing to ask about right now. Lio looks again whenever Riyo opens.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
             if (ui.memories.isNotEmpty()) item(key = "moments") { MomentConstellation(ui.memories) { m -> open = m.id } }
+            // Honest empty state (2B-lite): nothing recorded is not "nothing happened".
+            else item(key = "empty") { Text("You haven't recorded anything yet.", style = MaterialTheme.typography.bodySmall, color = c.textMuted) }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         if (capturing) MomentCapture(onBack = { capturing = false }, onRemember = { m, words, again -> vm.log(m, words, again) })
@@ -153,7 +159,7 @@ fun LioScreen(nav: Nav) {
     }
     ui.memories.firstOrNull { it.id == open }?.let { m ->
         ModalBottomSheet(onDismissRequest = { open = null }) {
-            MemorySheet(m, vm) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
+            MemorySheet(m, ui.labels, vm) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
         }
     }
 }
@@ -194,18 +200,28 @@ private fun WhySheet(cand: MomentCandidate) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemorySheet(m: LioMemory, vm: LioViewModel, onForget: () -> Unit) {
+private fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel, onForget: () -> Unit) {
     val c = RiyoTheme.colors
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             com.riyo.app.ui.design.RiyoIcon(m.glyph(), LioGreen, size = 26.dp)
             Spacer(Modifier.width(10.dp))
-            Text(m.title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text(m.heading, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
         }
-        Text(listOfNotNull(m.placeLabel, Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt)).joinToString(" · "),
+        // Provenance by creation source (B4): "you recorded" / "you confirmed". A time you set never changes it.
+        Text(listOfNotNull(m.provenance.replaceFirstChar { it.uppercase() }, Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt),
+            "you set this time".takeIf { m.timeSource == TimeSource.USER_ENTERED }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-        m.notes?.let { Spacer(Modifier.height(8.dp)); Text("“$it”", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary) }
         Presence.sentence(m)?.let { Spacer(Modifier.height(6.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
+        // 2B-lite: everything below is optional (B6). Your words stay here, in Lio; nothing reads them (B7).
+        Section("TITLE (OPTIONAL)")
+        EditableText(m.title, "Give it a name of your own", MomentTime.MAX_TITLE, singleLine = true) { vm.setTitle(m.id, it) }
+        Section("WHEN")
+        WhenPicker(m, vm)
+        Section("DESCRIPTION (OPTIONAL)")
+        EditableText(m.notes, "A few words, if you like", com.riyo.app.data.repository.LioRepository.MAX_WORDS, singleLine = false) { vm.setDescription(m.id, it) }
+        LabelPicker(m, LabelKind.PLACE, labels, vm)
+        LabelPicker(m, LabelKind.ACTIVITY, labels, vm)
         if (m.meaning != null) {
             // A moment you logged: what it meant, and whether you'd do it again. No ratings, no tags: a moment, not a review.
             Section("WHAT IT WAS")
@@ -224,9 +240,71 @@ private fun MemorySheet(m: LioMemory, vm: LioViewModel, onForget: () -> Unit) {
             Section("WHAT MADE IT GOOD? (OPTIONAL)")
             Chips(ValueTag.entries, { it in m.valueTags }, { it.label }) { t -> vm.setTags(m.id, if (t in m.valueTags) m.valueTags - t else m.valueTags + t) }
             Spacer(Modifier.height(14.dp))
-            Text("Remembered because you confirmed it. Noticed from: ${m.evidenceSummary.ifBlank { "your answer" }}.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            // Riyo's suggestion stays a suggestion (B4): the place it noticed is named as such, never as a fact you confirmed.
+            Text("Remembered because you confirmed it. " + (m.placeLabel?.let { "Riyo suggested it from a payment at $it. " } ?: "") +
+                "Noticed from: ${m.evidenceSummary.ifBlank { "your answer" }}.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
         RiyoTertiaryButton("Forget this moment", onForget)
+    }
+}
+
+/** An optional line of your own words. Saved only when you press Save (or Done); a blank save clears it. */
+@Composable
+private fun EditableText(value: String?, hint: String, max: Int, singleLine: Boolean, onSave: (String?) -> Unit) {
+    var text by remember(value) { mutableStateOf(value.orEmpty()) }
+    val changed = text.trim() != value.orEmpty()
+    androidx.compose.material3.OutlinedTextField(text, { text = it.take(max) }, modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(hint) }, singleLine = singleLine, maxLines = if (singleLine) 1 else 4,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (singleLine) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (changed) onSave(text.trim().ifBlank { null }) }))
+    if (changed) TextButton(onClick = { onSave(text.trim().ifBlank { null }) }) { Text("Save", color = RiyoTheme.colors.teal) }
+}
+
+/**
+ * When it happened (B3, owner A): a day from 7 days before the moment was recorded up to the recording day, then a time.
+ * Never in the future. The window is fixed by when it was recorded, so it never moves.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhenPicker(m: LioMemory, vm: LioViewModel) {
+    val zone = ZoneId.systemDefault()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val now = System.currentTimeMillis()
+    val first = Instant.ofEpochMilli(MomentTime.earliest(m.createdAt)).atZone(zone).toLocalDate()
+    val last = Instant.ofEpochMilli(minOf(m.createdAt, now)).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val current = Instant.ofEpochMilli(m.start).atZone(zone)
+    var note by remember(m.id) { mutableStateOf<String?>(null) }
+    val days = generateSequence(last) { it.minusDays(1) }.takeWhile { !it.isBefore(first) }.toList()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        days.forEach { d ->
+            val name = when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) }
+            com.riyo.app.ui.design.RiyoChip(name, d == current.toLocalDate(), onClick = {
+                android.app.TimePickerDialog(ctx, { _, h, min ->
+                    val at = d.atTime(h, min).atZone(zone).toInstant().toEpochMilli()
+                    vm.setOccurredAt(m.id, at) { ok -> note = if (ok) null else "That time is outside this moment's window (up to 7 days before you recorded it, never later)." }
+                }, current.hour, current.minute, false).show()
+            })
+        }
+    }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textMuted) }
+}
+
+/** Your own Place or Activity label (B5, owner E): one per moment; earlier ones come back as chips; "+ Add" types a new one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabelPicker(m: LioMemory, kind: LabelKind, all: List<UserLabel>, vm: LioViewModel) {
+    Section("${kind.label.uppercase()} (OPTIONAL)")
+    val current = m.label(kind)
+    var adding by remember(m.id, kind) { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        all.filter { it.kind == kind }.forEach { l ->
+            com.riyo.app.ui.design.RiyoChip(l.text, l.id == current?.id, onClick = { if (l.id == current?.id) vm.clearLabel(m.id, kind) else vm.useLabel(m.id, l.id) })
+        }
+        com.riyo.app.ui.design.RiyoChip("+ Add", false, onClick = { adding = true })
+    }
+    if (adding) EditableText(null, if (kind == LabelKind.PLACE) "A place, in your words" else "What you were doing, in your words", MomentTime.MAX_LABEL, singleLine = true) { t ->
+        t?.let { vm.addLabel(m.id, kind, it) }; adding = false
     }
 }
 
@@ -291,6 +369,19 @@ fun LioSettingsScreen(nav: Nav) {
                 if (ui.mutedPlaces > 0) RiyoTertiaryButton("Ask again about ${ui.mutedPlaces} muted ${if (ui.mutedPlaces == 1) "place" else "places"}", { vm.unmutePlaces() })
             }
         }
+        // 2B-lite (B5): your labels stay until you delete them; this is where you do.
+        if (ui.labels.isNotEmpty()) item(key = "labels") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text("Your labels", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text("Places and activities you named yourself. Deleting one takes it off every moment.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                ui.labels.forEach { l ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${l.kind.label} · ${l.text}", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vm.deleteLabel(l.id) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
         item(key = "forget") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                 Text("Moments you log yourself are kept whether or not Lio's questions are on. Forget one from its own page in Lio.",
@@ -301,7 +392,7 @@ fun LioSettingsScreen(nav: Nav) {
     }
     if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false },
         title = { Text("Forget all Lio moments?") },
-        text = { Text("Every remembered moment, including the ones you logged, and every possible moment is deleted from this phone.") },
+        text = { Text("Every remembered moment, including the ones you logged, your place and activity labels, and every possible moment is deleted from this phone.") },
         confirmButton = { TextButton(onClick = { confirmForget = false; vm.forgetAll() }) { Text("Forget all", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
 }

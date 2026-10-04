@@ -540,6 +540,34 @@ data class LioMemoryEntity(
     val updatedAt: Long,
     /** v16: what a moment you logged meant (MomentMeaning name); null for answered questions. */
     @androidx.room.ColumnInfo(defaultValue = "NULL") val meaning: String? = null,
+    /** v19 (2B-lite): your optional title (user content; never analysed, never in evidence). */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val title: String? = null,
+    /** v19: UTC offset (minutes) at the occurred time [start]; [createdAt] stays the recording time. */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val occurredOffsetMinutes: Int? = null,
+    /** v19: RECORDED_NOW or USER_ENTERED; null = Riyo's suggested time, or a moment from before v19. */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val timeSource: String? = null,
+)
+
+/**
+ * 2B-lite (B5): your own Place / Activity label, a plain tag kept until you delete it. [textKey] (trimmed, lower case)
+ * makes typing the same text again reuse it; there is no other matching.
+ */
+@Entity(tableName = "user_labels", indices = [androidx.room.Index(value = ["kind", "textKey"], unique = true)])
+data class UserLabelEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: String,
+    val text: String,
+    val textKey: String,
+    val createdAt: Long,
+    val lastUsedAt: Long,
+)
+
+/** 2B-lite (owner E): at most one label of each kind per Moment. Removed with the Moment or the label (repository). */
+@Entity(tableName = "moment_labels", primaryKeys = ["memoryId", "kind"], indices = [androidx.room.Index("labelId")])
+data class MomentLabelEntity(
+    val memoryId: Long,
+    val kind: String,
+    val labelId: Long,
 )
 
 /** Contract v4 (Decision 9): the listener's last confirmed sign of life (single row, id 1). Content-free. */

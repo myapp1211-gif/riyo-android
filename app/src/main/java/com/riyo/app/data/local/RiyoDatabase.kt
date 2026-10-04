@@ -17,11 +17,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UsageSessionEntity::class, UsageDayEntity::class, UsageAppDayEntity::class, BehaviourDayEntity::class,
         BehaviourGoalEntity::class, BehaviourExperimentEntity::class, LedgerEventEntity::class, SourceDayEntity::class,
         LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class, LioCandidateEntity::class, LioMemoryEntity::class,
+        // Phase 2B-lite (docs/PHASE2B_LITE_PLAN.md): your own Place / Activity labels and their one-per-kind link to a Moment.
+        UserLabelEntity::class, MomentLabelEntity::class,
         LivenessEntity::class, BlindPeriodEntity::class,
         // Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer, coverage and consent registries, durable outbox.
         EvidenceItemEntity::class, CoverageIntervalEntity::class, CoverageTransitionEntity::class, EvidenceLinkEntity::class,
         EvidenceOutboxEntity::class, ConsentEntity::class],
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -391,7 +393,23 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+        /**
+         * v18 → v19 (Phase 2B-lite, docs/PHASE2B_LITE_PLAN.md): a Moment's optional title, occurred-time offset and time
+         * source (all NULL on existing rows, which keep their time), and your own labels. Additive only; nothing is lost.
+         */
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `lio_memories` ADD COLUMN `title` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `lio_memories` ADD COLUMN `occurredOffsetMinutes` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `lio_memories` ADD COLUMN `timeSource` TEXT DEFAULT NULL")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `user_labels` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `text` TEXT NOT NULL, `textKey` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `lastUsedAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_user_labels_kind_textKey` ON `user_labels` (`kind`, `textKey`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `moment_labels` (`memoryId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `labelId` INTEGER NOT NULL, PRIMARY KEY(`memoryId`, `kind`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_moment_labels_labelId` ON `moment_labels` (`labelId`)")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
 
         const val NAME = "riyo.db"
 

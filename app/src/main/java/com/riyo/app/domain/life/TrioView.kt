@@ -60,7 +60,7 @@ enum class LightKind(val label: String, val domain: Domain) {
     EXPERIENCE("A meaningful experience", Domain.PERSONAL),
 }
 
-/** One real moment, as a light. [label] is the user's own words-level detail, shown only in a sheet. */
+/** One real moment, as a light. [label] is Riyo's own name for it (a meaning or kind): never your typed words (2B-lite B1). */
 data class LifeLight(val id: String, val at: Long, val day: LocalDate, val kind: LightKind, val provenance: Provenance, val label: String)
 
 data class TrioInsight(
@@ -165,7 +165,7 @@ object TrioView {
         memories.forEach { m ->
             val d = dayOf(m.start)
             if (inRange(d)) out += LifeLight("lio:${m.id}", m.start, d, kindOf(m), Provenance.CONFIRMED,
-                listOfNotNull(m.title, m.notes ?: m.placeLabel).joinToString(" · "))
+                m.name)                                                        // B1: never your typed words on Trio; B4: no inferred place as fact
         }
         candidates.filter { it.state == CandidateState.CANDIDATE }.forEach { c ->
             val d = dayOf(c.start)

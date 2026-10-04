@@ -65,7 +65,7 @@ class MomentLogTest {
         assertEquals(ConfirmationSource.MANUAL, m.confirmationSource)
         assertEquals(Evidence.USER_CONFIRMED, m.evidence)
         assertNull("no place, nothing inferred", m.placeLabel)
-        assertEquals("Connection", m.title)
+        assertEquals("Connection", m.name)
         db.close()
     }
 
@@ -111,7 +111,7 @@ class MomentLogTest {
         val l = lights.single()
         assertEquals(LightKind.CONNECTION, l.kind); assertEquals(Domain.RELATIONSHIPS, l.kind.domain)
         assertEquals(Provenance.CONFIRMED, l.provenance)
-        assertTrue(l.label.contains("Coffee with Dad"))
+        assertEquals("2B-lite B1: Trio shows the meaning, never your words", "Connection", l.label)
         // On the tree: one crystal, never a sudden change.
         val scene = TrioScenes.of(LifeZoom.WEEK, today, zone, null, emptyList(), emptyList(), lights)
         assertEquals(1, scene.crystals.count { it.provenance == Provenance.CONFIRMED })

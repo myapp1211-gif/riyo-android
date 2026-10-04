@@ -301,7 +301,7 @@ fun MomentConstellation(memories: List<LioMemory>, today: LocalDate = LocalDate.
 private fun StarRow(m: LioMemory, first: Boolean, last: Boolean, zone: ZoneId, onClick: () -> Unit) {
     val c = RiyoTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Open moment", onClick = onClick)
-        .semantics { contentDescription = "${m.title}${m.notes?.let { ", $it" } ?: ""}, remembered by you" },
+        .semantics { contentDescription = "${m.heading}${m.notes?.let { ", $it" } ?: ""}, ${m.provenance}" },
         verticalAlignment = Alignment.CenterVertically) {
         // The thread: one line through every star of the group, the star itself a soft light.
         Canvas(Modifier.width(36.dp).height(56.dp)) {
@@ -315,8 +315,9 @@ private fun StarRow(m: LioMemory, first: Boolean, last: Boolean, zone: ZoneId, o
         RiyoIcon(m.glyph(), LioGreen, size = 20.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(m.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text(m.notes ?: listOfNotNull(m.placeLabel, Instant.ofEpochMilli(m.start).atZone(zone).format(dayFmt)).joinToString(" · "),
+            Text(m.heading, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            // Provenance by creation source (B4); Riyo's suggested place is not shown here as if it were fact.
+            Text(m.notes ?: listOf(m.provenance.replaceFirstChar { it.uppercase() }, Instant.ofEpochMilli(m.start).atZone(zone).format(dayFmt)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
         }
     }

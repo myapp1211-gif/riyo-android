@@ -9,6 +9,12 @@ import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import com.riyo.app.data.local.LioCandidateEntity
 import com.riyo.app.data.local.LioMemoryEntity
+import com.riyo.app.data.local.MomentLabelEntity
+import com.riyo.app.data.local.UserLabelEntity
+import com.riyo.app.domain.lio.LabelKind
+import com.riyo.app.domain.lio.MomentTime
+import com.riyo.app.domain.lio.TimeSource
+import com.riyo.app.domain.lio.UserLabel
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.domain.lio.CalendarSignal
@@ -81,8 +87,16 @@ class LioRepository(
     private val lock = Mutex()
 
     fun observeOpen(): Flow<List<MomentCandidate>> = dao.observeOpen().map { rows -> rows.map { it.toDomain() } }
-    fun observeMemories(): Flow<List<LioMemory>> = dao.observeMemories().map { rows -> rows.map { it.toDomain() } }
+    /** Moments with your labels attached (2B-lite). Labels are user content: shown in Lio only, never read by an engine. */
+    fun observeMemories(): Flow<List<LioMemory>> =
+        kotlinx.coroutines.flow.combine(dao.observeMemories(), dao.observeMomentLabels(), dao.observeLabels()) { rows, links, labels ->
+            val byId = labels.associateBy { it.id }
+            val linksOf = links.groupBy { it.memoryId }
+            rows.map { r -> r.toDomain().copy(labels = linksOf[r.id].orEmpty().mapNotNull { l -> byId[l.labelId]?.toDomain() }) }
+        }
     suspend fun memories(): List<LioMemory> = dao.memories().map { it.toDomain() }
+    /** Your labels as reusable chips, most recently used first (B5). */
+    fun observeLabels(): Flow<List<com.riyo.app.domain.lio.UserLabel>> = dao.observeLabels().map { rows -> rows.map { it.toDomain() } }
 
     suspend fun prefs(): LioPrefs {
         val s = settings.current()
@@ -157,13 +171,65 @@ class LioRepository(
      * your words and "would you do it again" are optional. No place, no photo, nothing inferred: it is
      * USER_CONFIRMED and timed now. Works whether or not Lio's questions are on.
      */
-    suspend fun log(meaning: MomentMeaning, words: String? = null, again: RepeatIntent? = null, now: Long = System.currentTimeMillis()): Long =
+    suspend fun log(meaning: MomentMeaning, words: String? = null, again: RepeatIntent? = null, now: Long = System.currentTimeMillis(),
+                    zone: ZoneId = ZoneId.systemDefault()): Long =
         dao.insertMemory(LioMemory(start = now, end = now, placeKey = null, placeLabel = null, experienceType = ExperienceType.OTHER, category = null,
             repeatIntent = again, notes = words?.trim()?.take(MAX_WORDS)?.ifBlank { null }, evidenceSummary = "",
-            confirmationSource = ConfirmationSource.MANUAL, createdAt = now, updatedAt = now, meaning = meaning).toEntity())
+            confirmationSource = ConfirmationSource.MANUAL, createdAt = now, updatedAt = now, meaning = meaning,
+            occurredOffsetMinutes = offsetMinutes(now, zone), timeSource = TimeSource.RECORDED_NOW).toEntity())
 
     suspend fun setMeaning(memoryId: Long, m: MomentMeaning) = editMemory(memoryId) { it.copy(meaning = m) }
+    /** The description (B2: your former "words"). */
     suspend fun setWords(memoryId: Long, words: String?) = editMemory(memoryId) { it.copy(notes = words?.trim()?.take(MAX_WORDS)?.ifBlank { null }) }
+
+    // ---------------------------------------------------------------- 2B-lite: title, occurred time, labels (all optional, B6)
+
+    /** Your optional title (B2). Blank clears it. Never generated, never read by anything but Lio's display. */
+    suspend fun setTitle(memoryId: Long, title: String?) = editMemory(memoryId) { it.copy(title = title?.trim()?.take(MomentTime.MAX_TITLE)?.ifBlank { null }) }
+
+    /**
+     * When it happened (B3, owner A/B): never in the future, never more than 7 days before the moment was recorded; the
+     * window is fixed by [LioMemory.createdAt], so edits never extend it. Provenance is untouched (a confirmed moment stays
+     * "you confirmed"). Returns false, changing nothing, when [at] is outside the window.
+     */
+    suspend fun setOccurredAt(memoryId: Long, at: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        val m = dao.memory(memoryId)?.toDomain() ?: return false
+        if (!MomentTime.allowed(at, m.createdAt, now)) return false
+        dao.updateMemory(m.copy(start = at, end = at + (m.end - m.start), occurredOffsetMinutes = offsetMinutes(at, zone),
+            timeSource = TimeSource.USER_ENTERED, updatedAt = now).toEntity())
+        return true
+    }
+
+    /**
+     * Gives a moment your Place or Activity label (one of each, owner E). Typing a label's exact text again reuses it; a
+     * new text makes a new label. Nothing else ever creates or matches a label (B5). Returns the label's id, or null.
+     */
+    suspend fun setLabel(memoryId: Long, kind: LabelKind, text: String, now: Long = System.currentTimeMillis()): Long? = db.withTransaction {
+        val clean = text.trim().replace(Regex("\\s+"), " ").take(MomentTime.MAX_LABEL)
+        if (clean.isEmpty() || dao.memory(memoryId) == null) return@withTransaction null
+        val key = clean.lowercase()
+        val id = dao.labelByKey(kind.name, key)?.id ?: dao.insertLabel(UserLabelEntity(kind = kind.name, text = clean, textKey = key, createdAt = now, lastUsedAt = now))
+        dao.touchLabel(id, now)
+        dao.setMomentLabel(MomentLabelEntity(memoryId, kind.name, id))
+        id
+    }
+
+    /** Reuses one of your labels (a chip) on a moment. */
+    suspend fun useLabel(memoryId: Long, labelId: Long, now: Long = System.currentTimeMillis()): Boolean = db.withTransaction {
+        val l = dao.label(labelId) ?: return@withTransaction false
+        if (dao.memory(memoryId) == null) return@withTransaction false
+        dao.touchLabel(labelId, now)
+        dao.setMomentLabel(MomentLabelEntity(memoryId, l.kind, labelId))
+        true
+    }
+
+    /** Takes the label of [kind] off a moment; the label itself stays as a chip (B5). */
+    suspend fun clearLabel(memoryId: Long, kind: LabelKind) = dao.clearMomentLabel(memoryId, kind.name)
+
+    /** Deletes one of your labels everywhere (it is yours to delete; B5). */
+    suspend fun deleteLabel(labelId: Long) = db.withTransaction { dao.deleteLinksOfLabel(labelId); dao.deleteLabel(labelId) }
+
+    private fun offsetMinutes(at: Long, zone: ZoneId) = zone.rules.getOffset(java.time.Instant.ofEpochMilli(at)).totalSeconds / 60
 
     // ---------------------------------------------------------------- value loop + forgetting
 
@@ -177,12 +243,32 @@ class LioRepository(
         dao.updateMemory(f(m).copy(updatedAt = System.currentTimeMillis()).toEntity())
     }
 
-    /** "Forget this moment": gone, with undo by [restore]. */
-    suspend fun forget(memoryId: Long): LioMemory? = dao.memory(memoryId)?.toDomain()?.also { dao.deleteMemory(memoryId) }
-    suspend fun restore(m: LioMemory) = dao.insertMemory(m.toEntity())
+    /**
+     * "Forget this moment": gone with its label links (the labels stay as your chips), with undo by [restore]. The 2A
+     * delete trigger takes its evidence with it.
+     */
+    suspend fun forget(memoryId: Long): LioMemory? = db.withTransaction {
+        val m = dao.memory(memoryId)?.toDomain() ?: return@withTransaction null
+        val links = dao.momentLabels(memoryId).mapNotNull { l -> dao.label(l.labelId)?.toDomain() }
+        dao.deleteLinksOfMemory(memoryId)
+        dao.deleteMemory(memoryId)
+        m.copy(labels = links)
+    }
+    suspend fun restore(m: LioMemory) = db.withTransaction {
+        val id = dao.insertMemory(m.toEntity())
+        // A label deleted in the meantime is not brought back.
+        m.labels.forEach { l -> if (dao.label(l.id) != null) dao.setMomentLabel(MomentLabelEntity(id, l.kind.name, l.id)) }
+        id
+    }
 
-    /** Forget everything Lio has: memories, candidates and muted places. */
-    suspend fun forgetAll() { db.withTransaction { dao.clearMemories(); dao.clearCandidates() }; settings.clearNoticed("lio:place:") }
+    /**
+     * Forget everything Lio has (owner C): memories, your labels and their links, candidates and muted places. Each
+     * deleted memory's 2A evidence follows through the delete trigger (deletion contract).
+     */
+    suspend fun forgetAll() {
+        db.withTransaction { dao.clearMomentLabels(); dao.clearLabels(); dao.clearMemories(); dao.clearCandidates() }
+        settings.clearNoticed("lio:place:")
+    }
 
     /** Diagnostics: counts only. */
     suspend fun counts(now: Long = System.currentTimeMillis()): Map<String, Int> {
@@ -205,10 +291,15 @@ class LioRepository(
         category?.let { enumOr(it, PlaceCategory.OTHER) }, valueTags.split(',').filter { it.isNotBlank() }.mapNotNull { runCatching { ValueTag.valueOf(it) }.getOrNull() }.toSet(),
         rating?.let { enumOr(it, Rating.OKAY) }, repeatIntent?.let { enumOr(it, RepeatIntent.MAYBE) }, notes, evidenceSummary,
         enumOr(confirmationSource, ConfirmationSource.MANUAL), phoneActiveMin, unlocks, createdAt, updatedAt,
-        meaning?.let { runCatching { MomentMeaning.valueOf(it) }.getOrNull() })
+        meaning?.let { runCatching { MomentMeaning.valueOf(it) }.getOrNull() },
+        title = title, occurredOffsetMinutes = occurredOffsetMinutes, timeSource = timeSource?.let { runCatching { TimeSource.valueOf(it) }.getOrNull() })
 
+    /** Labels are not part of the row: they live in `moment_labels`. */
     private fun LioMemory.toEntity() = LioMemoryEntity(id, start, end, placeKey, placeLabel, experienceType.name, category?.name,
-        valueTags.joinToString(",") { it.name }, rating?.name, repeatIntent?.name, notes, evidenceSummary, confirmationSource.name, phoneActiveMin, unlocks, createdAt, updatedAt, meaning?.name)
+        valueTags.joinToString(",") { it.name }, rating?.name, repeatIntent?.name, notes, evidenceSummary, confirmationSource.name, phoneActiveMin, unlocks, createdAt, updatedAt, meaning?.name,
+        title = title, occurredOffsetMinutes = occurredOffsetMinutes, timeSource = timeSource?.name)
+
+    private fun UserLabelEntity.toDomain() = UserLabel(id, enumOr(kind, LabelKind.ACTIVITY), text)
 
     companion object {
         /** A moment, not a journal entry. */

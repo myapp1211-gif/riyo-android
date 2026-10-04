@@ -129,7 +129,7 @@ immediately, without another planning cycle. 2B builds install only on "install"
 - Riyo Centre search covers notifications only, never Lio. Phase 1 retention never deletes `lio_memories` (only
   candidates). Erase uses `clearAllTables()`, so new tables are covered automatically (proved by test).
 - 2A: `lio_memories` triggers already queue `LIFE_MOMENT` work on insert, update and delete. Editing the occurred time
-  re-versions the evidence (`start`/`end`); editing text produces an identical fingerprint, so there is no new version.
+  moves its evidence: the record id includes the time, so the old record is removed and one at the new time replaces it (corrected during implementation). Editing text produces an identical fingerprint, so nothing changes.
   Label tables have no triggers, because labels are never evidence (B7).
 
 **Schema (v18 → v19, additive only):**

@@ -98,3 +98,81 @@ in the same sheet, and earlier labels come back as one-tap chips. No setup scree
 ## 6. Not in 2B-lite (unchanged)
 
 2C-1 (Mirror) and its open items (OD-F1, OD-F2, OD-F8 UX, OD-F10, OD-F13, P2–P5/P14), 2C-2, Mio, 2D, People.
+
+## 7. Owner decisions (FINAL, 2026-10-04): B1–B7
+
+| # | Decision |
+|---|---|
+| B1 (Q1, OD-F6) | User-authored Moment text appears only in Lio, the future Life Mirror and Tio views. **Removed from Trio.** Never in Home, relay, Dio, Fio, Mio, analytics or learning |
+| B2 (Q2) | The meaning stays the one-tap start. Title optional, never required, never auto-generated. Existing "words" become the description |
+| B3 (Q3) | Default "recorded now". The user may set an earlier time up to 7 days in the past and edit it later. No future Moments. `occurred_at` is stored separately from `created_at`, with the UTC offset and `timeSource` (RECORDED_NOW / USER_ENTERED) |
+| B4 (Q4) | Direct user-created → "you recorded". Riyo-suggested and user-confirmed → "you confirmed". Confirmed Moments may later get a title, description and labels. The underlying inference is never shown as confirmed fact |
+| B5 (Q5) | User-authored Place and Activity labels are kept until the user deletes them. Unused labels stay as reusable chips. Plain tags, not Zones. No automatic creation or matching |
+| B6 (Q6) | One tap is always enough to create a Moment. Every other field is optional. No required fields, forms, setup screens or Moment onboarding |
+| B7 (rule) | User-authored Moment text is memory, not intelligence input. Never analysed, summarised, classified, sentiment-scored, ranked, learned from or inferred from. Never in Phase 2 evidence |
+
+**Exit criterion 2 replaced:** provenance by creation source: user-created → "you recorded"; Riyo-suggested and
+user-confirmed → "you confirmed".
+
+**Gate:** production code and any 2B install wait for the 2A soak to be formally green. Then implementation starts
+immediately, without another planning cycle. 2B builds install only on "install" (the "auto install ok" was for 2A).
+
+## 8. Implementation spec (engineering only; ready to start)
+
+**Code review findings (2026-10-04):**
+- `LioMemory.title` is currently a *computed* name (`meaning?.label ?: experienceType.label`). It is renamed to
+  `name`, and the stored user title becomes `title`, so no call site silently switches to user text.
+- Trio (`TrioView.kt` line 168) shows `m.title` plus `m.notes ?: m.placeLabel`. Under B1 and B4 it will show only
+  `name` (the meaning or type). No notes, no title, no derived place (Riyo's suggestion must not read as a confirmed fact).
+- `LioEngine` reads `valueTags` and `rating` (closed enums, not typed text) for its wording. It never reads `notes`.
+  Unchanged; a static test pins that no engine or evidence code reads `title`, `notes` or label text (B7).
+- Riyo Centre search covers notifications only, never Lio. Phase 1 retention never deletes `lio_memories` (only
+  candidates). Erase uses `clearAllTables()`, so new tables are covered automatically (proved by test).
+- 2A: `lio_memories` triggers already queue `LIFE_MOMENT` work on insert, update and delete. Editing the occurred time
+  re-versions the evidence (`start`/`end`); editing text produces an identical fingerprint, so there is no new version.
+  Label tables have no triggers, because labels are never evidence (B7).
+
+**Schema (v18 → v19, additive only):**
+- `lio_memories`: add `title TEXT NULL`, `occurredOffsetMinutes INTEGER NULL`, `timeSource TEXT NULL`
+  (RECORDED_NOW | USER_ENTERED; NULL = time taken from Riyo's suggestion, or an existing row). `start`/`end` remain the
+  occurred time; `createdAt` stays the recording time (B3). `notes` is the description (max 280 chars, unchanged). Title
+  max 80 chars.
+- `user_labels(id PK, kind TEXT PLACE|ACTIVITY, text TEXT, createdAt, lastUsedAt)`, unique on (kind, text) with
+  case-insensitive collation. Typing a label's exact text again reuses it; there is no fuzzy matching (B5).
+- `moment_labels(memoryId → lio_memories ON DELETE CASCADE, labelId → user_labels ON DELETE CASCADE, PK both)`.
+
+**Repository:** `log(meaning, …)` unchanged as the one-tap path (B6), now also storing RECORDED_NOW and the offset.
+New: `setTitle`, `setDescription` (= notes), `setOccurredAt(id, at)` (validated: not future, within the window in §9
+A), `addLabel(id, kind, text)`, `removeLabel(id, labelId)`, `labels(kind)` (chips, most recent first),
+`deleteLabel(labelId)`.
+
+**UI (Lio only):** the Moment sheet gets optional fields under the existing one-tap meanings: Title, "When" (Now ·
+pick a time within the window), Description, Place and Activity label chips with "+ add". Cards show the provenance line
+("you recorded" / "you confirmed" · time). Empty state: "You haven't recorded anything yet." No new screens, no
+onboarding.
+
+**Tests:** migration 18 → 19 (rows kept, new columns null); one tap creates a Moment with RECORDED_NOW and the offset;
+occurred-time bounds (future rejected, earlier than the window rejected); provenance strings by source; labels: create,
+reuse exact text, chips list, delete, cascade on Moment delete; Erase leaves 0 rows in `lio_memories`, `user_labels`,
+`moment_labels` (JVM, plus the emulator SQLCipher device test); B7 static test (no engine, evidence, Home, relay or
+Trio code references `title`/`notes`/label text); Trio shows no user text; 2A `LIFE_MOMENT` unchanged by text edits and
+re-versioned by a time edit; rebuild = incremental.
+
+## 9. Remaining owner questions (implementation surfaced these; nothing assumed)
+
+**A. The 7-day window: measured from when?** Recommendation: from when the Moment was **recorded**. A Moment's time
+may be set anywhere from 7 days before it was recorded up to the recording time, and later edits keep that same
+window. Alternative: from *now* at each edit, which would stop older Moments from being re-timed at all.
+
+**B. Editing the time of a "you confirmed" Moment.** Its time came from Riyo's suggestion. Recommendation: allow it
+(same window). It then counts as user-entered, and the card still says "you confirmed".
+
+**C. "Forget all" in Lio and labels.** Today "Forget all" deletes all memories. Recommendation: it also deletes your
+labels (a full Lio reset). Alternative: labels survive as chips.
+
+**D. People "Moments" are a different feature.** Phase 1's People dates (birthdays, occasions) also have typed titles
+and appear on Home. Recommendation: B1 applies to **Lio Moments only**; People is out of 2B scope and unchanged.
+Confirm.
+
+**E. Labels per Moment.** Recommendation: at most **one Place label and one Activity label** per Moment, matching your
+wording. Alternative: several of each.

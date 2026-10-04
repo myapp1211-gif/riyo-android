@@ -96,9 +96,14 @@ object HomeMoments {
         return (load / (load + 3.0)).toFloat()
     }
 
-    /** People and chats waiting on the user (conversations only, never money), longest wait first. */
-    fun peopleWaiting(threads: List<AttentionThread>, model: AttentionModel, now: Long, max: Int = 5): List<PersonWaiting> =
-        threads.filter { it.isConversation && it.lead.event?.type?.isFinancial != true }
+    /**
+     * People and chats waiting on the user (conversations only, never money), longest wait first. Business, service and
+     * automated accounts are not people waiting ([Senders.isPersonOrGroup], product decision 2026-10-04).
+     * Everyone waiting is returned: Home's count is the true number (session 24: a cap of 5 made Home say "5 people" while
+     * Spio said 10; "fix count", 2026-10-04). The row shows the first [SHOWN] and "+N more".
+     */
+    fun peopleWaiting(threads: List<AttentionThread>, model: AttentionModel, now: Long, max: Int = Int.MAX_VALUE): List<PersonWaiting> =
+        threads.filter { it.isConversation && it.lead.event?.type?.isFinancial != true && it.members.all(Senders::isPersonOrGroup) }
             .map { t ->
                 val waited = (now - t.firstAt).coerceAtLeast(0)
                 val pace = RelevanceModel.senderKey(t.lead)?.let { model.pace[it] }
@@ -109,6 +114,9 @@ object HomeMoments {
             }
             .sortedByDescending { it.waitedMs }
             .take(max)
+
+    /** How many people the waiting row shows before "+N more". */
+    const val SHOWN = 5
 
     /**
      * Morning (5–11 AM, first look of the day) and evening (after 9 PM): once each per day, real

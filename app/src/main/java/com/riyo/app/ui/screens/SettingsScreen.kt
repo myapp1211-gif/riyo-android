@@ -243,19 +243,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
-        // Contract v4 Decision 10: one switch for names on Home (and the same collapsed lists in Spio, Centre and History).
-        item {
-            RiyoCard {
-                ToggleRow(
-                    title = "Hide names on Home",
-                    body = "Off: Home may show who a message is from: a name, a group, or a masked number. On: only the app and how many, " +
-                        "like \"WhatsApp · 2 new messages\". Spio, the Notification Centre and History follow the same rule. Message text, amounts " +
-                        "and merchants are never shown on Home either way.",
-                    checked = s.hideNames,
-                    onChange = vm::setHideNames,
-                )
-            }
-        }
+        // "Hide names on Home" lives in Data & privacy (PrivacyCenterScreen), product decision 2026-10-04.
 
         // Optional: whether a sender is a saved contact. Off by default; asks for the permission only when turned on.
         item {

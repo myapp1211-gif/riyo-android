@@ -116,7 +116,8 @@ object Explainer {
         }
 
         // 3. Whether the user needs to do something.
-        e?.action?.takeIf { it != SuggestedAction.NONE }?.let { add(actionPhrase(it)) }
+        // A business or automated account is not waiting for a reply (product decision 2026-10-04, brand chats).
+        e?.action?.takeIf { it != SuggestedAction.NONE && !(it == SuggestedAction.REPLY && Senders.isBusiness(n)) }?.let { add(actionPhrase(it)) }
 
         // 4. The user's own say, when it is what put it here.
         if (n.isPinned) add("You kept this in Attention")

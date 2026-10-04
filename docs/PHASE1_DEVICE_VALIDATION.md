@@ -898,3 +898,23 @@ notification listener was disconnected after the run until Riyo was reopened (ch
 - After the run: listener not bound until the tester opened Riyo (12:16); then bound again
   (`INotificationListener$Stub$Proxy` present). Capture checked with one probe ("Session check", 12:16), which appears in
   History; probe removed from the shade afterwards. Temporary text captures on the PC deleted.
+
+#### Session 24 — product decisions 2026-10-04 (after F/G/I) and the Home vs Spio count trace
+
+Decisions (tester, recorded verbatim in substance): (1) business, brand, service and automated WhatsApp accounts must not
+count as "people waiting on you"; only individual human contacts (and, as before, groups) count; no new category;
+smallest change; re-run F6. (2) Trace Home "5" vs Spio "10" before changing either; then **"fix count"** approved.
+(3) Move "Hide names on Home" to Settings → Data & privacy, behaviour unchanged. (4) A raw notification title must not
+bypass the Decision 10 rules (collapsed cards may show a sender/contact name, a masked number or a group name, never
+message text). (5) G2 must be run with a controlled test moment, then the test data removed.
+
+**Count trace (code, then device, 0.37.1, 12:36 IST):**
+- Home: `HomeMoments.peopleWaiting(..., max = 5)` took the 5 longest waits; the headline ("5 people are waiting on
+  you") and the NOW card ("5 waiting on you") counted that capped list. Scope: chat threads in Home's urgent + waiting
+  lists across all areas, counted per thread (no "today" limit; waits up to 47 h).
+- Spio → Personal: `SpaceLens.lens` counts **distinct names** among **today's** open chat notifications in the
+  Personal area only ("10 people waiting on you · oldest 22 h").
+- Both counted any "conversation", including brand accounts and app titles used as a sender.
+- Device, Home expanded: exactly five entries: a masked number (47h 1m), a group "Airtel AP … Alumni Group" (46h 53m),
+  **Domino's Pizza India** (46h 26m), Mahesh MSL Jio (46h 2m), **The Economic Times** (27h 21m). Two of the five are
+  brands. So "5" was a cap, not a count.

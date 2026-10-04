@@ -115,7 +115,8 @@ object SpaceLenses {
     ): String? {
         val firstLive = live.firstOrNull { !it.done }?.let { "${it.title} · ${it.stage.label}" + if (live.count { e -> !e.done } > 1) " · +${live.count { e -> !e.done } - 1} more" else "" }
         val firstUp = up.firstOrNull()?.let { "${it.label} · ${it.whenLine}" }
-        val waiting = today.filter { AttentionPlanner.isOpen(it, now) && it.conversation != null && it.event?.type?.isFinancial != true }
+        // Same people as Home's "waiting on you": no business or automated accounts (product decision 2026-10-04).
+        val waiting = today.filter { AttentionPlanner.isOpen(it, now) && Senders.isPersonOrGroup(it) && it.event?.type?.isFinancial != true }
         val people = waiting.mapNotNull { (it.conversation?.name ?: it.sender)?.lowercase() }.toSet().size
         fun peopleLine(): String? = if (people == 0) null else {
             val oldest = waiting.minOf { it.postedAt }

@@ -50,12 +50,15 @@ object PrivacyPresentationPolicy {
         return (if (cc != null) "+$cc " else "") + DOT.repeat(5) + " " + DOT.repeat(2) + tail
     }
 
-    /** Who / where it is from, safe for a collapsed card: a contact or group name as-is, a number masked. */
+    /**
+     * Who / where it is from, safe for a collapsed card: a contact or group name as-is, a number masked. A "sender" that
+     * reads as content (an app's title used as the sender) is not a name, so the app stands in for it ([Senders.looksLikeName]).
+     */
     fun identity(n: RiyoNotification, hide: Boolean = hideNames): String {
         if (hide) return n.appName
         val who = n.conversation?.takeIf { n.event?.type?.isFinancial != true && n.event?.type != EventType.OTP }?.name
             ?: n.sender?.takeIf { it.isNotBlank() && n.event?.type?.isFinancial != true && n.event?.type != EventType.OTP }
-        return who?.let(::mask)?.ifBlank { null } ?: n.appName
+        return who?.takeIf { n.conversation?.isGroup == true || Senders.looksLikeName(it) }?.let(::mask)?.ifBlank { null } ?: n.appName
     }
 
     /** What kind of thing it is, in Riyo's words (never the notification's own title). */

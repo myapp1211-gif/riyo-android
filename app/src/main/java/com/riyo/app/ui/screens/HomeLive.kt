@@ -75,7 +75,7 @@ internal fun PeopleWaitingRow(people: List<com.riyo.app.domain.engine.PersonWait
     Column {
         Text("Waiting on you", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.padding(start = 4.dp, bottom = RiyoSpacing.xs))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
-            people.forEach { p ->
+            people.take(com.riyo.app.domain.engine.HomeMoments.SHOWN).forEach { p ->
                 val ring = androidx.compose.ui.graphics.lerp(c.teal, c.sun, p.progress)
                 val waited = com.riyo.app.domain.behaviour.SrioText.duration(p.waitedMs)
                 Column(
@@ -99,6 +99,10 @@ internal fun PeopleWaitingRow(people: List<com.riyo.app.domain.engine.PersonWait
                     Text(p.name, style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(waited, style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
                 }
+            }
+            val more = people.size - com.riyo.app.domain.engine.HomeMoments.SHOWN
+            if (more > 0) Box(Modifier.height(56.dp), contentAlignment = Alignment.Center) {
+                Text("+$more more", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
             }
         }
     }

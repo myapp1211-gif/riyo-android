@@ -163,3 +163,27 @@ Bridges off (OD-F8). Erase Everything covers all new tables. Diagnostics view is
 
 **No other conflicts found.** 2A as planned needs no product decision beyond items 1–2; I will not start implementation
 until the plan is accepted and items 1–2 are answered (or you tell me to implement the unaffected parts first).
+
+---
+
+## 11. Owner answers (2026-10-04) — plan ACCEPTED
+
+1. **Authority:** the owner-ratified Phase 2 Engineering Handoff; where it incorporates Freeze v1.0 rules, those rules.
+   The "Logical & Sophisticated Plan" is not an authority where it conflicts. The complete Freeze v1.0 will be provided
+   separately. **Gate: production implementation starts only once the complete Freeze is in the repository/context**; any
+   Freeze rule that conflicts with these answers → stop and report.
+2. **Retention (decided):** a Phase 2 evidence record derived from a Phase 1 source **never outlives that source's
+   retention** (Contract V4 table stays the ceiling): Fio from usage sessions ≤ 14 days, from usage days ≤ 180 (2 if history
+   is off), Dio from notification content ≤ the user's content retention (1/3/7/30), Dio from `event_ledger` ≤ 90, and so
+   on. User-created/confirmed Lio Moments stay until the user deletes them (Erase overrides). Derived statements never
+   outlive their evidence (unavailable/suppressed when it expires, is deleted or revoked). **No permanent behavioural
+   aggregate.** A new independently retained class needs a new owner decision. → Each evidence record carries its source
+   retention class and expiry; `Retention` deletes it no later than its source.
+3. **Location:** not read or indexed in 2A; Phase 1 location behaviour unchanged; collection is a separate decision.
+4. **LifeMoment:** confirmed/user-created Lio Moments only; no candidates, no `LOCATION_DWELL`, nothing location-derived;
+   People-originated moments excluded until decided.
+5. **Identity:** none in 2A; device-local; no accounts, cloud identity or authentication.
+6. **Trio vs Tio:** separate; Trio not renamed or redesigned; its "rest", "away", "focus" fields are never Phase 2 evidence.
+7. **Scope:** Phase 2A only; 2B, 2C-1, 2C-2, 2D not started.
+
+**Status: waiting for the Freeze v1.0 file before production code.**

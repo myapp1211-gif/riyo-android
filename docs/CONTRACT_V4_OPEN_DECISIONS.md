@@ -277,3 +277,11 @@ for it."** (notice, trust notification and Home fallback), so it claims only wha
 - Business, brand, service and automated accounts are not people; entity boundary `EntityKind` (see `PEOPLE_COUNTS.md`).
 - Home and Spio people counts stay different by design; Spio says "in open chats · last 24 h".
 - "Hide names on Home" lives in Data & privacy. About shows the real build. "Later" button wrap: cosmetic.
+
+### Phase 2A owner answers (2026-10-04)
+
+Phase 2A plan accepted (`PHASE2A_PLAN.md` §11). Phase 2 evidence derived from a Phase 1 source never outlives that
+source's Contract V4 retention; user-created/confirmed Lio Moments stay until deleted; derived statements never outlive
+their evidence; no permanent behavioural aggregate without a new owner decision. No location in Phase 2A (Phase 1
+location unchanged). LifeMoment = confirmed/user-created Lio Moments only. No identity/accounts. Trio and Tio separate.
+Production work waits for the complete Freeze v1.0.

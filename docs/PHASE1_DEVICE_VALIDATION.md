@@ -839,3 +839,21 @@ Probes from `adb` (package `com.android.shell`, title "Ride update", tag `f24rid
     are waiting on you". That is an inferred claim shown as fact (Invariant 8), raised for decision.
   - Prime Video India and The Economic Times rows not inspected.
 - **F6 status: PASS for promotions Riyo recognises (probe: no event, not on Home); brand-chat question open for product.**
+
+#### Session 24 — G on the OnePlus (0.37.1), 11:46–12:12 IST
+
+Method: the visible text of Home (list expanded), Spio, Riyo Centre and History, scrolled end to end, read with
+`uiautomator dump` with "Hide names on Home" **off** (11:46–11:51), then **on** (set by the tester; stored value
+`hide_names_home = true` read back from DataStore, 12:05). Text kept only in a temporary folder on the PC, compared there,
+then deleted; nothing committed. Navigation finding: the tester could not find the switch (it is under Settings →
+**Notifications**, not "Data & privacy"); recorded as a UX point, no change.
+
+| ID | Result | Observed |
+|---|---|---|
+| G1 | **PASS** | Off: Home rows name who (a chat or group name, a masked number such as "+91 ••••• ••223"). On: the same rows read "WhatsApp Business · WhatsApp Business · 21 new messages", app and count only. 0 of the 16 names seen with it off appear anywhere on Home with it on (two string hits were false matches: "Removed by App", and the app named PowerUp) |
+| G2 | NOT RUN (no data) | No Life Moment card on Home today in either setting, so there was nothing to check |
+| G3 | **PASS** | On: Spio orbit and the Personal area list ("WhatsApp Business · 121 messages · 21 need attention", "Weather", "Messages", "Phone"), Riyo Centre ("Messages · Message", "WhatsApp Business, Message"), History: 0 names. Off, the same lists showed chat names, sender IDs and masked numbers |
+| G4 | **PASS, with notes** | Amounts (₹ / Rs / INR followed by digits): 0 in either setting on all four screens. Message text: of the 46 notification bodies in the shade, none appears on any captured screen in either setting (only "Notification" and a masked number, both Riyo's own words). Notes: (1) only bodies still in the shade could be compared; (2) with the switch **off**, some rows show a notification's own title where a name would be (Weather's "Temperature change today" on Home, "Remo, see what's on Spotlight" and "Amazon Now" in History). Titles are not message text, but one contains the tester's name; raised for product, no change |
+
+Other observation: Home says "5 people are waiting on you" while Spio → Personal says "10 people waiting on you · oldest
+22 h" at the same time. Different scopes may explain it (not yet traced); raised, no change.

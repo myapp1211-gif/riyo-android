@@ -24,7 +24,7 @@ object Senders {
     private val PHONE = Regex("""\d""")
 
     private val ORGANISATION = Regex(
-        """\b(india|official|ltd|limited|pvt|inc|llp|bank|times|news|support|customer care|services|store)\b|[™®]""",
+        """\b(india|official|ltd|limited|pvt|inc|llp|bank|money|times|news|support|customer care|services|store)\b|[™®]""",
         RegexOption.IGNORE_CASE,
     )
     private val AUTOMATED = Regex(
@@ -44,6 +44,18 @@ object Senders {
         return words.size in 1..4 && words.none { it.lowercase() in CONTENT_WORDS }
     }
 
+    /**
+     * Apps whose notification title is a sender when no chat data says so: chat apps and dialers (the classifier's
+     * Personal packages) and SMS, caller-ID and email apps (its contextual packages). Anywhere else a title that stands
+     * in for a sender is the app's own wording (session 24: cult.fit "Peak scrolling hours 🌙").
+     */
+    private fun titleCanBeSender(pkg: String): Boolean =
+        RuleBasedClassifier.PACKAGE_MAP[pkg] == com.riyo.app.domain.model.Category.PERSONAL || pkg in RuleBasedClassifier.CONTEXTUAL_PACKAGES
+
+    /** The "who" may be shown or counted: a group, or a name that is not just another app's title. */
+    fun isNameFor(n: RiyoNotification, who: String): Boolean =
+        n.conversation?.isGroup == true || (looksLikeName(who) && (who != n.title || titleCanBeSender(n.packageName)))
+
     /** A business, service or automated account (never a group). */
     fun isBusiness(n: RiyoNotification): Boolean {
         val c = n.conversation ?: return false
@@ -54,6 +66,6 @@ object Senders {
     /** A chat that may count as someone waiting on you: a group, or one person who reads as a name and is not a business. */
     fun isPersonOrGroup(n: RiyoNotification): Boolean {
         val c = n.conversation ?: return false
-        return c.isGroup || (looksLikeName(c.name) && !isBusiness(n))
+        return c.isGroup || (isNameFor(n, c.name) && !isBusiness(n))
     }
 }

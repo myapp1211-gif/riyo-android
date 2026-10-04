@@ -59,11 +59,19 @@ class BrandChatsAndTitlesTest {
     }
 
     @Test fun aTitleThatReadsAsContent_isNotShownAsWho() {
-        fun msg(title: String, app: String) = note(level = PriorityLevel.NORMAL, space = Category.SOCIAL, title = title, text = "x", sender = title, app = app)
-        assertEquals("Snapchat", PrivacyPresentationPolicy.identity(msg("Remo, see what's on Spotlight", "Snapchat"), hide = false))
-        assertEquals("Weather", PrivacyPresentationPolicy.identity(msg("Temperature change today", "Weather"), hide = false))
-        assertEquals("R Shaik", PrivacyPresentationPolicy.identity(msg("R Shaik", "WhatsApp"), hide = false))
-        assertEquals("+91 ••••• ••223", PrivacyPresentationPolicy.identity(msg("+91 73311 32223", "Messages"), hide = false))
-        assertFalse("content titles never count as a person waiting", Senders.isPersonOrGroup(msg("Remo, see what's on Spotlight", "Snapchat")))
+        fun msg(title: String, app: String, pkg: String) = note(level = PriorityLevel.NORMAL, space = Category.SOCIAL, title = title, text = "x", sender = title, app = app, pkg = pkg)
+        assertEquals("Snapchat", PrivacyPresentationPolicy.identity(msg("Remo, see what's on Spotlight", "Snapchat", "com.snapchat.android"), hide = false))
+        assertEquals("Weather", PrivacyPresentationPolicy.identity(msg("Temperature change today", "Weather", "com.oplus.weather"), hide = false))
+        // Reads like a short name, but it is cult.fit's own title (session 24, 0.37.2 History).
+        assertEquals("cult.fit", PrivacyPresentationPolicy.identity(msg("Peak scrolling hours 🌙", "cult.fit", "com.curefit.cultfit"), hide = false))
+        assertEquals("R Shaik", PrivacyPresentationPolicy.identity(msg("R Shaik", "WhatsApp", "com.whatsapp"), hide = false))
+        assertEquals("+91 ••••• ••223", PrivacyPresentationPolicy.identity(msg("+91 73311 32223", "Messages", "com.google.android.apps.messaging"), hide = false))
+        assertFalse("content titles never count as a person waiting", Senders.isPersonOrGroup(msg("Remo, see what's on Spotlight", "Snapchat", "com.snapchat.android")))
+    }
+
+    // Session 24 on 0.37.2: "TOI Money" was still counted.
+    @Test fun moneyAccountsAreBusinesses() {
+        assertTrue(Senders.isBusiness(chat("TOI Money", "Markets today")))
+        assertTrue(Senders.isBusiness(chat("PowerUp Money", "Your SIP is due")))
     }
 }

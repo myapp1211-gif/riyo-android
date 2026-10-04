@@ -58,7 +58,7 @@ object PrivacyPresentationPolicy {
         if (hide) return n.appName
         val who = n.conversation?.takeIf { n.event?.type?.isFinancial != true && n.event?.type != EventType.OTP }?.name
             ?: n.sender?.takeIf { it.isNotBlank() && n.event?.type?.isFinancial != true && n.event?.type != EventType.OTP }
-        return who?.takeIf { n.conversation?.isGroup == true || Senders.looksLikeName(it) }?.let(::mask)?.ifBlank { null } ?: n.appName
+        return who?.takeIf { Senders.isNameFor(n, it) }?.let(::mask)?.ifBlank { null } ?: n.appName
     }
 
     /** What kind of thing it is, in Riyo's words (never the notification's own title). */

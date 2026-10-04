@@ -189,3 +189,10 @@ wording. Alternative: several of each.
 
 No further product decisions are open for 2B-lite. Production implementation starts immediately after the scheduled
 2A soak is green. 2B builds install only on explicit "install".
+
+## 11. D13 (owner, 2026-10-04 night): write 2B on a branch now
+
+"ok write". The owner lifted "no production code until the soak is green" for **writing only**. 2B-lite is written on
+branch `phase2b-lite`. Nothing is merged to `main`, built for the phone or installed until the 2A soak (2026-10-05
+08:30) is green. If the soak finds a 2A defect, it is fixed on `main` first and the branch is brought up to date.
+Install still needs explicit "install".

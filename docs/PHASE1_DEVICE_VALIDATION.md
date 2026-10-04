@@ -1010,3 +1010,30 @@ confirmed on the phone.
 | People suggestions (decision 6) | **PASS** | After start-up re-derivation: People suggests only "You hear from R Shaik often · On 4 of the last 30 days, in WhatsApp Business". CP-PTRENG-P 0, Peter England 0, Snapchat 0, Domino's 0, Truecaller not offered as a person |
 | About version (decision 4) | **PASS** | Riyo Centre → Settings → About: "Riyo 0.37.5" (installed 0.37.5 / 62) |
 | "Later" button (decision 5) | NOT RUN | needs a moment card on Home; awaiting the tester's permission for a temporary test moment. Cosmetic, not exit-blocking (decision 5) |
+
+#### Session 24 — E run on 0.37.5 (15:29–15:40 IST): INVALID as a test, two findings
+
+Setup: three `adb` probes (E1 tap could not be built: this Android refuses a shell content intent, "not allowed to send as
+package android"), so E1 was to use a real Messages notification. Probes: "E2 delivery" (15:29:27), "Asha: can you send the
+file today?" (messaging style, 15:29:27), "Ravi: see you at the cafe" (15:35:1x). Both shade-tidy switches are **on** on
+this phone (`auto_clear_noise` = true, `flow_guard` = true; set by the tester in an earlier session).
+
+Android's event log (`logcat -b events`, `notification_canceled`): every probe was removed **by Riyo's own listener**
+(reason 10, LISTENER_CANCEL, component `RiyoNotificationListener`): e2swipe 15:31:12, e3ask 15:33:09, e2chat 15:35:18; also a
+real Evamall notification at 15:36:48. **No user swipe (reason 2) and no tap (reason 1) was logged** for any probe or for
+Messages in 15:28–15:40, so E1–E3 were not exercised by the tester; Riyo had already cleared the probes.
+
+What Riyo showed afterwards: the delivery stayed on Home as an event (correct, Invariant 6); "Asha · Open request" stayed on
+Home; Ravi left Home; History: Ravi "Message" and Asha "Message" with **no** disposition note, the delivery
+"**Removed by App**".
+
+Findings (open, not yet diagnosed to the line):
+1. **Mislabel:** a notification Riyo itself removed is recorded as "Removed by App" (should be "Tidied from your
+   notifications by Riyo"). Every Riyo cancel path marks the key first (`clearedByRiyo` / `relayedByRiyo`), so the callback
+   was handled where that mark was not visible (the marks are per listener instance, not persisted). Decision 2 /
+   Invariant 8: a fact about the original must be true.
+2. **Possible over-tidy:** Riyo cleared from the shade the notification of an open request it still shows on Home
+   ("Asha · Open request"); the tidy contract says protected and uncertain items always stay. To confirm against
+   `tidyKeysFor` rules.
+
+E1–E5 and Decision 12 remain **FAIL (not validated)** in the exit audit.

@@ -278,3 +278,35 @@ four reasons. Status of each against later owner decisions:
 
 **Gate status: 2A production code NOT started.** Needed: answers to 1 (location), Freeze R2 and R3 values, confirmation of
 2 (naming), and, ideally, 3.
+
+---
+
+## 14. Owner decisions recorded (2026-10-04) and the final 2A decision table
+
+Parameter names: the **Freeze's R1/R2/R3** are authoritative. Owner policies use descriptive names: *source-derived
+evidence retention*, *statement lifetime rule*, *user-content retention*.
+
+| # | Item | Decision (owner, 2026-10-04) | 2A implementation consequence |
+|---|---|---|---|
+| D1 | Location | **Option A.** Phase 1 coarse location unchanged (not removed, not modified). Phase 2: no location reads, no PlaceStay collection, no location evidence; location **non-grantable** in the Phase 2 consent registry. Only the Freeze's manifest-level "no location permission" check is waived. | `PLACE_STAY` reserved in the type registry with no emitter; consent registry rejects location grants; negative tests: no Phase 2 class references `LocationManager`/location permission/`LifeSensors` location, no PlaceStay rows ever |
+| D2 | Freeze R2: coverage intervals | Inherit the retention ceiling of the source/evidence they describe; never outlive it because content-free. Source expiry/delete/revoke → dependent coverage and statements handled accordingly. | Each coverage interval carries its source class and expiry; `Retention` purges it with its source |
+| D3 | Freeze R3: queue / reconciliation | Completed work deleted immediately; retry/failure state bounded and kept only while operationally needed; reconciliation logs follow Phase 1's content-free rolling log, max 30 days; no permanent behavioural history. | Outbox row deleted in the same transaction as its result; bounded attempts and age, then dropped with a content-free log line; reconciliation lines go to the existing pilot log (30 days, size-capped) |
+| D4 | R naming | Freeze R1/R2/R3 authoritative | Docs and code use the Freeze names |
+| D5 | Freeze R1: windowed evidence; notification evidence and the weekly Mirror | **Option A.** Source-derived evidence retention: notification-derived evidence follows V4 notification-content retention (1/3/7/30 days). No new permanent hourly count class. An incomplete Mirror is acceptable (2C-1 uses only evidence still available, coverage shows the missing visibility, statements failing evidence/coverage are suppressed, missing ≠ zero). | `NotificationSummary` expiry = the newest contributing notification's content expiry; Fio from usage sessions ≤ 14 d, from usage days ≤ 180 d (2 d when history is off); `DigitalEventSummary` ≤ `event_ledger` 90 d |
+| D6 | Phone-check counts | Hourly counts allowed as aggregated Fio evidence; no durable per-check evidence | `AttentionWindow` carries check counts per 60-min window; no per-check rows |
+| D7 | C4 wording | Observational: "observed stretch without a phone check"; never peace, rest, recovery, calm. "Quiet digital time" may stay a future broader expression. | 2C-1 only; `QuietPeriod` evidence type keeps neutral payload fields (start, end, coverage) |
+| D8 | Parameter overrides | P6 full local 24-h day; P9 30 min; P10 3 weeks; template-specific thresholds | 2A uses P9 (QuietPeriod ≥ 30 min, only inside COVERED intervals) and P12 (60-min windows); the rest is 2C |
+| D9 | Scope | Build Phase 2A only. No 2B, 2C-1, 2C-2, Mio, 2D. Keep the architecture open for the full Master Plan and Mio. | Open domain/type registries; MIO reserved with no producer |
+| D10 | Gate | Record decisions, show the table, verify no conflict, then implement | This section |
+| — | Earlier answers still in force | Statement lifetime rule; user-content retention for confirmed Lio Moments; no identity; Trio ≠ Tio; LifeMoment = confirmed/user-created only; OD-F8 bridges OFF; P12 = 60 min; Phase 1 gates GREEN | As §11 |
+
+### Conflict check before implementation
+
+- Freeze 2A blockers: (1) Phase 1 gates GREEN; (2) P12 set; (3) R1 (D5), R2 (D2), R3 (D3) set; (4) OD-F8 set. **All
+  resolved.**
+- Location manifest check: waived by the owner (D1); every other location exit criterion kept.
+- R naming: resolved (D4). C4 wording: resolved (D7, 2C-1).
+- Remaining open owner items (OD-F2 past-Mirror persistence details, OD-F10 wording, OD-F13 validation, 2C-1 numbers) are
+  **2C-1 items and do not affect 2A**.
+
+**No unresolved semantic or product conflict remains for 2A. Implementation starts.**

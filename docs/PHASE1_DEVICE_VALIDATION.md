@@ -953,3 +953,16 @@ organisation words (TOI Money, PowerUp Money). Then re-run F6 and the History ch
   App APK SHA-256 `695854e85a3e760eba8b6c39a9733f15c1495d2dcd0b6904b03da79b181c65f4`, **identical** to the APK installed at
   13:35:16, so the phone runs exactly the gated build; no re-install needed.
 - Open hardening item (not exit-blocking): Robolectric UI tests race on shared settings when the machine is loaded.
+
+#### Session 24 — 0.37.3 on the OnePlus (gated build, SHA-256 `695854e8…`), 14:0x IST
+
+"Hide names on Home" back **off** (tester; stored `false`).
+
+| Check | Result | Observed |
+|---|---|---|
+| **F6** (re-run, brand chats) | **PASS** | Home: "5 people are waiting on you": Mahesh MSL Jio (WhatsApp Business), Airtel AP … Alumni Group, a masked number, Mahesh MSL Jio (Phone), R Shaik (Messages). No business account (TOI Money, Domino's Pizza India, The Economic Times all gone). Promotion probe result from earlier still holds |
+| **History titles** (decision 4) | **PASS** | History scrolled end to end (1,209 text lines): "Peak scrolling…", "Remo, see…", "Temperature change…", "Amazon Now", "Spotlight": 0 each. cult.fit rows show the app and the time only. With the switch off, real chat names and masked numbers still show (R Shaik 1, masked numbers 12, the Alumni group 6), as Decision 10 allows |
+| **G2 clean-up** | **Done** | "Testgee": 0 in People, 0 on Home; no moment card on Home |
+| Home vs Spio | Explained, not changed | Remaining difference is scope (threads across areas over two days vs distinct names today in Personal); awaiting product |
+
+Temporary text captures on the PC deleted.

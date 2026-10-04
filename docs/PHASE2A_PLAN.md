@@ -1,0 +1,165 @@
+# Riyo Phase 2A — Trustworthy Evidence: implementation plan (for owner review)
+
+Base: Phase 1 closed on **0.37.7** (versionCode 64, commit `cda62e0`). Authority: *Riyo Phase 2 — Final Engineering
+Handoff* (owner-ratified, 2026-10-04). Supporting outline: `Riyo_Phase_2_Logical_Sophisticated_Plan.docx` §4 (2A).
+**Not available to Engineering: "Phase 2 Engineering Freeze v1.0"** (see §10).
+
+No production code has been changed. Nothing in 2B, 2C-1, 2C-2 or 2D is planned here.
+
+---
+
+## 1. Current architecture map (Phase 1, 0.37.7)
+
+Single Android app, Kotlin + Compose, one SQLCipher-encrypted Room database (`riyo.db`, schema **v17**, 26 tables), sealed
+DataStore settings, no INTERNET permission, no accounts.
+
+| Phase 2 owner | What exists today | Where |
+|---|---|---|
+| **Dio** (digital world) | Notification capture (`RiyoNotificationListener`), ingest/classify/priority (`NotificationRepository`, `NotificationProcessor`, `EventExtractor`), event threads, relay, shade tidy, obligations, People/entity boundary (`Senders`, `EntityKind`), content-free ledger: `event_ledger` (kind/stage only), `source_days` (per app; per person hashed `h:`) | `service/`, `domain/engine/`, `data/repository/NotificationRepository`, `LedgerRepository` |
+| **Fio** (attention) | Usage-stats sessions and screen periods (`AndroidUsageSource`, `SessionBuilder`, `DailyAggregator`), `usage_sessions` (14 d), `usage_days`/`usage_app_days` (180 d; `measuredFrom`, `complete`), Srio habits/patterns/forecast, Flow Guard | `domain/behaviour/`, `data/repository/BehaviourRepository` |
+| **Lio** (real life) | Lio moments: *candidates* inferred from signals (incl. `LOCATION_DWELL`) that the user confirms into `lio_memories`; People and user-authored `life_moments` (birthdays, anniversaries) | `domain/lio/`, `domain/people/`, `data/repository/LioRepository`, `PeopleRepository` |
+| **Tio** (synthesis) | Nothing. (Phase 1 **Trio**, the life tree, is a different, existing world: `life_days`, snapshots, recognitions, its own `Provenance` enum) | `domain/life/` (Trio) |
+| **Riyo Core** | Encryption and key handling (`DatabaseStorage`, `Secrets`, `IdHash` salted HMAC), retention (`Retention`), Erase Everything (`EraseEverything`, deletes the database files), consent/permissions (`AccessReader`, `Access`, settings switches), liveness and blind periods (`liveness`, `blind_periods`), Attention Engine (`AttentionPlanner`, `PriorityEngine`, `ModePolicy`), content-free audit log (`files/pilot/health.log`) | `data/local/`, `service/`, `domain/engine/` |
+| **Shared Life Event Layer** | Nothing | — |
+| Durable background work | **None.** No WorkManager; `AlarmManager` only for the widget and summaries; work runs in listener callbacks and an app-scope collector (`observeAll().debounce → ledger.sync`) | `RiyoApplication`, `service/Outside` |
+
+## 2. Phase 1 components 2A will reuse (not redesign)
+
+- **Encrypted storage and migrations:** new tables live in the same SQLCipher database; one Room migration 17 → 18.
+- **`IdHash`** (device-local salted HMAC) to make **opaque, deterministic evidence IDs** without raw identifiers.
+- **Provenance:** the existing `Provenance { OBSERVED, INFERRED, CONFIRMED }` (`domain/life/TrioView.kt`) moves to a shared
+  model package and is reused; `CONFIRMED` gets a `sourceKind` (USER_CREATED / USER_CONFIRMED / USER_CORRECTED).
+- **Dio coverage inputs:** `liveness` + `blind_periods` (Phase 1 Decision 9) already say when notifications were unobserved.
+- **Fio coverage inputs:** Usage-access permission state, `usage_days.measuredFrom` / `complete`.
+- **Content-free Dio inputs:** `notifications` (counts per hour, surfaced vs held, never text), `event_ledger` (kind/stage).
+- **Entity boundary:** `Senders.kind` so no Dio evidence names a person (counts by app/Space only in 2A).
+- **Erase Everything:** deletes the database files, so new tables are erased by construction; its verification list is extended.
+- **Pattern for idempotent sync:** `LedgerRepository.sync` (merge, never shrink, locked) is the model for the evidence builders.
+
+## 3. Phase 2A implementation plan
+
+Goal (plan §4 exit criterion): **Riyo can ingest, link, invalidate and explain evidence without violating ownership,
+provenance or consent.** No user-visible Mirror, no statements, no templates.
+
+1. **Evidence envelope** (`core/evidence/Evidence.kt`): opaque `id` (HMAC of domain | type | source reference | window),
+   `domain` (DIO / FIO / LIO), `type`, `windowStart`/`windowEnd` (60-minute aligned for aggregates, P12; exact for
+   user-created moments), `provenance` + `sourceKind`, typed content-free `payload` (counts, durations), `ruleVersion`,
+   `version`, `supersedes`, `tombstone` (reason, at), `consentScope`, `createdAt`. Append-only: a change writes a new
+   version; nothing is updated in place.
+2. **Minimum vocabulary** (plan §4.3; to be confirmed against the Freeze):
+   - Dio: `NotificationSummary` (per hour × app/Space: received, surfaced, held; held quietly still counts as received);
+     `DigitalEvent` (from `event_ledger`, kind/stage only).
+   - Fio: `AttentionWindow` (per hour: foreground minutes, sessions); `PhoneCheck` (per hour: unlocks/short checks);
+     `QuietPeriod` (≥ 30 min, P9, with no qualifying interaction, **only inside COVERED hours**).
+   - Lio: `LifeMoment` from user-created/confirmed moments only. **No candidates, no `PlaceStay`, no location.**
+3. **Coverage** (`core/evidence/Coverage.kt`): per domain × source × 60-minute window, one of COVERED, NOT_OBSERVED,
+   NOT_PERMITTED, SOURCE_UNAVAILABLE, DELAYED, UNKNOWN, with reason and rule version. Never inferred as quiet. Lio
+   user-created content is not coverage-gated (OD-F14). **Precedence when several states apply is defined in the Freeze,
+   which Engineering does not have (§10).**
+4. **Links** (`evidence_links`): `DERIVED_FROM` only (statement → evidence). 2A builds the table, invariants and
+   invalidation propagation; no statements exist yet, so it is exercised by tests only.
+5. **Durable work** (`evidence_outbox`): a Room-backed queue (no new library). Domain changes enqueue idempotent work
+   items keyed by (domain, source, window); a single processor drains it on app start, after the existing ledger sync, and
+   from the listener's existing triggers; an item is acknowledged only after its evidence is committed (one transaction).
+   Survives process death; replay produces the same rows and IDs.
+6. **Invalidation and deletion propagation:** source deleted, retention removal, permission revoked, Delete history, Forget
+   → evidence version tombstoned; every `DERIVED_FROM` dependant marked unavailable (R2: a statement never outlives its
+   evidence). Erase Everything removes all of it.
+7. **Rebuild:** the layer can be dropped and rebuilt deterministically from the domain stores still retained
+   (`EvidenceRebuild`), and must equal the incrementally built layer (test).
+8. **Consent and bridges (OD-F8):** per-domain evidence collection follows the existing Phase 1 permissions/switches;
+   cross-domain bridges exist as a policy table, all OFF; nothing in 2A reads across domains.
+9. **Explain (debug only):** a developer-only Diagnostics view listing evidence counts, coverage per day and link states
+   (debug builds only, like today's Diagnostics), so the exit criterion "explain" is checkable on the device. No user UI.
+
+Exit gate for 2A (proposed): automated suite green; replay/process-death tests green; on the OnePlus, one week of real
+evidence built incrementally equals a full rebuild; coverage shows the phone's known OEM freeze gaps as NOT_OBSERVED
+(not quiet); revoking Usage access turns new Fio windows NOT_PERMITTED; Erase leaves no Phase 2 rows.
+
+## 4. Schema/storage changes (Room v17 → v18)
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `evidence_items` | Append-only, versioned evidence index | `id` (opaque), `version`, `domain`, `type`, `windowStart`, `windowEnd`, `provenance`, `sourceKind`, `payload` (content-free JSON), `ruleVersion`, `supersedes`, `tombstoneReason`, `tombstonedAt`, `consentScope`, `createdAt`; PK (`id`, `version`) |
+| `coverage_windows` | Coverage per domain × source × hour | `domain`, `source`, `hourStart`, `state`, `reason`, `ruleVersion`, `computedAt`; PK (`domain`, `source`, `hourStart`) |
+| `evidence_links` | `DERIVED_FROM` links | `fromId`, `fromVersion`, `toId`, `toVersion`, `type`, `ruleVersion`, `state` (LIVE / UNAVAILABLE), `createdAt` |
+| `evidence_outbox` | Durable, idempotent work queue | `workKey` (PK), `kind`, `enqueuedAt`, `attempts`, `lastError` (content-free) |
+| `bridge_policy` | OD-F8 bridges (all OFF) | `source`, `destination`, `purpose`, `consent`, `revokedAt` |
+
+No raw names, numbers, message text, amounts or counterparties in any of them. Settings: one sealed key for the evidence
+rule version.
+
+## 5. Migration plan
+
+- `MIGRATION_17_18`: create the five tables and indexes; no change to any Phase 1 table; no data copied.
+- First run after upgrade: the outbox is seeded with a rebuild of the retained window; the layer fills in the background.
+  Phase 1 behaviour is unchanged if the layer is empty or fails (domains keep working; evidence work defers).
+- Tests: `MigrationTest` chain v2 → v18 on real Room; 17 → 18 schema check; downgrade is not supported (as today).
+
+## 6. Tests
+
+- Envelope: deterministic opaque IDs (same input → same ID; no raw identifier recoverable); append-only versioning.
+- Each producer: Dio counts (held still received), Fio windows, QuietPeriod only in COVERED hours and ≥ 30 min, Lio only
+  user-created/confirmed, no candidates, no location.
+- Coverage: every state reachable from Phase 1 inputs; UNKNOWN / NOT_OBSERVED / NOT_PERMITTED / SOURCE_UNAVAILABLE never
+  produce QuietPeriod; DELAYED becomes final after late evidence.
+- Links: DERIVED_FROM only; tombstoned evidence makes dependants UNAVAILABLE.
+- Privacy: scan of every new table for raw names/numbers/text (like I4); Erase leaves zero Phase 2 rows.
+- Regression: the full Phase 1 suite (1021 tests) stays green.
+
+## 7. Failure and replay tests
+
+- Process death between "work dequeued" and "evidence committed" → the item is redone; no duplicates, same IDs.
+- Duplicate triggers (two listener bindings, as seen on the OnePlus) → idempotent.
+- Rebuild from scratch == incremental build (byte-equal rows, same IDs).
+- Late evidence after a window closed → DELAYED → re-derived deterministically.
+- Time zone change and day boundaries (local time; India has no DST, a DST zone is tested anyway).
+- Permission revoked mid-week → NOT_PERMITTED forward, existing evidence untouched until its retention.
+- Source row deleted by Phase 1 retention / Delete history → tombstone + link invalidation.
+- Database locked / storage error at startup (Phase 1 SD states) → evidence work defers, never runs on plaintext.
+
+## 8. Privacy and security
+
+No new permissions; no INTERNET; same encrypted database and key. Evidence is content-free (counts and durations by
+hour, app/Space, kind/stage); no sender, name, number, amount, counterparty or text. Opaque IDs via the device-local
+salted HMAC. Location is not read by any Phase 2 code. User-authored Lio text is referenced by ID, never analysed (OD-F6).
+Bridges off (OD-F8). Erase Everything covers all new tables. Diagnostics view is debug-only and content-free.
+
+## 9. Files/modules expected to change
+
+- New: `core/evidence/` (`Evidence`, `Coverage`, `Links`, `Outbox`, `EvidenceProcessor`, `EvidenceRebuild`),
+  `domain/evidence/` (`DioEvidence`, `FioEvidence`, `LioEvidence`, `CoverageRules`), `data/repository/EvidenceRepository`.
+- Changed: `data/local/Entities.kt`, `Daos.kt`, `RiyoDatabase.kt` (v18, migration); `RiyoApplication.kt` (start the
+  processor after the ledger sync); `data/repository/Retention.kt` (evidence retention, pending §10); `service/EraseEverything`
+  (verification list); `domain/life/TrioView.kt` (Provenance moved, re-exported); `ui/screens/DiagnosticsScreen.kt` (debug).
+- Tests: new `evidence/*` suites, `MigrationTest`, `StoragePrivacyTest` extensions.
+
+## 10. Conflicts and ambiguities (need owner answers)
+
+**Blocking for parts of 2A:**
+
+1. **The Phase 2 Engineering Freeze v1.0 is not available to Engineering.** The handoff defers to it for coverage
+   precedence and failure semantics, the original P1–P15 definitions, the 2A event vocabulary and the C1–C5 templates. I
+   found only the "Logical & Sophisticated Plan" (`Downloads`), whose 2A section differs from the handoff (8 provenance
+   values incl. OBSERVED_DERIVED / UNKNOWN; coverage includes CONTRADICTED but not COVERED). I follow the handoff where they
+   differ. **Needed:** the Freeze file, or the coverage precedence/failure rules and the 2A vocabulary stated directly.
+2. **Retention of evidence: R1 vs Contract V4.** R1 says evidence is kept "until user deletes/revokes applicable
+   retention"; Contract V4's retention table (still in force) limits the sources: usage sessions 14 days, usage days 180,
+   `event_ledger` 90, notification content ≤ 30, per-sender data no longer than content. 60-minute evidence aggregates are a
+   new data class. **Needed:** their retention class and period (e.g. "same as the source they come from" vs "kept until
+   the user deletes"), and whether past Mirrors may outlive the 14-day session data via the hourly aggregates.
+
+**Non-blocking (2A excludes the item until decided):**
+
+3. **Phase 1 already reads coarse location.** `ACCESS_COARSE_LOCATION` and Lio `LOCATION_DWELL` candidates exist (V4: "one
+   value only while enabled; replaced, never accumulated"). Phase 2 code will not read or index location. Whether the
+   Phase 1 behaviour stays is outside 2A; flagged because the handoff says "do not collect location".
+4. **Which Phase 1 records are a Phase 2 "LifeMoment"?** Lio memories (inferred candidate → user-confirmed: CONFIRMED with
+   INFERRED lineage) and People `life_moments` (user-authored birthdays/anniversaries). 2A will index confirmed Lio memories
+   only, as CONFIRMED / USER_CONFIRMED, and leave People moments out until decided.
+5. **"Identity" in Riyo Core.** The handoff lists identity; Phase 1 has no accounts and 2A adds none. Confirm 2A needs none.
+6. **Trio vs Tio.** Phase 1's Trio uses fields named `restMs`, `awayMs` and "focus stretches". Phase 2 forbids "rest" or
+   "focus" semantics for quiet time; 2A will not read Trio's fields as evidence. No change to Trio proposed.
+
+**No other conflicts found.** 2A as planned needs no product decision beyond items 1–2; I will not start implementation
+until the plan is accepted and items 1–2 are answered (or you tell me to implement the unaffected parts first).

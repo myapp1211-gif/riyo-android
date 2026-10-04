@@ -939,3 +939,17 @@ Other observations (no change): Settings → About says "Riyo 0.31.0" (stale ver
 **Pending fix (same decisions, smallest change):** (a) an app's title may stand in for a sender only in messaging,
 SMS/calling and email apps (the classifier's Personal packages plus its contextual packages); (b) "money" added to the
 organisation words (TOI Money, PowerUp Money). Then re-run F6 and the History check.
+
+#### Session 24 — 0.37.3 (versionCode 60): gate and install record
+
+- First full gate (tests, lint and APKs in one Gradle run): **failed**, 1 test (`AccessUiTest.homeLeftOpen_followsAccessLostAndRestored_withoutResume`,
+  the "access off" card not yet shown after a fixed 1.5 s step); lint did not run. The install command had been chained
+  after it and completed on the phone at 13:35:16 even though the command was stopped: **0.37.3 reached the phone before
+  a passing gate.** Recorded as a process slip.
+- The test passed 6 forced re-runs alone; it now waits (bounded, 5 s) for the card, like its neighbours.
+- Second full gate: 4 `RiyoUiTest` failures, two of them showing Home in the "Riyo is paused" state from the previous
+  test's setting (a test-setup race under load; none touch this change).
+- **Sequential gate (all unit tests, then lint and both APKs): 1009 tests, 21 skipped, 0 failures; lint 0 errors.**
+  App APK SHA-256 `695854e85a3e760eba8b6c39a9733f15c1495d2dcd0b6904b03da79b181c65f4`, **identical** to the APK installed at
+  13:35:16, so the phone runs exactly the gated build; no re-install needed.
+- Open hardening item (not exit-blocking): Robolectric UI tests race on shared settings when the machine is loaded.

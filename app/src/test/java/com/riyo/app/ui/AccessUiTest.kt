@@ -110,12 +110,15 @@ class AccessUiTest {
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(false)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        // Under the full suite's load the card can take longer than the fixed step (gate 0.37.3): wait for it, bounded.
+        runCatching { compose.waitUntil(5_000) { accessOffShown() } }
         assertTrue(allText().joinToString(" | "), accessOffShown())
         assertFalse(allText().any { Regex("(?i)nothing needs you").containsMatchIn(it) })
         // Restored: Android binds it again.
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        runCatching { compose.waitUntil(5_000) { !accessOffShown() } }
         assertFalse(allText().joinToString(" | "), accessOffShown())
     }
 
@@ -129,6 +132,7 @@ class AccessUiTest {
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")  // then the setting
         app.contentResolver.notifyChange(Settings.Secure.getUriFor("enabled_notification_listeners"), null)
         compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
+        runCatching { compose.waitUntil(5_000) { accessOffShown() } }
         assertTrue(allText().joinToString(" | "), accessOffShown())
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)             // reconnected first
         compose.mainClock.advanceTimeBy(500); compose.waitForIdle()

@@ -18,9 +18,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 object EvidenceTriggers {
     private const val NOW_MS = "CAST(strftime('%s','now') AS INTEGER) * 1000"
 
+    /**
+     * Queues the unit, or wakes it if it is already queued but only waiting for an unfinished window to end (attempts = 0):
+     * a new fact for a finished window must not wait for that. A unit backing off after a failure (attempts > 0) keeps its
+     * backoff.
+     */
     private fun enqueue(key: String, kind: String) =
         "INSERT INTO evidence_outbox(workKey, kind, enqueuedAt, attempts, nextAttemptAt, lastError) SELECT $key, '$kind', $NOW_MS, 0, 0, NULL " +
-            "WHERE NOT EXISTS (SELECT 1 FROM evidence_outbox WHERE workKey = $key);"
+            "WHERE NOT EXISTS (SELECT 1 FROM evidence_outbox WHERE workKey = $key); " +
+            "UPDATE evidence_outbox SET nextAttemptAt = 0 WHERE workKey = $key AND attempts = 0 AND nextAttemptAt > 0;"
 
     /** UTC-hour unit of a notification; the processor maps it onto the local-hour windows it overlaps. */
     private fun notifUnit(row: String) = "'dio:notif:' || ($row.postedAt / 3600000)"

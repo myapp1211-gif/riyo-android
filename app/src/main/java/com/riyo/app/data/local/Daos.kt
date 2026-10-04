@@ -69,6 +69,10 @@ interface NotificationDao {
     @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key AND removedFromShade = 0")
     suspend fun markShadeReaction(key: String, reaction: Int, at: Long): Int
 
+    /** The same, for the post that left and older ones only: a newer message under the same chat key stays. */
+    @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key AND removedFromShade = 0 AND postedAt <= :postTime")
+    suspend fun markShadeReactionUpTo(key: String, reaction: Int, at: Long, postTime: Long): Int
+
     /** The newest row with this key and content since [since] (a re-post of something already stored). */
     @Query("SELECT * FROM notifications WHERE sbnKey = :key AND contentHash = :hash AND postedAt >= :since ORDER BY postedAt DESC LIMIT 1")
     suspend fun latestByKeyAndHash(key: String, hash: Int, since: Long): NotificationEntity?

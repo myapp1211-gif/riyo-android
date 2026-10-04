@@ -1084,3 +1084,17 @@ Evidence is Android's event log (`notification_canceled` reason: 1 tap, 2 swipe,
 Observation (no change): R Shaik's 4:20 pm SMS, carried by the Messages relay removed after the app visit, kept no
 disposition and stays on Home. Contract D2.4 asks only that bundle entries leave the shade; the code comment says a
 Riyo-only app's items seen in the app leave Attention. Raised for review, not judged here.
+
+#### Session 24 — E2 on 0.37.6 (16:39 IST): FAIL → fix 0.37.7 (versionCode 64), CHECKED, NOT INSTALLED
+
+E2 on 0.37.6: SMS enqueued 16:39:36.416; the tester swiped the original 16:39:37.772 (reason 2); Riyo posted its Messages
+relay carrying it 16:39:37.813. History: "Messages · R Shaik · Message" with **no** disposition; Home kept it ("R Shaik ·
+2 new messages · 4:20–4:39 pm"). **FAIL**: the removal reached Riyo before the message was stored (`recordSourceRemoved`
+found no row of that post; Messages reuses one key per conversation, so older rows of the chat existed), so the swipe
+was lost and the relay re-delivered a dismissed message. Also observed: a tapped missed call → "Phone · R Shaik · Opened
+in App" (correct).
+
+Fix 0.37.7: a removal of a post not yet stored is kept (≤ 60 s) and applied when that same post (same `postTime`) is
+stored; removals mark only that post and older rows of the key (`markShadeReactionUpTo`); the relay skips anything that
+already left the shade (`leftShade`). Tests: `EarlyRemovalTest` (2). **Sequential check: 1021 tests, 21 skipped, 0
+failures; lint 0 errors.** APK SHA-256 `b77e98751b9662e27e554f3a0742187f29d115cc56cb1a5100231fd60286d810`.

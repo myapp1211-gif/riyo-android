@@ -189,7 +189,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         // Tapped, swiped, cleared in bulk, or cleared by its app once you saw the chat there. Snoozed
         // (Riyo's own holds come back), timed out, uninstalled...: says nothing about you, ignored.
         val seen = com.riyo.app.domain.engine.SourceRemoval.observe(reason) ?: return
-        scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, seen) } }
+        scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, seen, removed.postTime) } }
     }
 
     override fun onDestroy() {
@@ -219,6 +219,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         val (n, decision) = repo.relayDecision(id, sbn.notification?.category, sbn.isOngoing, poster.canNotify(), poster::limits) ?: return false
         PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
         if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) return false
+        // You already tapped, swiped or cleared it (it can happen before Riyo got here): never deliver it again.
+        if (repo.leftShade(sbn.key)) { PilotLog.event("relay_skipped", "left_shade"); return false }
         sbn.notification.contentIntent?.let { ActiveNotificationCache.retain(sbn.key, it) }
         val marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
         val posted = runCatching { poster.deliver(n, decision.kind) }.getOrDefault(false)

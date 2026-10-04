@@ -105,6 +105,13 @@ class NotificationRepository(
 ) {
     private val dao = db.notifications()
     private val ruleDao = db.rules()
+
+    /** A removal that arrived before its post was stored, by key ([recordSourceRemoved], applied in [ingest]). */
+    private class EarlyRemoval(val reaction: ShadeReaction, val postTime: Long, val at: Long)
+    private val earlyRemovals = java.util.concurrent.ConcurrentHashMap<String, EarlyRemoval>()
+
+    /** This key's newest stored row already left the shade (tapped, swiped, cleared): Riyo must not relay it. */
+    suspend fun leftShade(key: String): Boolean = dao.latestByKey(key)?.removedFromShade == true
     private val behaviorDao = db.behavior()
     private val correctionDao = db.corrections()
     private val statsDao = db.stats()
@@ -230,6 +237,9 @@ class NotificationRepository(
         linkInstance(id)
         if (!raw.isDemo && LearningBoundary.allows(raw.packageName, raw.appName, raw.title, raw.text)) bumpBehavior(raw.packageName, raw.sender, raw.appName, raw.conversation?.takeIf { it.isGroup }?.behaviorKey) { copy(posted = posted + 1) }
         count(raw) { incCaptured(it) }
+        // The user already took this very post out of the shade before Riyo stored it: record that now.
+        earlyRemovals.remove(raw.key)?.takeIf { it.postTime == raw.postedAt && System.currentTimeMillis() - it.at <= EARLY_REMOVAL_MS }
+            ?.let { recordSourceRemoved(raw.key, it.reaction, raw.postedAt) }
         return IngestResult(id, processed.priority.level)
     }
 
@@ -307,10 +317,21 @@ class NotificationRepository(
      * Every row of it still in the shade gets the disposition (a chat's earlier messages share its key). Contract v4
      * Decision 2: the stored state is never touched, and only a tap teaches (+0.5 relevance, opened +1).
      */
-    suspend fun recordSourceRemoved(key: String, reaction: ShadeReaction) {
+    suspend fun recordSourceRemoved(key: String, reaction: ShadeReaction, postTime: Long? = null) {
         if (reaction == ShadeReaction.NONE) return
-        val entity = dao.latestByKey(key) ?: return
-        val changed = dao.markShadeReaction(key, reaction.ordinal, System.currentTimeMillis())
+        // Session 24 on the OnePlus: an SMS swiped 1.4 s after it arrived reached Riyo before Riyo had stored it, so the
+        // swipe was lost and the relay re-delivered it. Such a removal waits for that same post to be stored ([ingest]).
+        // A chat reuses one key per conversation, so "not stored yet" means: no row of this key as new as the removed post.
+        fun current(e: NotificationEntity?) = e?.takeIf { postTime == null || it.postedAt >= postTime }
+        val entity = current(dao.latestByKey(key)) ?: run {
+            if (postTime == null) return
+            earlyRemovals[key] = EarlyRemoval(reaction, postTime, System.currentTimeMillis())
+            val stored = current(dao.latestByKey(key)) ?: return           // stored meanwhile: apply it here instead
+            earlyRemovals.remove(key)
+            stored
+        }
+        val now = System.currentTimeMillis()
+        val changed = if (postTime != null) dao.markShadeReactionUpTo(key, reaction.ordinal, now, postTime) else dao.markShadeReaction(key, reaction.ordinal, now)
         if (changed == 0 || entity.isDemo || !SourceRemoval.teaches(reaction)) return
         if (entity.learnable()) bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
             copy(opened = opened + 1)
@@ -1216,6 +1237,8 @@ class NotificationRepository(
         const val DAY = 24 * HOUR
         /** A re-post with the same key and content within this long is the same item. */
         const val REPOST_WINDOW = 6 * HOUR
+        /** How long a removal may wait for its post to be stored. */
+        const val EARLY_REMOVAL_MS = 60_000L
         const val RELAY_NONE = 0
         const val RELAY_POSTED = 1
         const val RELAY_REMOVED = 2

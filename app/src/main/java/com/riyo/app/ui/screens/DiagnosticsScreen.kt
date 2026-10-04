@@ -146,6 +146,12 @@ fun DiagnosticsScreen(nav: Nav) {
         ev?.let { e ->
             item { SectionLabel("Evidence layer (Phase 2A, counts only)", Modifier.padding(start = 4.dp)) }
             item { Metrics(*(e.counts.map { (t, n) -> t.name to n } + ("Queued work" to e.pending) + e.links.map { (s, n) -> "Links $s" to n }).toTypedArray()) }
+            if (e.queue.isNotEmpty()) item {
+                RiyoCard {
+                    Text("Queued work by kind", style = MaterialTheme.typography.titleSmall)
+                    e.queue.forEach { q -> Text("${q.kind} · ${q.n} · attempts ${q.maxAttempts}" + (q.lastError?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
             e.coverageByDay.forEach { (domain, days) ->
                 if (days.isNotEmpty()) item {
                     RiyoCard {

@@ -122,6 +122,13 @@ interface EvidenceDao {
     @Query("UPDATE evidence_outbox SET attempts = attempts + 1, nextAttemptAt = :next, lastError = :error WHERE workKey = :key")
     suspend fun retryLater(key: String, next: Long, error: String)
 
+    /** Not a failure: attempts are unchanged. */
+    @Query("UPDATE evidence_outbox SET nextAttemptAt = :at WHERE workKey = :key")
+    suspend fun deferUntil(key: String, at: Long)
+
+    @Query("SELECT kind, COUNT(*) AS n, MAX(attempts) AS maxAttempts, MAX(lastError) AS lastError FROM evidence_outbox GROUP BY kind")
+    suspend fun queueByKind(): List<QueueRow>
+
     @Query("DELETE FROM evidence_outbox WHERE attempts >= :maxAttempts OR enqueuedAt < :before")
     suspend fun dropStale(maxAttempts: Int, before: Long): Int
 
@@ -161,6 +168,8 @@ interface EvidenceDao {
 }
 
 data class StateCount(val state: String, val n: Int)
+/** [lastError] is an exception class name only. */
+data class QueueRow(val kind: String, val n: Int, val maxAttempts: Int, val lastError: String?)
 data class NotificationFactRow(val packageName: String, val postedAt: Long, val priorityLevel: String)
 data class LedgerFactRow(val id: Long, val kind: String, val stage: String, val packageName: String, val startedAt: Long, val updatedAt: Long, val updates: Int, val done: Boolean)
 data class UsageFactRow(val start: Long, val end: Long, val kind: String)

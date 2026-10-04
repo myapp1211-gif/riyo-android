@@ -51,6 +51,8 @@ class RiyoNotificationListener : NotificationListenerService() {
     private fun heartbeat() = scope.launch {
         while (true) {
             evidence()
+            // Phase 2A: queued evidence work (and units deferred to a window's end) never waits for the next notification.
+            if (container.storageProblem == null) runCatching { container.evidence.processDue() }
             kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.HEARTBEAT_MS)
         }
     }

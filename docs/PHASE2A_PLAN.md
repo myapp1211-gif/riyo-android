@@ -359,3 +359,19 @@ source's ceiling. Diagnostics (debug builds only) show counts, coverage per day 
 **Still to do for the 2A exit:** real-device validation (install on "install" only). That covers the migration on the
 real encrypted database; the triggers firing under real traffic; Diagnostics counts; process death (force-stop) with
 queued work; revoking and restoring Usage access; and Phase 1 behaviour unchanged. Erase is tested on the emulator only.
+
+### Device findings on 0.38.0 (OnePlus 13R, 2026-10-04) and owner decision D11
+
+- Install over 0.37.7 kept all data. Migration 17 → 18 ran on the real encrypted database, and the first reconcile built
+  1208 records. Diagnostics: NOTIFICATION_SUMMARY 1185, DIGITAL_EVENT_SUMMARY 23, ATTENTION_WINDOW 263, QUIET_PERIOD 54,
+  LIFE_MOMENT 0, PLACE_STAY 0. Fio observed for every full day; Dio observed from the first 2A run only (as designed).
+- Force-stop (about 2½ min): no crash, the listener reconnected, and the restart reconcile found no drift.
+- **Defect found and fixed in 0.38.1:** notification work for the current hour was deleted before its window finished,
+  so new notifications reached the layer only at the next app start. Work now stays queued until the earliest
+  unfinished window it covers ends (IST windows straddle UTC hours). The listener's 5-minute heartbeat also drains the
+  queue, and Diagnostics shows the queue by kind with attempts and error class.
+  Test: `currentHourWork_staysQueuedUntilItsWindowEnds_thenPublishes`.
+- **D11 (owner, 2026-10-04): option A.** Dio coverage follows Phase 1's existing liveness rule (Contract V4
+  Decision 9). An interruption is recorded as NOT_OBSERVED only when Phase 1 records a blind period, that is, more
+  than 5 minutes without a sign of life. Shorter interruptions stay COVERED. Phase 1 re-captures what is still in the
+  shade on reconnect. No 2A-only gap rule.

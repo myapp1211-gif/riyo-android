@@ -83,6 +83,24 @@ class EvidenceRepositoryTest {
         assertEquals("received=1;surfaced=1;keptQuiet=0".split(';').toSet(), s.summary.split(';').toSet().let { it })
     }
 
+    /** Device finding (0.38.0): work for the current hour was deleted before its window finished, so it never published. */
+    @Test fun currentHourWork_staysQueuedUntilItsWindowEnds_thenPublishes() = runBlocking {
+        notifications().ingest(raw("k1", 0))
+        val l = layer()
+        l.processDue(now)
+        val window = EvidenceProducers.windowOf(now, zone)
+        assertEquals("nothing published for an unfinished window", 0, l.readActive(EvidenceType.NOTIFICATION_SUMMARY, window.start, window.end).size)
+        assertEquals("but the work is kept, not dropped", 1, db.evidence().pending())
+        assertEquals("deferral is not a failure", 0, db.evidence().due(Long.MAX_VALUE, 10).single().attempts)
+        l.processDue(window.end + 1)
+        assertEquals(1, l.readActive(EvidenceType.NOTIFICATION_SUMMARY, window.start, window.end).size)
+        l.processDue(window.end + HOUR + 1)                                     // the unit's UTC hour may also touch the next local window
+        assertEquals(0, db.evidence().pending())
+        val incremental = db.evidence().active().map { "${it.id}|${it.fingerprint}" }.sorted()
+        l.rebuild(window.end + 1)
+        assertEquals("incremental == rebuild once the window is finished", incremental, db.evidence().active().filter { it.type == EvidenceType.NOTIFICATION_SUMMARY.name }.map { "${it.id}|${it.fingerprint}" }.sorted())
+    }
+
     @Test fun aSecondWriteToAQueuedUnit_neverFailsThePhase1Write() = runBlocking {
         val repo = notifications()
         repo.ingest(raw("k1", 90)); repo.ingest(raw("k2", 89))                   // same hour unit, still queued

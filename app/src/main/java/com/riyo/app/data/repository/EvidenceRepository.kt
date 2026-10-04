@@ -224,9 +224,14 @@ class EvidenceRepository(
         var done = 0
         for (w in dao.due(now, limit)) {
             try {
-                db.withTransaction { handle(w, now); dao.done(w.workKey) }
+                db.withTransaction {
+                    // A unit that still covers an unfinished window stays queued until that window ends (never dropped early).
+                    val rerunAt = handle(w, now)
+                    if (rerunAt != null) dao.deferUntil(w.workKey, rerunAt) else dao.done(w.workKey)
+                }
                 done++
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t               // the transaction rolled back; not a failure
                 val next = now + (60_000L shl w.attempts.coerceAtMost(6))
                 dao.retryLater(w.workKey, next, t.javaClass.simpleName)                  // class name only, never data
             }
@@ -236,17 +241,20 @@ class EvidenceRepository(
         done
     }
 
-    private suspend fun handle(w: EvidenceOutboxEntity, now: Long) {
+    /** Handles one unit. Returns when to run it again (a window it covers has not finished yet), or null when it is done. */
+    private suspend fun handle(w: EvidenceOutboxEntity, now: Long): Long? {
         val z = zone()
         val days = retentionDays()
         val cutoff = now - days * DAY
         when (w.kind) {
             "DIO_NOTIF" -> {
                 val utcHour = w.workKey.substringAfterLast(':').toLong()
-                EvidenceProducers.windowsBetween(utcHour * HOUR_MS, (utcHour + 1) * HOUR_MS, z).filter { it.start >= cutoff && it.end <= now }.forEach { win ->
+                val windows = EvidenceProducers.windowsBetween(utcHour * HOUR_MS, (utcHour + 1) * HOUR_MS, z).filter { it.start >= cutoff }
+                windows.filter { it.end <= now }.forEach { win ->
                     val facts = dao.notificationFacts(win.start, win.end).map { it.toFact() }
                     replaceUnit(EvidenceType.NOTIFICATION_SUMMARY, win.start, win.end, EvidenceProducers.notificationSummaries(facts, z, days, now), now)
                 }
+                return windows.filter { it.end > now }.minOfOrNull { it.end }          // the earliest: IST windows straddle UTC hours
             }
             "DIO_LEDGER" -> rebuildLedger(now)
             "FIO_USAGE", "COVERAGE" -> { val cov = refreshCoverage(now); rebuildFio(cov, now) }
@@ -259,6 +267,7 @@ class EvidenceRepository(
             }
             else -> Unit                                                                   // unknown work from a newer version: dropped
         }
+        return null
     }
 
     private suspend fun rebuildLedger(now: Long): Reconciliation =
@@ -350,6 +359,7 @@ class EvidenceRepository(
         val pending: Int,
         val coverageByDay: Map<Domain, List<Pair<java.time.LocalDate, Map<String, Long>>>>,
         val links: Map<String, Int>,
+        val queue: List<com.riyo.app.data.local.QueueRow> = emptyList(),
     )
 
     suspend fun diagnostics(now: Long = System.currentTimeMillis(), days: Int = 7): Diagnostics {
@@ -368,6 +378,7 @@ class EvidenceRepository(
                 }.filter { it.second.isNotEmpty() }
             },
             links = dao.linkStates().associate { it.state to it.n },
+            queue = dao.queueByKind(),
         )
     }
 

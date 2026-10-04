@@ -766,3 +766,18 @@ not exit-blocking: real battery Doze, relay death between post and confirm on th
   just a cosmetic issue. Needs `adb shell date`, the auto-time setting and logcat; the phone dropped off USB at the time.
 - **OD-1 (observation only, not a verdict):** "PhonePe · Card payment · Wed" is in NEXT on Sunday (T-3, final days),
   which matches the decided window. No "Also in …" was visible in the collapsed row; PD-4 is not judged from this.
+
+#### Session 24 — header clock finding, diagnosed on the OnePlus (10:33–10:49 IST)
+
+- Phone clock correct: `date` 10:33:06 IST, same as the PC; `auto_time` 1, `auto_time_zone` 1, zone Asia/Kolkata;
+  `dumpsys alarm` "Num time change events: 0". **Cause (1), a clock jump, is ruled out.** The earlier note's guess that
+  3:15 am was the real time was wrong: the Riyo process started 03:13:25 (the 0.37.0 install) and the header kept
+  its first minute-tick value. The 10:02–10:24 paused notice is therefore consistent with a real OxygenOS freeze.
+- Open in the foreground: the header was right on opening (10:36) and advanced every minute (12 samples, 15 s apart).
+  It trails the real minute by up to 60 s because the ticker counts 60 s from when it starts, not from the minute.
+- **Reproduced:** Riyo on Home, phone locked 10:40:57 to about 10:46:45 (frozen while locked). First sample after
+  unlock, 10:46:50: header **"10:40 am"**; next sample, 10:46:57: "10:46 am"; correct after that (18 samples).
+- **Verdict: transient stale time after unfreeze, a few seconds (≤ 7 s observed).** For those seconds Home shows the
+  lock-time clock, and anything computed from Home's `now` (NOW/NEXT, "Longest …") uses it too. The morning screenshot
+  was taken inside this window. Severity low; it is a code fix (re-read the clock when Home comes back to the screen),
+  pending approval. Not judged exit-blocking here; that is a product call.

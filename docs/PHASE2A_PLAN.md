@@ -218,3 +218,63 @@ stores):** either (a) Dio Mirror evidence inherits notification-content retentio
 unless told otherwise.
 
 **Status:** still waiting for the Freeze v1.0 file before production code (owner gate, §11).
+
+---
+
+## 13. Freeze v1.0 received (2026-10-04): comparison and gate check
+
+The Freeze was received in chat (not yet as a file in the repository). Its own verdict: **2A not ready to freeze**, for
+four reasons. Status of each against later owner decisions:
+
+| Freeze 2A blocker | Status |
+|---|---|
+| (1) Phase 1 F4 (unobserved-interval recording) and encryption/migration gates GREEN | **Resolved:** Phase 1 closed on 0.37.7; Decision 9 (B1–B5) and Decision 7 (A1–A6, gate A 9/9) PASS in `PHASE1_EXIT_AUDIT.md` |
+| (2) P12 evidence window granularity | **Resolved:** owner P12 = 60 minutes (divides the hour) |
+| (3) Retention R1–R3 for the new classes | **Partly resolved.** Freeze R1 (windowed evidence) = owner answer: inherits its source's V4 ceiling. **Freeze R2 (coverage intervals) and R3 (replay queue, reconciliation logs) have no owner value.** |
+| (4) OD-F8 bridge defaults | **Resolved:** owner OD-F8 = all bridges OFF by default |
+
+### Conflicts with owner answers (stop and surface)
+
+1. **Location.** Freeze §11 "Location: non-grantable in Phase 2" and §26 2A exit "**Manifest check: no location
+   permission**". Phase 1 (closed) ships `ACCESS_COARSE_LOCATION` (Lio `LOCATION_DWELL`, one value while enabled, per V4).
+   Owner answer 3: "Do not modify existing Phase 1 location behaviour." The 2A exit cannot pass both. **Owner choice:**
+   (a) waive the manifest part of the 2A exit for Phase 1's existing permission, keeping the other location exits (no
+   PlaceStay emitter, no Phase 2 code reads location, location non-grantable in the Phase 2 consent registry, negative
+   tests); or (b) remove Phase 1's location use (a Phase 1 change the owner has ruled out so far).
+2. **Naming collision R1–R3.** The Handoff's R1–R3 (evidence / derived statements / user content) are not the Freeze's
+   R1–R3 (windowed evidence / coverage intervals / replay queue and logs). Engineering reads them as: Handoff R1 + owner
+   answer → Freeze R1; Handoff R2 → Freeze §12 statement rule; Handoff R3 → Freeze §12 user content. **Owner to confirm.**
+
+### Still open from §12 (carried)
+
+3. Dio Mirror evidence vs the 7-day content ceiling: (a) inherit and disclose gaps, or (b) a new content-free hourly
+   count class (OD-F2 "daily aggregates kept longer" is the Freeze's form of the same question). Default (a).
+
+### Resolved by the Freeze
+
+- **Hourly check counts:** §13 Fio `AttentionWindow` = "aggregated counts"; "No durable per-check evidence." → counts per
+  window are allowed; no per-check rows.
+- **Coverage:** intervals per domain and source (§10); CONTRADICTED is a link state; precedence as the Master Plan.
+- **Evidence record fields (§13)** replace the plan's envelope: id, schema version, domain, type (closed registry),
+  subject ref, time (interval/instant + offset), `observed_at`, observation confidence, provenance + `source_kind`, basis
+  references, lifecycle state, consent scope, sensitivity class, content reference with expiry, redacted summary,
+  supersedes, tombstoned. Aggregates OBSERVED; comparisons INFERRED, confidence cap MEDIUM.
+- **Outbox (§28.2):** "a fact and its intent to publish become durable together": the outbox row is written in the same
+  transaction as the Phase 1 domain write (additive change to Phase 1 write paths: ingest, usage collection, Lio confirm).
+- **Reconciliation (§28.6):** on start and after upgrade, drift between domain stores and the layer is detected and
+  repaired. **Erase (§30):** resumable if interrupted (Phase 1 Erase to be checked for resumability).
+
+### Later owner decisions that override the Freeze (recorded; all 2C-1, none blocks 2A)
+
+| Freeze | Later owner decision |
+|---|---|
+| P6 "Mirror hours", user-editable (illustrative 07:00–22:00) | P6: full 24-hour local day |
+| P9 "minimum observed stretch reported (C4)", illustrative 60 min | P9: 30 minutes |
+| C4 wording "observed stretch, never quiet" | Master Plan §18/§31: "quiet digital time" allowed. **Wording conflict for OD-F10**, to settle before 2C-1 |
+| P2–P5, P14 single values | Template-specific (owner); numbers still to be set before 2C-1 |
+| P10 illustrative 6 weeks | 3 weeks minimum (2C-2) |
+| OD-F1, OD-F6, OD-F8, OD-F9, OD-F11, OD-F12, OD-F13, OD-F14 | Decided by the owner in the Handoff |
+| 2C-3, 2C-4, 2E (Master Plan) | Not in the Freeze; future gates only |
+
+**Gate status: 2A production code NOT started.** Needed: answers to 1 (location), Freeze R2 and R3 values, confirmation of
+2 (naming), and, ideally, 3.

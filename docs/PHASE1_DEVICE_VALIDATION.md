@@ -1002,3 +1002,11 @@ ledger sync a stored per-person row for a recomputed day that the entity boundar
 errors.** APK SHA-256 `9a912788788a42862ba8e2b7a0a38aca4992d54a17c870c56df7a6d6da047aec`. Known limit: a brand whose
 name reads as a person's ("Peter England") is excluded only if its messages read as promotional or automated; to be
 confirmed on the phone.
+
+#### Session 24 — 0.37.5 on the OnePlus (installed after its passing check, APK `9a912788…`)
+
+| Check | Result | Observed |
+|---|---|---|
+| People suggestions (decision 6) | **PASS** | After start-up re-derivation: People suggests only "You hear from R Shaik often · On 4 of the last 30 days, in WhatsApp Business". CP-PTRENG-P 0, Peter England 0, Snapchat 0, Domino's 0, Truecaller not offered as a person |
+| About version (decision 4) | **PASS** | Riyo Centre → Settings → About: "Riyo 0.37.5" (installed 0.37.5 / 62) |
+| "Later" button (decision 5) | NOT RUN | needs a moment card on Home; awaiting the tester's permission for a temporary test moment. Cosmetic, not exit-blocking (decision 5) |

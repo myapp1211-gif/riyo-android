@@ -413,3 +413,13 @@ queued work; revoking and restoring Usage access; and Phase 1 behaviour unchange
 - The remaining 2A item (normal-use soak; counts-only logs and Diagnostics) is scheduled for the morning of
   2026-10-05. A 2A defect found then is fixed in the shared layer before 2B builds on it.
 - 2C-1, 2C-2, Mio and 2D stay not started.
+
+### 0.38.4 (2026-10-04 night): defect found by the gate, fixed on main
+
+The 2B-lite gate hit a time-of-day-dependent failure in a 2A test (`replayIsIdempotent_…`). A unit deferred until its
+unfinished window ends was not woken by a new write for the same unit (the trigger's `WHERE NOT EXISTS` skipped it), so
+the finished window's update could wait up to about an hour. It was eventually consistent; nothing was lost or wrong.
+Fix: the trigger also resets `nextAttemptAt` for a queued unit with `attempts = 0` (waiting, not failing). A unit backing
+off after a failure keeps its backoff. Test: `aNewWrite_wakesAUnitWaitingForItsWindow_butNeverOneBackingOff`.
+Gate: 1053 tests, 0 failures. **Install held until after the 2026-10-05 08:30 soak** (installing would restart Riyo
+mid-soak; the defect causes delay only).

@@ -101,6 +101,21 @@ class EvidenceRepositoryTest {
         assertEquals("incremental == rebuild once the window is finished", incremental, db.evidence().active().filter { it.type == EvidenceType.NOTIFICATION_SUMMARY.name }.map { "${it.id}|${it.fingerprint}" }.sorted())
     }
 
+    /** Found by the gate (time-of-day dependent): a new fact must wake a unit that only waits for its window to end. */
+    @Test fun aNewWrite_wakesAUnitWaitingForItsWindow_butNeverOneBackingOff() = runBlocking {
+        val repo = notifications()
+        repo.ingest(raw("k1", 30))
+        val key = "dio:notif:${(now - 30 * 60_000L) / HOUR}"
+        db.evidence().deferUntil(key, now + HOUR)                                // waiting for an unfinished window
+        assertTrue(db.evidence().due(now, 10).isEmpty())
+        repo.ingest(raw("k2", 30))                                               // a new fact for the same unit
+        assertEquals("woken", listOf(key), db.evidence().due(now, 10).map { it.workKey })
+        db.evidence().retryLater(key, now + HOUR, "SyntheticFailure")            // now it is backing off after a failure
+        repo.ingest(raw("k3", 30))
+        assertTrue("a failing unit keeps its backoff", db.evidence().due(now, 10).isEmpty())
+        assertEquals(1, db.evidence().pending())
+    }
+
     @Test fun aSecondWriteToAQueuedUnit_neverFailsThePhase1Write() = runBlocking {
         val repo = notifications()
         repo.ingest(raw("k1", 90)); repo.ingest(raw("k2", 89))                   // same hour unit, still queued

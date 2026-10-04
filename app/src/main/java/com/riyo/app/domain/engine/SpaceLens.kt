@@ -115,14 +115,12 @@ object SpaceLenses {
     ): String? {
         val firstLive = live.firstOrNull { !it.done }?.let { "${it.title} · ${it.stage.label}" + if (live.count { e -> !e.done } > 1) " · +${live.count { e -> !e.done } - 1} more" else "" }
         val firstUp = up.firstOrNull()?.let { "${it.label} · ${it.whenLine}" }
-        // Same people as Home's "waiting on you": no business or automated accounts (product decision 2026-10-04).
-        val waiting = today.filter { AttentionPlanner.isOpen(it, now) && Senders.isPersonOrGroup(it) && it.event?.type?.isFinancial != true }
-        val people = waiting.mapNotNull { (it.conversation?.name ?: it.sender)?.lowercase() }.toSet().size
-        fun peopleLine(): String? = if (people == 0) null else {
-            val oldest = waiting.minOf { it.postedAt }
-            val h = (now - oldest) / HOUR
-            "${plural(people, "person", "people")} waiting on you" + if (h >= 1) " · oldest ${h} h" else ""
-        }
+        // Spio's own scope (docs/PEOPLE_COUNTS.md): distinct people and groups with an open chat in this area in the last
+        // 24 h, quiet ones included. Home's "waiting on you" is narrower (what Riyo surfaced) and wider (all areas, two
+        // days), so the two numbers differ by design; Spio says what it counts instead of reusing Home's words.
+        val open = today.filter { AttentionPlanner.isOpen(it, now) && Senders.isPersonOrGroup(it) && it.event?.type?.isFinancial != true }
+        val people = open.mapNotNull { (it.conversation?.name ?: it.sender)?.lowercase() }.toSet().size
+        fun peopleLine(): String? = if (people == 0) null else "${plural(people, "person", "people")} in open chats · last 24 h"
         return when (space) {
             Category.FINANCE -> firstUp
                 ?: today.count { it.event?.type == EventType.SUSPICIOUS || it.event?.type == EventType.PAYMENT_FAILED }.takeIf { it > 0 }?.let { plural(it, "alert to check", "alerts to check") }

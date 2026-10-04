@@ -102,6 +102,8 @@ object LifeMoments {
         return sourceDays.filter { it.isPerson && it.day >= since && it.received > 0 }
             .groupBy { it.label.trim() }
             .filter { (label, _) -> label.length >= 2 && label.count { it.isDigit() } < 4 && label.lowercase() !in known && !label.contains('•') && !label.contains('*') }
+            // Rows stored before the entity boundary: an app, a brand or an app's title is never offered as a person.
+            .filter { (label, rows) -> com.riyo.app.domain.engine.Senders.labelCanBePerson(label, rows.first().appName, rows.first().packageName) }
             .map { (label, rows) -> PersonCandidate("person:" + key(salt, label.lowercase()), label, rows.map { it.day }.distinct().size, rows.first().appName) }
             .filter { it.days >= minDays && it.key !in declined }
             .sortedByDescending { it.days }

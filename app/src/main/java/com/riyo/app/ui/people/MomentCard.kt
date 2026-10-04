@@ -147,7 +147,12 @@ fun LifeMomentCard(v: MomentView, onCall: () -> Unit, onMessage: () -> Unit, onP
             Spacer(Modifier.height(10.dp))
             Text(v.prompt, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Session 24 (OnePlus): four pills don't fit one line; they flow to a second line instead of wrapping "Later".
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (v.person != null) MomentPill("Call", accent, ink, onCall)
                 if (v.person != null && v.tone != MomentTone.REMEMBER) MomentPill("Message", accent, ink, onMessage)
                 if (v.tone != MomentTone.REMEMBER) MomentPill("Plan", accent, ink, onPlan)
@@ -162,6 +167,6 @@ fun MomentPill(text: String, accent: Color?, ink: Color, onClick: () -> Unit) {
     Box(Modifier.clip(CircleShape)
         .background(accent?.copy(alpha = 0.22f) ?: Color.Transparent)
         .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = ink)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, softWrap = false)
     }
 }

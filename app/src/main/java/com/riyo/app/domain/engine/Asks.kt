@@ -59,7 +59,8 @@ object OpenAsks {
 
     fun of(items: List<RiyoNotification>, now: Long, max: Int = 6): List<Ask> =
         items.asSequence()
-            .filter { it.conversation?.kind == ConversationKind.DIRECT && it.event?.type?.isFinancial != true }
+            // "People asked you for something": a human direct chat only (entity boundary, product decision 2026-10-04).
+            .filter { it.conversation?.kind == ConversationKind.DIRECT && it.event?.type?.isFinancial != true && Senders.kind(it) == EntityKind.HUMAN }
             .filter { it.state == AttentionState.OPEN && now - it.postedAt in 0..WEEK }
             .filter { AskDetector.isAsk(it.text) }
             .groupBy { ThreadResolver.threadId(it) }

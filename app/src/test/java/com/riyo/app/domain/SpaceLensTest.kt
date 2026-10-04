@@ -37,11 +37,12 @@ class SpaceLensTest {
         assertFalse(l.lens!!.contains("12"))
     }
 
+    // Spio says what it counts (open chats, last 24 h); "waiting on you" is Home's term (docs/PEOPLE_COUNTS.md).
     @Test fun personalSaysWhoIsWaitingWithoutNames() {
         val a = note(level = PriorityLevel.IMPORTANT, space = Category.PERSONAL, title = "Asha", sender = "Asha", app = "WhatsApp", pkg = "com.whatsapp", minutesAgo = 150)
         val b = note(level = PriorityLevel.IMPORTANT, space = Category.PERSONAL, title = "Ravi", sender = "Ravi", app = "WhatsApp", pkg = "com.whatsapp", minutesAgo = 20)
         val l = lenses(listOf(a, b)).getValue(Category.PERSONAL.name)
-        assertEquals("2 people waiting on you · oldest 2 h", l.lens)
+        assertEquals("2 people in open chats · last 24 h", l.lens)
         assertFalse(l.lens!!.contains("Asha"))
     }
 

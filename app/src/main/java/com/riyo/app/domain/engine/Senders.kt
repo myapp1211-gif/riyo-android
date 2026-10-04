@@ -63,9 +63,42 @@ object Senders {
         return ORGANISATION.containsMatchIn(c.name) || AUTOMATED.containsMatchIn(n.title + "\n" + n.text) || Reason.PROMOTIONAL in n.reasonCodes
     }
 
-    /** A chat that may count as someone waiting on you: a group, or one person who reads as a name and is not a business. */
-    fun isPersonOrGroup(n: RiyoNotification): Boolean {
-        val c = n.conversation ?: return false
-        return c.isGroup || (isNameFor(n, c.name) && !isBusiness(n))
+    private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui", "com.android.settings", "com.google.android.gms")
+
+    /**
+     * What a notification's "who" is (product decision 2026-10-04, entity boundary). Communication is not a person:
+     * only [EntityKind.HUMAN] and [EntityKind.HUMAN_GROUP] may count as people waiting, become per-person rows, or be
+     * suggested in People. Riyo cannot tell a brand from a service or a business from WhatsApp's data, so all three
+     * come out as [EntityKind.BUSINESS]; [EntityKind.BRAND] and [EntityKind.SERVICE] stay in the vocabulary unassigned.
+     */
+    fun kind(n: RiyoNotification): EntityKind {
+        if (n.packageName in SYSTEM_PACKAGES) return EntityKind.SYSTEM
+        if (TextSignals.isHidden(n.title, n.text)) return EntityKind.UNKNOWN          // Android withheld the words: who is unknown
+        val c = n.conversation ?: return EntityKind.APP
+        return when {
+            c.isGroup -> EntityKind.HUMAN_GROUP
+            !isNameFor(n, c.name) -> EntityKind.APP                                    // the app's own title, not a sender
+            isBusiness(n) -> EntityKind.BUSINESS
+            else -> EntityKind.HUMAN
+        }
     }
+
+    /** A chat that may count as someone waiting on you: a human or a human group. */
+    fun isPersonOrGroup(n: RiyoNotification): Boolean = kind(n).isPeople
+
+    /**
+     * For a label stored before [kind] existed (per-person ledger rows): it may be offered as a person only when it reads
+     * as a name, came from a chat, SMS, calling or email app, is not the app's own name, and has no organisation word
+     * (session 24: People suggested "Snapchat" and "Truecaller").
+     */
+    fun labelCanBePerson(label: String, appName: String, pkg: String): Boolean =
+        looksLikeName(label) && titleCanBeSender(pkg) && !label.trim().equals(appName.trim(), ignoreCase = true) && !ORGANISATION.containsMatchIn(label)
+}
+
+/** The entity boundary for "who" (product decision 2026-10-04). */
+enum class EntityKind {
+    HUMAN, HUMAN_GROUP, BUSINESS, BRAND, SERVICE, APP, SYSTEM, UNKNOWN;
+
+    /** Only these may enter People, the "waiting on you" count, or per-person rows. */
+    val isPeople: Boolean get() = this == HUMAN || this == HUMAN_GROUP
 }

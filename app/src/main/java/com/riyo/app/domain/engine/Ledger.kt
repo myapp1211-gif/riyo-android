@@ -89,7 +89,9 @@ object Ledger {
         items.filter { !it.isDemo }.groupBy { Instant.ofEpochMilli(it.postedAt).atZone(zone).toLocalDate().toString() }
             .flatMap { (day, list) ->
                 // Contract v4 Decision 5: a sender or chat is kept only as a device-local salted hash; apps by package.
-                list.groupBy { RelevanceModel.senderKey(it)?.let { k -> com.riyo.app.data.local.IdHash.of(k) } ?: RelevanceModel.appKey(it) }.map { (key, ns) ->
+                // Only a human or a human group is a per-person row; an app's title, a business or an unknown "who" counts
+                // under its app (entity boundary, product decision 2026-10-04).
+                list.groupBy { n -> RelevanceModel.senderKey(n)?.takeIf { Senders.kind(n).isPeople }?.let { k -> com.riyo.app.data.local.IdHash.of(k) } ?: RelevanceModel.appKey(n) }.map { (key, ns) ->
                     val lead = ns.maxBy { it.postedAt }
                     val person = com.riyo.app.data.local.IdHash.isHashed(key)
                     SourceDay(day, key, lead.packageName, lead.appName,

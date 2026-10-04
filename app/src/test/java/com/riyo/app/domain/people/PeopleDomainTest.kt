@@ -124,7 +124,7 @@ class PeopleDomainTest {
     }
 
     @Test fun peopleSeenOftenAreProposedButNeverNumbers() {
-        fun d(day: Int, label: String, person: Boolean = true) = SourceDay(today.minusDays(day.toLong()).toString(), "s:$label", "p", "WhatsApp", label, person, 2, 1)
+        fun d(day: Int, label: String, person: Boolean = true) = SourceDay(today.minusDays(day.toLong()).toString(), "s:$label", "com.whatsapp", "WhatsApp", label, person, 2, 1)
         val rows = (0..4).map { d(it, "Rahul") } + (0..5).map { d(it, "+91 98•••••12") } + (0..1).map { d(it, "Asha") } +
             (0..6).map { d(it, "Bank", person = false) } + (0..3).map { d(it, "Mom") }
         val out = LifeMoments.seen(rows, listOf(mom), emptySet(), "s", today)

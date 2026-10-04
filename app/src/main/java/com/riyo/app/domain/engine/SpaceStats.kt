@@ -39,8 +39,9 @@ object SpaceStats {
     private fun conversations(items: List<RiyoNotification>): Int =
         items.filter { it.event?.type?.isFinancial != true }.mapNotNull { it.conversation?.name?.lowercase() }.toSet().size
 
+    /** Distinct senders in human chats and human groups; a business or an app's title is not a person (entity boundary). */
     private fun people(items: List<RiyoNotification>): Int =
-        items.filter { it.event?.type?.isFinancial != true && it.conversation != null }.mapNotNull { it.sender?.lowercase() }.toSet().size
+        items.filter { it.event?.type?.isFinancial != true && Senders.kind(it).isPeople }.mapNotNull { it.sender?.lowercase() }.toSet().size
 
     /**
      * The stats worth showing for a Space, most telling first, zeros dropped (at most [max]).

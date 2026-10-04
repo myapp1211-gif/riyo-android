@@ -966,3 +966,19 @@ organisation words (TOI Money, PowerUp Money). Then re-run F6 and the History ch
 | Home vs Spio | Explained, not changed | Remaining difference is scope (threads across areas over two days vs distinct names today in Personal); awaiting product |
 
 Temporary text captures on the PC deleted.
+
+#### Session 24 — closure decisions 2026-10-04 (second set) and build 0.37.4 (versionCode 61): CHECKED, NOT INSTALLED
+
+Process from now on: **CHECK → PASS → INSTALL → TEST**; installs are never chained to a check.
+
+Changes: (4) About version label fixed (`BuildConfigInfo` 0.37.4 / 61; `BuildConfigInfoTest` fails on any drift from
+`app/build.gradle.kts`). (5) Moment card buttons flow to a second line (`FlowRow`, labels single-line). (6) Entity
+boundary `EntityKind` (HUMAN, HUMAN_GROUP, BUSINESS, BRAND, SERVICE, APP, SYSTEM, UNKNOWN; only HUMAN and HUMAN_GROUP are
+people) applied to Home waiting, Spio people line and stat, open asks, per-person ledger rows and People suggestions;
+old rows filtered by `Senders.labelCanBePerson`. (3) Home vs Spio definitions in `docs/PEOPLE_COUNTS.md`; Spio
+Personal now says "N people in open chats · last 24 h" ("waiting on you" stays Home's term).
+
+Check history: run 1 failed to compile (my new test used a wrong object name); run 2 had one real failure
+(`PeopleDomainTest` fixture used a placeholder package that the new rule correctly rejects; fixture now uses
+`com.whatsapp`); **run 3 (sequential): 1014 tests, 21 skipped, 0 failures; lint 0 errors; both APKs built.** App APK
+SHA-256 `ce433c967ff34c37e901c081b7f918c5dc3b5e74eca5c177a6d681262a3b84c2`. Waiting for the tester's "install".

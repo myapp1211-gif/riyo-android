@@ -875,3 +875,23 @@ Other observation: Home says "5 people are waiting on you" while Spio → Person
   timestamps) and was redone. Positive control on a sample containing a name and two numbers next to a timestamp:
   names 1/1, numbers 2/2, timestamp not matched.
 - Result: **I4 PASS**: no raw names or phone numbers outside the encrypted database on the OnePlus.
+
+#### Session 24 — I3 on the OnePlus (0.37.1), 12:15:32–12:15:44 IST: **PASS**
+
+Method (approved by the tester: option (a)): `PhoneSourceHashCountTest` (androidTest, read-only). Test APK SHA-256
+`9a868810…`; `adb install -r -t`, then only
+`am instrument -w -r -e class com.riyo.app.PhoneSourceHashCountTest com.riyo.app.test/com.riyo.app.StorageTestRunner`
+(never `connectedDebugAndroidTest`). It opened `riyo.db` with SQLCipher `OPEN_READONLY` and the app's sealed key, and
+reported counts only:
+
+| `source_days` | count |
+|---|---|
+| rows | 382 |
+| per-app rows | 255 |
+| per-person rows | 127 |
+| per-person rows hashed (`h:` + 32 hex) | **127** |
+| per-person rows not hashed / not in hash form | **0 / 0** |
+
+`OK (1 test)`. Database files unchanged in name afterwards (`riyo.db`, `-wal`, `-shm`). Test APK uninstalled after the
+run (`com.riyo.app.test`); `com.riyo.app` untouched. Side effect: `am instrument` restarts Riyo's process, so the
+notification listener was disconnected after the run until Riyo was reopened (checked below).

@@ -821,3 +821,21 @@ Probes from `adb` (package `com.android.shell`, title "Ride update", tag `f24rid
   as used.
 - Note for F6: the 11:29 "Big Sale" probe shows in History as "Shell · Notification", i.e. no event, consistent with
   "no event, never on Home" for the probe.
+
+#### Session 24 — F5 decision and F6 cause (tester, 11:42 IST)
+
+- **F5: product decision (i), 2026-10-04:** on Android 15+ the OTP check is **not applicable**. Android hides the code's
+  words from Riyo, so Riyo cannot know it is an OTP. Accepted for Phase 1 as long as the hidden item stays protected and is
+  never presented as a code (observed: "Messages · Notification", no event, not on Home). **F5 status: N/A on Android
+  15+ (decided).**
+- **F6 cause (tester's screenshot of the Domino's Pizza India detail):** the message is a wallet notice ("Your wallet
+  has been credited successfully … Expires Today"), not worded as a sale. Riyo: **Important**, Personal, Open. "Why":
+  direct message from Domino's Pizza India; **you prioritize this app** (the tester's own rule on WhatsApp Business);
+  time-sensitive ("Expires Today"); **waiting for your reply**. Learned: ranked lower (−1), opened 4, marked 1 not useful.
+  - Riyo did **not** classify it as a promotion (no promotion reason), so "promotions never on Home" is not violated
+    by Riyo's own decision. It is on Home because of the tester's own priority rule plus the expiry wording.
+  - **Open product question (no behaviour invented):** should a message from a business account on WhatsApp Business
+    count as "a person waiting on you" and as a direct message? Today it does, so brand chats may be inside "5 people
+    are waiting on you". That is an inferred claim shown as fact (Invariant 8), raised for decision.
+  - Prime Video India and The Economic Times rows not inspected.
+- **F6 status: PASS for promotions Riyo recognises (probe: no event, not on Home); brand-chat question open for product.**

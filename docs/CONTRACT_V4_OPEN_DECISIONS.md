@@ -266,3 +266,14 @@ automatically; that becomes a stop-and-ask state.
 
 The phone-paused wording is softened from "Riyo caught up when it resumed." to **"Riyo caught up with what Android kept
 for it."** (notice, trust notification and Home fallback), so it claims only what Riyo can stand behind.
+
+### Phase 1 closure decisions (2026-10-04)
+
+- OD-1 real-bill observation (card payment due Wed 2026-10-07) and PD-4 normal-use validation **move to Phase 2
+  validation** (tester: "we can add this to phase 2 the OD 1 and PD 4"). The OD-1 behaviour itself is implemented and
+  unit-tested; nothing about it is waived, only when it is observed.
+- F5 (newer OTP supersedes older): **N/A on Android 15+**: Android hides OTP words from Riyo.
+- Real battery-only Doze and relay death between post and confirm on the device: optional hardening, not exit-blocking.
+- Business, brand, service and automated accounts are not people; entity boundary `EntityKind` (see `PEOPLE_COUNTS.md`).
+- Home and Spio people counts stay different by design; Spio says "in open chats · last 24 h".
+- "Hide names on Home" lives in Data & privacy. About shows the real build. "Later" button wrap: cosmetic.

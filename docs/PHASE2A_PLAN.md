@@ -403,3 +403,13 @@ queued work; revoking and restoring Usage access; and Phase 1 behaviour unchange
 | No location: PLACE_STAY 0; location not grantable | PASS (device and JVM) |
 | Erase Everything leaves no Phase 2 row, resumable | PASS on the emulator with real SQLCipher (`EvidenceEraseDeviceTest`), run through `am instrument` on emulator-5560 only. The JVM test also passes |
 | Phase 1 behaviour unchanged | PASS so far. Over 3 h: 0 crashes; shade tidy 47, relay 34 (17 posted), listener and catch-up after every restart. A longer normal-use soak is recommended before closing 2A |
+
+### D12 (owner, 2026-10-04 evening)
+
+"For now, schedule the balance for tomorrow, I mean for 2A, and start 2B now." This overrides D9's "2A only" for 2B:
+
+- 2B starts now. Its first deliverable is `PHASE2B_PLAN.md`, checked against the Freeze, the Master Plan and D1–D12,
+  with conflicts listed for the owner. 2B code starts after the owner accepts that plan.
+- The remaining 2A item (normal-use soak; counts-only logs and Diagnostics) is scheduled for the morning of
+  2026-10-05. A 2A defect found then is fixed in the shared layer before 2B builds on it.
+- 2C-1, 2C-2, Mio and 2D stay not started.

@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
 
     // Pilot: opens and minutes in Riyo (counts only).
     override fun onStart() { super.onStart(); com.riyo.app.service.AppForeground.visible = true; com.riyo.app.service.PilotUsage.started() }
+    // Home re-reads the clock when it comes back (after an OEM freeze it would show the lock-time clock for seconds).
+    override fun onResume() { super.onResume(); com.riyo.app.ui.UiClock.refresh() }
     override fun onStop() { com.riyo.app.service.PilotUsage.stopped(); com.riyo.app.service.AppForeground.visible = false; super.onStop() }
 }
 

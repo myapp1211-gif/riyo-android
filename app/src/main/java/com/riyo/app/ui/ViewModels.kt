@@ -120,13 +120,8 @@ object RiyoViewModels {
 /** All Spaces (defaults + the user's custom Spaces), kept current as the user edits them. */
 internal fun catalogOf(c: AppContainer): Flow<SpaceCatalog> = c.repository.observeCustomSpaces().map { SpaceCatalog(it) }
 
-/** Emits once a minute so time-based views (NOW/TODAY, "due tomorrow") stay correct. */
-private val minuteTicker = flow {
-    while (true) {
-        emit(System.currentTimeMillis())
-        delay(60_000)
-    }
-}
+/** Emits on each minute, and when a screen comes back, so time-based views (NOW/TODAY, "due tomorrow") stay correct. */
+private val minuteTicker = UiClock.ticks()
 
 data class HomeState(
     val loaded: Boolean = false,

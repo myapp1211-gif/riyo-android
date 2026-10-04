@@ -1066,3 +1066,21 @@ failed in a full run after the paused test).
 
 Sequential check: **1019 tests, 21 skipped, 0 failures; lint 0 errors.** APK SHA-256
 `8523535b93ea14fc542dc93ede1df572acf5b847952c69c0ebbddef3a2165c07`. Waiting for "install".
+
+#### Session 24 — E and Decision 12 on 0.37.6 (16:15–16:36 IST), shade-tidy and Flow Guard OFF (stored false), one listener binding
+
+Evidence is Android's event log (`notification_canceled` reason: 1 tap, 2 swipe, 8 app's own cancel, 10 a listener,
+12 removed with its group; `notification_clicked`) plus Riyo's History and Home read on the phone.
+
+| ID | Result | Observed |
+|---|---|---|
+| E1 tap → leaves Home, "Opened in App" | **PASS** | 16:35:27.794 `notification_clicked` on Riyo's Messages relay (reason 1). History: R Shaik 4:34 pm messages "Opened in App" (×3). Home's R Shaik row now covers only his older 4:20 pm message ("1 new message"), so the tapped ones left Home |
+| D12 rule 4: relay tap opens the source app, no Riyo screen between | **PASS** | Same instant: `START … pkg=com.google.android.apps.messaging` (ConversationListActivity in front) |
+| E2 swipe → "Cleared in notification shade" | **PASS (label)** | 16:28:14 reason 2 on Riyo's notification group; the WhatsApp Business relay went with it (reason 12). History: WhatsApp Business 4:21 pm "Cleared in notification shade". That item was a plain notification never shown on Home, so "leaves Home" is **not yet shown** |
+| E3 open request stays | **PASS** | "Asha · Open request" stayed on Home after its notification and relay were gone (History: "Opened in App") |
+| E5 visiting a relayed app clears its bundle | **PASS** | Messages opened 16:23:11; Riyo removed its own Messages relay at 16:23:35 (reason 8, Riyo's cancel) |
+| E4 app clears its own notification | NOT RUN | The app self-cancels seen (Messages, WhatsApp Business) were summaries of notifications Riyo had already relayed; no clean case yet |
+
+Observation (no change): R Shaik's 4:20 pm SMS, carried by the Messages relay removed after the app visit, kept no
+disposition and stays on Home. Contract D2.4 asks only that bundle entries leave the shade; the code comment says a
+Riyo-only app's items seen in the app leave Attention. Raised for review, not judged here.

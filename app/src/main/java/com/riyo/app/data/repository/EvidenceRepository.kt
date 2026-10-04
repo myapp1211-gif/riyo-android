@@ -376,6 +376,9 @@ class EvidenceRepository(
         val coverageByDay: Map<Domain, List<Pair<java.time.LocalDate, Map<String, Long>>>>,
         val links: Map<String, Int>,
         val queue: List<com.riyo.app.data.local.QueueRow> = emptyList(),
+        /** Today's stored intervals ("STATE HH:mm:ss–HH:mm:ss reason"; a gap between lines is UNKNOWN) and permission changes. */
+        val today: Map<Domain, List<String>> = emptyMap(),
+        val transitions: Map<Domain, List<String>> = emptyMap(),
     )
 
     suspend fun diagnostics(now: Long = System.currentTimeMillis(), days: Int = 7): Diagnostics {
@@ -395,8 +398,17 @@ class EvidenceRepository(
             },
             links = dao.linkStates().associate { it.state to it.n },
             queue = dao.queueByKind(),
+            today = listOf(Domain.DIO, Domain.FIO).associateWith { d ->
+                val from = today.atStartOfDay(z).toInstant().toEpochMilli()
+                dao.coverage(d.name).filter { it.end > from }.map { "${it.state} ${clock(maxOf(it.start, from), z)}–${clock(it.end, z)} ${it.reason}" }
+            },
+            transitions = listOf(Domain.DIO to CoverageRules.SOURCE_NOTIFICATIONS, Domain.FIO to CoverageRules.SOURCE_USAGE).associate { (d, s) ->
+                d to dao.transitions(d.name, s).map { "${java.time.Instant.ofEpochMilli(it.at).atZone(z).toLocalDate()} ${clock(it.at, z)} ${it.reason}" }
+            },
         )
     }
+
+    private fun clock(at: Long, z: ZoneId) = java.time.Instant.ofEpochMilli(at).atZone(z).toLocalTime().withNano(0).toString()
 
     // ================================================================== mapping
 

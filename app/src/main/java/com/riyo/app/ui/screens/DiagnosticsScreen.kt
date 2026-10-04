@@ -163,6 +163,18 @@ fun DiagnosticsScreen(nav: Nav) {
                     }
                 }
             }
+            listOf(com.riyo.app.evidence.Domain.DIO, com.riyo.app.evidence.Domain.FIO).forEach { d ->
+                val lines = e.today[d].orEmpty()
+                val changes = e.transitions[d].orEmpty()
+                if (lines.isNotEmpty() || changes.isNotEmpty()) item {
+                    RiyoCard {
+                        Text("Today · ${d.name} (a gap between lines is UNKNOWN)", style = MaterialTheme.typography.titleSmall)
+                        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (changes.isNotEmpty()) Text("Permission changes", style = MaterialTheme.typography.titleSmall)
+                        changes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
         }
         candidates("False-positive candidates", report.falsePositives, nav)
         candidates("False-negative candidates", report.falseNegatives, nav)

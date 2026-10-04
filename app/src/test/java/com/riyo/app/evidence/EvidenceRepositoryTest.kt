@@ -284,6 +284,7 @@ class EvidenceRepositoryTest {
             assertTrue("$t inside the stretch", l.readActive(t, now - 2 * HOUR, now - HOUR).none { it.start >= now - 2 * HOUR && it.end <= now - HOUR })
         }
         assertTrue("losing Android access is not a consent revocation", l.readActive(EvidenceType.ATTENTION_WINDOW, 0, now - 3 * HOUR).isNotEmpty())
+        assertEquals("explainable: each permission change listed with its time", listOf("phase2_start", "not_permitted", "permitted"), l.diagnostics(now).transitions.getValue(Domain.FIO).map { it.substringAfterLast(' ') })
     }
 
     // ------------------------------------------------------------------ fixtures

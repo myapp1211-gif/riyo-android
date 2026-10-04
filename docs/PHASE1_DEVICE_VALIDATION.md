@@ -1037,3 +1037,13 @@ Findings (open, not yet diagnosed to the line):
    `tidyKeysFor` rules.
 
 E1–E5 and Decision 12 remain **FAIL (not validated)** in the exit audit.
+
+#### Session 24 — Decision 12 back-stack on 0.37.5 (15:4x IST)
+
+Fresh launch (`am start`), taps on the tab bar, Back key:
+- Home → Spio → Back → **Home**. Home → Trio → Spio → Back → **Home** (tabs build no history). Back from Home → **Riyo
+  exits**. **PASS** (rules 1–3).
+- Spio → History (sub-screen, no tab bar) → Back → **Spio**. **PASS**. Reselecting a tab from a sub-screen does not apply:
+  sub-screens show no tab bar.
+- Rule 4 (Riyo's own notifications and relay open above Home; relay tap opens the source app): **NOT RUN**; needs the
+  tester to tap a Riyo relay notification (same session as E5).

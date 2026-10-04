@@ -32,6 +32,11 @@ class LedgerRepository(db: RiyoDatabase) {
             val since = fresh.minOf { it.day }
             val stored = dao.sourceDaysSince(since).associateBy { it.day to it.source }
             dao.upsertSourceDays(fresh.map { f -> Ledger.keep(stored[f.day to f.source]?.toDomain(), f).toEntity(now) })
+            // Per-sender rows live no longer than notification content, so for these days the content is all here: a stored
+            // person row that the entity boundary no longer makes a person (a brand, an app's title) is removed rather than
+            // left to suggest itself in People (product decision 2026-10-04).
+            val people = fresh.filter { it.isPerson }.map { it.day to it.source }.toSet()
+            stored.values.filter { it.isPerson && (it.day to it.source) !in people }.forEach { dao.deletePersonDay(it.day, it.source) }
         }
     }
 

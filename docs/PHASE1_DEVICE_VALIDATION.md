@@ -982,3 +982,23 @@ Check history: run 1 failed to compile (my new test used a wrong object name); r
 (`PeopleDomainTest` fixture used a placeholder package that the new rule correctly rejects; fixture now uses
 `com.whatsapp`); **run 3 (sequential): 1014 tests, 21 skipped, 0 failures; lint 0 errors; both APKs built.** App APK
 SHA-256 `ce433c967ff34c37e901c081b7f918c5dc3b5e74eca5c177a6d681262a3b84c2`. Waiting for the tester's "install".
+
+#### Session 24 — 0.37.4 on the OnePlus (installed after its passing check), then 0.37.5 (CHECKED, NOT INSTALLED)
+
+0.37.4 install: `adb install -r`, APK `ce433c96…`, data kept, listener bound. On the phone:
+
+| Check | Result | Observed |
+|---|---|---|
+| Spio wording (decision 3) | **PASS** | Spio → Personal: "4 people in open chats · last 24 h"; stat line "17 conversations · 12 people" (22 people on 0.37.2, brands and titles included). Social's "1 person" gone (an app title) |
+| Home count | Observed | "5 people are waiting on you" |
+| People suggestions (decision 6) | **FAIL** | Snapchat, Truecaller, Domino's, cult.fit no longer suggested. Still suggested: **"CP-PTRENG-P"** (registered business SMS header, in Messages) and **"Peter England"** (brand, in Truecaller), both from per-person rows stored before 0.37.4. R Shaik (a person) also suggested, correctly |
+| About version | NOT RUN | phone locked |
+| "Later" button | NOT RUN | needs a moment card on Home |
+
+Fix → 0.37.5 (versionCode 62): registered business SMS headers (`^[A-Z]{2}-[A-Z0-9]{3,9}(-[A-Z])?$`) are BUSINESS; on each
+ledger sync a stored per-person row for a recomputed day that the entity boundary no longer makes a person is deleted
+(per-person rows never outlive content, so that day's content is all present). Tests: `EntityBoundaryTest` (header case),
+`LedgerRepositoryTest.aBrandStoredAsAPersonIsRemovedOnSync`. **Sequential check: 1015 tests, 21 skipped, 0 failures; lint 0
+errors.** APK SHA-256 `9a912788788a42862ba8e2b7a0a38aca4992d54a17c870c56df7a6d6da047aec`. Known limit: a brand whose
+name reads as a person's ("Peter England") is excluded only if its messages read as promotional or automated; to be
+confirmed on the phone.

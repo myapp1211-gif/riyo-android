@@ -75,6 +75,20 @@ class LedgerRepositoryTest {
         assertEquals(3, repo.observeSourceDays(400, zone).first().single { it.label == "Asha" }.received)
     }
 
+    // Entity boundary (session 24): a per-person row stored before 0.37.4 for a brand is removed once Riyo re-derives the day.
+    @Test fun aBrandStoredAsAPersonIsRemovedOnSync() = runBlocking {
+        val brand = note(space = Category.PERSONAL, title = "Domino’s Pizza India", text = "Dear Customer, your wallet has been credited",
+            sender = "Domino’s Pizza India", app = "WhatsApp Business", pkg = "com.whatsapp.w4b", minutesAgo = 30)
+        val asha = note(space = Category.PERSONAL, title = "Asha", sender = "Asha", app = "WhatsApp", pkg = "com.whatsapp", minutesAgo = 20)
+        val day = java.time.Instant.ofEpochMilli(brand.postedAt).atZone(zone).toLocalDate().toString()
+        db.ledger().upsertSourceDays(listOf(com.riyo.app.data.local.SourceDayEntity(day, com.riyo.app.data.local.IdHash.of("old-brand-key"),
+            "com.whatsapp.w4b", "WhatsApp Business", "Domino’s Pizza India", true, 3, 0, now, 0)))
+        repo.sync(listOf(brand, asha), now, zone)
+        val rows = repo.observeSourceDays(400, zone).first()
+        assertEquals(listOf("Asha"), rows.filter { it.isPerson }.map { it.label })
+        assertTrue(rows.any { !it.isPerson && it.label == "WhatsApp Business" })
+    }
+
     @Test fun reminderTextNamesTheSourceNeverTheMessage() {
         val chat = note(space = Category.PERSONAL, title = "Mom", sender = "Mom", text = "Where are you? Call me.", app = "WhatsApp", pkg = "com.whatsapp")
         assertEquals("Mom · WhatsApp", ReminderAlerts.line(chat))

@@ -27,6 +27,10 @@ object Senders {
         """\b(india|official|ltd|limited|pvt|inc|llp|bank|money|times|news|support|customer care|services|store)\b|[™®]""",
         RegexOption.IGNORE_CASE,
     )
+    /** India's registered business SMS sender format (DLT header): "CP-PTRENG-P", "AX-HDFCBK", "VM-AIRTEL". */
+    private val SMS_HEADER = Regex("""^[A-Z]{2}-[A-Z0-9]{3,9}(-[A-Z])?$""")
+    private fun organisationName(name: String) = ORGANISATION.containsMatchIn(name) || SMS_HEADER.matches(name.trim())
+
     private val AUTOMATED = Regex(
         """\b(dear (customer|user|member|valued)|thanks? (you )?for (choosing|shopping|ordering|banking)|t\s?&\s?c|terms and conditions|""" +
             """unsubscribe|opt[- ]out|reply stop|to stop receiving|use code|coupon|offer valid|order now|shop now|watch now|book now|""" +
@@ -60,7 +64,7 @@ object Senders {
     fun isBusiness(n: RiyoNotification): Boolean {
         val c = n.conversation ?: return false
         if (c.isGroup) return false
-        return ORGANISATION.containsMatchIn(c.name) || AUTOMATED.containsMatchIn(n.title + "\n" + n.text) || Reason.PROMOTIONAL in n.reasonCodes
+        return organisationName(c.name) || AUTOMATED.containsMatchIn(n.title + "\n" + n.text) || Reason.PROMOTIONAL in n.reasonCodes
     }
 
     private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui", "com.android.settings", "com.google.android.gms")
@@ -92,7 +96,7 @@ object Senders {
      * (session 24: People suggested "Snapchat" and "Truecaller").
      */
     fun labelCanBePerson(label: String, appName: String, pkg: String): Boolean =
-        looksLikeName(label) && titleCanBeSender(pkg) && !label.trim().equals(appName.trim(), ignoreCase = true) && !ORGANISATION.containsMatchIn(label)
+        looksLikeName(label) && titleCanBeSender(pkg) && !label.trim().equals(appName.trim(), ignoreCase = true) && !organisationName(label)
 }
 
 /** The entity boundary for "who" (product decision 2026-10-04). */

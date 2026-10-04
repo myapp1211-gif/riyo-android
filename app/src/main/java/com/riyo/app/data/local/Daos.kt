@@ -460,6 +460,10 @@ interface LedgerDao {
     @Query("DELETE FROM source_days WHERE isPerson = 1 AND day < :before")
     suspend fun deletePersonDaysBefore(before: String): Int
 
+    /** One per-sender row that is no longer a person under the entity boundary (re-derived from content Riyo still has). */
+    @Query("DELETE FROM source_days WHERE isPerson = 1 AND day = :day AND source = :source")
+    suspend fun deletePersonDay(day: String, source: String)
+
     /** Delete history: every per-sender row. */
     @Query("DELETE FROM source_days WHERE isPerson = 1")
     suspend fun clearPersonDays()

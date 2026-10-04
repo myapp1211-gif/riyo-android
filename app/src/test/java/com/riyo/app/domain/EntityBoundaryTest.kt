@@ -30,6 +30,9 @@ class EntityBoundaryTest {
         assertEquals(EntityKind.HUMAN_GROUP, Senders.kind(msg("Alumni Group", "Asha: dinner?", "WhatsApp", "com.whatsapp", group = true)))
         assertEquals(EntityKind.BUSINESS, Senders.kind(msg("Domino’s Pizza India", "Dear Customer, your wallet…", "WhatsApp Business", "com.whatsapp.w4b")))
         assertEquals(EntityKind.BUSINESS, Senders.kind(msg("TOI Money", "Markets today", "WhatsApp Business", "com.whatsapp.w4b")))
+        // A registered business SMS header (session 24 on 0.37.4: People suggested "CP-PTRENG-P").
+        assertEquals(EntityKind.BUSINESS, Senders.kind(msg("CP-PTRENG-P", "New arrivals in store", "Messages", "com.google.android.apps.messaging")))
+        assertFalse(Senders.labelCanBePerson("CP-PTRENG-P", "Messages", "com.google.android.apps.messaging"))
         assertEquals(EntityKind.APP, Senders.kind(msg("Remo, see what's on Spotlight", "x", "Snapchat", "com.snapchat.android")))
         assertEquals(EntityKind.APP, Senders.kind(msg("Peak scrolling hours 🌙", "x", "cult.fit", "com.curefit.cultfit")))
         assertEquals(EntityKind.APP, Senders.kind(note(title = "Sale", text = "50% off", app = "Myntra", pkg = "com.myntra.android")))

@@ -21,6 +21,11 @@ import com.riyo.app.domain.model.RiyoNotification
 enum class Disposition { RETAIN, DISMISS }
 
 object ShadeTidy {
+    /** The same test as Home's open asks ([OpenAsks]): a human's direct message asking something, still open. */
+    private fun isOpenAsk(n: RiyoNotification): Boolean =
+        n.state == AttentionState.OPEN && n.conversation?.kind == com.riyo.app.domain.model.ConversationKind.DIRECT &&
+            n.event?.type?.isFinancial != true && Senders.kind(n) == EntityKind.HUMAN && AskDetector.isAsk(n.text)
+
     /**
      * @param seenInRiyo you opened it in Riyo: the phone's copy has done its job (Riyo keeps it, and keeps it
      * in Attention until you handle it). Protection and needs-action still win.
@@ -32,6 +37,9 @@ object ShadeTidy {
         // Something still to do (a problem with an order, a failed payment, a document needed).
         if (thread != null && thread.stages.getOrNull(thread.items.indexOfFirst { it.id == n.id })?.phase?.needsAction == true) return Disposition.RETAIN
         if (EventThreads.stageOf(n)?.phase?.needsAction == true) return Disposition.RETAIN
+        // An open request from a person ("can you send…"): Home shows it as one, whatever its level, so it still needs
+        // you (session 24 on the OnePlus: "Asha · Open request" stayed on Home while its notification was tidied away).
+        if (isOpenAsk(n)) return Disposition.RETAIN
         return when {
             // The real-world event finished (delivered, trip completed, refunded): its notifications have done their job.
             thread?.isSettled == true -> Disposition.DISMISS

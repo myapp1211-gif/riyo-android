@@ -20,6 +20,7 @@ import com.riyo.app.domain.engine.AttentionThread
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.ui.design.RiyoThreadCard
 import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,8 +65,12 @@ class RiyoUiTest {
         runBlocking {
             app.container.settings.setOnboardingDone(true)
             if (demo) app.container.repository.loadDemoData()
+            // Full-suite runs (gates 0.37.3 and 0.37.6): the test after the paused one could render Home before the
+            // setting arrived. Wait (bounded) until the settings flow reports it; a setting that never arrives still fails.
+            kotlinx.coroutines.withTimeout(10_000) { app.container.settings.settings.first { it.processingEnabled == !paused } }
         }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
+        if (!paused) runCatching { compose.waitUntil(10_000) { allText().none { it.startsWith("Riyo is paused") } } }
         if (demo) compose.waitUntil(15_000) { compose.onAllNodes(hasText("NOW")).fetchSemanticsNodes().isNotEmpty() && allText().any { it == "Handled" || it.endsWith("need you") || it.endsWith("needs you") } }
         compose.mainClock.advanceTimeBy(1_000)
     }

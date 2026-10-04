@@ -1047,3 +1047,22 @@ Fresh launch (`am start`), taps on the tab bar, Back key:
   sub-screens show no tab bar.
 - Rule 4 (Riyo's own notifications and relay open above Home; relay tap opens the source app): **NOT RUN**; needs the
   tester to tap a Riyo relay notification (same session as E5).
+
+#### Session 24 — diagnosis and fix: 0.37.6 (versionCode 63), CHECKED, NOT INSTALLED
+
+Diagnosis of the E-run findings (on 0.37.5):
+- `dumpsys notification` lists **two live bindings** of `RiyoNotificationListener` (two binder proxies; Riyo appears once
+  in `enabled_notification_listeners`); Riyo's health log shows `listener_connected` twice at 15:19:47 and `shade_tidied`
+  at 15:31:12, 15:33:09, 15:35:18 (the exact cancel times). Install checks counted 1 binding up to 0.37.2 and 2 from 0.37.3.
+  Each removal reached Riyo twice; the "Riyo removed this" mark was consumed by the first delivery, so the second was
+  attributed by its reason code (LISTENER_CANCEL → "Removed by App"). **Finding 1 confirmed: mislabel.**
+- `ShadeTidy` clears NOISE-rated items; Home's open asks ignore the level. "Asha · Open request" (a NOISE-rated test chat)
+  stayed on Home while tidy removed its notification. **Finding 2 confirmed: over-tidy.**
+
+Fixes: `OwnRemovals` (shared across listener instances, kept 2 min, not consumed by the first delivery; cleared only by a
+re-post newer than the mark). `ShadeTidy` keeps an open request from a person (same test as `OpenAsks`). Tests:
+`OwnRemovalsTest` (4). Test-harness fix: `RiyoUiTest.start` waits (bounded) for the processing setting to arrive (4 tests
+failed in a full run after the paused test).
+
+Sequential check: **1019 tests, 21 skipped, 0 failures; lint 0 errors.** APK SHA-256
+`8523535b93ea14fc542dc93ede1df572acf5b847952c69c0ebbddef3a2165c07`. Waiting for "install".

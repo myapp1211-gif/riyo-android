@@ -42,10 +42,8 @@ class RiyoNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val container get() = (application as RiyoApplication).container
 
-    /** Keys Riyo itself removed, so they are not learned as "user dismissed". */
-    private val clearedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
-    /** Keys Riyo relayed (its own notification carries them): already recorded, nothing to learn. */
-    private val relayedByRiyo: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    // Keys Riyo itself removed (tidied or relayed) live in [OwnRemovals], shared and time-limited, so a removal Android
+    // delivers twice is still attributed to Riyo.
     private var seenWatch: kotlinx.coroutines.Job? = null
     private var heartbeat: kotlinx.coroutines.Job? = null
 
@@ -159,6 +157,9 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
+        // Posted again under the same key: whatever Riyo removed before, this one is new and its removal is not Riyo's.
+        // Riyo's own notifications are excluded: Riyo does not tidy or relay them.
+        if (notification.packageName != packageName) OwnRemovals.repostedAt(notification.key, notification.postTime)
         scope.launch {
             // A callback is evidence of life too (at most once a minute).
             if (System.currentTimeMillis() - (lastAliveAt ?: 0L) > EVIDENCE_EVERY_MS) runCatching { evidence() }
@@ -169,7 +170,8 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         val removed = sbn ?: return
         ActiveNotificationCache.remove(removed.key)
-        if (relayedByRiyo.remove(removed.key)) return
+        val own = OwnRemovals.of(removed.key)
+        if (own == OwnRemovals.By.RELAY) return
         // Riyo's own relay was tapped (it opened the source directly): the items it carried were opened via relay (Decision 2).
         if (removed.packageName == packageName) {
             if (reason == REASON_CLICK && removed.tag?.let { it.startsWith(RelayPoster.ALERT_PREFIX) || it.startsWith(RelayPoster.BUNDLE_PREFIX) } == true) {
@@ -180,7 +182,7 @@ class RiyoNotificationListener : NotificationListenerService() {
             return
         }
         // Riyo tidied it (switch on): recorded as Riyo's, never as you handling it, never an event finishing.
-        if (clearedByRiyo.remove(removed.key)) {
+        if (own == OwnRemovals.By.TIDY) {
             scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, com.riyo.app.domain.model.ShadeReaction.CLEARED_BY_RIYO) } }
             return
         }
@@ -198,10 +200,10 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     /** Riyo's own dismissal: remembered so the removal callback is recorded as Riyo's. */
     private fun dismiss(keys: Collection<String>) {
-        keys.forEach { k -> clearedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { clearedByRiyo.remove(k) } }
+        keys.forEach { k -> OwnRemovals.mark(k, OwnRemovals.By.TIDY); runCatching { cancelNotification(k) }.onFailure { OwnRemovals.unmark(k) } }
         // The app's summary ("N new messages") would stay behind on its own: take it too once no message is left under it.
         val orphans = summariesLeft(keys.toSet(), keys.mapNotNull { GroupSummaries.pkgOf(it) }.toSet())
-        orphans.forEach { k -> clearedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { clearedByRiyo.remove(k) } }
+        orphans.forEach { k -> OwnRemovals.mark(k, OwnRemovals.By.TIDY); runCatching { cancelNotification(k) }.onFailure { OwnRemovals.unmark(k) } }
         PilotLog.event("shade_tidied", (keys.size + orphans.size).toString())
     }
 
@@ -246,7 +248,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     /** Take relayed originals out of the shade (already recorded as RELAYED_BY_RIYO), and any summary left empty. */
     private fun takeAway(keys: List<String>) {
-        keys.forEach { k -> relayedByRiyo.add(k); runCatching { cancelNotification(k) }.onFailure { relayedByRiyo.remove(k) } }
+        keys.forEach { k -> OwnRemovals.mark(k, OwnRemovals.By.RELAY); runCatching { cancelNotification(k) }.onFailure { OwnRemovals.unmark(k) } }
         val orphans = summariesLeft(keys.toSet(), keys.mapNotNull { GroupSummaries.pkgOf(it) }.toSet())
         if (orphans.isNotEmpty()) dismiss(orphans)
     }

@@ -78,6 +78,44 @@ AMENDMENT v1.5 (2026-10-01, owner's final product architecture)
    no data of its own.
 19. LIO is a top-level tab beside Srio (supersedes §15). Srio and Lio stay
    separate domains and exchange only derived signals.
+
+------------------------------------------------------------
+AMENDMENT v1.6 (2026-10-06, owner's canonical product vision)
+------------------------------------------------------------
+
+Riyo helps you see how you're actually living, so you can choose how you
+want to live. A mirror, not a manager; evidence, not judgment; private, not
+performative. The fundamental human object is the MOMENT: something from real
+life that you chose to keep.
+
+20. The canonical intelligence systems, user-facing and LOCKED, are:
+   DIO (Digital life: notifications, digital events, things waiting),
+   FIO (Attention: observations only, never verdicts),
+   LIO (Real life: Moments and user-confirmed meaning),
+   MIO (Money: first-class, NOT YET BUILT, shown locked),
+   RIO (Relationship Centre: NOT YET BUILT, shown locked),
+   TIO (Total life: cross-domain synthesis; the living tree and the Life
+   Mirror live here; collects no primary facts).
+   Riyo Core owns consent, privacy, retention, deletion, encryption, audit.
+   One domain = one source of truth. These names supersede #16–18:
+   Spio → Dio, Srio → Fio, Trio → Tio in everything the user sees.
+   Internal code names (routes, classes, `Space*`, `domain/life`) may stay.
+21. Navigation (§64) is DIO · FIO · LIO · HOME · MIO · RIO · TIO, with Home
+   in the middle. SETTINGS stays reachable through the Riyo Centre.
+22. Mio and Rio are visible but locked: a calm "under construction" screen
+   with no data, no numbers, no currency, no fake or sample content, no error
+   or warning styling. No financial or relationship functionality is enabled.
+23. Fio is observational. Existing experiments, habits, forecasts and "Riyo
+   noticed" stay, worded as observations ("several short checks"), never as
+   verdicts ("distracted", "wasted"). Tio's tree uses the same rule: no
+   "calm/mindful", "rest" or "focus" interpretations as labels.
+24. The earlier "Trio and Tio separate" answer (Phase 2A) is superseded: the
+   living tree is Tio's current visual; its Phase 1 fields remain non-evidence
+   for Phase 2.
+25. Future and locked unless separately approved: full Mio, Rio, automatic
+   Moments, deeper Tio synthesis, Protecting, Riyo Mode. The Shore (sky /
+   sea / shore) is the product metaphor; the approved Home visual is the
+   Valley (layout below it to be redesigned later).
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

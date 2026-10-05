@@ -308,3 +308,11 @@ Owner answers: alert even in Sleep mode; casual messages from a priority group o
 4. Calls, codes, money, security, alarms, pinned items and Pull mode exceptions stay on the phone, unchanged.
 
 Details: `docs/PULL_MODE_DECISIONS.md` PM-10.
+
+## Contract v1.6: canonical names Dio · Fio · Lio · Mio · Rio · Tio (owner, 2026-10-06)
+
+Owner's canonical product vision. Rulings: the Trio tab becomes **Tio** (living tree + Life Mirror; leaf labels reworded
+to plain observations); **Mio** and **Rio** (Relationship Centre, new) appear in the bottom bar, locked, "under
+construction", with no data; Srio becomes **Fio**, features kept and worded as observations; bar order **Dio · Fio · Lio
+· Home · Mio · Rio · Tio**. Supersedes v1.5 #16–18 and the Phase 2A "Trio and Tio separate" answer. Full text:
+`RIYO_MASTER_CONTRACT.md` amendment v1.6; audit: `CANONICAL_NAMES_AUDIT.md`.

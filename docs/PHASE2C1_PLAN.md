@@ -1,0 +1,179 @@
+# Phase 2C-1: Life Mirror (plan; no code yet)
+
+Status: **PLAN for owner review** (2026-10-05). No production code. Gate (Freeze §37): 2A passed (closed 2026-10-05) and
+2B-lite passed (2026-10-05). Then all 2C-1 technical criteria, and the product test with its control.
+
+Authority, in order: owner decisions D1–D13 and B1–B7 / A–E (PHASE2A_PLAN.md, PHASE2B_LITE_PLAN.md); the owner-ratified
+Handoff and Master Plan v1.0 (OD-F and P answers); Freeze v1.0 §15–22, §25–31. The Logical & Sophisticated Plan docx is
+not an authority where it conflicts.
+
+## 1. What 2C-1 is
+
+"Your week, as Riyo saw it." One weekly view, generated on first look after the week closes. It reports only what the
+evidence shows, says how much Riyo could see, and leaves interpretation to the user. Tio is a deterministic template
+renderer, **not a language model** (Freeze §17).
+
+**Structure (Freeze §15, frozen):**
+1. Header "Your week, as Riyo saw it" plus the coverage line.
+2. **What stood out:** at most 3 statements (P1) from a closed menu (C1–C5), selected by fixed rules; otherwise
+   "Nothing stood out this week."
+3. **The week's shape:** neutral day-by-day evidence (counts per covered hour), with no good/bad colours.
+4. **What you recorded:** your Moments and labels, shown as your own content (B1: allowed in the Mirror).
+5. **One chronological timeline:** evidence and Moments on one time axis. No connecting lines, no "during", no causal
+   or cross-domain claims.
+6. **Your turn:** one optional prompt, "Does this look like your week?" (OD-F9), with an optional note.
+7. Every generated statement offers **View evidence · Not true · Why am I seeing this?**
+
+**Never:** push by default, a Home badge, a "Mirror ready" signal, reflection reminders, scores or streaks, multi-week
+trends, emotion/cause/productivity words, absence claims, reading your Moment text or notes (Freeze §15, §29; B7).
+
+## 2. Decisions already in force (no question needed)
+
+| Item | Decision | Source |
+|---|---|---|
+| P1 | At most 3 "What stood out" statements | Handoff |
+| P6 | The Mirror day is the full 24-hour local calendar day | Handoff, D8 |
+| P7 | Week Monday → Sunday, local time zone | Handoff |
+| P8 | Settle window 6 hours after the week ends | Handoff |
+| P9 | C4 minimum stretch 30 minutes | Handoff, D8 |
+| P11 | "Not true" twice on a template (different weeks) suppresses it until re-enabled | Handoff |
+| P12 | 60-minute evidence windows (built in 2A) | Handoff, D8 |
+| P13 | C3 windows 00:00–11:59 · 12:00–17:59 · 18:00–23:59; share threshold 60% | Handoff |
+| P15 | Tie tolerance 5% | Handoff |
+| OD-F1 | Pull-only by default | Handoff |
+| OD-F2 | A past Mirror is regenerable and evidence-backed | Handoff |
+| OD-F6 / B1 | Your text may appear in the Mirror (displayed, never analysed) | Handoff, B1 |
+| OD-F8 | Cross-domain bridges OFF by default | Handoff |
+| OD-F9 | Prompt: "Does this look like your week?" | Handoff |
+| OD-F11 | Day groups are named explicitly | Handoff |
+| OD-F12 | Non-selected observations are not viewable | Handoff |
+| OD-F14 | Below coverage: suppress generated statements; keep your Moments | Handoff |
+| R2 | Mirror statements are kept until you delete them, but never outlive their evidence | Handoff |
+| D5 | Notification evidence follows notification retention; an incomplete Mirror is acceptable with suppression and disclosure | D5 |
+| D7 | C4 wording: "observed stretch without a phone check"; never quiet, peaceful, rest, calm. ("Quiet digital time" in the Handoff is superseded by D7.) | D7 |
+
+## 3. What 2A and 2B already provide
+
+| Mirror input | Evidence (built) | Retention it inherits |
+|---|---|---|
+| C1 / C2 / C3 notifications | `NOTIFICATION_SUMMARY` per app per hour (received / surfaced / kept quiet) + Dio coverage | Your notification retention (1/3/7/30 days; default **7**) |
+| C5 phone checks | `ATTENTION_WINDOW` per hour (checks, only when the hour is fully COVERED) + Fio coverage | 14 days |
+| C4 stretch without a check | `QUIET_PERIOD` (≥ 30 min, only inside COVERED time) | 14 days |
+| What you recorded | `LIFE_MOMENT` (reference only) + Lio's own Moments, titles, labels (user content) | Until you delete |
+| Statement → evidence | 2A `DERIVED_FROM` links; a link turns UNAVAILABLE when its evidence goes | follows evidence |
+| "Not true" history | Phase 1's **Learned** screen exists; suppressions will show there | until you remove |
+
+**Consequence of D5 you should see concretely (no new decision unless you want one):** with the default 7 days, when the
+Mirror becomes available (Monday 06:00), the previous Monday's notification hours before 06:00 have already expired.
+Each later day of viewing loses another day. At 1 or 3 days' retention most of the week's notification data is gone.
+Notification statements (C1–C3) are then suppressed with "Riyo had limited visibility into part of this week."
+Phone-check statements (C4, C5) and your Moments are unaffected (14 days / your content).
+
+## 4. Proposed design (engineering; changes nothing Riyo claims, collects or keeps)
+
+- **Pure engine** `domain/mirror/`: `MirrorWeek` (Mon 00:00 → Sun 24:00 local, stored offsets), a **template registry**
+  (Freeze §18 record: id, version, level, domain, inputs, definition, parameters, wording id, provenance, confidence
+  cap, coverage requirement, suppression, why-text id, lexicon status), and `MirrorEngine`:
+  evidence + coverage + parameters → eligible candidates → thresholds → rank by effect size (tie → earlier date) → cap
+  3, one per measure → statements. Same inputs give the same output, always.
+- **Storage (DB v20):** `mirror_weeks` (week, first generated, rule and parameter versions), `mirror_statements`
+  (id = hash of template, version, week, evidence ids; numbers only; state), `mirror_not_true` and
+  `mirror_template_off` (P11; reversible from Learned), `mirror_notes` (your optional note; user content).
+- **Lazy generation** on first open after Sunday 24:00 + 6 h. No background job (Freeze §15). Each statement is linked
+  to its evidence through 2A links. When evidence expires or is deleted or revoked, the statement becomes unavailable
+  and leaves the view (R2).
+- **UI:** a Mirror screen (sections 1–7), the evidence view, the "Why" sheet, "Not true", and Learned entries with
+  re-enable. Your note field is under "Your turn".
+- **Guards (tests):**
+  - a lexicon lint over every template string;
+  - a static check that no code reads notes or Moment text;
+  - determinism, rebuild = incremental, and replay making no duplicate statements;
+  - coverage gating, with no absence wording;
+  - Erase removes everything new.
+
+## 5. Exit criteria
+
+Technical (Freeze §26, all):
+- 100% of statements map to stored evidence and pass the allowlist.
+- The lexicon lint is clean.
+- Statements below coverage are suppressed.
+- No statement crosses a disabled bridge.
+- "Not true" persists across restart and replay.
+- Unobserved time is never quiet, and no template can express absence.
+- Expired, deleted or revoked evidence never supports a statement.
+- Selection is deterministic, symmetric and not personalised.
+- "Nothing stood out" renders when nothing passes.
+- Notes are never read (static check).
+- Replay makes no duplicate statements.
+- There is no Home indicator.
+- Erase removes Mirror data, notes and suppressions.
+
+Product (Freeze §25): truthfulness, non-generic recognition, no judgment, no unsupported attribution, plus the swapped-data
+control. Open-rate and engagement are explicitly not measures.
+
+## 6. Questions for the owner (only what is still open)
+
+**Q1. Where the Mirror lives, and any reminder (OD-F1 remainder; V1 O1).** Pull-only is decided. Where do you open it?
+Recommendation: a quiet **"Your week"** entry in Riyo Centre and at the top of Lio. No new tab, no badge. Reminder:
+recommendation **none in 2C-1**; the Freeze leaves an optional user-scheduled reminder (default off) to you, and it
+must not conflict with "no reflection reminders".
+
+**Q2. Past Mirrors (OD-F2 remainder).** "Regenerable and evidence-backed" is decided. Two details:
+(a) **Rule version:** keep each week on the rules it was first generated with (recommended), or always regenerate
+with today's rules?
+(b) **After evidence expires** (notifications ≤ 7 days by default, phone checks 14 days), its statements leave that
+week. Should the past Mirror then say so in a fixed line, for example "Riyo no longer keeps the data behind some of
+this week's observations"? Your Moments, labels and note stay.
+
+**Q3. One view showing several domains (OD-F8 remainder).** Bridges are OFF by default. The frozen Mirror shows
+notifications, phone checks and your Moments side by side on one timeline, without relating them. Recommendation:
+**side-by-side display with no relating statement is not a bridge,** so the Mirror works with bridges off. Each
+template stays single-domain. Confirm, or say the Mirror needs a consent step.
+
+**Q4. C2 day groups (OD-F11).** "Named explicitly" is decided. Which groups? Options: (a) Monday–Friday vs
+Saturday–Sunday; (b) Monday–Saturday vs Sunday; (c) you choose your own grouping once. Recommendation: (a), stated
+in words in every C2 statement.
+
+**Q5. The numbers per template (P2, P3, P4, P5, P14: "template-specific").** Recommended starting values, yours to set:
+
+| Template | Min count per compared unit (P2) | Min absolute diff (P3) | Min relative diff (P4) | Coverage (P5) | Other |
+|---|---|---|---|---|---|
+| C1 notifications, highest/lowest day | ≥ 15 notifications on each day | ≥ 1 per covered hour | ≥ 1.5× | each day ≥ 80% of its hours COVERED | — |
+| C2 day group vs day group | ≥ 15 per group | ≥ 1 per covered hour | ≥ 1.5× | as C1 | P14: ≥ 20 covered hours per group |
+| C3 share in a clock window | ≥ 15 that day | — | share ≥ 60% (P13) and above the window's length share | that day and window COVERED ≥ 80% | — |
+| C4 longest stretch without a check | — | — | — | whole stretch COVERED (by construction) | P9: ≥ 30 min |
+| C5 checks, highest/lowest day | ≥ 10 checks on each day | ≥ 1 per covered hour | ≥ 1.5× | each day ≥ 80% Fio COVERED | — |
+| Global floor (P5) | — | — | — | the week needs ≥ 4 usable days for any statement | — |
+
+**Q6. Wording (OD-F10).** Draft for your approval (numbers fill in; nothing else varies):
+- C1: "Riyo saw the most notifications per hour on {Day} ({x} an hour) and the fewest on {Day} ({y} an hour)."
+- C2: "Riyo saw {x} notifications an hour Monday–Friday and {y} an hour Saturday–Sunday."
+- C3: "On {Day}, {p}% of the notifications Riyo saw came between {12:00 and 17:59}."
+- C4: "Your longest observed stretch without a phone check was {Day}, {start}–{end} ({duration})."
+- C5: "Phone checks per hour were highest on {Day} ({x}) and lowest on {Day} ({y})."
+- Frozen already: "Nothing stood out this week." · "Riyo had limited visibility into part of this week." · "Based on
+  your digital activity, notifications and the moments you recorded."
+- Why (fixed end sentence): "Riyo chose this by a fixed rule. It doesn't know whether this matters to you."
+- Lexicon additions to confirm: the stems interrupt-, busy/busiest, product-, distract-, calm-, peace-, rest-, and
+  superlatives such as "quietest". **Note:** C1 and C5 must state both extremes (Freeze §18), so the draft uses the
+  neutral count words "most / fewest / highest / lowest". Recommendation: ban judgment-laden superlatives (quietest,
+  busiest, best, worst) and allow those four neutral ones. Confirm.
+
+**Q7. C4 and the night (P6 = 24 hours).** With the whole day counted, the longest stretch without a phone check will
+almost always be the overnight one, which is true but rarely telling (Freeze §19: no statement "merely because it
+is technically true"). Options: (a) keep C4 as is; (b) C4 counts only stretches that start and end between 06:00
+and 23:00 (a fixed, visible window like C3's); (c) drop C4 from 2C-1. Recommendation: (b), with the window stated in
+the statement.
+
+**Q8. Validation details (OD-F13).** Needed for the product gate, not for building:
+- how many participants;
+- the pass thresholds;
+- how tester data is consented and handled;
+- how the swapped-data control is produced.
+
+This can be answered later, before the product test.
+
+## 7. Not in 2C-1
+
+2C-2 (Intentions, Texture, Rhythms with the 3-week baseline, Life Weather), Mio, 2D Protecting, People, multi-week
+trends, push, reminders (unless Q1 says otherwise), any language model.

@@ -18,9 +18,9 @@ Phase 1 (CLOSED 2026-10-04)
                            └─ 2D Protecting ...... SPEC DRAFT · BLOCKED (2C-1 gate; safety floor; §24 gate)
 Side tracks
   Q8 validation design ............. PROPOSAL (owner decisions Q8-a…e)
-  PD-4 normal-use validation ....... WAITING FOR EVIDENCE (phone needed; rule already decided and built in 0.35.0)
+  PD-4 normal-use validation ....... INSUFFICIENT EVIDENCE so far (PD4_VALIDATION_2026-10-05.md); rule built in 0.35.0
   OD-1 real bill observation ....... WAITING FOR EVIDENCE (due Wed 7 Oct)
-  Phone reliability baseline ....... WAITING (phone disconnected at 16:00; read-only)
+  Phone reliability baseline ....... DONE (read-only): 41% observed since 2A start; owner settings change recommended
   iOS reference pack ............... Sections 1–5 done and accepted; fixtures/ambiguities BLOCKED (iOS files absent)
 ```
 

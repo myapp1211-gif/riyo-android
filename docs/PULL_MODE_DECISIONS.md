@@ -1,0 +1,33 @@
+# Pull mode: Riyo's notification model (owner decisions, 2026-10-05)
+
+Mantra: **less noise, more life.** Riyo pulls notifications in and pushes only what matters. This changes the Phase 1
+relay (docs/RIYO_RELAY_ALGORITHM.md) for the owner's own use.
+
+| # | Decision |
+|---|---|
+| PM-1 | **Every app is pulled into Riyo**, including apps installed later; an exceptions list in Settings leaves chosen apps alone. Non-important notifications leave the shade and wait in Riyo. **No per-app or per-chat lines** (today's BUNDLE lines are replaced) |
+| PM-2 | **One persistent dashboard notification** in the shade: a row of **app icons with a count badge on each** (e.g. WhatsApp icon with "30"), plus what needs you. Updated silently, never sounds |
+| PM-3 | Dashboard content: counts, app icons and app names only. **No message text and no people's names** (lock-screen privacy) |
+| PM-4 | If swiped away, the dashboard **returns on its next update**. No foreground service |
+| PM-5 | **One evening summary pushed daily at 20:00** (what came in today, what still needs you). Reuses Phase 1's daily summary scheduling |
+| PM-6 | **Priority = one notification, not one per message**: a priority person or chat, or something needing you now, gets one alert; later messages update it silently (existing relay ALERT rules and budgets) |
+| PM-7 | **Safety rule unchanged:** calls, one-time codes, money, security and alarms stay on the phone exactly as posted |
+| PM-8 | The dashboard and evening summary **never mention the Life Mirror** ("Your week"); the 2C-1 no-push rule stands |
+| PM-9 | Build and test now; **install only after the 24-hour reliability re-measurement ends** (after 2026-10-06 16:49 IST) |
+
+## Contract amendment V4 Decision 1-A: Pull mode (APPROVED by the owner, 2026-10-05)
+
+Amends Contract V4 Decision 1 (Relay), which permits other Riyo-originated notifications only "by a later contract":
+
+1. A user may turn on **Pull mode**: every app is relayed except those the user excludes. Off by default; one explicit
+   switch.
+2. In Pull mode, non-ALERT items, **including kept-quiet ones**, leave the shade and are presented **only as counts** in
+   one Riyo **dashboard notification**. The dashboard is posted and confirmed before any original is cleared.
+3. The dashboard is a permitted Riyo-originated notification: silent; app icons, app names and counts only (no message
+   text, no people's names); it returns on its next update if swiped away; **tapping it opens Riyo** (the exception to
+   "no open Riyo").
+4. ALERT, safety and protected items are unchanged (calls, codes, money, security and alarms stay on the phone; one
+   alert per priority person or chat, later messages update it silently).
+
+Everything else in Decision 1 stands: net-neutral presentation, post-and-confirm before clearing, never re-posting a
+removed instance's relay, no launcher badges (the counts drawn inside the dashboard are not launcher badges).

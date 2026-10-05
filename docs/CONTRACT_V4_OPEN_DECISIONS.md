@@ -285,3 +285,11 @@ source's Contract V4 retention; user-created/confirmed Lio Moments stay until de
 their evidence; no permanent behavioural aggregate without a new owner decision. No location in Phase 2A (Phase 1
 location unchanged). LifeMoment = confirmed/user-created Lio Moments only. No identity/accounts. Trio and Tio separate.
 Production work waits for the complete Freeze v1.0.
+
+## Decision 1-A: Pull mode (owner amendment, 2026-10-05)
+
+Approved amendment to Decision 1 (Relay). Full text and the related owner decisions PM-1 to PM-9 are in
+`docs/PULL_MODE_DECISIONS.md`. In short: an opt-in Pull mode relays every app except exclusions. Non-ALERT items,
+including kept-quiet ones, are presented only as counts in one silent dashboard notification (app icons, names and
+counts; tapping it opens Riyo). The dashboard is posted and confirmed before originals are cleared. ALERT, safety and
+protected items are unchanged.

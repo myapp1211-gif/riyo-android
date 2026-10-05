@@ -69,7 +69,7 @@ class LifeRepository(
         dao.ensureStepHour(hour); dao.addSteps(hour, n)
     }
 
-    /** "Clear Trio history": every Life Tree table. Behaviour measurement itself is unaffected. */
+    /** "Clear Tio history": every Life Tree table. Behaviour measurement itself is unaffected. */
     suspend fun clearAll() { dao.clearDays(); dao.clearSnapshots(); dao.clearRecognitions(); dao.clearSteps() }
 
     /**

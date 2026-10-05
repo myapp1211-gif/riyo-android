@@ -69,7 +69,7 @@ fun BehaviourSettingsScreen(nav: Nav) {
                     s.keepHistory, vm::setHistory)
                 Spacer(Modifier.height(14.dp))
                 ToggleRow("Notification behaviour analysis",
-                    "Srio may relate app opens to that app's notifications, by timing only (opened within 2 minutes). Counts only, on this phone.",
+                    "Fio may relate app opens to that app's notifications, by timing only (opened within 2 minutes). Counts only, on this phone.",
                     s.notificationAnalysis, vm::setNotifications)
             }
         }
@@ -122,7 +122,7 @@ fun BehaviourSettingsScreen(nav: Nav) {
             NavRow(
                 if (access) "Usage access: on" else "Usage access: off",
                 if (access) "Riyo can read Android's usage records. Turn it off in system Settings at any time."
-                else "Needed to measure. Without it Srio shows \"Usage data unavailable\", never zeros.",
+                else "Needed to measure. Without it Fio shows \"Usage data unavailable\", never zeros.",
             ) { nav.to(com.riyo.app.ui.Routes.ACCESS) }
         }
         item { SectionLabel("What Riyo does not do", Modifier.padding(start = 4.dp, top = 8.dp)) }

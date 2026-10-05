@@ -220,15 +220,15 @@ internal fun FlowObjectRow(o: FlowObject, onOpen: () -> Unit, actions: @Composab
     }
 }
 
-/** "481 notifications · 37 surfaced · 444 kept out of your way": Riyo's work in one quiet line (→ Spio). */
+/** "481 notifications · 37 surfaced · 444 kept out of your way": Riyo's work in one quiet line (→ Dio). */
 @Composable
 internal fun SignalLine(received: Int, surfaced: Int, kept: Int, onOpen: () -> Unit) {
     val c = RiyoTheme.colors
     val parts = listOfNotNull("${com.riyo.app.domain.engine.NotificationSignal.compact(received)} notifications",
         "$surfaced surfaced", kept.takeIf { it > 0 }?.let { "${com.riyo.app.domain.engine.NotificationSignal.compact(it)} kept out of your way" })
     Text(parts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Open Spio", onClick = onOpen)
-            .padding(vertical = 10.dp, horizontal = 8.dp).semantics { contentDescription = "Today in your digital world: " + parts.joinToString(", ") + ". Opens Spio." })
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Open Dio", onClick = onOpen)
+            .padding(vertical = 10.dp, horizontal = 8.dp).semantics { contentDescription = "Today in your digital world: " + parts.joinToString(", ") + ". Opens Dio." })
 }
 
 /**

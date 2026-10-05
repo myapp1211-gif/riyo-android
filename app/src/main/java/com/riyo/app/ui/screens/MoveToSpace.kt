@@ -113,7 +113,7 @@ fun MoveToSpaceDialog(
                         SpaceOption(space.id, space.name, target, { target = it }) { CustomSpaceBadge(space, 24.dp) }
                     }
                 } else {
-                    Text("Add your own areas with “Add a life area” in Spio.", style = MaterialTheme.typography.bodySmall,
+                    Text("Add your own areas with “Add a life area” in Dio.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 }
             }

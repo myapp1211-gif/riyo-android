@@ -235,7 +235,7 @@ private fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel,
             Section("WOULD YOU DO IT AGAIN?")
             Chips(againLabels.map { it.first }, { it == m.repeatIntent }, { r -> againLabels.first { it.first == r }.second }) { vm.setRepeat(m.id, if (it == m.repeatIntent) null else it) }
             Spacer(Modifier.height(14.dp))
-            Text("You logged this yourself: confirmed by you, the highest trust Riyo has. It glows on Trio.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            Text("You logged this yourself: confirmed by you, the highest trust Riyo has. It glows on Tio.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         } else {
             Section("WHAT IT WAS")
             Chips(ExperienceType.entries, { it == m.experienceType }, { "${it.emoji} ${it.label}" }) { vm.setType(m.id, it) }
@@ -361,8 +361,8 @@ fun LioSettingsScreen(nav: Nav) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) {
                 Text("What Lio may use", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 SignalLine("Payments in your notifications", "The place and time of a payment. Never the amount, account or message.", ui.payments, ui.enabled) { vm.setSignals(payments = it) }
-                SignalLine("Quiet stretches on your phone", if (ui.behaviourOn) "From Srio: how long the phone stayed mostly idle around then."
-                    else "Needs Behaviour measurement (Srio) to be on.", ui.idle, ui.enabled) { vm.setSignals(idle = it) }
+                SignalLine("Quiet stretches on your phone", if (ui.behaviourOn) "From Fio: how long the phone stayed mostly idle around then."
+                    else "Needs Behaviour measurement (Fio) to be on.", ui.idle, ui.enabled) { vm.setSignals(idle = it) }
                 SignalLine("Calendar", "Whether an event lines up, and its kind (dinner, meeting…). Titles are never kept.", ui.calendar, ui.enabled) { on ->
                     // Calendar access is given only on the Riyo access screen: Lio never asks itself.
                     if (!on) vm.setSignals(calendar = false)

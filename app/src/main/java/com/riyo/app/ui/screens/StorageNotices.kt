@@ -49,7 +49,7 @@ fun StorageNotices(modifier: Modifier = Modifier) {
         if (lostAt > 0) RiyoCard {
             Text("Riyo started fresh", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
             Text("The key that protected Riyo's stored data on this phone was lost, so that data couldn't be opened and was removed: " +
-                "notification history, rules, what Riyo learned, Lio memories, people and moments, and Srio history.",
+                "notification history, rules, what Riyo learned, Lio memories, people and moments, and Fio history.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             TextButton(onClick = { storage.acknowledgeLoss(); lostAt = 0L }) { Text("OK", color = c.teal) }
         }

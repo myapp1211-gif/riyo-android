@@ -385,7 +385,7 @@ fun LivingTree(
     val kept = scene.crystals.count { it.provenance == Provenance.CONFIRMED }
     Spacer(modifier
         .semantics {
-            contentDescription = "Trio: your life as a living tree. ${scene.mood.label}. ${scene.clusters.size} leaf clusters" +
+            contentDescription = "Tio: your life as a living tree. ${scene.mood.label}. ${scene.clusters.size} leaf clusters" +
                 (if (kept > 0) ", $kept key moments you kept" else "") + "."
         }
         .pointerInput(scene) { detectTapGestures { o -> art[0]?.let { onTap(hitTree(it, o.x, o.y)) } } }

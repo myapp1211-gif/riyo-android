@@ -162,9 +162,9 @@ class LioTourShotsLight : ScreenTour() {
 class TrioTourShots : ScreenTour() {
     @Test fun trio() {
         start { app.container.lio.log(MomentMeaning.CONNECTION, "Coffee with Dad") }
-        tab("Trio")
+        tab("Tio")
         compose.mainClock.advanceTimeBy(2_000)
-        runCatching { compose.waitUntil(8_000) { allText().contains("Grow your Trio") } }
+        runCatching { compose.waitUntil(8_000) { allText().contains("Grow your Tio") } }
         Thread.sleep(1_500); compose.mainClock.advanceTimeBy(2_000)
         val kept = runCatching { compose.waitUntil(20_000) { compose.mainClock.advanceTimeBy(500); compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("key moments you kept", substring = true)).fetchSemanticsNodes().isNotEmpty() }; true }.getOrDefault(false)
         println("TRIO-KEPT=$kept")
@@ -178,7 +178,7 @@ class TrioTourShots : ScreenTour() {
 class SrioTourShots : ScreenTour() {
     @Test fun srio() {
         start { seedLife() }
-        tab("Srio")
+        tab("Fio")
         runCatching { compose.waitUntil(20_000) { allText().contains("on screen") } }
         compose.mainClock.advanceTimeBy(2_000)
         shot("srio")
@@ -191,7 +191,7 @@ class SrioTourShots : ScreenTour() {
 class SrioTourShotsHour : ScreenTour() {
     @Test fun hour() {
         start { seedLife() }
-        tab("Srio")
+        tab("Fio")
         runCatching { compose.waitUntil(20_000) { allText().contains("on screen") } }
         compose.mainClock.advanceTimeBy(2_000)
         // Open 10 AM on the orbit through its accessibility action (the same path TalkBack uses).
@@ -209,7 +209,7 @@ class SrioTourShotsHour : ScreenTour() {
 class SpioTourShots : ScreenTour() {
     @Test fun spio() {
         start { seedLife() }
-        tab("Spio")
+        tab("Dio")
         compose.mainClock.advanceTimeBy(2_000)
         shot("spio")
         runCatching { compose.onAllNodes(hasContentDescription("Money,", substring = true) and androidx.compose.ui.test.hasClickAction()).onFirst().performClick() }
@@ -221,7 +221,7 @@ class SpioTourShots : ScreenTour() {
 
 class SpioTourShotsLight : ScreenTour() {
     override val dark = false
-    @Test fun spio() { start { seedLife() }; tab("Spio"); compose.mainClock.advanceTimeBy(2_000); shot("spio") }
+    @Test fun spio() { start { seedLife() }; tab("Dio"); compose.mainClock.advanceTimeBy(2_000); shot("spio") }
 }
 
 class HomeTourShots : ScreenTour() {
@@ -261,7 +261,7 @@ class SrioTourShotsLight : ScreenTour() {
     override val dark = false
     @Test fun srio() {
         start { seedLife() }
-        tab("Srio")
+        tab("Fio")
         runCatching { compose.waitUntil(20_000) { allText().contains("on screen") } }
         compose.mainClock.advanceTimeBy(2_000); shot("srio"); scroll(); shot("srio2")
     }
@@ -271,7 +271,7 @@ class TrioTourShotsLight : ScreenTour() {
     override val dark = false
     @Test fun trio() {
         start { seedLife(); app.container.lio.log(com.riyo.app.domain.lio.MomentMeaning.CONNECTION, "Coffee with Dad") }
-        tab("Trio")
+        tab("Tio")
         runCatching { compose.waitUntil(20_000) { compose.mainClock.advanceTimeBy(500); compose.onAllNodes(hasContentDescription("key moments you kept", substring = true)).fetchSemanticsNodes().isNotEmpty() } }
         compose.mainClock.advanceTimeBy(2_000); shot("trio_seeded")
         compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()

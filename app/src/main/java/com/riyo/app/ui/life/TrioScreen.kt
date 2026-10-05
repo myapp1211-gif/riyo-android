@@ -160,7 +160,7 @@ fun TrioScreen(nav: Nav) {
         Column(Modifier.fillMaxSize().padding(top = top)) {
             // Just the title: the tree is the page. Explanations live in Read your tree; controls in Settings → Trio.
             Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter + 4.dp, end = RiyoSpacing.gutter, top = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
-                Text("Trio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.weight(1f).semantics { heading() })
+                Text("Tio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.weight(1f).semantics { heading() })
                 com.riyo.app.ui.screens.RiyoGlyphButton(false) { nav.to(Routes.CENTRE) }
             }
             // A labelled sample is never mistaken for your own tree.
@@ -181,7 +181,7 @@ fun TrioScreen(nav: Nav) {
             Column(Modifier.fillMaxWidth()
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, c.background.copy(alpha = 0.7f), c.background.copy(alpha = 0.92f))))
                 .padding(horizontal = RiyoSpacing.gutter + 8.dp).padding(top = RiyoSpacing.l, bottom = RiyoSpacing.s), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Grow your Trio", style = MaterialTheme.typography.titleLarge, color = c.textPrimary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                Text("Grow your Tio", style = MaterialTheme.typography.titleLarge, color = c.textPrimary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { heading() })
                 Text(TrioView.invitation(lead?.takeIf { zoom != LifeZoom.DAY && ui.demo == null }?.line, ui.demo != null),
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
@@ -233,13 +233,13 @@ private fun HowTrioWorks(zoom: LifeZoom, modifier: Modifier, onClose: () -> Unit
         Callout("Leaf clusters = ${unit.replaceFirstChar(Char::uppercase)}s", "Each small cluster of leaves represents a $unit.", c.teal),
         Callout("Color = Day state", null, c.sun, legend = true),
         Callout("Tree = Your $period", "It grows as you live your days and fills in as Riyo measures them.", c.teal),
-        Callout("Roots = Your consistency", "Built from your daily rhythm, focus, and mindful behaviour over time.", c.aqua),
+        Callout("Roots = Your rhythm", "Built from when your days start and end, measured over time.", c.aqua),
     )
     val right = listOf(
         Callout("Today's leaves", "Today's growth is brighter so you can easily spot it.", c.sun),
-        Callout("Different leaf sizes", "Bigger leaves mean richer, more balanced days. Smaller leaves mean lighter days. Both are valid.", c.teal),
+        Callout("Different leaf sizes", "Bigger leaves: the day touched more areas of your life. Smaller: fewer. Both are valid.", c.teal),
         Callout("Crystals = Key moments", "Important events of the $period appear as glowing crystals (e.g., deliveries, travel, achievements or meaningful moments).", c.coral),
-        Callout("Light in the roots = Your rest", "More rest against your usual, brighter light travelling slowly along the roots.", c.aqua),
+        Callout("Light in the roots = Quiet nights", "Longer overnight phone inactivity than your usual: brighter light travelling slowly along the roots.", c.aqua),
     )
     Box(modifier.background(c.background.copy(alpha = 0.55f)).clickable(onClick = onClose).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -323,8 +323,8 @@ private fun ReadingSheet(readings: List<com.riyo.app.domain.life.AreaReading>, s
     }
     ChangedSection(ui)
     Text("What shapes your tree", style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.padding(top = RiyoSpacing.l))
-    Text("Six areas shape Trio: rest 25%, rhythm 20%, movement 15%, attention 15%, connection 15% and moments 10%. The bigger the share, " +
-        "the more that area moves the tree and the sooner Trio mentions a change in it.",
+    Text("Six areas shape Tio: rest 25%, rhythm 20%, movement 15%, attention 15%, connection 15% and moments 10%. The bigger the share, " +
+        "the more that area moves the tree and the sooner Tio mentions a change in it.",
         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
     Text("These are not scores. Nothing is added up and nothing is graded: you're only ever compared with your own usual, never with anyone else. " +
         "When Riyo can't see an area, it says so and that share goes to the areas it can see.",
@@ -336,7 +336,7 @@ private fun ReadingSheet(readings: List<com.riyo.app.domain.life.AreaReading>, s
     Text("Riyo describes behaviour, not health. It doesn't diagnose anything.", style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
     // Exploring further: how to read the tree, your people, what held, your own records, and sample weeks.
     Row(Modifier.padding(top = RiyoSpacing.s), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = onHow, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("How Trio works") }
+        TextButton(onClick = onHow, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("How Tio works") }
         TextButton(onClick = onPeople) { Text("People in your life") }
     }
     if (ui.recognitions.isNotEmpty()) {
@@ -356,7 +356,7 @@ private fun ReadingSheet(readings: List<com.riyo.app.domain.life.AreaReading>, s
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DemoWeeks.Kind.entries.forEach { k -> RiyoChip(k.label, ui.demo == k, onClick = { onDemo(k) }) }
     }
-    TextButton(onClick = onSettings, contentPadding = PaddingValues(horizontal = 0.dp), modifier = Modifier.padding(top = RiyoSpacing.s)) { Text("What Trio uses, and its settings") }
+    TextButton(onClick = onSettings, contentPadding = PaddingValues(horizontal = 0.dp), modifier = Modifier.padding(top = RiyoSpacing.s)) { Text("What Tio uses, and its settings") }
 }
 
 @Composable
@@ -464,7 +464,7 @@ fun TrioSettingsScreen(nav: Nav) {
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose { } }
-    com.riyo.app.ui.screens.RiyoScaffold(title = "Trio", onBack = nav::back, subtitle = "What shapes your tree, and what it may use.", snackbar = snackbar) {
+    com.riyo.app.ui.screens.RiyoScaffold(title = "Tio", onBack = nav::back, subtitle = "What shapes your tree, and what it may use.", snackbar = snackbar) {
         item { Column { TrioControls(ui, vm, say = { msg -> scope.launch { snackbar.showSnackbar(msg) } }, onReviewAccess = { nav.to(Routes.ACCESS) }) } }
     }
 }
@@ -477,7 +477,7 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
     var year by remember(ui.birthYear) { mutableStateOf(ui.birthYear?.toString() ?: "") }
 
     Section("What helps your tree see")
-    if (!ui.behaviourOn || !ui.usageAccess) Text("Phone-use measurement is off, so the tree only knows your notifications. Turn it on in Srio.",
+    if (!ui.behaviourOn || !ui.usageAccess) Text("Phone-use measurement is off, so the tree only knows your notifications. Turn it on in Fio.",
         style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     // Trio never asks for a permission itself: without access, a switch points to Riyo access.
     Toggle("Count steps (optional)", "On-device step counter for the Body branch. Counts only while you carry your phone. Stays on this phone.", ui.stepsOn) { on ->
@@ -507,7 +507,7 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
         }) { Text(if (year.isEmpty()) "Remove" else "Save") }
     }
 
-    Section("What Trio uses")
+    Section("What Tio uses")
     listOf(
         "Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.",
         "Your estimated rest window: the longest overnight stretch without phone use. It is not a sleep measurement.",
@@ -515,15 +515,15 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
         "Moments you kept in Lio and dates you saved in People: they glow on the tree. Lio's open questions show as hollow lights.",
         "Steps and a rough location only if you turned them on.",
         "Everything stays on this phone. Nothing is sent anywhere.",
-        "Trio is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life, and it never rates you.",
+        "Tio is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life, and it never rates you.",
     ).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(vertical = 2.dp)) }
     TextButton(onClick = onReviewAccess, contentPadding = PaddingValues(0.dp)) { Text("Review Riyo access") }
-    TextButton(onClick = { confirmClear = true }, contentPadding = PaddingValues(0.dp)) { Text("Clear Trio history", color = c.attention) }
+    TextButton(onClick = { confirmClear = true }, contentPadding = PaddingValues(0.dp)) { Text("Clear Tio history", color = c.attention) }
 
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-        title = { Text("Clear Trio history?") },
-        text = { Text("Your tree goes back to a seed. Your notifications and Srio's measurements are not affected.") },
-        confirmButton = { TextButton(onClick = { confirmClear = false; vm.clearLifeHistory { say("Trio history cleared") } }) { Text("Clear") } },
+        title = { Text("Clear Tio history?") },
+        text = { Text("Your tree goes back to a seed. Your notifications and Fio's measurements are not affected.") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; vm.clearLifeHistory { say("Tio history cleared") } }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
 }
 

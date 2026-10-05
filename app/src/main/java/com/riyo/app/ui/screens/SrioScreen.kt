@@ -147,7 +147,7 @@ fun SrioScreen(nav: Nav) {
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose { } }
 
     RiyoScaffold(
-        title = "Srio",
+        title = "Fio",
         onBack = null,
         actions = { RiyoGlyphButton(false) { nav.to(Routes.CENTRE) } },
         subtitle = "How your attention moved today.",
@@ -451,7 +451,7 @@ private fun SheetBody(
         SrioSheet.Where -> {
             Text("Where your time went", style = MaterialTheme.typography.titleLarge, color = c.textPrimary); Spacer(Modifier.height(8.dp))
             if (d != null && d.categories.isNotEmpty()) WhereTimeWent(d, onCategory = vm::setCategory)
-            else Muted(if (s.settings.perAppDetail) SrioText.NOT_ENOUGH else "Per-app detail is off, so Srio shows totals only. Turn it on in Behaviour & privacy.", Modifier)
+            else Muted(if (s.settings.perAppDetail) SrioText.NOT_ENOUGH else "Per-app detail is off, so Fio shows totals only. Turn it on in Behaviour & privacy.", Modifier)
         }
         SrioSheet.Movement -> { Text("Movement", style = MaterialTheme.typography.titleLarge, color = c.textPrimary); Spacer(Modifier.height(8.dp))
             if (d != null) Movement(d, r, s.settings.notificationAnalysis) { onClose(); nav.to(Routes.BEHAVIOUR) } }
@@ -489,7 +489,7 @@ internal fun WhySheet(w: Why, s: SrioState, onHide: (BehaviourPattern) -> Unit, 
             } ?: Text(i.why, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.padding(top = 12.dp))
             var more by rememberSaveable(i.id) { mutableStateOf(false) }
             TextButton(onClick = { more = !more }, contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(top = 8.dp)) {
-                Text(if (more) "Less" else "How Srio knows this", color = c.teal)
+                Text(if (more) "Less" else "How Fio knows this", color = c.teal)
             }
             AnimatedVisibility(more) {
                 Column {
@@ -653,7 +653,7 @@ private fun Movement(d: SrioDayModel, r: DayRollup?, analysis: Boolean, onSettin
     Text("Notifications and what followed", style = MaterialTheme.typography.titleSmall)
     when {
         !analysis -> {
-            Muted("Off. Srio can relate app opens to that app's notifications, by timing only. Turn it on in Behaviour & privacy.", Modifier)
+            Muted("Off. Fio can relate app opens to that app's notifications, by timing only. Turn it on in Behaviour & privacy.", Modifier)
             TextButton(onClick = onSettings, contentPadding = PaddingValues(0.dp)) { Text("Behaviour & privacy") }
         }
         r.bursts == null -> Muted("Measured from when you turned it on.", Modifier)
@@ -843,7 +843,7 @@ private fun SrioSetup(s: SrioState, onEnable: () -> Unit, onPrivacy: () -> Unit,
     var step by rememberSaveable { mutableIntStateOf(if (s.access && !s.settings.enabled) 4 else 0) }
     if (s.access && step == 3) step = 4                            // came back from system Settings with access on
     val steps = listOf(
-        "Understand your attention" to "Srio shows how you use your phone: when, how often and where your attention goes. " +
+        "Understand your attention" to "Fio shows how you use your phone: when, how often and where your attention goes. " +
             "It's a mirror, not a judge. You decide what it means.",
         "What Riyo measures" to "From Android's own usage records: which app was on screen, from when to when, and when the screen was on. " +
             "Not what you read, typed or watched.",

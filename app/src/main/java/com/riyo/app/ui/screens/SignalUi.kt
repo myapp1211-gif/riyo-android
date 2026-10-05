@@ -132,7 +132,7 @@ internal fun SignalSheet(nav: Nav, onClose: () -> Unit) {
         Text("MOST ACTIVE", style = MaterialTheme.typography.labelMedium, color = c.textMuted, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
         SignalBySpace(counts.bySpace)
     }
-    TextButton(onClick = { onClose(); nav.to(Routes.SPIO_SIGNAL) }, modifier = Modifier.padding(top = 8.dp)) { Text("View in Spio  →") }
+    TextButton(onClick = { onClose(); nav.to(Routes.SPIO_SIGNAL) }, modifier = Modifier.padding(top = 8.dp)) { Text("View in Dio  →") }
 }
 
 /** Spio's notification intelligence: Today, 7 Days, 30 Days. */

@@ -187,7 +187,7 @@ object TrioView {
     const val INVITATION = "Your life takes shape through the moments you choose to remember."
 
     /**
-     * The one line under "Grow your Trio": the biggest real change in the most important area Riyo can
+     * The one line under "Grow your Tio": the biggest real change in the most important area Riyo can
      * see (factual, e.g. "More of your time went toward connection this week"), otherwise the invitation.
      * Never a score, never pressure.
      */

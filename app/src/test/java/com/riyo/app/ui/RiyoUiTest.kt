@@ -115,11 +115,11 @@ class RiyoUiTest {
 
     @Test fun spacesAreStatisticsFirst() {
         start()
-        tab("Spio")
+        tab("Dio")
         // The Spaces state is computed off the main thread: wait for it rather than for a fixed clock advance.
         runCatching { compose.waitUntil(10_000) { allText().any { it.contains("notifications") } } }
         assertTrue(allText().joinToString(" | "), allText().any { it.contains("notifications") })
-        assertNoContent("Spio")
+        assertNoContent("Dio")
     }
 
     @Test fun threadDetailHidesContentUntilRevealed() {
@@ -137,17 +137,24 @@ class RiyoUiTest {
 
     @Test fun navigationReachesEveryTopLevelScreen() {
         start()
-        // Contract v1.5: HOME / SPIO / SRIO / LIO / TRIO. The old names are gone from every screen.
-        val old = Regex("""\b(Spaces?|Life Tree)\b""")
-        tab("Spio"); runCatching { compose.waitUntil(5_000) { allText().contains("Your digital world, at a glance.") } }; assertTrue(allText().joinToString(" | "), allText().contains("Your digital world, at a glance."))
+        // Contract v1.6: DIO · FIO · LIO · HOME · MIO · RIO · TIO. The old names are gone from every screen.
+        val old = Regex("""\b(Spaces?|Life Tree|Spio|Srio|Trio)\b""")
+        tab("Dio"); runCatching { compose.waitUntil(5_000) { allText().contains("Your digital world, at a glance.") } }; assertTrue(allText().joinToString(" | "), allText().contains("Your digital world, at a glance."))
         assertFalse(allText().joinToString(" | "), allText().any { old.containsMatchIn(it) })
-        tab("Srio"); assertTrue(allText().contains("How your attention moved today."))
+        tab("Fio"); assertTrue(allText().contains("How your attention moved today."))
         tab("Lio"); assertTrue(allText().contains("Real-life moments, remembered only when you say so."))
         assertFalse(allText().any { old.containsMatchIn(it) })
-        tab("Trio"); runCatching { compose.waitUntil(10_000) { allText().none { it == "Your tree is waking up…" } } }
-        assertTrue(allText().contains("Trio")); assertFalse(allText().any { old.containsMatchIn(it) })
-        // PAGES = EXPERIENCE, SETTINGS = CONTROL: no settings icon on any of the five pages.
-        listOf("Spio", "Srio", "Lio", "Trio", "Home").forEach { t ->
+        tab("Tio"); runCatching { compose.waitUntil(10_000) { allText().none { it == "Your tree is waking up…" } } }
+        assertTrue(allText().contains("Tio")); assertFalse(allText().any { old.containsMatchIn(it) })
+        // Contract v1.6 #22: Mio and Rio are shown, calm and locked; no numbers, no money, nothing collected.
+        listOf("Mio" to "Money Intelligence", "Rio" to "Relationship Centre").forEach { (t, kind) ->
+            tab(t)
+            val shown = allText()
+            assertTrue(shown.joinToString(" | "), shown.contains(kind) && shown.contains("UNDER CONSTRUCTION"))
+            assertFalse("$t shows a number: ${shown.joinToString(" | ")}", shown.any { s -> s.any(Char::isDigit) || s.contains("₹") })
+        }
+        // PAGES = EXPERIENCE, SETTINGS = CONTROL: no settings icon on any of the seven pages.
+        listOf("Dio", "Fio", "Lio", "Mio", "Rio", "Tio", "Home").forEach { t ->
             tab(t); assertTrue("$t has no settings icon", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).fetchSemanticsNodes().isEmpty())
         }
         tab("Home"); settings(); assertTrue(allText().contains("How Riyo behaves. Everything you see lives on its own page."))
@@ -159,7 +166,7 @@ class RiyoUiTest {
     /** Phase 2: the five worlds, Riyo's glyph to the Centre, every Centre destination, and back. */
     @Test fun navigationShell_fiveWorlds_glyphToCentre_andBack() {
         start()
-        listOf("Spio", "Srio", "Lio", "Trio").forEach { t ->
+        listOf("Dio", "Fio", "Lio", "Tio").forEach { t ->
             tab(t)
             assertTrue("$t carries Riyo's glyph", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Riyo Centre", substring = true)).fetchSemanticsNodes().isNotEmpty())
         }

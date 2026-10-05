@@ -141,14 +141,14 @@ private fun ColumnScope.MeetRiyo(name: String, onName: (String) -> Unit) {
 
 @Composable
 private fun ColumnScope.OnePlace() {
-    Hero("You don't need to check everything.", "Riyo understands what deserves your attention, and keeps the rest quietly organized in Spio.", sunX = 0.5f)
+    Hero("You don't need to check everything.", "Riyo understands what deserves your attention, and keeps the rest quietly organized in Dio.", sunX = 0.5f)
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Important, "Now, Today, Later", "The few things that need you, in order.")
-    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Spaces, "Spio: the areas of your life", "Money, Work, Personal… as counts, never message text.")
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Spaces, "Dio: the areas of your life", "Money, Work, Personal… as counts, never message text.")
 }
 
 @Composable
 private fun ColumnScope.AttentionStaysYours(name: String, onName: (String) -> Unit) {
-    Hero("And helps you understand your habits.", "Srio shows how you use your attention, compared only with you.", sunX = 0.8f)
+    Hero("And helps you understand your habits.", "Fio shows how you use your attention, compared only with you.", sunX = 0.8f)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         com.riyo.app.ui.design.RiyoLogo(com.riyo.app.ui.design.LogoVariant.STACKED, height = 120.dp)
     }

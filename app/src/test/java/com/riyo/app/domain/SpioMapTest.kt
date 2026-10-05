@@ -42,7 +42,7 @@ class SpioMapTest {
         )
         val items = List(20) { n(Category.PERSONAL, at(21, it)) } + List(8) { n(Category.FINANCE, at(9)) } + List(3) { n(Category.SHOPPING, at(12)) }
         val nodes = SpioMap.nodes(lenses, items, SpioPeriod.TODAY, now, zone).associateBy { it.lens.summary.space }
-        assertEquals("Contract v4: Spio never says an area needs you; open items alone are steady", AreaState.STEADY, nodes.getValue(Category.FINANCE).state)
+        assertEquals("Contract v4: Dio never says an area needs you; open items alone are steady", AreaState.STEADY, nodes.getValue(Category.FINANCE).state)
         assertEquals("activity in the last hour", AreaState.ACTIVE, nodes.getValue(Category.PERSONAL).state)
         assertEquals("a live event", AreaState.ACTIVE, nodes.getValue(Category.SHOPPING).state)
         assertEquals(AreaState.QUIET, nodes.getValue(Category.NEWS).state)

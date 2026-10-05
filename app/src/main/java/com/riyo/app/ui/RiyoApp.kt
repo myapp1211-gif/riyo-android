@@ -85,19 +85,25 @@ object Routes {
     const val LIO = "lio"
     /** Phase 2C-1: the Life Mirror ("Your week"). */
     const val MIRROR = "mirror"
+    /** Contract v1.6: Mio (money) and Rio (relationships), shown and locked until built. */
+    const val MIO = "mio"
+    const val RIO = "rio"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
     fun thread(tid: String) = "thread/" + android.net.Uri.encode(tid)
 }
 
+// Contract v1.6 #21: DIO · FIO · LIO · HOME · MIO · RIO · TIO, Home in the middle. Internal routes keep their earlier
+// names (spio = Dio, srio = Fio, trio = Tio); only what the user sees changed.
 private val topLevel = listOf(
-    com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
-    // Contract v1.5: HOME / SPIO / SRIO / LIO / TRIO. Settings stays at the top right of the main screens.
-    com.riyo.app.ui.design.RiyoNavItem(Routes.SPIO, "Spio", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Srio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SPIO, "Dio", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Fio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
     com.riyo.app.ui.design.RiyoNavItem(Routes.LIO, "Lio", com.riyo.app.ui.design.RiyoGlyphs.Lio),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.TRIO, "Trio", com.riyo.app.ui.design.RiyoGlyphs.Tree),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.MIO, "Mio", com.riyo.app.ui.design.RiyoGlyphs.Money),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.RIO, "Rio", com.riyo.app.ui.design.RiyoGlyphs.Personal),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.TRIO, "Tio", com.riyo.app.ui.design.RiyoGlyphs.Tree),
 )
 
 /** Simple navigation actions passed to screens so they stay free of NavController. */
@@ -192,6 +198,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.SPIO) { SpioScreen(nav) }
+            composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
+            composable(Routes.RIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.RIO, nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }

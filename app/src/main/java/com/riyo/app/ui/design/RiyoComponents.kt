@@ -444,8 +444,9 @@ fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (S
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    // Seven peers (Contract v1.6): the pill fits its slot rather than a fixed 56dp.
                     Box(
-                        Modifier.width(56.dp).height(32.dp).clip(CircleShape).background(c.aquaContainer.copy(alpha = pill)),
+                        Modifier.widthIn(max = 56.dp).fillMaxWidth(0.9f).height(32.dp).clip(CircleShape).background(c.aquaContainer.copy(alpha = pill)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (on) RiyoIcon(item.glyph, c.navSelected, size = RiyoIconSize.nav)

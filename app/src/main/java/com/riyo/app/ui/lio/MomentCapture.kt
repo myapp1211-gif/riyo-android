@@ -239,7 +239,7 @@ private fun MeaningTile(m: MomentMeaning, selected: Boolean, modifier: Modifier,
 }
 
 /**
- * "Remembered." A single light gathers and rises toward the tree: the moment joining Trio. Quiet,
+ * "Remembered." A single light gathers and rises toward the tree: the moment joining Tio. Quiet,
  * about a second and a half, then the surface closes. Still for reduced motion.
  */
 @Composable
@@ -268,7 +268,7 @@ private fun Remembered(m: MomentMeaning, onDone: () -> Unit) {
         }
         Text("Remembered.", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        Text("${m.label}: a small light on your Trio, on its $branch branch.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
+        Text("${m.label}: a small light on your Tio, on its $branch branch.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
     }
 }

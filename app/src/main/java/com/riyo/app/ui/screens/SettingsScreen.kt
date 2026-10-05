@@ -137,7 +137,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.terracotta, "Notifications", "Straight to Riyo, clearing the shade, calm summary, Flow Guard") { nav.to(Routes.settings(SettingsSection.NOTIFICATIONS)) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Spaces & app rules", "Each app's area, attention and collection") { nav.to(Routes.APPS) }
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Srio, c.aqua, "Behaviour", "Srio's measurement, experiments, history, privacy") { nav.to(Routes.BEHAVIOUR) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Srio, c.aqua, "Behaviour", "Fio's measurement, experiments, history, privacy") { nav.to(Routes.BEHAVIOUR) }
             }
         }
         item { com.riyo.app.ui.design.RiyoSectionHeader("Real life") }
@@ -150,7 +150,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         item { com.riyo.app.ui.design.RiyoSectionHeader("Life") }
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Tree, c.teal, "Trio", "What shapes your tree, steps, your sun, age, history") { nav.to(Routes.TRIO_SETTINGS) }
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Tree, c.teal, "Tio", "What shapes your tree, steps, your sun, age, history") { nav.to(Routes.TRIO_SETTINGS) }
             }
         }
         item { com.riyo.app.ui.design.RiyoSectionHeader("Privacy") }
@@ -445,7 +445,7 @@ private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<
     Text((if (pull) "Every app is pulled in, including apps you install later. Turn an app off to leave its notifications alone on your phone. "
         else "Off for every app until you turn it on. For an app you choose, Riyo delivers its notifications instead of the app: what is in Now at once, the rest in one quiet line. ") +
         "Riyo clears the app's own notification only after its relay is showing, and never shows the same thing twice; Android doesn't let Riyo put the app's notification back. " +
-        (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Srio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
+        (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Fio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
         "Codes, calls, money and security always stay on your phone.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     shown.forEach { (pkg, name, count) ->

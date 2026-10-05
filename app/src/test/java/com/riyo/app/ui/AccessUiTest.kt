@@ -82,23 +82,23 @@ class AccessUiTest {
 
     @Test fun trioNeverAsksForPermission() {
         start()
-        compose.onAllNodes(hasText("Trio")).onLast().performClick()
+        compose.onAllNodes(hasText("Tio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
-        runCatching { compose.waitUntil(10_000) { allText().contains("Grow your Trio") } }
+        runCatching { compose.waitUntil(10_000) { allText().contains("Grow your Tio") } }
         val t = allText()
-        assertTrue(t.contains("Grow your Trio")); assertTrue(t.contains("Read your tree"))
+        assertTrue(t.contains("Grow your Tio")); assertTrue(t.contains("Read your tree"))
         assertFalse("one action under the tree", t.any { it.startsWith("See what changed") || it.startsWith("Replay today") })
         // No controls on the tree page: its settings live in Settings → Trio, reached from Read your tree.
-        assertTrue("no control icons on Trio", compose.onAllNodes(hasContentDescription("Explore your tree")).fetchSemanticsNodes().isEmpty())
+        assertTrue("no control icons on Tio", compose.onAllNodes(hasContentDescription("Explore your tree")).fetchSemanticsNodes().isEmpty())
         compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onAllNodes(hasText("What Trio uses, and its settings")).onFirst().performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onAllNodes(hasText("What Tio uses, and its settings")).onFirst().performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(1_500)
         runCatching { compose.waitUntil(5_000) { allText().any { it.startsWith("Use my location") } } }
         assertTrue(allText().joinToString(" | "), allText().any { it.startsWith("Use my location") })
-        assertTrue("Trio asked for nothing", requested().isEmpty())
-        assertFalse("no score anywhere on Trio", allText().any { Regex("(?i)\\bscore\\b").containsMatchIn(it) })
+        assertTrue("Tio asked for nothing", requested().isEmpty())
+        assertFalse("no score anywhere on Tio", allText().any { Regex("(?i)\\bscore\\b").containsMatchIn(it) })
     }
 
     /** Device session 7: Home left open kept its old state after access was revoked or restored. It must follow at once. */

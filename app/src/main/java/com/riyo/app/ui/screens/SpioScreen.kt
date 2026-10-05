@@ -98,7 +98,7 @@ fun SpioScreen(nav: Nav) {
     val signal by signalVm.state.collectAsStateWithLifecycle()
     var focus by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val c = RiyoTheme.colors
-    RiyoScaffold(title = "Spio", onBack = null, actions = { RiyoGlyphButton(false) { nav.to(Routes.CENTRE) } },
+    RiyoScaffold(title = "Dio", onBack = null, actions = { RiyoGlyphButton(false) { nav.to(Routes.CENTRE) } },
         subtitle = "Your digital world, at a glance.", snackbar = snackbar,
         header = { com.riyo.app.ui.design.RiyoSegmented(com.riyo.app.domain.engine.SpioPeriod.entries.map { it.label }, period.ordinal,
             onSelect = { vm.period.value = com.riyo.app.domain.engine.SpioPeriod.entries[it]; focus = null }) }) {

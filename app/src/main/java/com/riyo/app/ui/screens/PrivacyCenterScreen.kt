@@ -134,7 +134,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 ToggleRow(
                     title = "Hide names on Home",
                     body = "Off: Home may show who a message is from: a name, a group, or a masked number. On: only the app and how many, " +
-                        "like \"WhatsApp · 2 new messages\". Spio, the Notification Centre and History follow the same rule. Message text, amounts " +
+                        "like \"WhatsApp · 2 new messages\". Dio, the Notification Centre and History follow the same rule. Message text, amounts " +
                         "and merchants are never shown on Home either way.",
                     checked = s.hideNames,
                     onChange = vm::setHideNames,
@@ -196,7 +196,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             text = {
                 Text(
                     if (which == "history") "All $stored stored notifications are permanently deleted from this phone. Rules and learning are kept."
-                    else "Everything Riyo stores is permanently deleted from this phone: notification history, people and moments, Lio memories, Srio history, what Riyo learned, rules, settings and diagnostics. " +
+                    else "Everything Riyo stores is permanently deleted from this phone: notification history, people and moments, Lio memories, Fio history, what Riyo learned, rules, settings and diagnostics. " +
                         "Riyo restarts at the beginning and won't read notifications until you set it up again. Your calendar and Health Connect data are not touched."
                 )
             },

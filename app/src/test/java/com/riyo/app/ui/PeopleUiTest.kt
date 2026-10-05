@@ -64,7 +64,7 @@ class PeopleUiTest {
         compose.onAllNodes(hasText("Later")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().none { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
-        compose.onAllNodes(hasText("Trio")).onLast().performClick()
+        compose.onAllNodes(hasText("Tio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         // People is reached from Read your tree (the tree page has no control icons).
         compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()

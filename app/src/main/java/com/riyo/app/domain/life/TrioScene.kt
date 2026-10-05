@@ -24,8 +24,8 @@ import java.time.temporal.ChronoUnit
 enum class LeafState(val label: String, val meaning: String) {
     NORMAL("Normal day", "Close to your usual rhythm."),
     IMPORTANT("Important events", "Something you kept or a real-world event happened."),
-    HIGH_ATTENTION("High attention", "More fragmented or more time on the phone than usual."),
-    CALM("Calm / mindful", "Longer focus, or a restful day."),
+    HIGH_ATTENTION("More phone time", "More phone use, or more short checks, than your usual."),
+    CALM("Quieter phone", "Less phone use, or longer stretches without a check, than your usual."),
     LOW_ACTIVITY("Less activity", "Little was measured, or a lighter day."),
 }
 

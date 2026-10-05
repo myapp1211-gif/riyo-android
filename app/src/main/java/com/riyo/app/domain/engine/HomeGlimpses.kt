@@ -18,7 +18,7 @@ import java.time.ZoneId
  * Plus at most ONE observation, a mirror: a habit that fits this moment ("On Fridays, you often open Swiggy
  * around 8 PM"), else nothing. A world with no data is left out, never shown as zero.
  */
-enum class GlimpseKind(val label: String) { SPIO("Spio"), SRIO("Srio"), LIO("Lio"), TRIO("Trio") }
+enum class GlimpseKind(val label: String) { SPIO("Dio"), SRIO("Fio"), LIO("Lio"), TRIO("Tio") }
 
 /** [value] and [short] are for the compact life signal on Home; [line] is the full sentence (screen readers, details). */
 data class Glimpse(val kind: GlimpseKind, val value: String, val line: String, val short: String = line)

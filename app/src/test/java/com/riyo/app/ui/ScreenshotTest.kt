@@ -146,15 +146,15 @@ class ScreenshotTest {
         compose.mainClock.advanceTimeBy(1_000)
         val t = if (dark) "dark" else "light"
         shot("home_$t"); scroll(); shot("home2_$t")
-        tab("Spio"); shot("spio_$t")
+        tab("Dio"); shot("spio_$t")
         runCatching { compose.onAllNodes(hasText("Money")).onFirst().performClick() }
         compose.mainClock.advanceTimeBy(3_000); shot("space_money_$t")
         back()
-        tab("Srio")
+        tab("Fio")
         runCatching { compose.waitUntil(15_000) { compose.onAllNodes(hasText("Your attention today")).fetchSemanticsNodes().isNotEmpty() } }
         shot("srio_$t"); scroll(); shot("srio2_$t"); scroll(); shot("srio3_$t")
         tab("7 Days"); shot("srio_week_$t")
-        tab("Trio")
+        tab("Tio")
         runCatching { compose.waitUntil(20_000) { compose.onAllNodes(hasText("Your tree is waking up…")).fetchSemanticsNodes().isEmpty() } }
         compose.mainClock.advanceTimeBy(1_000); shot("trio_$t")
         runCatching { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("People in your life")).onFirst().performClick() }; compose.mainClock.advanceTimeBy(2_000)

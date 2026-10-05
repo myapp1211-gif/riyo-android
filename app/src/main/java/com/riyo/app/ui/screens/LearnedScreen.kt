@@ -55,9 +55,9 @@ fun LearnedScreen(nav: Nav) {
         when {
             !s.usageOn -> item(key = "habits-off") {
                 RiyoCard {
-                    Text("Riyo learns habits from when you use your apps (never what you do in them). That needs Behaviour measurement in Srio.",
+                    Text("Riyo learns habits from when you use your apps (never what you do in them). That needs Behaviour measurement in Fio.",
                         style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                    TextButton(onClick = { nav.to(Routes.SRIO) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open Srio", color = c.teal) }
+                    TextButton(onClick = { nav.to(Routes.SRIO) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open Fio", color = c.teal) }
                 }
             }
             s.habits.isEmpty() -> item(key = "habits-none") {

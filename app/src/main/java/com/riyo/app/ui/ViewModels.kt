@@ -258,7 +258,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The relay is on but nobody is a priority yet: Riyo offers the list once (it never picks for you). */
     val priorityOffer: StateFlow<Boolean> = combine(c.settings.settings, c.repository.observeRules()) { s, rules ->
-        s.riyoOnlyApps.isNotEmpty() && "priority_offer" !in s.noticedDeclined &&
+        s.relayActive && "priority_offer" !in s.noticedDeclined &&
             rules.none { it.action == RuleAction.PRIORITIZE && (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) }
     }.catch { emit(false) }.stateIn(viewModelScope, WhileSubscribed, false)
 
@@ -343,9 +343,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         runCatching {
             val s0 = c.settings.current()
             val access = s0.behaviour.enabled && c.behaviour.hasAccess()
-            riyoOnlyOffer.value = if (access) c.repository.conversationApps()
+            riyoOnlyOffer.value = if (access && !s0.pullMode) c.repository.conversationApps()
                 .firstOrNull { (pkg, _) -> pkg !in s0.riyoOnlyApps && "riyo_only:$pkg" !in s0.noticedDeclined } else null
-            if (s0.riyoOnlyApps.isEmpty() || !access) return@runCatching
+            if (!s0.relayActive || !access) return@runCatching
             c.behaviour.collectIfDue(minIntervalMs = 20_000L)
             val now = System.currentTimeMillis()
             c.repository.reconcileSeenInApp(c.behaviour.sessions(now - 2 * 86_400_000L, now), now)
@@ -1034,6 +1034,19 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
         c.settings.setRiyoOnly(pkg, on)
         if (on) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
+    }
+    /** Contract V4 Decision 1-A: pull every app into Riyo; the evening summary at 20:00 comes with it (PM-5). */
+    fun setPullMode(on: Boolean) = viewModelScope.launch {
+        c.settings.setPullMode(on)
+        if (on) {
+            c.settings.setDigest(true, (c.settings.current().digestHours + 20).distinct().sorted())
+            com.riyo.app.service.RiyoNotificationListener.adopt(null)
+        }
+        c.relay.refreshAll()
+    }
+    fun setPullException(pkg: String, excluded: Boolean) = viewModelScope.launch {
+        c.settings.setPullException(pkg, excluded)
+        if (!excluded) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
     }
     fun setRelayMissedCalls(on: Boolean) = viewModelScope.launch { c.settings.setRelayMissedCalls(on) }
     /** R2: whether Riyo can post its own notifications right now (else the relay keeps everything on the phone). */

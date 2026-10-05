@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.riyo.app.MainActivity
 import com.riyo.app.R
 import com.riyo.app.RiyoApplication
@@ -56,7 +57,16 @@ class RelayPoster(private val context: Context, private val repository: Notifica
             description = "From apps you chose: one quiet line per app."
             setShowBadge(false)
         })
+        // Contract V4 Decision 1-A: Pull mode's one silent dashboard (app icons and counts only).
+        m.createNotificationChannel(NotificationChannel(CHANNEL_DASHBOARD, "Riyo dashboard", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Pull mode: what waits in Riyo, as app icons and counts. Silent."
+            setShowBadge(false)
+        })
     }
+
+    private fun dashboardChannelOn(): Boolean = runCatching {
+        (nm?.getNotificationChannel(CHANNEL_DASHBOARD)?.importance ?: NotificationManager.IMPORTANCE_NONE) != NotificationManager.IMPORTANCE_NONE
+    }.getOrDefault(false)
 
     /** Riyo may take a notification away only when it can present it: permission on, channels not blocked. */
     fun canNotify(): Boolean = runCatching {
@@ -82,6 +92,9 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         // The same instance, already presented: no new post; the relay that shows it catches up silently (Decision 4).
         if (kind == RelayKind.ALREADY_RELAYED) { runCatching { refreshLocked(n.packageName) }; return true }
         if (!canNotify()) return false
+        val pull = runCatching { repository.pullMode() }.getOrDefault(false)
+        // Pull mode presents everything but ALERTs on the dashboard: never take an original away if it can't show.
+        if (pull && kind != RelayKind.ALERT && !dashboardChannelOn()) return false
         runCatching {
             val tag = if (kind == RelayKind.ALERT) {
                 val source = RelayBundle.source(n)
@@ -95,7 +108,7 @@ class RelayPoster(private val context: Context, private val repository: Notifica
                 t
             } else null
             refreshLocked(n.packageName, justAlerted = if (kind == RelayKind.ALERT) RelayBundle.source(n) else null)
-            confirmed(tag ?: bundleTag(n.packageName))
+            confirmed(tag ?: if (pull) DASHBOARD_TAG else bundleTag(n.packageName))
         }.getOrDefault(false)
     }
 
@@ -111,6 +124,15 @@ class RelayPoster(private val context: Context, private val repository: Notifica
     /** Something was seen or handled: the relays for [pkgs] show only what still waits. */
     fun refreshLater(pkgs: Set<String>) { scope.launch { pkgs.forEach { p -> runCatching { lock.withLock { refreshLocked(p) } } } } }
 
+    /** Pull mode switched: every relayed app is presented again the new way (dashboard, or one line per app). */
+    fun refreshAll() { scope.launch { runCatching { represent() } } }
+
+    internal suspend fun represent() = lock.withLock {
+        val pkgs = repository.relayPostedPackages()
+        if (pkgs.isEmpty()) nm?.cancel(DASHBOARD_TAG, ID)
+        pkgs.forEach { refreshLocked(it) }
+    }
+
     private suspend fun refreshLocked(pkg: String, justAlerted: String? = null) {
         val m = nm ?: return
         val waiting = repository.relayWaiting(pkg)
@@ -123,9 +145,86 @@ class RelayPoster(private val context: Context, private val repository: Notifica
             if (items.isNullOrEmpty()) m.cancel(sbn.tag, ID)
             else { alerted += source; m.notify(sbn.tag, ID, alert(pkg, source, items, silent = true, update = true)) }
         }
+        if (repository.pullMode()) {
+            // Decision 1-A: no per-app line; everything but ALERTs is counted on the one dashboard.
+            m.cancel(bundleTag(pkg), ID)
+            refreshDashboardLocked()
+            return
+        }
+        m.cancel(DASHBOARD_TAG, ID)                                          // Pull mode off: no dashboard
         val rest = waiting.filter { RelayBundle.source(it) !in alerted }
         val view = RelayBundle.of(pkg, rest)
         if (view == null) m.cancel(bundleTag(pkg), ID) else m.notify(bundleTag(pkg), ID, bundle(view, rest))
+    }
+
+    /**
+     * Decision 1-A: the dashboard counts, per app, what waits in Riyo and is not already shown by an ALERT (one
+     * presentation per instance). It is removed when nothing waits. Swiping it away dismisses nothing; it returns on the
+     * next update (PM-4).
+     */
+    private suspend fun refreshDashboardLocked() {
+        val m = nm ?: return
+        val active = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
+        val alertsShowing = active.filter { it.tag?.startsWith(ALERT_PREFIX) == true }
+        val alertedByPkg = alertsShowing.groupBy({ it.notification.extras.getString(EXTRA_PKG) }, { it.notification.extras.getString(EXTRA_SOURCE) })
+        val ids = ArrayList<Long>()
+        val apps = repository.relayPostedPackages().mapNotNull { p ->
+            val alerted = alertedByPkg[p].orEmpty().toSet()
+            val rest = repository.relayWaiting(p).filter { RelayBundle.source(it) !in alerted }
+            if (rest.isEmpty()) return@mapNotNull null
+            ids += rest.map { it.id }
+            com.riyo.app.domain.engine.DashboardApp(p, rest.first().appName, rest.size)
+        }
+        val view = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = alertsShowing.size)
+        if (view == null) m.cancel(DASHBOARD_TAG, ID) else m.notify(DASHBOARD_TAG, ID, dashboard(view, ids))
+    }
+
+    private val icons = android.util.LruCache<String, android.graphics.Bitmap>(24)
+
+    private fun icon(pkg: String): android.graphics.Bitmap? = icons.get(pkg) ?: runCatching {
+        context.packageManager.getApplicationIcon(pkg).toBitmap(ICON_PX, ICON_PX)
+    }.getOrNull()?.also { icons.put(pkg, it) }
+
+    private fun dashboardViews(v: com.riyo.app.domain.engine.DashboardView): android.widget.RemoteViews =
+        android.widget.RemoteViews(context.packageName, R.layout.notification_dashboard).apply {
+            setTextViewText(R.id.dashboard_text, v.text)
+            SLOTS.forEachIndexed { i, (slot, img, badge) ->
+                val a = v.apps.getOrNull(i)
+                if (a == null) { setViewVisibility(slot, android.view.View.GONE); return@forEachIndexed }
+                setViewVisibility(slot, android.view.View.VISIBLE)
+                icon(a.pkg)?.let { setImageViewBitmap(img, it) } ?: setImageViewResource(img, R.drawable.ic_tile_mode)
+                setTextViewText(badge, com.riyo.app.domain.engine.PullDashboard.badge(a.count))
+                setContentDescription(slot, "${a.appName}, ${a.count}")
+            }
+            if (v.moreApps > 0) { setViewVisibility(R.id.dashboard_more, android.view.View.VISIBLE); setTextViewText(R.id.dashboard_more, "+${v.moreItems}") }
+            else setViewVisibility(R.id.dashboard_more, android.view.View.GONE)
+        }
+
+    private fun dashboard(v: com.riyo.app.domain.engine.DashboardView, ids: List<Long>): android.app.Notification {
+        val public = NotificationCompat.Builder(context, CHANNEL_DASHBOARD).setSmallIcon(R.drawable.ic_tile_mode)
+            .setContentTitle(v.title).setContentText(v.publicText).build()
+        // Decision 1-A: tapping the dashboard opens Riyo (the one exception to "no open Riyo").
+        val open = PendingIntent.getActivity(context, DASHBOARD_TAG.hashCode(),
+            Intent(context, MainActivity::class.java).setAction("riyo.dashboard").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(com.riyo.app.ui.LaunchRoute.EXTRA, com.riyo.app.ui.Routes.CENTRE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(context, CHANNEL_DASHBOARD)
+            .setSmallIcon(R.drawable.ic_tile_mode)
+            .setContentTitle(v.title)
+            .setContentText(v.text)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(dashboardViews(v))
+            .setCustomBigContentView(dashboardViews(v))
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(public)
+            .setContentIntent(open)
+            .addExtras(Bundle().apply { putLongArray(EXTRA_IDS, ids.toLongArray()) })
+            .build()
     }
 
     private fun alert(pkg: String, source: String, items: List<RiyoNotification>, silent: Boolean, update: Boolean): android.app.Notification {
@@ -209,10 +308,19 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         private const val ID = 5501
         /** The ids carried by Riyo's relays among [active] (its own notifications only). */
         fun presentedIds(active: List<android.service.notification.StatusBarNotification>, ownPackage: String): Set<Long> = active
-            .filter { it.packageName == ownPackage && it.tag?.let { t -> t.startsWith(ALERT_PREFIX) || t.startsWith(BUNDLE_PREFIX) } == true }
+            .filter { it.packageName == ownPackage && it.tag?.let { t -> t.startsWith(ALERT_PREFIX) || t.startsWith(BUNDLE_PREFIX) || t == DASHBOARD_TAG } == true }
             .flatMap { it.notification.extras.getLongArray(EXTRA_IDS)?.toList().orEmpty() }.toSet()
         const val ALERT_PREFIX = "relay-alert:"
         const val BUNDLE_PREFIX = "relay-bundle:"
+        /** Contract V4 Decision 1-A: the Pull mode dashboard (one, for every app). */
+        const val CHANNEL_DASHBOARD = "riyo_dashboard_v1"
+        const val DASHBOARD_TAG = "riyo-dashboard"
+        private const val ICON_PX = 96
+        private val SLOTS = listOf(
+            Triple(R.id.dashboard_slot0, R.id.dashboard_icon0, R.id.dashboard_badge0), Triple(R.id.dashboard_slot1, R.id.dashboard_icon1, R.id.dashboard_badge1),
+            Triple(R.id.dashboard_slot2, R.id.dashboard_icon2, R.id.dashboard_badge2), Triple(R.id.dashboard_slot3, R.id.dashboard_icon3, R.id.dashboard_badge3),
+            Triple(R.id.dashboard_slot4, R.id.dashboard_icon4, R.id.dashboard_badge4), Triple(R.id.dashboard_slot5, R.id.dashboard_icon5, R.id.dashboard_badge5),
+        )
         private const val HOUR = 3_600_000L
         private const val CONFIRM_TRIES = 10
         private const val CONFIRM_STEP_MS = 50L

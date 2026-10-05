@@ -175,7 +175,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         // RIYO RELAY (docs/RIYO_RELAY_ALGORITHM.md): notifications live in Riyo, and Riyo tells you what matters.
         item {
             RiyoCard {
-                val relaying = s.riyoOnlyApps.isNotEmpty()
+                val relaying = s.relayActive
                 var canNotify by remember { mutableStateOf(vm.relayCanNotify()) }
                 androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { canNotify = vm.relayCanNotify(); onPauseOrDispose { } }
                 // Contract v4 Decision 1: relay is per app (Straight to Riyo below), off by default; delegated delivery, never Riyo speaking.
@@ -189,6 +189,16 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                     TextButton(onClick = { com.riyo.app.service.AccessReader.openSettings(context, com.riyo.app.domain.access.AccessKind.ALERTS, false) },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Allow Riyo's notifications", color = c.teal) }
                 }
+                // Contract V4 Decision 1-A (owner 2026-10-05): less noise, more life.
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Pull everything into Riyo",
+                    body = "Every app's notifications leave the shade and wait in Riyo, except the apps you leave out below. " +
+                        "One silent dashboard shows each app's icon with a count; a priority person or chat still gets one alert, and a summary comes at 8 pm. " +
+                        "Calls, codes, money, security and alarms always stay on your phone.",
+                    checked = s.pullMode,
+                    onChange = vm::setPullMode,
+                )
                 if (relaying) {
                     Spacer(Modifier.height(8.dp))
                     ToggleRow(
@@ -233,7 +243,12 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                     onChange = vm::setAutoClearNoise,
                 )
                 // Per app: read it in Riyo instead of on the phone (opening the app marks it seen; needs Srio's usage access).
-                if (apps.isNotEmpty()) StraightToRiyo(apps, s.riyoOnlyApps, usage = s.behaviour.enabled, onToggle = vm::setRiyoOnly)
+                if (apps.isNotEmpty()) {
+                    // In Pull mode the same list chooses the exceptions: on = pulled into Riyo.
+                    if (s.pullMode) StraightToRiyo(apps, apps.map { it.first }.filterNot { it in s.pullExceptions }.toSet(), usage = s.behaviour.enabled, pull = true,
+                        onToggle = { pkg, on -> vm.setPullException(pkg, !on) })
+                    else StraightToRiyo(apps, s.riyoOnlyApps, usage = s.behaviour.enabled, onToggle = vm::setRiyoOnly)
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Riyo sends notifications of its own only for the relay, the summaries and reminders you turned on. It never asks you to open it.",
@@ -418,7 +433,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
  * Codes, calls, money and security always stay on the phone.
  */
 @Composable
-private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<String>, usage: Boolean, onToggle: (String, Boolean) -> Unit) {
+private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<String>, usage: Boolean, pull: Boolean = false, onToggle: (String, Boolean) -> Unit) {
     val c = com.riyo.app.ui.theme.RiyoTheme.colors
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var all by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -426,8 +441,9 @@ private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<
     val ordered = apps.sortedByDescending { it.first in chosen }
     val shown = if (all) ordered else ordered.take(maxOf(8, chosen.size))
     Spacer(Modifier.height(16.dp))
-    Text("Straight to Riyo", style = MaterialTheme.typography.titleSmall)
-    Text("Off for every app until you turn it on. For an app you choose, Riyo delivers its notifications instead of the app: what is in Now at once, the rest in one quiet line. " +
+    Text(if (pull) "Pulled into Riyo" else "Straight to Riyo", style = MaterialTheme.typography.titleSmall)
+    Text((if (pull) "Every app is pulled in, including apps you install later. Turn an app off to leave its notifications alone on your phone. "
+        else "Off for every app until you turn it on. For an app you choose, Riyo delivers its notifications instead of the app: what is in Now at once, the rest in one quiet line. ") +
         "Riyo clears the app's own notification only after its relay is showing, and never shows the same thing twice; Android doesn't let Riyo put the app's notification back. " +
         (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Srio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
         "Codes, calls, money and security always stay on your phone.",

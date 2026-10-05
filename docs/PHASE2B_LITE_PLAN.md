@@ -214,3 +214,22 @@ Written on `phase2b-lite` (D13), merged into `main` after 2A closed (`docs/PHASE
 - Gate on `main`: 1065 tests, 0 failures; lint and builds pass.
 
 Next: device validation on the OnePlus after the owner's explicit "install".
+
+## 13. Device validation (OnePlus 13R, 0.39.0, 2026-10-05) and exit
+
+| 2B-lite exit criterion | Device result | Verdict |
+|---|---|---|
+| Migration v18 → v19 on the real encrypted database, data kept | Installed over 0.38.4 at 07:34; Riyo started normally, listener connected, relay active; 0 crashes | PASS |
+| Honest empty state | Lio showed "You haven't recorded anything yet." (0 moments) | PASS |
+| One tap is enough (B6); created only by a user action | Owner logged one Moment (meaning "Pause") with one tap, plus a description | PASS |
+| Provenance by source (B4) | Sheet: "You recorded · Mon 5 Oct · 7:37 AM" | PASS |
+| Title optional, never generated (B2) | No title: the heading shows the meaning "Pause" | PASS |
+| Occurred-time window (owner A) | "When" offers Today back to Mon 28 Sep (exactly 7 days before recording), nothing later | PASS |
+| Optional fields only (B6) | Title, When, Description, Place, Activity are all optional; no required field | PASS |
+| User text only in Lio (B1/B7) | Trio: "1 key moments you kept", with no user text anywhere on Trio. Text in evidence: excluded by the schema allowlist and `HumanContextTest` | PASS |
+| 2A propagation | Diagnostics: LIFE_MOMENT 0 → 1; PLACE_STAY 0; queue 4, all 0 attempts, no error | PASS |
+| Forget all / Erase remove Moments and labels | Emulator only (real SQLCipher, `EvidenceEraseDeviceTest`) plus JVM; not run on the owner's phone (real data) | PASS (emulator) |
+| Phase 1 unchanged | No crashes; tidy, relay and catch-up normal after the install | PASS |
+
+**Verdict: Phase 2B-lite PASSES its exit criteria (2026-10-05).** Next sub-phase (2C-1) needs the owner's go and its
+open decisions (OD-F1, OD-F2, OD-F8 UX, OD-F10, OD-F13, P2–P5/P14).

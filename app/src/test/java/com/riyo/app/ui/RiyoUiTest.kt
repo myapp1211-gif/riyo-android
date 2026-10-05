@@ -67,7 +67,8 @@ class RiyoUiTest {
             if (demo) app.container.repository.loadDemoData()
             // Full-suite runs (gates 0.37.3 and 0.37.6): the test after the paused one could render Home before the
             // setting arrived. Wait (bounded) until the settings flow reports it; a setting that never arrives still fails.
-            kotlinx.coroutines.withTimeout(10_000) { app.container.settings.settings.first { it.processingEnabled == !paused } }
+            // Gate 2026-10-05: 10 s was not enough after a cold `clean` start under full-suite load; 30 s, still bounded.
+            kotlinx.coroutines.withTimeout(30_000) { app.container.settings.settings.first { it.processingEnabled == !paused } }
         }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
         if (!paused) runCatching { compose.waitUntil(10_000) { allText().none { it.startsWith("Riyo is paused") } } }

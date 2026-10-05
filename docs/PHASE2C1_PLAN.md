@@ -247,3 +247,11 @@ lint and builds pass. Device Erase test (emulator only, real SQLCipher) passes, 
    evidence records.", "Optional", "Timeline", Learned "Not shown: you marked it "Not true" in two weeks." and "Show
    again", and the "Why" explanation sentences (Freeze §20 content plus the approved end sentence). Number format: one
    decimal for rates, 24-hour times, "2 h 15 min", whole percentages.
+
+### Installed on the OnePlus 13R (2026-10-05 15:52): first device check
+
+0.40.0 (versionCode 71) was installed over 0.39.0 at the owner's "install". The DB 19 → 20 migration ran on the real
+encrypted database (Riyo started normally, listener connected, 0 crashes). "Your week" opens from the top of Lio and
+from Riyo Centre, and shows N4 ("Your first week appears after it ends, on Monday at 06:00.") because the first complete
+week is 5–11 October (2A began observing on 4 October). Home shows nothing about the Mirror. The two §10 owner items
+remain open. The first real Mirror can be checked from Monday 12 October 06:00. Product testing waits for Q8.

@@ -255,3 +255,12 @@ encrypted database (Riyo started normally, listener connected, 0 crashes). "Your
 from Riyo Centre, and shows N4 ("Your first week appears after it ends, on Monday at 06:00.") because the first complete
 week is 5–11 October (2A began observing on 4 October). Home shows nothing about the Mirror. The two §10 owner items
 remain open. The first real Mirror can be checked from Monday 12 October 06:00. Product testing waits for Q8.
+
+## 11. Owner decisions (FINAL, 2026-10-05): O1–O2
+
+| # | Decision |
+|---|---|
+| O1 | The global floor "≥ 4 usable days" (M5) applies **per template domain**: Dio-usable days for C1–C3, Fio-usable days for C4–C5. The implemented behaviour is confirmed |
+| O2 | The screen text written during implementation (§10 item 2) is **approved as implemented**, including the "Why" explanation sentences and the number formats |
+
+No 2C-1 owner item remains open for engineering. Q8 (validation details) is still required before the product test.

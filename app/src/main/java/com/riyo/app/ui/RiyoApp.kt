@@ -83,6 +83,8 @@ object Routes {
     const val TRIO = "trio"
     const val PEOPLE = "people"
     const val LIO = "lio"
+    /** Phase 2C-1: the Life Mirror ("Your week"). */
+    const val MIRROR = "mirror"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -196,6 +198,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
             composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
             composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
+            composable(Routes.MIRROR) { com.riyo.app.ui.mirror.MirrorScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)

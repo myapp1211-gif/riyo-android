@@ -60,14 +60,18 @@ class EvidenceEraseDeviceTest {
             val moment = lio.log(com.riyo.app.domain.lio.MomentMeaning.JOY, "synthetic words", now = now - 3_600_000L)
             lio.setTitle(moment, "Synthetic title")
             lio.setLabel(moment, com.riyo.app.domain.lio.LabelKind.PLACE, "Synthetic place", now)
+            // 2C-1: a Mirror note (user content) and a switched-off template, so Erase is shown to remove Mirror data too.
+            val mirror = com.riyo.app.data.repository.MirrorRepository(db, layer)
+            mirror.setNote(java.time.LocalDate.of(2026, 9, 28), "Synthetic note", now)
+            db.mirror().switchOff(com.riyo.app.data.local.MirrorTemplateOffEntity("C1", now))
             layer.reconcile(now); layer.processDue(now)
             assertTrue("the layer holds rows before Erase", count(db, "evidence_items") > 0 && count(db, "consent_registry") > 0)
-            assertTrue("Moments and labels exist before Erase", count(db, "lio_memories") == 1 && count(db, "user_labels") == 1 && count(db, "moment_labels") == 1)
+            assertTrue("Moments and labels exist before Erase", count(db, "lio_memories") == 1 && count(db, "user_labels") == 1 && count(db, "moment_labels") == 1 && count(db, "mirror_notes") == 1 && count(db, "mirror_template_off") == 1)
 
             val erase = EraseEverything(context, db, settings, relay = null, deleteDatabaseFiles = { emptyList() })
             assertTrue(erase.run().ok)
             assertTrue("resumable: a second run also succeeds", erase.run().ok)
-            (tables + listOf("notifications", "lio_memories", "user_labels", "moment_labels")).forEach { assertEquals("$it after Erase", 0, count(db, it)) }
+            (tables + listOf("notifications", "lio_memories", "user_labels", "moment_labels", "mirror_weeks", "mirror_statements", "mirror_not_true", "mirror_template_off", "mirror_notes")).forEach { assertEquals("$it after Erase", 0, count(db, it)) }
         } finally {
             db.close()
         }

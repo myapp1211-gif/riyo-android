@@ -208,5 +208,10 @@ class MirrorRepositoryTest {
         files.filter { rel(it).contains("mirror", ignoreCase = true) }.forEach { f ->
             assertFalse("${rel(f)} posts notifications", Regex("""NotificationManager|NotificationCompat|AlarmManager|WorkManager""").containsMatchIn(f.code()))
         }
+        // Lexicon lint (M6) over every text the Mirror screen and its Learned entry can show.
+        val shown = listOf("ui/mirror/MirrorScreen.kt", "ui/screens/LearnedScreen.kt").map { root.resolve(it).code() }
+            .flatMap { Regex("\"([^\"\\\\]|\\\\.)*\"").findAll(it).map { m -> m.value } }
+        assertTrue(shown.size > 10)
+        shown.forEach { s -> assertTrue("$s → ${MirrorLexicon.violations(s)}", MirrorLexicon.violations(s).isEmpty()) }
     }
 }

@@ -124,6 +124,12 @@ fun LioScreen(nav: Nav) {
                 }
             }
             if (!ui.loaded) return@LazyColumn
+            // Phase 2C-1 (M1): "Your week" at the top of Lio. Pull-only; no badge, no count.
+            item(key = "your-week") {
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.teal, "Your week", com.riyo.app.domain.mirror.MirrorText.HEADER) {
+                    nav.to(com.riyo.app.ui.Routes.MIRROR)
+                }
+            }
             // Log a moment: works whether or not Lio's questions are on. Only what you choose is kept.
             item(key = "log") { LogMomentInvite(firstTime = ui.memories.isEmpty()) { capturing = true } }
             // Lio's questions are set up in Settings (pages show moments; Settings holds the controls).

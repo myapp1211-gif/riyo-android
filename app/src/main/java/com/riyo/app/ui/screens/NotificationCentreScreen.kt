@@ -224,6 +224,8 @@ fun NotificationCentreScreen(nav: Nav) {
         item(key = "explore") {
             SrioLabel("Riyo")
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
+                // Phase 2C-1 (M1): pull-only entry; no badge, no count, nothing that changes when a week is ready.
+                RiyoSettingsRow(RiyoGlyphs.Insight, c.teal, "Your week", com.riyo.app.domain.mirror.MirrorText.HEADER) { nav.to(Routes.MIRROR) }
                 RiyoSettingsRow(RiyoGlyphs.History, c.deepTeal, "History", "Handled, expired and kept quietly") { nav.to(Routes.HISTORY) }
                 RiyoSettingsRow(RiyoGlyphs.Insight, c.teal, "What Riyo learned", "Your habits, the people you answer, and Forget") { nav.to(Routes.LEARNED) }
             }

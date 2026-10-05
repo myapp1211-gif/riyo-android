@@ -109,6 +109,7 @@ object RiyoViewModels {
         initializer { TrioViewModel(container()) }
         initializer { PeopleViewModel(container()) }
         initializer { LioViewModel(container()) }
+        initializer { MirrorViewModel(container()) }
     }
 
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =

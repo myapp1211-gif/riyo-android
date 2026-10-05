@@ -43,6 +43,8 @@ fun LearnedScreen(nav: Nav) {
     val learning: com.riyo.app.ui.LearningViewModel = viewModel(factory = RiyoViewModels.Factory)
     val learned by learning.learned.collectAsStateWithLifecycle()
     val patterns by learning.movePatterns.collectAsStateWithLifecycle()
+    val mirror: com.riyo.app.ui.MirrorViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val mirrorOff by mirror.switchedOff.collectAsStateWithLifecycle()
     var confirmReset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val c = RiyoTheme.colors
     RiyoScaffold(title = "What Riyo has learned", onBack = nav::back,
@@ -121,6 +123,22 @@ fun LearnedScreen(nav: Nav) {
         item {
             TextButton(onClick = { confirmReset = true }, modifier = Modifier.padding(top = 12.dp)) {
                 Text("Reset everything Riyo has learned")
+            }
+        }
+
+        // Phase 2C-1 (Freeze §21, P11): Mirror observations you marked "Not true" in two weeks; reversible here.
+        if (mirrorOff.isNotEmpty()) {
+            item(key = "mirror-label") { SrioLabel("Your week") }
+            items(mirrorOff, key = { "mirror-${it.name}" }) { t ->
+                RiyoCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.definition, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+                            Text("Not shown: you marked it \"Not true\" in two weeks.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        }
+                        TextButton(onClick = { mirror.reEnable(t) }) { Text("Show again", color = c.teal) }
+                    }
+                }
             }
         }
 

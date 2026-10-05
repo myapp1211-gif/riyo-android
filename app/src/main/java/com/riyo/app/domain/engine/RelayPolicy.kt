@@ -103,7 +103,8 @@ object RelayPolicy {
         if (c.alreadyRelayed || n.reaction == ShadeReaction.RELAYED_BY_RIYO) return RelayDecision(RelayKind.ALREADY_RELAYED, "already presented by Riyo")
         // Your priority list always alerts (owner 2026-10-05): whatever Riyo judges, in any mode including Sleep, chatter
         // too, past the hourly budget and however late it reached Riyo. Still one alert per chat; later ones update it silently.
-        if (isPriority(n, c.rules)) {
+        // A priority app's ads are still ads (owner 2026-10-05): they are counted, not alerted.
+        if (isPriority(n, c.rules) && Reason.PROMOTIONAL !in n.reasonCodes) {
             val recentForChat = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
             return if (recentForChat) RelayDecision(RelayKind.BUNDLE, "your priority: added to its alert") else RelayDecision(RelayKind.ALERT, "your priority")
         }

@@ -127,6 +127,9 @@ class RelayPoster(private val context: Context, private val repository: Notifica
     /** Pull mode switched: every relayed app is presented again the new way (dashboard, or one line per app). */
     fun refreshAll() { scope.launch { runCatching { represent() } } }
 
+    /** Pull mode: recount the dashboard only (expired, seen elsewhere, "All seen"); alerts are left as they are. */
+    internal suspend fun refreshDashboard() { if (repository.pullMode()) lock.withLock { refreshDashboardLocked() } }
+
     internal suspend fun represent() = lock.withLock {
         val pkgs = repository.relayPostedPackages()
         if (pkgs.isEmpty()) nm?.cancel(DASHBOARD_TAG, ID)
@@ -176,8 +179,15 @@ class RelayPoster(private val context: Context, private val repository: Notifica
             com.riyo.app.domain.engine.DashboardApp(p, rest.first().appName, rest.size)
         }
         val view = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = alertsShowing.size)
-        if (view == null) m.cancel(DASHBOARD_TAG, ID) else m.notify(DASHBOARD_TAG, ID, dashboard(view, ids))
+        if (view == null) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
+        // Nothing changed: leave it as it is (a swiped-away dashboard stays away until its counts change, PM-4).
+        val shown = view to ids.toList()
+        if (shown == lastDashboard) return
+        lastDashboard = shown
+        m.notify(DASHBOARD_TAG, ID, dashboard(view, ids))
     }
+
+    @Volatile private var lastDashboard: Pair<com.riyo.app.domain.engine.DashboardView, List<Long>>? = null
 
     private val icons = android.util.LruCache<String, android.graphics.Bitmap>(24)
 
@@ -223,6 +233,10 @@ class RelayPoster(private val context: Context, private val repository: Notifica
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
             .setContentIntent(open)
+            // PM-11: one tap marks everything counted here as seen (read in Riyo; nothing is learned, nothing is Handled).
+            .addAction(0, "All seen", PendingIntent.getBroadcast(context, DASHBOARD_TAG.hashCode(),
+                Intent(context, DashboardSeenReceiver::class.java).putExtra(EXTRA_IDS, ids.toLongArray()),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addExtras(Bundle().apply { putLongArray(EXTRA_IDS, ids.toLongArray()) })
             .build()
     }
@@ -327,6 +341,18 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         private fun chatId(pkg: String, source: String) = "$pkg:${source.hashCode()}"
         private fun alertTag(pkg: String, source: String) = ALERT_PREFIX + chatId(pkg, source)
         private fun bundleTag(pkg: String) = BUNDLE_PREFIX + pkg
+    }
+}
+
+/** PM-11 "All seen" on the dashboard: what it counted is read in Riyo, so the counts go down. Items that arrived later stay. */
+class DashboardSeenReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ids = intent.getLongArrayExtra(RelayPoster.EXTRA_IDS)?.toList().orEmpty()
+        val pending = goAsync()
+        val c = (context.applicationContext as RiyoApplication).container
+        c.appScope.launch {
+            try { c.repository.markAllSeen(ids); c.relay.refreshDashboard() } finally { pending.finish() }
+        }
     }
 }
 

@@ -14,6 +14,9 @@ relay (docs/RIYO_RELAY_ALGORITHM.md) for the owner's own use.
 | PM-7 | **Safety rule unchanged:** calls, one-time codes, money, security and alarms stay on the phone exactly as posted |
 | PM-8 | The dashboard and evening summary **never mention the Life Mirror** ("Your week"); the 2C-1 no-push rule stands |
 | PM-10 | **Your priority list always alerts** (owner, 2026-10-05; Contract V4 amendment 1-B APPROVED): anything from a priority person, chat or app alerts, whatever Riyo judges, in any mode **including Sleep**, casual chatter too, past the hourly budget and however late it reached Riyo. Still one alert per chat (later messages within 5 minutes update it silently). The most specific rule wins (a muted sender inside a priority app does not alert). PM-7 safety is unchanged. Riyo's own judgement (Now, safety floor) still alerts for everything else |
+| PM-11 | **Counts go down: "All seen"** (owner, 2026-10-05): the dashboard has one "All seen" button. It marks what the dashboard counted as read in Riyo (like opening each one): nothing is learned, nothing is Handled, items that arrived after it stay counted |
+| PM-12 | **Periodic recount** (owner, 2026-10-05): every 5 minutes (the listener heartbeat) the dashboard is recounted, so items that expired or were seen in their app drop off. It re-posts only when a count changes, silently; a swiped-away dashboard stays away until then |
+| PM-13 | **A priority app's ads are counted, not alerted** (owner, 2026-10-05, option 1): promotions from an app on the priority list go to the dashboard; everything else from it still alerts (PM-10) |
 | PM-9 | Build and test now; **install only after the 24-hour reliability re-measurement ends** (after 2026-10-06 16:49 IST) |
 
 ## Contract amendment V4 Decision 1-A: Pull mode (APPROVED by the owner, 2026-10-05)

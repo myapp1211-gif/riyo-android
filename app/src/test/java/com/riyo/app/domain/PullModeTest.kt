@@ -99,6 +99,8 @@ class PullModeTest {
         assertEquals(RelayKind.KEEP_ON_PHONE, k(n(sender = "Mom", title = "Mom", text = "OTP 482913 for login")))
         assertEquals(RelayKind.KEEP_ON_PHONE, k(n(sender = "Mom", title = "Mom", text = "Incoming voice call"), ctx(cat = "call")))
         assertEquals(RelayKind.KEEP_ON_PHONE, k(n(sender = "Mom", title = "Mom"), ctx(exceptions = setOf(wa))))
+        // A priority app's ads are counted, not alerted (owner 2026-10-05).
+        assertEquals(RelayKind.BUNDLE, k(n(pkg = shop, sender = null, title = "Shop", text = "50% off today", codes = setOf(Reason.PROMOTIONAL))))
         // The most specific rule wins: a muted sender inside a prioritized app does not alert.
         val muted = Rule(scope = RuleScope.SENDER, action = RuleAction.MUTE, packageName = shop, sender = "Deals", label = "Deals")
         assertEquals(RelayKind.BUNDLE, kind(n(pkg = shop, sender = "Deals", title = "Deals"), ctx().copy(rules = listOf(shopApp, muted))))

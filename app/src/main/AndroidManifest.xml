@@ -139,6 +139,9 @@
             android:name=".service.RelaySwipeReceiver"
             android:exported="false" />
         <receiver
+            android:name=".service.DashboardSeenReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".service.DigestReceiver"
             android:exported="false" />
         <receiver

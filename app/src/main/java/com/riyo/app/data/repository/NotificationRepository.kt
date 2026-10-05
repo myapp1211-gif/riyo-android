@@ -618,6 +618,12 @@ class NotificationRepository(
         relayChanged(listOf(id))
     }
 
+    /** PM-11 "All seen" on the Pull mode dashboard: read in Riyo, like opening each one. Teaches nothing, ends nothing. */
+    suspend fun markAllSeen(ids: Collection<Long>) {
+        val unread = ids.mapNotNull { dao.getById(it) }.filter { !it.isRead }.map { it.id }
+        unread.forEach { dao.markRead(it) }
+    }
+
     /**
      * 👍 / 👎. Updates learning memory and immediately re-ranks that app's notifications.
      * 👎 also dismisses the item (the user said it doesn't deserve attention); taking the 👎

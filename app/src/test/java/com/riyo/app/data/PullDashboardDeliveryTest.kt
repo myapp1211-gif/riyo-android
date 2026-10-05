@@ -99,4 +99,42 @@ class PullDashboardDeliveryTest {
         assertFalse(poster.deliver(repo.get(a)!!, RelayKind.BUNDLE))
         assertTrue(dashboard() == null)
     }
+
+    private fun text() = dashboard()!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+
+    /** PM-11: "All seen" takes what the dashboard counted; what arrived after it stays counted. Nothing is Handled. */
+    @Test fun allSeen_countsGoDown() = runBlocking {
+        val a = msg("k1", wa, "WhatsApp", "Asha", "Dinner at 8?")
+        val b = msg("k2", tg, "Telegram", "Mina", "Notes attached", ago = 50_000L)
+        repo.markRelayed("k1"); repo.markRelayed("k2")
+        assertTrue(poster.deliver(repo.get(a)!!, RelayKind.BUNDLE))
+        assertTrue(poster.deliver(repo.get(b)!!, RelayKind.BUNDLE))
+        val counted = dashboard()!!.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)!!.toList()
+        assertEquals(setOf(a, b), counted.toSet())
+        assertTrue("an action is offered", dashboard()!!.notification.actions.any { it.title == "All seen" })
+        val later = msg("k3", wa, "WhatsApp", "Ravi", "See you", ago = 10_000L)
+        repo.markRelayed("k3")
+        repo.markAllSeen(counted)
+        poster.refreshDashboard()
+        assertEquals("1 waiting", text())
+        assertTrue(repo.get(a)!!.isRead); assertFalse(repo.get(later)!!.isRead)
+        assertEquals("not ended, only seen", com.riyo.app.domain.model.AttentionState.OPEN, repo.get(a)!!.state)
+        repo.markAllSeen(listOf(later)); poster.refreshDashboard()
+        assertTrue("nothing waits: gone", dashboard() == null)
+    }
+
+    /** PM-12: the periodic recount re-posts only when a count changed, so a swiped dashboard stays away until then. */
+    @Test fun periodicRecount_onlyWhenSomethingChanged() = runBlocking {
+        val a = msg("k1", wa, "WhatsApp", "Asha", "Dinner at 8?")
+        val b = msg("k2", wa, "WhatsApp", "Ravi", "See you", ago = 50_000L)
+        repo.markRelayed("k1"); repo.markRelayed("k2")
+        assertTrue(poster.deliver(repo.get(a)!!, RelayKind.BUNDLE))
+        assertTrue(poster.deliver(repo.get(b)!!, RelayKind.BUNDLE))
+        nm.activeNotifications.first { it.tag == RelayPoster.DASHBOARD_TAG }.let { nm.cancel(it.tag, it.id) }   // swiped away
+        poster.refreshDashboard()
+        assertTrue("unchanged: stays away", dashboard() == null)
+        repo.markOpened(a)                                                   // seen elsewhere
+        poster.refreshDashboard()
+        assertEquals("changed: back with the new count", "1 waiting", text())
+    }
 }

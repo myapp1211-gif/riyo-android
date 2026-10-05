@@ -54,6 +54,8 @@ class RiyoNotificationListener : NotificationListenerService() {
             // Phase 2A: queued evidence work (and units deferred to a window's end) never waits for the next notification.
             // A permission change Android did not report while Riyo was asleep is still found within one heartbeat.
             if (container.storageProblem == null) runCatching { container.evidence.checkPermissions(); container.evidence.processDue() }
+            // PM-12: the Pull mode dashboard drops what expired or was seen elsewhere (it re-posts only when a count changes).
+            if (container.storageProblem == null) runCatching { container.relay.refreshDashboard() }
             kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.HEARTBEAT_MS)
         }
     }

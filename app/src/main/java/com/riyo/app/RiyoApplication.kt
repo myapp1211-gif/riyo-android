@@ -84,6 +84,8 @@ class AppContainer(context: Context, opened: StorageOpen) {
             fioPermitted = { behaviour.hasAccess() },
             log = { kind, detail -> com.riyo.app.service.PilotLog.event(kind, detail) })
     }
+    /** Phase 2C-1 (docs/PHASE2C1_PLAN.md): the Life Mirror. Pull-only: generated on first view; nothing runs on its own. */
+    val mirror by lazy { com.riyo.app.data.repository.MirrorRepository(database, evidence) }
     /** Pilot: the counts-only report the tester can look at and share themselves. */
     val pilot: com.riyo.app.data.repository.PilotReporter by lazy { com.riyo.app.data.repository.PilotReporter(context.applicationContext, this) }
     /** App-lifetime scope for fire-and-forget work that must outlive a screen. */
@@ -185,6 +187,8 @@ open class RiyoApplication : Application() {
                 container.evidence.runRetention()
                 container.evidence.reconcile()
                 container.evidence.processDue()
+                // 2C-1 (R2): a Mirror statement never outlives its evidence, even if the Mirror is never opened again.
+                container.mirror.pruneAll()
             }
         }
     }

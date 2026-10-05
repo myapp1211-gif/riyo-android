@@ -164,6 +164,17 @@ class EvidenceRepository(
         id
     }
 
+    /** Whether a statement's link still stands: every cited record is ACTIVE and the link was never invalidated (2C-1, R2). */
+    suspend fun linkLive(id: String): Boolean {
+        val link = dao.link(id) ?: return false
+        if (link.state != LinkState.LIVE.name) return false
+        val active = dao.activeIds().toSet()
+        return link.toIds.split(';').all { it in active }
+    }
+
+    /** When Riyo first observed notifications in Phase 2 (`phase2_start`), or null: the Mirror's first complete week follows it (N4). */
+    suspend fun firstObservedAt(): Long? = dao.transitions(Domain.DIO.name, CoverageRules.SOURCE_NOTIFICATIONS).firstOrNull()?.at
+
     // ================================================================== coverage
 
     /** Riyo Core's record of permission changes (Phase 1 keeps none). Detected at each run; the first run starts Dio's record. */

@@ -19,11 +19,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LifeDayEntity::class, LifeSnapshotEntity::class, LifeRecognitionEntity::class, StepHourEntity::class, PersonEntity::class, LifeMomentEntity::class, LioCandidateEntity::class, LioMemoryEntity::class,
         // Phase 2B-lite (docs/PHASE2B_LITE_PLAN.md): your own Place / Activity labels and their one-per-kind link to a Moment.
         UserLabelEntity::class, MomentLabelEntity::class,
+        // Phase 2C-1 (docs/PHASE2C1_PLAN.md): Life Mirror weeks, statements, "Not true", switched-off templates, notes.
+        MirrorWeekEntity::class, MirrorStatementEntity::class, MirrorNotTrueEntity::class, MirrorTemplateOffEntity::class, MirrorNoteEntity::class,
         LivenessEntity::class, BlindPeriodEntity::class,
         // Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer, coverage and consent registries, durable outbox.
         EvidenceItemEntity::class, CoverageIntervalEntity::class, CoverageTransitionEntity::class, EvidenceLinkEntity::class,
         EvidenceOutboxEntity::class, ConsentEntity::class],
-    version = 19,
+    version = 20,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -43,6 +45,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun lio(): LioDao
     abstract fun visibility(): VisibilityDao
     abstract fun evidence(): EvidenceDao
+    abstract fun mirror(): MirrorDao
 
     companion object {
         /**
@@ -409,7 +412,19 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+        /** v19 → v20 (Phase 2C-1, docs/PHASE2C1_PLAN.md): the Life Mirror tables. New tables only; nothing existing changes. */
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mirror_weeks` (`weekStart` TEXT NOT NULL, `zone` TEXT NOT NULL, `ruleVersion` INTEGER NOT NULL, `paramsVersion` INTEGER NOT NULL, `generatedAt` INTEGER NOT NULL, `expiredStatements` INTEGER NOT NULL, PRIMARY KEY(`weekStart`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mirror_statements` (`id` TEXT NOT NULL, `weekStart` TEXT NOT NULL, `template` TEXT NOT NULL, `templateVersion` INTEGER NOT NULL, `rank` INTEGER NOT NULL, `text` TEXT NOT NULL, `why` TEXT NOT NULL, `evidenceIds` TEXT NOT NULL, `linkId` TEXT, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_mirror_statements_weekStart` ON `mirror_statements` (`weekStart`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mirror_not_true` (`template` TEXT NOT NULL, `weekStart` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`template`, `weekStart`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mirror_template_off` (`template` TEXT NOT NULL, `since` INTEGER NOT NULL, PRIMARY KEY(`template`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mirror_notes` (`weekStart` TEXT NOT NULL, `text` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`weekStart`))")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
 
         const val NAME = "riyo.db"
 

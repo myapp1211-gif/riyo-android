@@ -316,3 +316,10 @@ to plain observations); **Mio** and **Rio** (Relationship Centre, new) appear in
 construction", with no data; Srio becomes **Fio**, features kept and worded as observations; bar order **Dio · Fio · Lio
 · Home · Mio · Rio · Tio**. Supersedes v1.5 #16–18 and the Phase 2A "Trio and Tio separate" answer. Full text:
 `RIYO_MASTER_CONTRACT.md` amendment v1.6; audit: `CANONICAL_NAMES_AUDIT.md`.
+
+## Contract v1.7: Rio principle and real-life engagement (owner, 2026-10-06)
+
+"Rio should make time spent in Riyo meaningful, and help turn that meaning into real-life connection." "The user needs
+Riyo less" is no longer a goal or metric (marked superseded in the master contract §3, §55, §76/77 and older plans).
+Meaningful engagement and real-life action are the outcomes; manipulation, streaks, guilt and pressure stay forbidden;
+default for anything surfaced is no interruption. Rio remains locked in the app. Full text: `RIO_CONTRACT.md`.

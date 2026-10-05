@@ -6,7 +6,7 @@
 
 | Principle | How this phase meets it |
 |---|---|
-| §3 "need Riyo less" | "Clear until…" gives permission to put the phone down. |
+| §3 "need Riyo less" (superseded by v1.7 #27) | "Clear until…" gives permission to put the phone down. |
 | §23 the hero should feel alive | Everything is drawn from real data. |
 | §10 privacy | Masked names only; no message text, amounts or links. |
 | §12 lifecycle | No new states. |

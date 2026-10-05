@@ -23,7 +23,7 @@ This document covers the whole phase. **Only Phase 3A is built now**, and we sto
 - **Screen time ≠ behaviour.** Screen time is one signal. Usage is never labelled good or bad by duration.
 - **Measurement before intelligence.** Phase 3A only *measures*. It adds no patterns, insights, suggestions, goals or rewards.
 - **The user decides.** Nothing in Phase 3 changes the phone by itself.
-- **Success = the user needs Riyo less.** No engagement loops, streak pressure or points; opening Riyo is never rewarded.
+- **Success = the user needs Riyo less.** [Superseded by contract v1.7 #27: success is real-life value from meaningful engagement.] No engagement loops, streak pressure or points; opening Riyo is never rewarded.
 
 ## 2. Behaviour model (whole phase)
 

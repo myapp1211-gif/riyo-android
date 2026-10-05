@@ -116,6 +116,27 @@ life that you chose to keep.
    Moments, deeper Tio synthesis, Protecting, Riyo Mode. The Shore (sky /
    sea / shore) is the product metaphor; the approved Home visual is the
    Valley (layout below it to be redesigned later).
+
+------------------------------------------------------------
+AMENDMENT v1.7 (2026-10-06, owner: Rio and real-life engagement)
+------------------------------------------------------------
+
+26. Canonical Rio principle: "Rio should make time spent in Riyo meaningful,
+   and help turn that meaning into real-life connection." Broader principle:
+   "Riyo should help people understand, protect, remember and deepen the real
+   life that matters to them." Full Rio contract: docs/RIO_CONTRACT.md. Rio
+   stays locked in the app (v1.6 #22) until a plan is approved.
+27. "The user needs Riyo less" is NO LONGER a goal or success metric (it
+   superseded §3's closing line, §55's ultimate reward and §76/§77's wording).
+   Less time in Riyo is not success by itself; meaningful, intentional
+   engagement that leads to real-life action is. Real-life action is a
+   first-class outcome.
+28. Engagement is allowed; manipulation is not. Still forbidden: addictive
+   loops, guilt, fear, shame, pressure, artificial scarcity, streaks,
+   rewarding app opens, compulsive checking, punishing non-use, excessive
+   notifications. Default for anything Riyo might surface: no interruption.
+   §4's rule stands: never optimise for "how can we get the user to open Riyo
+   more"; reducing unnecessary phone checking remains a goal.
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio
@@ -250,7 +271,7 @@ Riyo should help the user:
 - reclaim time
 - become more intentional
 
-Riyo should ultimately help the user need Riyo LESS.
+Riyo should ultimately help the user need Riyo LESS. [Superseded by v1.7 #27: meaningful engagement that leads to real-life action is the goal, not less Riyo.]
 
 That is an important long-term success criterion.
 
@@ -1791,7 +1812,7 @@ Avoid:
 
 Ultimate reward:
 
-THE USER NEEDS RIYO LESS.
+THE USER NEEDS RIYO LESS. [Superseded by v1.7 #27: the reward is real-life value generated from Riyo.]
 
 
 ============================================================
@@ -2680,7 +2701,7 @@ The ultimate reward is:
 
 And eventually:
 
-"The user needs Riyo less because their relationship with technology has improved."
+"The user needs Riyo less because their relationship with technology has improved." [Superseded by v1.7 #27: "the user's relationship with technology has become more meaningful."]
 
 
 ============================================================

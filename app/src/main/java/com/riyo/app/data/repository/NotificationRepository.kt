@@ -414,10 +414,10 @@ class NotificationRepository(
      */
     suspend fun reconcileSeenInApp(sessions: List<com.riyo.app.domain.behaviour.UsageSession>, now: Long = System.currentTimeMillis()): Int {
         val s = settings.current()
-        if (s.riyoOnlyApps.isEmpty() || sessions.isEmpty()) return 0
+        if (!s.relayActive || sessions.isEmpty()) return 0
         val recent = dao.getSince(now - 2 * DAY).map { it.toDomain() }
         // Apps whose notifications no longer show on the phone: the ones you chose, and (relay all) any app Riyo relayed.
-        val apps = s.riyoOnlyApps
+        val apps = if (s.pullMode) recent.filter { it.reaction == ShadeReaction.RELAYED_BY_RIYO && s.relayCovers(it.packageName) }.map { it.packageName }.toSet() else s.riyoOnlyApps
         val seen = com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, apps)
         val changed = seen.entries.sumOf { (id, at) -> dao.markSeenById(id, ShadeReaction.SEEN_IN_APP.ordinal, at) }
         markRelayRemoved(seen.keys.mapNotNull { dao.getById(it) }.filter { it.relayState == RELAY_POSTED }.map { it.id })
@@ -429,7 +429,13 @@ class NotificationRepository(
     // ── Riyo relay (docs/RIYO_RELAY_ALGORITHM.md). Changes where a notification is shown, never how it ranks. ──
 
     /** Contract v4 Decision 1: relay is per app, only for apps the user enabled. */
-    suspend fun relayCovers(pkg: String): Boolean = pkg in settings.current().riyoOnlyApps
+    suspend fun relayCovers(pkg: String): Boolean = settings.current().relayCovers(pkg)
+
+    /** Contract V4 Decision 1-A: Pull mode presents non-ALERT relays only as dashboard counts. */
+    suspend fun pullMode(): Boolean = settings.current().pullMode
+
+    /** Apps with something relayed (the dashboard reads [relayWaiting] for each). */
+    suspend fun relayPostedPackages(): List<String> = dao.relayPostedPackages()
 
     /**
      * What to do with stored item [id] that just arrived. [canNotify] = Riyo can post its own notifications;
@@ -443,7 +449,7 @@ class NotificationRepository(
         val s = settings.current()
         val e = dao.getById(id) ?: return null
         val n = e.toDomain()
-        val covered = n.packageName in s.riyoOnlyApps
+        val covered = s.relayCovers(n.packageName)
         // Cancelling a notification takes every message showing under it: never when one of them is protected.
         val shares = covered && dao.inShadeByKey(e.sbnKey).any { it.id != id &&
             com.riyo.app.domain.behaviour.HoldProtection.isProtected(it.toDomain(), it.androidCategory) }
@@ -459,6 +465,7 @@ class NotificationRepository(
             surfacedNow = surfacedNow, alreadyRelayed = e.relayState != RELAY_NONE || (covered && dao.getSince(n.postedAt - 2 * DAY).any {
                 it.id != id && (it.instanceId ?: it.id) == com.riyo.app.domain.engine.Instances.idOf(n) && (it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT) }),
             alertsThisHour = alerts, lastAlertForChatAt = lastForChat, now = now,
+            pullMode = s.pullMode, pullExceptions = s.pullExceptions,
         )
         return n to com.riyo.app.domain.engine.RelayPolicy.decide(n, c)
     }
@@ -480,14 +487,16 @@ class NotificationRepository(
     suspend fun markRelayRemoved(ids: Collection<Long>) { if (ids.isNotEmpty()) dao.setRelayState(ids.toList(), RELAY_REMOVED) }
 
     /**
-     * What Riyo's relay for [pkg] presents: posted and not removed, still OPEN, not kept quiet. Most recent first.
+     * What Riyo's relay for [pkg] presents: posted and not removed, still OPEN, not kept quiet (in Pull mode kept-quiet items
+     * are presented too, as dashboard counts, Decision 1-A). Most recent first.
      * Anything posted that no longer qualifies is marked removed, so it can never come back.
      */
     suspend fun relayWaiting(pkg: String, now: Long = System.currentTimeMillis()): List<RiyoNotification> {
+        val pull = settings.current().pullMode
         val posted = dao.relayPosted(pkg).map { it.toDomain() }
         val (keep, gone) = posted.partition {
             !it.isDemo && !it.isRead && AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN &&
-                (!com.riyo.app.domain.engine.RelayPolicy.isQuiet(it) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(it, null))
+                (pull || !com.riyo.app.domain.engine.RelayPolicy.isQuiet(it) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(it, null))
         }
         markRelayRemoved(gone.map { it.id })
         return keep.sortedByDescending { it.postedAt }
@@ -542,7 +551,7 @@ class NotificationRepository(
     private suspend fun relayChanged(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         val s = settings.current()
-        if (s.riyoOnlyApps.isEmpty()) return
+        if (!s.relayActive) return
         val pkgs = ids.mapNotNull { dao.getById(it) }.filter { it.shadeReaction != ShadeReaction.NONE.ordinal }.map { it.packageName }.toSet()
         if (pkgs.isNotEmpty()) runCatching { relayRefresh(pkgs) }
     }

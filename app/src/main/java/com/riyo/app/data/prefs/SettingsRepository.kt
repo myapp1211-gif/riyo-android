@@ -57,6 +57,10 @@ data class RiyoSettings(
     val riyoOnlyApps: Set<String> = emptySet(),
     /** Missed calls may be relayed too (never a ringing or ongoing call). Off by default. */
     val relayMissedCalls: Boolean = false,
+    /** Contract V4 Decision 1-A (owner, 2026-10-05): Pull mode. Every app is relayed except [pullExceptions]; off by default. */
+    val pullMode: Boolean = false,
+    /** Apps Pull mode leaves alone (their notifications stay on the phone as posted). */
+    val pullExceptions: Set<String> = emptySet(),
     /** Habits and patterns you told Riyo to forget (by key): never shown or used again. */
     val forgottenLearning: Set<String> = emptySet(),
     /** Erase everything (Decision 6): capture stays off until onboarding is completed again. */
@@ -89,7 +93,12 @@ data class RiyoSettings(
     val pilotName: String = "",
     val lifeSeed: Long = 0L,
     val lastStepCount: Long = -1L,
-)
+) {
+    /** Whether Riyo's relay covers [pkg]: Pull mode (every app but the exceptions, Decision 1-A) or the apps chosen one by one. */
+    fun relayCovers(pkg: String): Boolean = if (pullMode) pkg !in pullExceptions else pkg in riyoOnlyApps
+    /** The relay is on for at least one app. */
+    val relayActive: Boolean get() = pullMode || riyoOnlyApps.isNotEmpty()
+}
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
 data class BehaviourSettings(
@@ -208,6 +217,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         /** Removed in Contract v4 (relay is per app only); deleted by the migration. */
         val relayAllRetired = booleanPreferencesKey("relay_all")
         val relayMissedCalls = booleanPreferencesKey("relay_missed_calls")
+        val pullMode = booleanPreferencesKey("pull_mode")
+        val pullExceptions = stringSetPreferencesKey("pull_exceptions")
         val forgottenLearning = stringSetPreferencesKey("forgotten_learning")
         val digestEnabled = booleanPreferencesKey("digest_enabled")
         val digestHours = stringPreferencesKey("digest_hours")
@@ -256,6 +267,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 .associate { it.substringBeforeLast('=') to (it.substringAfterLast('=') == "1") },
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
             relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
+            pullMode = p[Keys.pullMode] ?: false,
+            pullExceptions = p[Keys.pullExceptions] ?: emptySet(),
             forgottenLearning = values(sealedSet(p[Keys.eForgotten])),
             captureLocked = p[Keys.captureLocked] ?: false,
             learningResetAt = p[Keys.learningResetAt] ?: 0L,
@@ -385,6 +398,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
     suspend fun setRelayMissedCalls(on: Boolean) = write { it[Keys.relayMissedCalls] = on }
+    suspend fun setPullMode(on: Boolean) = write { it[Keys.pullMode] = on }
+    /** Pull mode: [excluded] = this app is left alone. */
+    suspend fun setPullException(pkg: String, excluded: Boolean) = write { it[Keys.pullExceptions] = (it[Keys.pullExceptions] ?: emptySet()).let { s -> if (excluded) s + pkg else s - pkg } }
     /** Stored only as a salted hash, touched today (Decision 5: expires after 180 days untouched). */
     suspend fun forgetLearning(key: String) = write { touch(it, Keys.eForgotten, if (IdHash.isHashed(key)) key else IdHash.of(key)) }
     suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }

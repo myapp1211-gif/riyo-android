@@ -19,7 +19,8 @@ import com.riyo.app.domain.model.ShadeReaction
  *   BUNDLE           everything else that is relayed: one quiet line per app
  *   ALREADY_RELAYED  the app re-posted something Riyo already presented: the copy goes, nothing new is posted
  *
- * Kept-quiet items and promotions are never relayed. Safety is decided before anything chosen or learned.
+ * Kept-quiet items and promotions are never relayed, except in Pull mode (Contract V4 Decision 1-A, owner 2026-10-05), where
+ * every app but the exceptions is covered and they are counted on Riyo's dashboard. Safety is decided before anything chosen or learned.
  */
 
 enum class RelayKind { KEEP_ON_PHONE, ALERT, BUNDLE, ALREADY_RELAYED }
@@ -28,7 +29,7 @@ data class RelayDecision(val kind: RelayKind, val reason: String)
 
 /** Everything the decision needs besides the notification. */
 data class RelayContext(
-    /** Apps the user enabled for relay ("Straight to Riyo"). */
+    /** Apps the user enabled for relay ("Straight to Riyo"). Ignored in [pullMode]. */
     val apps: Set<String>,
     /** Missed calls may be relayed (never incoming or ongoing calls). */
     val missedCalls: Boolean,
@@ -49,7 +50,12 @@ data class RelayContext(
     val alertsThisHour: Int = 0,
     val lastAlertForChatAt: Long? = null,
     val now: Long = System.currentTimeMillis(),
-)
+    /** Contract V4 Decision 1-A: Pull mode relays every app except [pullExceptions], and counts kept-quiet items too. */
+    val pullMode: Boolean = false,
+    val pullExceptions: Set<String> = emptySet(),
+) {
+    fun covers(pkg: String): Boolean = if (pullMode) pkg !in pullExceptions else pkg in apps
+}
 
 object RelayPolicy {
     const val ALERTS_PER_HOUR = 12
@@ -78,8 +84,8 @@ object RelayPolicy {
     fun atSafetyFloor(n: RiyoNotification): Boolean = Reason.SAFETY_FLOOR in n.reasonCodes || AttentionPlanner.isSafetyCritical(n)
 
     fun decide(n: RiyoNotification, c: RelayContext): RelayDecision {
-        // Relay is per app, and off unless the user enabled this app.
-        if (n.packageName !in c.apps) return keep("relay is off for this app")
+        // Relay is per app, and off unless the user enabled this app (or Pull mode covers it, Decision 1-A).
+        if (!c.covers(n.packageName)) return keep(if (c.pullMode) "left alone (Pull mode exception)" else "relay is off for this app")
         if (n.isDemo) return keep("a sample")
         // A call ringing or in progress always stays on the phone. No setting changes this.
         val missed = isMissedCall(n, c.androidCategory)
@@ -93,8 +99,8 @@ object RelayPolicy {
         if (!c.canNotify) return keep("Riyo can't notify you right now")
         // The same instance is never presented twice.
         if (c.alreadyRelayed || n.reaction == ShadeReaction.RELAYED_BY_RIYO) return RelayDecision(RelayKind.ALREADY_RELAYED, "already presented by Riyo")
-        // Kept quiet (and promotions): never relayed.
-        if (!missed && isQuiet(n)) return keep("kept quiet: never relayed")
+        // Kept quiet (and promotions): never relayed, except in Pull mode, where they are counted on the dashboard (1-A).
+        if (!missed && isQuiet(n)) return if (c.pullMode) RelayDecision(RelayKind.BUNDLE, "kept quiet: counted on the dashboard") else keep("kept quiet: never relayed")
 
         // ALERT only for what Riyo surfaces as NOW, or at the safety floor.
         if (c.surfacedNow || atSafetyFloor(n)) {

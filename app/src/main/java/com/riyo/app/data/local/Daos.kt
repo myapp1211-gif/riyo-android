@@ -107,6 +107,10 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications WHERE packageName = :pkg AND relayState IN (1, 3)")
     suspend fun relayPosted(pkg: String): List<NotificationEntity>
 
+    /** Pull mode dashboard (Decision 1-A): every app with something relayed (posted or alerted). */
+    @Query("SELECT DISTINCT packageName FROM notifications WHERE relayState IN (1, 3)")
+    suspend fun relayPostedPackages(): List<String>
+
     /** Rows still showing under this Android notification (a chat's messages share one). */
     @Query("SELECT * FROM notifications WHERE sbnKey = :key AND removedFromShade = 0")
     suspend fun inShadeByKey(key: String): List<NotificationEntity>

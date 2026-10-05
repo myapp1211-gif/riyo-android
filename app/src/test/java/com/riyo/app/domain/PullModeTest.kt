@@ -1,0 +1,109 @@
+package com.riyo.app.domain
+
+import com.riyo.app.data.prefs.RiyoSettings
+import com.riyo.app.domain.engine.DashboardApp
+import com.riyo.app.domain.engine.PullDashboard
+import com.riyo.app.domain.engine.RelayContext
+import com.riyo.app.domain.engine.RelayKind
+import com.riyo.app.domain.engine.RelayPolicy
+import com.riyo.app.domain.model.AttentionMode
+import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.domain.model.Reason
+import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.ShadeReaction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Contract V4 Decision 1-A (Pull mode, PM-1..PM-9). Synthetic notifications only. */
+class PullModeTest {
+    private val now = 1_800_000_000_000L
+    private val wa = "com.whatsapp"
+    private val shop = "com.example.shop"
+
+    private fun n(
+        title: String = "Asha", text: String = "Are we still on for dinner?", sender: String? = "Asha",
+        level: PriorityLevel = PriorityLevel.NORMAL, pkg: String = wa, codes: Set<Reason> = emptySet(), pinned: Boolean = false,
+    ) = RiyoNotification(1, "k1", pkg, "App", title, text, sender, now - 30_000L, Category.PERSONAL, 50, level, emptyList(),
+        isRead = false, isPinned = pinned, feedback = 0, isDemo = false, reaction = ShadeReaction.NONE, isGroupConversation = false, reasonCodes = codes)
+
+    private fun ctx(pull: Boolean = true, exceptions: Set<String> = emptySet(), cat: String? = "msg", now0: Boolean = false, apps: Set<String> = emptySet()) =
+        RelayContext(apps, false, true, AttentionMode.NORMAL, emptyList(), cat, false, surfacedNow = now0, now = now, pullMode = pull, pullExceptions = exceptions)
+
+    private fun kind(n: RiyoNotification, c: RelayContext = ctx()) = RelayPolicy.decide(n, c).kind
+
+    @Test fun offByDefault() {
+        val s = RiyoSettings()
+        assertFalse(s.pullMode); assertTrue(s.pullExceptions.isEmpty())
+        assertFalse(s.relayActive); assertFalse(s.relayCovers(wa))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(pull = false)))
+    }
+
+    @Test fun everyAppIsCovered_exceptTheExceptions() {
+        assertEquals(RelayKind.BUNDLE, kind(n()))
+        assertEquals(RelayKind.BUNDLE, kind(n(pkg = "org.installed.later")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(exceptions = setOf(wa))))
+        val s = RiyoSettings(pullMode = true, pullExceptions = setOf(shop), riyoOnlyApps = emptySet())
+        assertTrue(s.relayActive); assertTrue(s.relayCovers(wa)); assertFalse(s.relayCovers(shop))
+        // Off: the per-app opt-in list decides again.
+        val off = RiyoSettings(riyoOnlyApps = setOf(wa))
+        assertTrue(off.relayCovers(wa)); assertFalse(off.relayCovers(shop))
+    }
+
+    @Test fun keptQuietAndPromotions_areCountedOnTheDashboard() {
+        assertEquals(RelayKind.BUNDLE, kind(n(level = PriorityLevel.NOISE)))
+        assertEquals(RelayKind.BUNDLE, kind(n(level = PriorityLevel.LOW, sender = null, title = "Sale", pkg = shop)))
+        assertEquals(RelayKind.BUNDLE, kind(n(codes = setOf(Reason.PROMOTIONAL), pkg = shop)))
+    }
+
+    @Test fun safetyRuleUnchanged_PM7() {
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Incoming voice call"), ctx(cat = "call")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Missed voice call"), ctx(cat = "missed_call")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Bank", sender = null, text = "Your verification code is 482-913")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pinned = true)))
+        // Quiet does not override protection: a quiet code still stays.
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(level = PriorityLevel.NOISE, title = "Bank", sender = null, text = "OTP 482913 for login")))
+    }
+
+    @Test fun priorityStillAlertsOnce_PM6() {
+        assertEquals(RelayKind.ALERT, kind(n(level = PriorityLevel.IMPORTANT), ctx(now0 = true)))
+        assertEquals(RelayKind.ALERT, kind(n(codes = setOf(Reason.SAFETY_FLOOR))))
+        val c = ctx(now0 = true).copy(lastAlertForChatAt = now - 60_000L)
+        assertEquals("later messages update silently", RelayKind.BUNDLE, kind(n(level = PriorityLevel.IMPORTANT), c))
+    }
+
+    @Test fun dashboard_busiestFirst_capped_andNullWhenEmpty() {
+        assertNull(PullDashboard.of(emptyList(), needYou = 0))
+        assertNull(PullDashboard.of(listOf(DashboardApp(wa, "WhatsApp", 0)), needYou = 0))
+        val apps = (1..8).map { DashboardApp("p$it", "App $it", it) } + DashboardApp(wa, "WhatsApp", 30)
+        val v = PullDashboard.of(apps, needYou = 2)!!
+        assertEquals(6, v.apps.size)
+        assertEquals(wa, v.apps.first().pkg)
+        assertEquals(listOf(30, 8, 7, 6, 5, 4), v.apps.map { it.count })
+        assertEquals(3, v.moreApps); assertEquals(1 + 2 + 3, v.moreItems)
+        assertEquals(30 + 36, v.waiting)
+        assertEquals("66 waiting · 2 need you", v.text)
+        assertEquals("Riyo", v.title)
+    }
+
+    @Test fun dashboard_onlyNeedYou_andTies() {
+        val v = PullDashboard.of(emptyList(), needYou = 1)!!
+        assertEquals("0 waiting · 1 need you", v.text)
+        val t = PullDashboard.of(listOf(DashboardApp("b", "beta", 2), DashboardApp("a", "Alpha", 2)), needYou = 0)!!
+        assertEquals(listOf("Alpha", "beta"), t.apps.map { it.appName })
+        assertEquals("4 waiting", t.text)
+    }
+
+    @Test fun dashboard_countsOnly_PM3() {
+        val v = PullDashboard.of(listOf(DashboardApp(wa, "WhatsApp", 3)), needYou = 1)!!
+        assertEquals(v.text, v.publicText)
+        assertFalse(v.text.contains("WhatsApp"))
+    }
+
+    @Test fun badge() {
+        assertEquals("1", PullDashboard.badge(1)); assertEquals("99", PullDashboard.badge(99)); assertEquals("99+", PullDashboard.badge(100))
+    }
+}

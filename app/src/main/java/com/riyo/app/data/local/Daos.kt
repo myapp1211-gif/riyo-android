@@ -655,6 +655,53 @@ interface LioDao {
 
     @Query("DELETE FROM lio_candidates")
     suspend fun clearCandidates()
+
+    // ------------------------------------------------------------------ 2B-lite: your labels (user content)
+
+    @Query("SELECT * FROM user_labels ORDER BY lastUsedAt DESC, id DESC")
+    fun observeLabels(): Flow<List<UserLabelEntity>>
+
+    @Query("SELECT * FROM user_labels ORDER BY lastUsedAt DESC, id DESC")
+    suspend fun labels(): List<UserLabelEntity>
+
+    @Query("SELECT * FROM user_labels WHERE kind = :kind AND textKey = :textKey")
+    suspend fun labelByKey(kind: String, textKey: String): UserLabelEntity?
+
+    @Query("SELECT * FROM user_labels WHERE id = :id")
+    suspend fun label(id: Long): UserLabelEntity?
+
+    @Insert
+    suspend fun insertLabel(row: UserLabelEntity): Long
+
+    @Query("UPDATE user_labels SET lastUsedAt = :at WHERE id = :id")
+    suspend fun touchLabel(id: Long, at: Long)
+
+    @Query("DELETE FROM user_labels WHERE id = :id")
+    suspend fun deleteLabel(id: Long)
+
+    @Query("DELETE FROM user_labels")
+    suspend fun clearLabels()
+
+    @Query("SELECT * FROM moment_labels")
+    fun observeMomentLabels(): Flow<List<MomentLabelEntity>>
+
+    @Query("SELECT * FROM moment_labels WHERE memoryId = :memoryId")
+    suspend fun momentLabels(memoryId: Long): List<MomentLabelEntity>
+
+    @Upsert
+    suspend fun setMomentLabel(row: MomentLabelEntity)
+
+    @Query("DELETE FROM moment_labels WHERE memoryId = :memoryId AND kind = :kind")
+    suspend fun clearMomentLabel(memoryId: Long, kind: String)
+
+    @Query("DELETE FROM moment_labels WHERE memoryId = :memoryId")
+    suspend fun deleteLinksOfMemory(memoryId: Long)
+
+    @Query("DELETE FROM moment_labels WHERE labelId = :labelId")
+    suspend fun deleteLinksOfLabel(labelId: Long)
+
+    @Query("DELETE FROM moment_labels")
+    suspend fun clearMomentLabels()
 }
 
 /** Contract v4 (Decision 9): liveness and unobserved intervals. */

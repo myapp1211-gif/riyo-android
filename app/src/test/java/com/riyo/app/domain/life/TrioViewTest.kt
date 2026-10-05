@@ -150,7 +150,7 @@ class TrioViewTest {
     @Test fun lightsNeverCarryNotificationText() {
         // Trio's lights come only from Lio and People: there is no notification input at all.
         val l = TrioView.lights(LifeZoom.LIFE, today, zone, listOf(memory(1, today, ExperienceType.COFFEE)))
-        assertEquals("Coffee · Lantern Coffee House", l.single().label)
+        assertEquals("2B-lite B1/B4: the kind only; no words, and no suggested place shown as fact", "Coffee", l.single().label)
         assertFalse(l.single().label.any { it.isDigit() })
     }
 }

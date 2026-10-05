@@ -33,16 +33,19 @@ data class LioUi(
     val memories: List<LioMemory> = emptyList(),
     /** Home: show the one-time invitation (Lio off, not declined, and the phone has real payments to work from). */
     val offer: Boolean = false,
+    /** 2B-lite: your own labels, as reusable chips (Lio only). */
+    val labels: List<com.riyo.app.domain.lio.UserLabel> = emptyList(),
 )
 
 /** Lio's state and answers, shared by Home's micro-prompt and the Lio page. */
 class LioViewModel(private val c: AppContainer) : ViewModel() {
-    val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll()) { open, mems, s, all ->
+    val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll(), c.lio.observeLabels()) { open, mems, s, all, labels ->
         val now = System.currentTimeMillis()
         LioUi(true, s.lioEnabled, s.lioPayments, s.lioIdle, s.lioCalendar, s.behaviour.enabled, s.noticedDeclined.count { it.startsWith("lio:place:") },
             open.filter { it.strength != Strength.FILTERED }, mems,
             offer = !s.lioEnabled && "lio_offer" !in s.noticedDeclined &&
-                all.any { !it.isDemo && it.event?.type == EventType.DEBIT && it.event.counterparty != null && now - it.postedAt < 14 * 86_400_000L })
+                all.any { !it.isDemo && it.event?.type == EventType.DEBIT && it.event.counterparty != null && now - it.postedAt < 14 * 86_400_000L },
+            labels = labels)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(LioUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioUi())
 
     init {
@@ -76,4 +79,14 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
         c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { c.lio.restore(gone) } } }
     }
     fun forgetAll() = viewModelScope.launch { c.lio.forgetAll() }
+
+    // 2B-lite: all optional (B6); your text is stored and shown in Lio, never analysed (B7).
+    fun setTitle(memoryId: Long, title: String?) = viewModelScope.launch { c.lio.setTitle(memoryId, title) }
+    fun setDescription(memoryId: Long, text: String?) = viewModelScope.launch { c.lio.setWords(memoryId, text) }
+    /** [onDone] gets false when the time is outside the moment's 7-day window or in the future (nothing changed). */
+    fun setOccurredAt(memoryId: Long, at: Long, onDone: (Boolean) -> Unit) = viewModelScope.launch { onDone(c.lio.setOccurredAt(memoryId, at)) }
+    fun addLabel(memoryId: Long, kind: com.riyo.app.domain.lio.LabelKind, text: String) = viewModelScope.launch { c.lio.setLabel(memoryId, kind, text) }
+    fun useLabel(memoryId: Long, labelId: Long) = viewModelScope.launch { c.lio.useLabel(memoryId, labelId) }
+    fun clearLabel(memoryId: Long, kind: com.riyo.app.domain.lio.LabelKind) = viewModelScope.launch { c.lio.clearLabel(memoryId, kind) }
+    fun deleteLabel(labelId: Long) = viewModelScope.launch { c.lio.deleteLabel(labelId) }
 }

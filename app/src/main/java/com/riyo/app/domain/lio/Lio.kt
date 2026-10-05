@@ -134,14 +134,47 @@ data class LioMemory(
     val updatedAt: Long = 0,
     /** What the moment meant, when you logged it yourself ("Log a moment"). Null for answered questions. */
     val meaning: MomentMeaning? = null,
+    /**
+     * 2B-lite (PHASE2B_LITE_PLAN B1–B7): your own optional title. User content: shown in Lio (and the future Mirror and
+     * Tio) only, never analysed, never in evidence, never generated. [notes] is the description.
+     */
+    val title: String? = null,
+    /** The UTC offset at the occurred time ([start]), in minutes. Null on moments from before 2B-lite. */
+    val occurredOffsetMinutes: Int? = null,
+    /** Where [start] came from. Null: Riyo's suggestion (a confirmed moment) or a moment from before 2B-lite. */
+    val timeSource: TimeSource? = null,
+    /** At most one of each kind (owner E): your own Place and Activity labels. */
+    val labels: List<UserLabel> = emptyList(),
 ) {
     val durationMin: Int? get() = ((end - start) / 60_000L).toInt().takeIf { it >= 5 }
     /** You logged it yourself, not in answer to a question Lio asked. */
     val createdFromManualLog: Boolean get() = confirmationSource == ConfirmationSource.MANUAL
     /** Every memory is something you said happened: the highest trust Riyo has. */
     val evidence: Evidence get() = Evidence.USER_CONFIRMED
-    /** The name it goes by: its meaning when you logged it, otherwise what it was. */
-    val title: String get() = meaning?.label ?: experienceType.label
+    /** The name it goes by: its meaning when you logged it, otherwise what it was. Never your own words. */
+    val name: String get() = meaning?.label ?: experienceType.label
+    /** What Lio shows as its heading: your title if you gave one, else [name]. Lio only (B1). */
+    val heading: String get() = title ?: name
+    /** Provenance by creation source only (B4, owner B): editing the time never changes it. */
+    val provenance: String get() = if (createdFromManualLog) "you recorded" else "you confirmed"
+    fun label(kind: LabelKind): UserLabel? = labels.firstOrNull { it.kind == kind }
+}
+
+/** Where a Moment's occurred time came from (B3). */
+enum class TimeSource { RECORDED_NOW, USER_ENTERED }
+
+/** Your own plain tags (B5): not Zones, never created, matched or read by Riyo. */
+enum class LabelKind(val label: String) { PLACE("Place"), ACTIVITY("Activity") }
+data class UserLabel(val id: Long, val kind: LabelKind, val text: String)
+
+/** The occurred-time rules (B3, owner A): never in the future, never more than 7 days before the moment was recorded. */
+object MomentTime {
+    const val WINDOW_MS = 7 * 86_400_000L
+    const val MAX_TITLE = 80
+    const val MAX_LABEL = 40
+    /** The earliest time [m] may be set to; fixed by its recording time, so edits never extend it. */
+    fun earliest(createdAt: Long) = createdAt - WINDOW_MS
+    fun allowed(at: Long, createdAt: Long, now: Long) = at in earliest(createdAt)..minOf(createdAt, now)
 }
 
 /**

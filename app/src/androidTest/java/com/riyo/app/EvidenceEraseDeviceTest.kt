@@ -53,14 +53,21 @@ class EvidenceEraseDeviceTest {
             val notifications = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true) })
             repeat(3) { i -> notifications.ingest(RawNotification("k$i", "com.synthetic.app", "Synthetic", "T$i", "synthetic", sender = "S$i", postedAt = now - (90 + i) * 60_000L)) }
             val layer = EvidenceRepository(db, retentionDays = { 7 }, dioPermitted = { true }, fioPermitted = { true }, zone = { ZoneId.of("Asia/Kolkata") })
+            val store = PreferenceDataStoreFactory.create { File(context.filesDir, PREFS) }
+            val settings = SettingsRepository(context, store)
+            // 2B-lite: a Moment with your own title and labels (synthetic), so Erase is shown to remove them too.
+            val lio = com.riyo.app.data.repository.LioRepository(db, settings, { emptyList() }, { _, _ -> emptyList() })
+            val moment = lio.log(com.riyo.app.domain.lio.MomentMeaning.JOY, "synthetic words", now = now - 3_600_000L)
+            lio.setTitle(moment, "Synthetic title")
+            lio.setLabel(moment, com.riyo.app.domain.lio.LabelKind.PLACE, "Synthetic place", now)
             layer.reconcile(now); layer.processDue(now)
             assertTrue("the layer holds rows before Erase", count(db, "evidence_items") > 0 && count(db, "consent_registry") > 0)
+            assertTrue("Moments and labels exist before Erase", count(db, "lio_memories") == 1 && count(db, "user_labels") == 1 && count(db, "moment_labels") == 1)
 
-            val store = PreferenceDataStoreFactory.create { File(context.filesDir, PREFS) }
-            val erase = EraseEverything(context, db, SettingsRepository(context, store), relay = null, deleteDatabaseFiles = { emptyList() })
+            val erase = EraseEverything(context, db, settings, relay = null, deleteDatabaseFiles = { emptyList() })
             assertTrue(erase.run().ok)
             assertTrue("resumable: a second run also succeeds", erase.run().ok)
-            (tables + "notifications").forEach { assertEquals("$it after Erase", 0, count(db, it)) }
+            (tables + listOf("notifications", "lio_memories", "user_labels", "moment_labels")).forEach { assertEquals("$it after Erase", 0, count(db, it)) }
         } finally {
             db.close()
         }

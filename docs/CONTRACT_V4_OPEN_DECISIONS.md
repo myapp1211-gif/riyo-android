@@ -293,3 +293,18 @@ Approved amendment to Decision 1 (Relay). Full text and the related owner decisi
 including kept-quiet ones, are presented only as counts in one silent dashboard notification (app icons, names and
 counts; tapping it opens Riyo). The dashboard is posted and confirmed before originals are cleared. ALERT, safety and
 protected items are unchanged.
+
+## Decision 1-B: Your priority list always alerts (owner instruction 2026-10-05, awaiting "approve 1-B")
+
+Amends Decision 1 (Relay), which says a priority tick alone never alerts (ALERT only for what Riyo surfaces as NOW, or
+at the safety floor). Owner: "if the user sets priority list then irrespective you have push them on priority".
+Owner answers: alert even in Sleep mode; casual messages from a priority group or app alert too.
+
+1. Riyo's own judgement is unchanged: what it surfaces as NOW, or at the safety floor, alerts as before.
+2. Anything from a priority person, chat or app (the user's Prioritize rules; the most specific matching rule wins, so a
+   muted sender inside a priority app does not count) **always alerts**: whatever its rank, in any mode including
+   Sleep, past the hourly alert budget and however late it reached Riyo.
+3. Still one alert per chat: a further message within 5 minutes updates that alert silently.
+4. Calls, codes, money, security, alarms, pinned items and Pull mode exceptions stay on the phone, unchanged.
+
+Details: `docs/PULL_MODE_DECISIONS.md` PM-10.

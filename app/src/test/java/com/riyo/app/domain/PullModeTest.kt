@@ -11,6 +11,9 @@ import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.Reason
 import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.Rule
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleScope
 import com.riyo.app.domain.model.ShadeReaction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +76,32 @@ class PullModeTest {
         assertEquals(RelayKind.ALERT, kind(n(codes = setOf(Reason.SAFETY_FLOOR))))
         val c = ctx(now0 = true).copy(lastAlertForChatAt = now - 60_000L)
         assertEquals("later messages update silently", RelayKind.BUNDLE, kind(n(level = PriorityLevel.IMPORTANT), c))
+    }
+
+    private val mom = Rule(scope = RuleScope.SENDER, action = RuleAction.PRIORITIZE, packageName = wa, sender = "Mom", label = "Mom")
+    private val shopApp = Rule(scope = RuleScope.APP, action = RuleAction.PRIORITIZE, packageName = shop, label = "Shop")
+
+    @Test fun yourPriorityListAlwaysAlerts() {
+        fun k(n: RiyoNotification, c: RelayContext = ctx()) = kind(n, c.copy(rules = listOf(mom, shopApp)))
+        // Whatever Riyo judges: chatter, kept quiet, not in Now.
+        assertEquals(RelayKind.ALERT, k(n(title = "Mom", sender = "Mom", text = "hi")))
+        assertEquals(RelayKind.ALERT, k(n(title = "Mom", sender = "Mom", text = "ok", level = PriorityLevel.NOISE)))
+        assertEquals(RelayKind.ALERT, k(n(pkg = shop, sender = null, title = "Shop", text = "Good morning team", level = PriorityLevel.LOW)))
+        // In any mode (Sleep included), past the hourly budget, however late it reached Riyo.
+        assertEquals(RelayKind.ALERT, k(n(sender = "Mom", title = "Mom"), ctx().copy(mode = AttentionMode.SLEEP)))
+        assertEquals(RelayKind.ALERT, k(n(sender = "Mom", title = "Mom"), ctx().copy(alertsThisHour = 50)))
+        assertEquals(RelayKind.ALERT, k(n(sender = "Mom", title = "Mom").copy(postedAt = now - 3 * 3_600_000L)))
+        // Still one alert per chat: a second message within 5 minutes updates it silently.
+        assertEquals(RelayKind.BUNDLE, k(n(sender = "Mom", title = "Mom"), ctx().copy(lastAlertForChatAt = now - 60_000L)))
+        // Not on the list: unchanged.
+        assertEquals(RelayKind.BUNDLE, k(n(sender = "Ravi", title = "Ravi")))
+        // Safety unchanged: a code from Mom, a call, an exception app all stay on the phone.
+        assertEquals(RelayKind.KEEP_ON_PHONE, k(n(sender = "Mom", title = "Mom", text = "OTP 482913 for login")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, k(n(sender = "Mom", title = "Mom", text = "Incoming voice call"), ctx(cat = "call")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, k(n(sender = "Mom", title = "Mom"), ctx(exceptions = setOf(wa))))
+        // The most specific rule wins: a muted sender inside a prioritized app does not alert.
+        val muted = Rule(scope = RuleScope.SENDER, action = RuleAction.MUTE, packageName = shop, sender = "Deals", label = "Deals")
+        assertEquals(RelayKind.BUNDLE, kind(n(pkg = shop, sender = "Deals", title = "Deals"), ctx().copy(rules = listOf(shopApp, muted))))
     }
 
     @Test fun dashboard_busiestFirst_capped_andNullWhenEmpty() {

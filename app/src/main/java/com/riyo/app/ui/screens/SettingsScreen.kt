@@ -180,7 +180,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                 androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { canNotify = vm.relayCanNotify(); onPauseOrDispose { } }
                 // Contract v4 Decision 1: relay is per app (Straight to Riyo below), off by default; delegated delivery, never Riyo speaking.
                 Text("Relay", style = MaterialTheme.typography.titleSmall)
-                Text("For the apps you choose below, Riyo can deliver their notifications instead of the app: what is in Now (or a safety matter) once, " +
+                Text("For the apps you choose below, Riyo can deliver their notifications instead of the app: what is in Now, a safety matter, or anyone on your priority list (even in Sleep) once, " +
                     "everything else in one quiet line per app. Riyo shows it before it clears the original, and never twice. Kept-quiet notifications, " +
                     "calls, codes, money, security and alarms always stay on your phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (relaying && !canNotify) {

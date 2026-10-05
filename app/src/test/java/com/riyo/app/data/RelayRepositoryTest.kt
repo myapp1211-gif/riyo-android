@@ -133,12 +133,12 @@ class RelayRepositoryTest {
         val rules = db.rules().getAll()
         assertEquals(2, rules.count { it.action == RuleAction.PRIORITIZE.name })
         assertTrue(repo.priorityCandidates().all { it.priority })
-        // v4 Decision 1: a tick alone never alerts. ALERT only when Riyo surfaces the item as NOW (or the safety floor).
+        // Decision 1-B (owner 2026-10-05): a priority tick always alerts, a person and a group alike.
         val fresh = msg("a9", "Asha", "Are you home?", ago = 10_000L)
         val inGroup = msg("g2", "Mom", "Dinner's ready", group = "Family", ago = 5_000L)
         for (id in listOf(fresh, inGroup)) {
             val d = repo.relayDecision(id, "msg", false, canNotify = true)!!.second
-            assertTrue(d.toString(), d.kind == RelayKind.BUNDLE || (d.kind == RelayKind.ALERT && d.reason == "in Now"))
+            assertEquals(d.toString(), RelayKind.ALERT, d.kind)
         }
         // Untick: back to bundled.
         repo.setPriority(asha.copy(priority = true), false)

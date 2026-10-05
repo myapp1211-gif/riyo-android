@@ -15,7 +15,7 @@ import com.riyo.app.domain.model.ShadeReaction
  * and confirmed before the original is cleared, never re-posted for the same instance. It is not Riyo speaking.
  *
  *   KEEP_ON_PHONE    not relayed; the original stays (and the reason says why)
- *   ALERT            only for what Riyo already surfaces as NOW, or at the safety floor
+ *   ALERT            what Riyo surfaces as NOW, at the safety floor, or anything on your priority list (1-B)
  *   BUNDLE           everything else that is relayed: one quiet line per app
  *   ALREADY_RELAYED  the app re-posted something Riyo already presented: the copy goes, nothing new is posted
  *
@@ -72,9 +72,11 @@ object RelayPolicy {
             MISSED.containsMatchIn(n.title)
 
     /** A Prioritize rule for this person, chat or app. The rules are the priority list; there is no second list. */
-    fun isPriority(n: RiyoNotification, rules: List<Rule>): Boolean = rules.any {
-        it.action == RuleAction.PRIORITIZE && it.matches(n.packageName, n.sender, n.category, n.spaceId, n.conversation?.name)
-    }
+    fun isPriority(n: RiyoNotification, rules: List<Rule>): Boolean =
+        // The most specific matching rule decides: a muted sender inside a prioritized app is not a priority. Moving to a
+        // Space only files it; on a tie, Prioritize wins.
+        rules.filter { it.action != RuleAction.MOVE_TO_SPACE && it.matches(n.packageName, n.sender, n.category, n.spaceId, n.conversation?.name) }
+            .let { m -> val top = m.maxOfOrNull { it.specificity }; m.any { it.specificity == top && it.action == RuleAction.PRIORITIZE } }
 
     /** Kept quiet: noise, routine non-conversation updates, promotions. Never relayed (they wait in Riyo). */
     fun isQuiet(n: RiyoNotification): Boolean =
@@ -99,6 +101,12 @@ object RelayPolicy {
         if (!c.canNotify) return keep("Riyo can't notify you right now")
         // The same instance is never presented twice.
         if (c.alreadyRelayed || n.reaction == ShadeReaction.RELAYED_BY_RIYO) return RelayDecision(RelayKind.ALREADY_RELAYED, "already presented by Riyo")
+        // Your priority list always alerts (owner 2026-10-05): whatever Riyo judges, in any mode including Sleep, chatter
+        // too, past the hourly budget and however late it reached Riyo. Still one alert per chat; later ones update it silently.
+        if (isPriority(n, c.rules)) {
+            val recentForChat = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
+            return if (recentForChat) RelayDecision(RelayKind.BUNDLE, "your priority: added to its alert") else RelayDecision(RelayKind.ALERT, "your priority")
+        }
         // Kept quiet (and promotions): never relayed, except in Pull mode, where they are counted on the dashboard (1-A).
         if (!missed && isQuiet(n)) return if (c.pullMode) RelayDecision(RelayKind.BUNDLE, "kept quiet: counted on the dashboard") else keep("kept quiet: never relayed")
 

@@ -1,6 +1,6 @@
 # Phase 2C-1: Life Mirror (plan; no code yet)
 
-Status: **PLAN for owner review** (2026-10-05). No production code. Gate (Freeze §37): 2A passed (closed 2026-10-05) and
+Status: **PLAN, owner decisions recorded (§8); Q1–Q7 resolved, Q8 deferred** (2026-10-05). No production code. Gate (Freeze §37): 2A passed (closed 2026-10-05) and
 2B-lite passed (2026-10-05). Then all 2C-1 technical criteria, and the product test with its control.
 
 Authority, in order: owner decisions D1–D13 and B1–B7 / A–E (PHASE2A_PLAN.md, PHASE2B_LITE_PLAN.md); the owner-ratified
@@ -111,7 +111,7 @@ Technical (Freeze §26, all):
 Product (Freeze §25): truthfulness, non-generic recognition, no judgment, no unsupported attribution, plus the swapped-data
 control. Open-rate and engagement are explicitly not measures.
 
-## 6. Questions for the owner (only what is still open)
+## 6. Questions for the owner (answered 2026-10-05; see §8 for the decisions)
 
 **Q1. Where the Mirror lives, and any reminder (OD-F1 remainder; V1 O1).** Pull-only is decided. Where do you open it?
 Recommendation: a quiet **"Your week"** entry in Riyo Centre and at the top of Lio. No new tab, no badge. Reminder:
@@ -177,3 +177,26 @@ This can be answered later, before the product test.
 
 2C-2 (Intentions, Texture, Rhythms with the 3-week baseline, Life Weather), Mio, 2D Protecting, People, multi-week
 trends, push, reminders (unless Q1 says otherwise), any language model.
+
+## 8. Owner decisions (FINAL, 2026-10-05): M1–M8
+
+These answer §6. They sit below D1–D13 / B1–B7 / A–E in the authority order above, and above the Freeze where the Freeze
+left the item open.
+
+| # | Question | Decision |
+|---|---|---|
+| M1 | Q1 Where the Mirror lives; reminder | A **"Your week"** entry in Riyo Centre and at the top of Lio. **No reminder** in 2C-1. No new tab, no badge |
+| M2a | Q2a Rule version of past Mirrors | Each past Mirror keeps the rule and parameter version it was first generated with |
+| M2b | Q2b After evidence expires | Show the fixed line **"Riyo no longer keeps the data behind some of this week's observations."** Moments, labels and notes remain |
+| M3 | Q3 Several domains in one view | Side-by-side display of several domains without relating them is **not a bridge**. Bridges stay OFF by default; every template stays single-domain |
+| M4 | Q4 C2 day groups | **Monday–Friday vs Saturday–Sunday**, named explicitly in every C2 statement |
+| M5 | Q5 Numbers | Approved exactly as §6 Q5: C1 ≥ 15 notifications per day, ≥ 1 per covered hour absolute, ≥ 1.5× relative, each day ≥ 80% of its hours covered. C2 ≥ 15 per group, ≥ 1 per hour, ≥ 1.5×, ≥ 80% coverage, ≥ 20 covered hours per group. C3 ≥ 15 that day, share ≥ 60% and above the window's length share, day and window ≥ 80% covered. C4 ≥ 30 min, fully covered. C5 ≥ 10 checks per day, ≥ 1 per hour, ≥ 1.5×, ≥ 80% Fio coverage. Global: the week needs ≥ 4 usable days |
+| M6 | Q6 Wording and lexicon | The C1–C5 wording in §6 Q6 is approved, and so is the fixed "Why" sentence. Neutral **most / fewest / highest / lowest** are allowed. **Banned:** judgment language, including quietest, busiest, best, worst, and the stems calm-, peace-, rest-, distract-, product- (productivity), interrupt-, busy-, plus the Freeze §18 list |
+| M7 | Q7 C4 and the night | **Option B.** C4 considers only stretches whose **start and end both fall within 06:00–23:00 local time**, and the statement **must disclose the 06:00–23:00 window** |
+| M8 | Q8 Validation details (OD-F13) | **Deferred** to product-test preparation: participant count, pass thresholds, tester consent and data handling, and how the swapped-data control is produced. Not needed before engineering |
+
+**C4 wording after M6 + M7 (derived; the only change is the window disclosure M7 requires):**
+"Between 06:00 and 23:00, your longest observed stretch without a phone check was {Day}, {start}–{end} ({duration})."
+Flagged to the owner with this commit; engineering uses it unless the owner rewords it.
+
+No 2C-1 product question remains open for engineering. Q8 is required before the 2C-1 product test.

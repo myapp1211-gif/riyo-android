@@ -214,3 +214,36 @@ Found while confirming implementation points. Same authority level as §8 (M1–
 | N5 | The one timeline contains your Moments and eligible observed stretches without a phone check (≥ 30 min, same-day 06:00–23:00 rule), in chronological order, with no connecting lines and no causal or relational language. **Notification and phone-check counts appear only in "The week's shape"**, never repeated in the timeline |
 | Detail | A **covered hour** is a whole local hour Riyo fully observed (coverage state COVERED over the entire hour) |
 | Detail | A day's coverage is measured against **that local calendar day's actual length**, including 23-hour and 25-hour DST days |
+
+## 10. Implementation status (0.40.0, versionCode 71, 2026-10-05)
+
+Commits: d6b28c5 (engine), ff55efb (storage and repository, DB v20), e8db13e (UI). Gate: **1091 tests, 0 failures**;
+lint and builds pass. Device Erase test (emulator only, real SQLCipher) passes, including the Mirror tables.
+**Not installed. No product test run.**
+
+| Freeze §26 technical exit criterion | Proof |
+|---|---|
+| 100% of statements map to stored evidence and pass the allowlist | `MirrorRepositoryTest.generation_isLinkedToEvidence_pinned_andIdempotent` |
+| Lexicon lint finds nothing | `MirrorEngineTest.lexiconLint_…`; screen text lint in `MirrorRepositoryTest.staticChecks_…` |
+| Statements suppressed below coverage | `MirrorEngineTest.c1_thresholds_…`, `…belowTheGlobalFloor_…` |
+| No statement crosses a disabled bridge | `MirrorRepositoryTest.everyStatement_staysInsideItsOwnDomain_noBridge` (M3) |
+| "Not true" persists across restart and replay; P11 switch-off; re-enable | `MirrorRepositoryTest.notTrue_…` |
+| Unobserved time never quiet; missing data never absence; no template expresses absence | `MirrorEngineTest.c4_unobservedTime_…`, `…belowTheGlobalFloor_…` (rates null, never 0), absence lint |
+| Expired, deleted or revoked evidence never supports a statement | `MirrorRepositoryTest.expiredEvidence_…` (M2b line), `…revocation_…` |
+| Deterministic, symmetric, not personalised; min counts, per-covered-hour, coverage gating | `MirrorEngineTest.selection_…`, `…ties_…`, `MirrorRepositoryTest.deterministic_acrossIndependentDatabases` |
+| "Nothing stood out" renders | `MirrorEngineTest.nothingStoodOut_…`; screen |
+| Notes and Moment text never read | `MirrorRepositoryTest.staticChecks_…` (engine; note readers limited to Mirror storage and screen) |
+| Replay makes no duplicate statements | `MirrorRepositoryTest.generation_…` (re-open, fresh instance) |
+| No Home indicator; no push | `MirrorRepositoryTest.staticChecks_…` (Home, relay, widget; no notification or alarm APIs) |
+| Erase removes Mirror data, notes, suppressions | `MirrorRepositoryTest.eraseEverything_…`; `EvidenceEraseDeviceTest` (emulator) |
+| Rule and parameter version pinned (M2a); DST day lengths; C4 same-day 06:00–23:00 (N1) | `MirrorRepositoryTest.generation_…`; `MirrorEngineTest.dstDays_…`, `…c4_sameDay_…` |
+| Migration 19 → 20 | `MirrorRepositoryTest.migration19to20_…` |
+
+**Open for the owner (reported, not decided):**
+1. **Interpretation:** the global floor "≥ 4 usable days" is applied per template domain (Dio days for C1–C3, Fio days
+   for C4–C5). Provisional until confirmed.
+2. **Screen text written during implementation** (neutral, lexicon-clean, not owner-approved): "Previous week", "Next
+   week", "notifications: limited visibility", "phone checks: limited visibility", "(x of N hours covered)", "Based on N
+   evidence records.", "Optional", "Timeline", Learned "Not shown: you marked it "Not true" in two weeks." and "Show
+   again", and the "Why" explanation sentences (Freeze §20 content plus the approved end sentence). Number format: one
+   decimal for rates, 24-hour times, "2 h 15 min", whole percentages.

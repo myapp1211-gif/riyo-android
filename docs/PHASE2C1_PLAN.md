@@ -200,3 +200,17 @@ left the item open.
 Flagged to the owner with this commit; engineering uses it unless the owner rewords it.
 
 No 2C-1 product question remains open for engineering. Q8 is required before the 2C-1 product test.
+
+## 9. Owner decisions (FINAL, 2026-10-05): N1–N5 and two details
+
+Found while confirming implementation points. Same authority level as §8 (M1–M8).
+
+| # | Decision |
+|---|---|
+| N1 | C4 stretches must **start and end within the same local calendar day's 06:00–23:00 window**. A stretch crossing midnight is not eligible |
+| N2 | Eligible comparison templates are ranked by their normalized effect ratio: C1, C2 and C5 by their comparison ratio, C3 by share ÷ window-length share. **C4 has no ratio and ranks after the comparison templates.** Ties go to the earlier date |
+| N3 | "One statement per measure": **C1 + C2 are one measure** (notifications per hour; at most one selected). C3, C4 and C5 are each a separate measure |
+| N4 | Before the first complete week: **"Your first week appears after it ends, on Monday at 06:00."** Past weeks use previous/next navigation back to the earliest week with available data |
+| N5 | The one timeline contains your Moments and eligible observed stretches without a phone check (≥ 30 min, same-day 06:00–23:00 rule), in chronological order, with no connecting lines and no causal or relational language. **Notification and phone-check counts appear only in "The week's shape"**, never repeated in the timeline |
+| Detail | A **covered hour** is a whole local hour Riyo fully observed (coverage state COVERED over the entire hour) |
+| Detail | A day's coverage is measured against **that local calendar day's actual length**, including 23-hour and 25-hour DST days |

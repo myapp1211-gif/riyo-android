@@ -196,3 +196,21 @@ No further product decisions are open for 2B-lite. Production implementation sta
 branch `phase2b-lite`. Nothing is merged to `main`, built for the phone or installed until the 2A soak (2026-10-05
 08:30) is green. If the soak finds a 2A defect, it is fixed on `main` first and the branch is brought up to date.
 Install still needs explicit "install".
+
+## 12. Implementation status (0.39.0, versionCode 70, 2026-10-05)
+
+Written on `phase2b-lite` (D13), merged into `main` after 2A closed (`docs/PHASE2A_EXIT_AUDIT.md`).
+
+- DB v19 (MIGRATION_18_19, additive); `lio_memories.title / occurredOffsetMinutes / timeSource`; `user_labels`,
+  `moment_labels` (one per kind).
+- One-tap logging unchanged, now stored with RECORDED_NOW and the offset. Lio sheet: optional Title, When (7-day window
+  from recording), Description, Place and Activity chips; provenance line ("you recorded" / "you confirmed"; "you set
+  this time" after an edit). Riyo's suggested place is shown only as "Riyo suggested it from a payment at …". Honest
+  empty state. "Your labels" with Delete in Settings → Lio. Forget all includes labels and links.
+- Trio shows only the meaning or kind (B1/B4). Two older tests updated to that rule.
+- Tests: `HumanContextTest` (12). Migration; one tap; title; provenance by source; 7-day window never moves; labels one
+  per kind, reuse, chips, delete; forget and undo; Forget all with 2A propagation; Erase; text never in evidence; Trio;
+  static scan. Device Erase test (real SQLCipher, emulator only) extended to Moments and labels: PASS.
+- Gate on `main`: 1065 tests, 0 failures; lint and builds pass.
+
+Next: device validation on the OnePlus after the owner's explicit "install".

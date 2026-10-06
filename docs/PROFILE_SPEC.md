@@ -1,6 +1,6 @@
 # Your profile: name, date of birth, email (contract v1.9)
 
-Owner decision 2026-10-06. Status: **BUILD READY** once the two defaults in §5 are confirmed; built as its own gate
+Owner decision 2026-10-06. Status: **BUILD READY** (times confirmed 2026-10-06, §5); built as its own gate
 (**Gate P**), independent of the Lio relationship gates.
 
 ## 1. What is collected
@@ -51,3 +51,10 @@ Profile required (onboarding cannot finish without it; update shows it once); va
 impossible date, 29 Feb); stored encrypted in the DB only; absent from logs, Diagnostics, evidence, Tio, Mirror; Erase
 removes it; reminders fire at both times in the device time zone, re-arm yearly, respect the switch; lock-screen text
 contains no name; no age anywhere; no INTERNET permission (existing static check).
+
+## 7. Owner confirmations (2026-10-06)
+
+1. Night-before reminder **9:00 pm** and on-the-day reminder **9:00 am**: confirmed.
+2. **Evening summary (8:00 pm):** birthdays appear **only as a count** of remembered birthdays tomorrow ("1 birthday
+   tomorrow", "2 birthdays tomorrow"), never names; nothing when there are none. This applies to all remembered
+   birthdays (the user's own and other people's).

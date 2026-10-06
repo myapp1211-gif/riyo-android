@@ -159,6 +159,22 @@ Intelligence, LOCKED)
    stored for new people.
 32. Spec, rulings and gates: docs/LIO_RELATIONSHIP_READINESS.md (and the
    owner's locked extension prompt).
+
+------------------------------------------------------------
+AMENDMENT v1.9 (2026-10-06, owner: your profile)
+------------------------------------------------------------
+
+33. Registering in Riyo requires the user's NAME, full DATE OF BIRTH (day,
+   month and year) and EMAIL. This is a LOCAL profile only: stored on the phone,
+   encrypted with the rest of Riyo's data, covered by Erase Everything, never
+   sent anywhere (no INTERNET, no backend, no account, no sign-in, no
+   verification). Supersedes the "no identity" answer and the "zero manual
+   input" preference for this one step. Email has no use until a future
+   account/backup phase, which needs its own contract change.
+34. Birthday reminders from the date of birth: one the NIGHT BEFORE and one ON
+   THE DAY, on the "Moments you remembered" channel, plain wording, lock screen
+   without personal details, switchable off. Riyo never shows the user's age.
+35. Spec: docs/PROFILE_SPEC.md.
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

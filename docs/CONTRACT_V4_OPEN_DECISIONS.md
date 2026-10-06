@@ -338,3 +338,8 @@ default for anything surfaced is no interruption. Rio remains locked in the app.
 The locked "Phase 2 Extension: Lio / Relationship Intelligence" supersedes v1.6 #20–22 for Rio: Rio is **not** a domain
 or a tab; it is the relationship lens inside Lio (People, Seasons, Boundaries, Intentions, flowers…). Bar: Dio · Fio ·
 Lio · Home · Mio · Tio. Rulings C1–C8 and the build gates: `LIO_RELATIONSHIP_READINESS.md`.
+
+## Contract v1.9: your profile (owner, 2026-10-06)
+
+Registration requires name, full date of birth and email, stored only on the phone (encrypted, covered by Erase, never
+sent; no account or verification). Birthday reminders the night before and on the day. Spec: `PROFILE_SPEC.md` (Gate P).

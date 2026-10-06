@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -70,6 +71,7 @@ class ProfileGateUiTest {
         val t = allText()
         assertTrue(t.joinToString(" | "), t.contains("12 March 1990"))
         assertTrue(t.contains("Birthday reminders"))
+        assertEquals("the title is said once", 1, t.count { it == "Your profile" })
         assertFalse("never an age", t.any { Regex("\\b(3[0-9]|years old)\\b").containsMatchIn(it) })
     }
 }

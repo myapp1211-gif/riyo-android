@@ -410,6 +410,9 @@ fun latestTime(ts: Long): String {
     }
 }
 
+/** "4:32 PM" today, otherwise "Yesterday 4:32 PM" / "3 Oct 4:32 PM": the time is never said twice. */
+fun dayAndTime(ts: Long): String = latestTime(ts).let { d -> if (d == formatTime(ts)) d else "$d ${formatTime(ts)}" }
+
 /**
  * Per-item controls, only the ones that fit the item: keep in Attention, remind me, snooze,
  * prioritize the person or conversation, open the source app, details (Move to Space lives there).

@@ -214,7 +214,7 @@ fun NotificationCentreScreen(nav: Nav) {
             item(key = "gaps-label") { SrioLabel("When Riyo couldn't see", "${gaps.size}") }
             gaps.take(10).forEach { p ->
                 item(key = "gap${p.id}") {
-                    Text(com.riyo.app.domain.engine.Visibility.noticeText(p) { t -> latestTime(t) + " " + formatTime(t) }, style = MaterialTheme.typography.bodySmall,
+                    Text(com.riyo.app.domain.engine.Visibility.noticeText(p, ::dayAndTime), style = MaterialTheme.typography.bodySmall,
                         color = c.textSecondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                 }
             }

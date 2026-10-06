@@ -102,7 +102,8 @@ fun YourProfileForm(initial: UserProfile?, required: Boolean, onSave: (String, L
 
     Column((if (scrollable) modifier.verticalScroll(rememberScrollState()) else modifier).padding(horizontal = if (scrollable) 28.dp else 4.dp, vertical = if (scrollable) 32.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(if (required) "Welcome to Riyo" else "Your profile", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary,
+        // In Settings the screen's own title already says "Your profile".
+        if (required) Text("Welcome to Riyo", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary,
             modifier = Modifier.semantics { heading() })
         Text(if (required) "Tell Riyo who you are. It remembers your birthday for you." else "Your name, date of birth and email.",
             style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)

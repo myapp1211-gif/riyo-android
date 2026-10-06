@@ -112,7 +112,7 @@ its Open Decision.
 1. **The data class decides the path.** A-data never leaves the device. B-data leaves only after explicit, scoped,
    revocable consent. C-data is aggregate and de-identified by construction. The inventory (G1) is where each table's
    class is declared.
-2. **Notification content is A, permanently.** The contract (#588: "No Internet permission… unless explicitly
+2. **Notification content is A, permanently.** The master contract (line 588: "No Internet permission… unless explicitly
    approved") and the backup rule ("notification history must not leave the device") point the same way.
 3. **The consent registry is the natural seam.**
    - Today: COLLECT scopes, plus bridges that are off by default.

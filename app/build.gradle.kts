@@ -13,8 +13,8 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 75
-        versionName = "0.43.1"
+        versionCode = 76
+        versionName = "0.44.0"
         // On-device storage tests start a bare Application, never the app's own storage (see StorageTestRunner).
         testInstrumentationRunner = "com.riyo.app.StorageTestRunner"
     }
@@ -102,6 +102,9 @@ dependencies {
     implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
     implementation("androidx.sqlite:sqlite:2.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Gate C (owner approved 2026-10-06): Riyo birthday cards. ZXing core only (pure Java, Apache-2.0, offline):
+    // draws and reads the card's code from an image on the phone. No camera, no network.
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     // On-device test of the real SQLCipher conversion (EncryptedConversionDeviceTest); run on an emulator.

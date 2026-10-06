@@ -72,6 +72,11 @@ class ProfileGateUiTest {
         assertTrue(t.joinToString(" | "), t.contains("12 March 1990"))
         assertTrue(t.contains("Birthday reminders"))
         assertEquals("the title is said once", 1, t.count { it == "Your profile" })
+        // Gate C: sharing explains itself first, and the year is never part of it.
+        runCatching { compose.waitUntil(5_000) { allText().any { it.startsWith("Riyo makes a card") } } }
+        val card = allText()
+        assertTrue(card.joinToString(" | "), card.any { it.startsWith("Riyo makes a card") && it.contains("never the year") })
+        assertTrue(card.contains("Read a birthday card someone sent you"))
         assertFalse("never an age", t.any { Regex("\\b(3[0-9]|years old)\\b").containsMatchIn(it) })
     }
 }

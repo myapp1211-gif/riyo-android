@@ -179,6 +179,40 @@ fun YourProfileEditScreen(nav: Nav) {
                 androidx.compose.material3.Switch(reminders, vm::setReminders)
             }
         }
+        // Gate C: your own card, shared only where you choose; and reading a card someone sent you.
+        if (current != null) item(key = "card") { BirthdayCardSection(current) }
+    }
+}
+
+@Composable
+private fun BirthdayCardSection(profile: UserProfile) {
+    val c = RiyoTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) IncomingCard.pending.value = uri
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Share my birthday", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        Text("Riyo makes a card with your name and a Riyo code holding your birthday: the day and month, never the year. " +
+            "The date isn't printed, so only Riyo can read it. You choose who gets it; Riyo sends nothing itself.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        OutlinedButton(enabled = !busy, onClick = {
+            busy = true
+            scope.launch {
+                runCatching {
+                    val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        com.riyo.app.service.BirthdayCards.prepare(context, profile.name, profile.birth.dayOfMonth, profile.birth.monthValue)
+                    }
+                    com.riyo.app.service.BirthdayCards.share(context, uri)
+                }
+                busy = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Share my birthday") }
+        TextButton(onClick = {
+            pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) { Text("Read a birthday card someone sent you") }
     }
 }
 

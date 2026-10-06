@@ -27,6 +27,10 @@ object BirthdayAlerts {
     private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, BirthdayAlertReceiver::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    fun cancel(context: Context) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(intent(context))
+    }
+
     suspend fun schedule(context: Context, now: Long = System.currentTimeMillis()) {
         val c = (context.applicationContext as RiyoApplication).container
         val am = context.getSystemService(AlarmManager::class.java) ?: return

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the pilot report folder in the app cache can be shared (the tester chooses where to). -->
+<!-- Only these app-cache folders can be shared, and only where the user chooses: the pilot report, and the owner's
+     own birthday card (Gate C). -->
 <paths>
     <cache-path name="pilot" path="pilot/" />
+    <cache-path name="cards" path="cards/" />
 </paths>

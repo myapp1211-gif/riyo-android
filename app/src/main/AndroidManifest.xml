@@ -76,6 +76,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Gate C: a Riyo birthday card shared to Riyo, or opened with Riyo from the gallery. Read on the phone;
+                 the image is not kept and nothing is sent. No permission is needed. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="image/*" />
+            </intent-filter>
         </activity>
 
         <!-- Health Connect's "how this app uses your data" page (Android 13 and older, and 14+ via the alias). -->

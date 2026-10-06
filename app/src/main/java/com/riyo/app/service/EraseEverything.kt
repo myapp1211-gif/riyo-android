@@ -38,6 +38,7 @@ class EraseEverything(
         runCatching { ReminderAlerts.schedule(context, emptyList()) }
         runCatching { FocusNudge.cancel(context); FocusNudge.cancelPosted(context) }
         runCatching { MomentAlerts.cancel(context) }
+        runCatching { BirthdayAlerts.cancel(context) }
         runCatching { TrustNotice.cancelCheck(context); TrustNotice.cancelPosted(context) }
         // 3. In-memory caches and relay state.
         ActiveNotificationCache.clearAll(); AppIdentityResolver.clear(); AppLoudness.clear(); relay?.reset()
@@ -48,6 +49,8 @@ class EraseEverything(
         // 6. Diagnostics and other Riyo files.
         PilotLog.clear(); PilotUsage.clear()
         File(context.filesDir, "pilot").deleteRecursively()
+        // Shared files Riyo made: the pilot report and your birthday card (Gate C).
+        listOf("pilot", "cards").forEach { File(context.cacheDir, it).deleteRecursively() }
         context.getSharedPreferences(DatabaseStorage.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         runCatching { RiyoWidget.refresh(context) }
 
@@ -55,6 +58,7 @@ class EraseEverything(
         remaining += tablesWithRows()
         if (settings.keyCount() > 1) remaining += "settings"
         if (File(context.filesDir, "pilot").exists()) remaining += "diagnostic files"
+        if (File(context.cacheDir, "cards").exists()) remaining += "birthday card"
         val riyoNotes = runCatching { context.getSystemService(NotificationManager::class.java)?.activeNotifications?.size ?: 0 }.getOrDefault(0)
         if (riyoNotes > 0) remaining += "Riyo's notifications"
         // 8. The database files and keys go last (Riyo restarts with fresh ones).

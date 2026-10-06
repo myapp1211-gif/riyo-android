@@ -159,7 +159,11 @@ fun RiyoApp() {
         loaded == null || gate == ProfileGate.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         // Contract v1.9: registering needs your profile first (new install: before onboarding; update: once, before Home).
         gate == ProfileGate.Missing -> ProfileRequiredScreen(profileVm)
-        else -> RiyoNavigation(settingsVm, startAtHome = loaded.onboardingDone)
+        else -> {
+            RiyoNavigation(settingsVm, startAtHome = loaded.onboardingDone)
+            // Gate C: a birthday card shared to Riyo waits until the profile exists, then asks before remembering.
+            BirthdayCardInbox()
+        }
     }
 }
 

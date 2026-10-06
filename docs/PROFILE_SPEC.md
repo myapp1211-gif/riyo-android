@@ -75,3 +75,32 @@ contains no name; no age anywhere; no INTERNET permission (existing static check
   encryption (stated honestly; payload is only a name and a day/month).
 - **Later, optional:** "Show my code" on screen for in-person scanning; a server-based automatic exchange is a future
   phase needing its own contract (owner may add a server later).
+
+### 8.1 Built (Gate C, 0.44.0, 2026-10-06)
+
+- **Library:** `com.google.zxing:core:3.5.3` (Apache-2.0, pure Java, offline). The owner chose it on 2026-10-06 over a
+  custom pattern. It is used only to draw the code and to read it from an image already on the phone. No camera, no
+  network.
+- **Code** (`domain/profile/BirthdayCode`): `RIYO1.` followed by base64url of
+  `[version][4-byte nonce][masked: day, month, name length, UTF-8 name, CRC-16]`.
+  - The mask is an xorshift stream seeded from the nonce, so every card looks different.
+  - The year, phone and email are never included.
+  - Any changed character fails the checksum, so Riyo never shows a wrong name or date.
+  - This is obfuscation, not encryption (§8).
+- **Card** (`service/BirthdayCards`): 1080×1350 PNG in the Valley palette. It shows "Riyo", the name, "shared their
+  birthday with you", the code on a cream panel, and "Open it in Riyo to remember it". The date is not printed.
+  - It reads correctly after being halved, saved as JPEG at quality 60, and placed off-centre in a larger screenshot
+    (`BirthdayCardTest`).
+- **Share:** Settings → Your profile → "Share my birthday". One explanatory line is shown first. The card is written to
+  `cache/cards/` (replaced each time) and opened in the Android share sheet through the existing FileProvider. Riyo
+  sends nothing itself.
+- **Receive:** MainActivity accepts `SEND` / `VIEW` for `image/*`. Your profile also has "Read a birthday card someone
+  sent you", which uses the Android Photo Picker (no permission).
+  - Only `content://` images are read, shrunk to at most 2,400 px. The image itself is never kept.
+  - Riyo asks "Remember {name}'s birthday, {d} {Month}?". Only **Remember** stores anything: a Person with the name only
+    (relationship "Someone else"), or the existing person with that name, plus a BIRTHDAY moment with no year.
+  - If that person already has a birthday on that day, Riyo says "You already remember …" and adds nothing.
+  - Your own card is recognised and not stored.
+- **Erase everything** now also deletes `cache/cards/` and cancels the birthday reminder alarm (the alarm was a Gate P
+  omission).
+- **No new permission. INTERNET is still absent.**

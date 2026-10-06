@@ -19,6 +19,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         com.riyo.app.ui.LaunchRoute.offer(intent?.getStringExtra(com.riyo.app.ui.LaunchRoute.EXTRA))
+        // Gate C: a birthday card image shared to Riyo (read once; not again after rotation).
+        if (savedInstanceState == null) com.riyo.app.ui.IncomingCard.offer(intent)
         val settings = (application as RiyoApplication).container.settings.settings
         setContent {
             // Appearance: follow the phone unless the user chose light or dark in Settings.
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         com.riyo.app.ui.LaunchRoute.offer(intent.getStringExtra(com.riyo.app.ui.LaunchRoute.EXTRA))
+        com.riyo.app.ui.IncomingCard.offer(intent)
     }
 
     /** Try again from a fresh process (the key may be available after unlocking the phone). */

@@ -102,6 +102,24 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     suspend fun remember(c: PersonCandidate, relationship: Relationship, now: Long = System.currentTimeMillis()): Long =
         addPerson(Person(name = c.name, relationship = relationship, senderLabel = c.name, source = MemorySource.SEEN, confidence = MemoryConfidence.MEDIUM), now)
 
+    /** Gate C: a Riyo birthday card, after the user tapped Remember. */
+    enum class CardResult { REMEMBERED, ALREADY_KNOWN }
+
+    /**
+     * The person (found by name, or created with the name only) and their birthday, day and month (no year). Nothing
+     * else from the card exists. A birthday already remembered for that name on that day is not added twice.
+     */
+    suspend fun rememberCard(s: com.riyo.app.domain.profile.BirthdayCode.Shared, now: Long = System.currentTimeMillis()): CardResult =
+        db.withTransaction {
+            val name = s.name.trim().take(40)
+            val existing = dao.people().firstOrNull { it.name.equals(name, true) }
+            if (existing != null && dao.moments().any { it.personId == existing.id && it.kind == MomentKind.BIRTHDAY.name && it.day == s.day && it.month == s.month })
+                return@withTransaction CardResult.ALREADY_KNOWN
+            val personId = existing?.id ?: addPerson(Person(name = name, relationship = Relationship.OTHER), now)
+            addMoment(LifeMoment(personId = personId, kind = MomentKind.BIRTHDAY, month = s.month, day = s.day, year = null, recurring = true), now)
+            CardResult.REMEMBERED
+        }
+
     suspend fun decline(key: String) = settings.declineNoticed(key)
 
     // ---------------------------------------------------------------- contacts (on request only)

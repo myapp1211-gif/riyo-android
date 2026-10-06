@@ -66,3 +66,14 @@ Dependency: 2C-1 PASS → 2C-2 (per the owner's chain) → Mio.
 ## Owner decisions required
 
 K1–K4; Mio surface location; amount retention period; which Mio sub-gate first; validation design for Mio.
+
+## Authority conflicts resolved (owner, 2026-10-06)
+
+| # | Ruling |
+|---|---|
+| K1 | **Mio is built after Phase 2**, in its own phase and plan, once 2C-1 passes and Phase 2 closes. Until then Mio is shown **locked** (contract v1.6 #22) |
+| K2 | **A separate, explicitly consented money evidence class:** amounts, merchants and counterparties sealed (encrypted) on the phone, hidden by default behind "Show amounts", their own retention and Erase, never mixed into other evidence, never in logs |
+| K3 | **No location**, ever, for Mio (D1 stands). Merchant names under K2 give the context |
+| K4 | **No Mio notifications by default**, no spending or budget alerts. Bills keep reaching the user through Phase 1 obligations and priority rules |
+
+Still open for the Mio plan: amount retention period, which Mio sub-gate first, Mio validation design.

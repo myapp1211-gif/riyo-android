@@ -323,3 +323,12 @@ construction", with no data; Srio becomes **Fio**, features kept and worded as o
 Riyo less" is no longer a goal or metric (marked superseded in the master contract §3, §55, §76/77 and older plans).
 Meaningful engagement and real-life action are the outcomes; manipulation, streaks, guilt and pressure stay forbidden;
 default for anything surfaced is no interruption. Rio remains locked in the app. Full text: `RIO_CONTRACT.md`.
+
+## Owner decisions 2026-10-06: Q8, PD-4, Mio K1–K4
+
+- **Q8 (2C-1 validation):** 8 testers × 2 weeks; §3 thresholds fixed; consent as proposed; synthetic control week
+  (debug renderer needs separate build approval); owner moderates. Owner's 12 Oct Mirror is the pilot.
+  (`Q8_VALIDATION_PROPOSAL.md`, `Q8_MODERATOR_KIT.md`)
+- **PD-4:** owner-observed check of multi-app bills (digits masked), criteria §4 accepted. (`PD4_VALIDATION_2026-10-05.md`)
+- **Mio:** K1 after Phase 2; K2 sealed, separately consented money evidence, amounts hidden by default; K3 no location;
+  K4 no Mio notifications by default. (`MIO_SPEC_DRAFT.md`)

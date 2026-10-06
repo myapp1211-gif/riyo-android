@@ -50,3 +50,10 @@ Over at least 2 real billing cycles (or 3 multi-app bills, whichever comes first
    debug code and needs approval.
 3. Confirm the §4 criteria.
 4. **OD-1** (card payment due Wed 7 Oct) is the next real observation and may also exercise PD-4.
+
+## Owner decisions (2026-10-06)
+
+1. **Method:** owner-observed check. When a bill arrives from 2+ apps, the owner opens that row and the engineer reads the
+   sources with digits masked. No new code. Opening marks it seen; accepted for the test. First chance: the card bill due
+   Wed 7 Oct (OD-1).
+2. **Criteria §4 accepted as written** (2 billing cycles or 3 multi-app bills), fixed before any result is seen.

@@ -1,6 +1,6 @@
 # Q8: 2C-1 Life Mirror validation design (PROPOSAL for owner decision)
 
-Status: **PROPOSAL.** Nothing here is decided. Every number is a recommendation (OD-F13 / Q8 is an owner decision;
+Status: **DECIDED by the owner 2026-10-06** (see "Owner decisions" at the end); originally a PROPOSAL. Nothing here is decided. Every number is a recommendation (OD-F13 / Q8 is an owner decision;
 PHASE2C1_PLAN §8 M8). Frozen frame: Freeze v1.0 §25. The test asks: can Riyo show a person something about their week
 that is TRUE and MEANINGFUL without telling them what to think? **Not measures:** open rate, time spent, engagement,
 notification frequency, number of statements, session length. An empty or "Nothing stood out" Mirror is not a failure in
@@ -93,3 +93,15 @@ Until all six are true, 2C-1 stays **VALIDATION READY / NOT VALIDATED**, and 2C-
 
 Q8-a tester count and profile · Q8-b thresholds in §3 · Q8-c consent text and record · Q8-d control source (swapped
 counts vs synthetic) and approval to build the debug-only control renderer · Q8-e who moderates.
+
+## Owner decisions (2026-10-06)
+
+| # | Decision |
+|---|---|
+| Q8-a | **8 testers × 2 complete weeks**, profile as §1. The owner's own week (first Mirror Mon 12 Oct) is the **pilot**, not counted |
+| Q8-b | **Thresholds accepted as in §3**, fixed now, before any result is seen |
+| Q8-c | **Consent accepted as in §2**. Form and moderator kit: `Q8_MODERATOR_KIT.md` |
+| Q8-d | **Synthetic control week** (no tester data exchanged). The debug-only control renderer (reads a sealed test file, writes nothing) still needs its own build approval |
+| Q8-e | **The owner moderates**, using `Q8_MODERATOR_KIT.md` |
+
+Consequence: 2C-1 cannot be declared PASS before 8 testers × 2 weeks have run; it stays VALIDATION READY until then.

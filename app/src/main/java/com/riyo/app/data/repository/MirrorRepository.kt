@@ -49,7 +49,7 @@ class MirrorRepository(
     /** What the Mirror screen shows for one week. [statements] are the ones still standing, in rank order. */
     data class View(
         val week: MirrorWeek,
-        val statements: List<MirrorStatementEntity>,
+        val statements: List<com.riyo.app.domain.mirror.MirrorStatementView>,
         val shape: List<DayShape>,
         val timeline: List<Stretch>,
         val limitedVisibility: Boolean,
@@ -91,7 +91,7 @@ class MirrorRepository(
         val result = MirrorEngine.generate(week, inputs(week), params(row.paramsVersion))
         Opened.Week(View(
             week = week,
-            statements = dao.statements(target.toString()).filter { it.state == ACTIVE },
+            statements = dao.statements(target.toString()).filter { it.state == ACTIVE }.map { it.toDomain() },
             shape = result.shape, timeline = result.timelineStretches, limitedVisibility = result.limitedVisibility,
             evidenceExpired = row.expiredStatements > 0,
             note = dao.note(target.toString())?.text,
@@ -99,6 +99,10 @@ class MirrorRepository(
             next = target.plusWeeks(1).takeIf { !it.isAfter(latest.monday) },
         ))
     }
+
+    /** The screen's view of a stored row (same fields, same order as stored). */
+    private fun MirrorStatementEntity.toDomain() =
+        com.riyo.app.domain.mirror.MirrorStatementView(id, weekStart, template, templateVersion, rank, text, why, evidenceIds, linkId)
 
     /** First generation of a week: deterministic statements, persisted with the pinned versions and their evidence links. */
     private suspend fun generate(week: MirrorWeek, now: Long) {

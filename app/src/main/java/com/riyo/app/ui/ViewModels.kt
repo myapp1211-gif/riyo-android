@@ -1151,7 +1151,7 @@ class SignalViewModel(private val c: AppContainer) : ViewModel() {
     private val dayKeyFmt = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE
 
     val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.settings.settings,
-        combine(period, c.database.stats().observeSince(java.time.LocalDate.now().minusDays(29).format(dayKeyFmt))) { p, s -> p to s }) { all, catalog, now, prefs, (per, stats) ->
+        combine(period, c.repository.observeStatsSince(java.time.LocalDate.now().minusDays(29))) { p, s -> p to s }) { all, catalog, now, prefs, (per, stats) ->
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         // The same window as Spio and Home ("today" = the last 24 hours), so every count on screen agrees.
         val from = now - per.days * DAY

@@ -302,8 +302,13 @@ class NotificationRepository(
         statsDao.inc(day)
     }
 
-    fun observeStats(sinceDays: Int = 30): Flow<List<DailyStats>> =
-        statsDao.observeSince(dayKey(System.currentTimeMillis() - sinceDays * DAY)).map { list ->
+    fun observeStats(sinceDays: Int = 30): Flow<List<DailyStats>> = observeStatsFrom(dayKey(System.currentTimeMillis() - sinceDays * DAY))
+
+    /** The daily counters from [firstDay] (a local date, inclusive) on. Cloud-readiness G3: the UI reads them here, not from the DAO. */
+    fun observeStatsSince(firstDay: java.time.LocalDate): Flow<List<DailyStats>> = observeStatsFrom(firstDay.toString())
+
+    private fun observeStatsFrom(day: String): Flow<List<DailyStats>> =
+        statsDao.observeSince(day).map { list ->
             list.map {
                 DailyStats(it.day, it.captured, it.ignoredByPolicy, it.filteredAtSource, it.grouped,
                     it.modeChanges, it.quietedByMode, it.surfacedDespiteMode, it.overridesAfterMode)

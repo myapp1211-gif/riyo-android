@@ -67,6 +67,28 @@ class AccessTest {
         assertFalse("no precise location", declared.any { it.endsWith("FINE_LOCATION") || it.endsWith("BACKGROUND_LOCATION") })
     }
 
+    /**
+     * Cloud-readiness G2: no network library is declared, and the build guard that checks the *resolved* classpath
+     * (transitive dependencies included, `verifyNoNetworkLibraries<Variant>`, run by every assemble) stays in place
+     * with the full list. That guard is the strong check; this test fails fast in the unit-test run.
+     */
+    @Test fun noNetworkLibraries_andTheBuildGuardStaysInPlace() {
+        val build = listOf(File("build.gradle.kts"), File("app/build.gradle.kts")).first { it.exists() && it.readText().contains("dependencies {") }.readText()
+        val declared = Regex("""(?m)^\s*(?:implementation|api|runtimeOnly|compileOnly)\("([^"]+)"\)""").findAll(build).map { it.groupValues[1] }.toList()
+        assertTrue("sanity: dependencies were read", declared.any { it.startsWith("androidx.room:room-runtime") })
+        val families = listOf("com.squareup.okhttp", "com.squareup.retrofit", "io.ktor", "com.google.firebase", "supabase", "com.amazonaws",
+            "software.amazon.awssdk", "io.grpc", "cronet", "org.chromium.net")
+        val network = declared.filter { d -> families.any { d.contains(it) } }
+        assertTrue("network libraries declared: $network", network.isEmpty())
+        // The guard exists, covers every family named in the assessment, and is wired to assemble.
+        assertTrue(build.contains("verifyNoNetworkLibraries") && build.contains("runtimeConfiguration.incoming.resolutionResult"))
+        listOf("com.squareup.okhttp3", "com.squareup.retrofit2", "io.ktor", "com.google.firebase", "io.github.jan-tennert.supabase",
+            "com.amazonaws", "software.amazon.awssdk", "io.grpc", "org.chromium.net").forEach { assertTrue("guard list misses $it", build.contains("\"$it\"")) }
+        assertTrue(Regex("""dependsOn\(netGuard\)""").containsMatchIn(build))
+        // The INTERNET guard on the merged manifest stays too.
+        assertTrue(build.contains("verifyNoInternet") && build.contains("android\\.permission\\.INTERNET"))
+    }
+
     @Test fun noFeatureAsksForPermissionItself() {
         // Android's permission dialog is launched from exactly one composable: the Riyo access list.
         val launchers = kotlin().filter { it.readText().contains("ActivityResultContracts.RequestPermission") }.map { it.name }

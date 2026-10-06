@@ -22,6 +22,22 @@ import java.util.Locale
  * reads a Moment's title, description, labels or a reflection note (B7, Freeze §22).
  */
 
+/**
+ * One statement the Mirror shows, as the screen sees it (cloud-readiness G3: the UI never holds the Room row).
+ * [evidenceIds] is `;`-separated, exactly as stored.
+ */
+data class MirrorStatementView(
+    val id: String,
+    val weekStart: String,
+    val template: String,
+    val templateVersion: Int,
+    val rank: Int,
+    val text: String,
+    val why: String,
+    val evidenceIds: String,
+    val linkId: String?,
+)
+
 /** One Mirror week: Monday 00:00 → next Monday 00:00 local (P7), with each day's real local hours (23 or 25 on DST days). */
 data class MirrorWeek(val monday: LocalDate, val zone: ZoneId) {
     init { require(monday.dayOfWeek == DayOfWeek.MONDAY) { "a Mirror week starts on Monday" } }

@@ -288,3 +288,38 @@ no contract amendment. RIO-related preparation is **BLOCKED by OD-1**.
    domain type.
 
 Full gate (unit tests, lint, both builds). No phone install is needed (no runtime change).
+
+---
+
+## Implementation of G1–G3 (2026-10-06, baseline 12aa1cc)
+
+No runtime behaviour changed. No dependency, permission, network, account, sync or RIO change.
+G-01 to G-11 are untouched.
+
+- **G1** `data/local/DataInventory.kt`: 40 Room tables, 5 `riyo_settings` DataStore groups (68 keys), 2
+  SharedPreferences files and 7 file locations. Each entry has an owner, a data class, sensitivity, retention and
+  whether it is user-authored.
+  - `mayLeaveDevice` is false for every entry. Nothing is C.
+  - People and life moments are Lio per contract v1.8, with OD-1 noted.
+  - `DataInventoryTest`:
+    - the tables come from SQLite itself (`sqlite_master` of a fresh database), not from a hand-kept list;
+    - the settings keys come from `SettingsRepository.Keys` by reflection;
+    - every source line that writes to app storage must match an entry, and every entry must still match code.
+  - A deliberate omission was shown to fail (a table and a key removed: both reported).
+- **G2** `verifyNoNetworkLibraries<Variant>` in `app/build.gradle.kts` walks the variant's **resolved** runtime
+  classpath (transitive included) and fails on OkHttp, Retrofit, Ktor, Firebase, Supabase, AWS, gRPC, Cronet, Volley
+  or Apache HttpClient. It runs with every assemble, next to `verifyNoInternet<Variant>`.
+  - A deliberate positive control (a transitive Room module added to the list) made it fail, then was reverted.
+  - `AccessTest.noNetworkLibraries_andTheBuildGuardStaysInPlace` fails fast in the unit tests.
+  - **Limits:** networking built into Android (`java.net`, `HttpURLConnection`) needs no library, and code bundled
+    inside another library's jar without a declared dependency can't be seen. The merged-manifest INTERNET guard is
+    the backstop for both.
+- **G3** `NotificationRepository.observeStatsSince` replaces the ViewModel's direct `c.database.stats()` (same window,
+  same rows). `MirrorRepository.View.statements` is now `List<MirrorStatementView>` (same fields, same order) instead
+  of the Room entity.
+  - `StorageBoundaryTest` keeps UI code free of every `*Entity` / `*Dao` type and allows `c.database` only for Erase
+    Everything.
+- **Existing test scoped, not weakened:** `HumanContextTest.staticScan_onlyLioCodeTouchesYourWordsAndLabels` (B1/B7)
+  flagged `DataInventory.kt` because it names the `user_labels` / `moment_labels` tables as text. The inventory reads no
+  table. It is now allowed to *name* those tables only; the `UserLabel` type and the title/words/label setters stay
+  forbidden for it like everywhere else.

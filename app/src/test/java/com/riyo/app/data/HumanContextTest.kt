@@ -212,9 +212,13 @@ class HumanContextTest {
         val allowed = setOf("domain/lio/Lio.kt", "data/repository/LioRepository.kt", "data/local/Entities.kt", "data/local/Daos.kt",
             "data/local/RiyoDatabase.kt", "ui/LioViewModel.kt", "ui/lio/LioScreen.kt", "ui/lio/MomentCapture.kt")
         val markers = listOf(Regex("""\bUserLabel\b"""), Regex("""user_labels|moment_labels"""), Regex("""\bsetTitle\(|\bsetWords\(|\bsetLabel\(|\bsetDescription\("""))
+        // Cloud-readiness G1: the data inventory names every table (as text, to classify it) and reads none. It may name the
+        // label tables; every other marker (the label type, the setters) still applies to it.
+        val namesTablesOnly = setOf("data/local/DataInventory.kt")
         val offenders = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.mapNotNull { f ->
             val rel = f.relativeTo(root).invariantSeparatorsPath
-            if (rel in allowed) null else markers.firstOrNull { it.containsMatchIn(f.readText()) }?.let { "$rel (${it.pattern})" }
+            val applicable = if (rel in namesTablesOnly) markers.filter { it.pattern != "user_labels|moment_labels" } else markers
+            if (rel in allowed) null else applicable.firstOrNull { it.containsMatchIn(f.readText()) }?.let { "$rel (${it.pattern})" }
         }.toList()
         assertEquals(emptyList<String>(), offenders)
         val engine = root.resolve("domain/lio/LioEngine.kt").readText()

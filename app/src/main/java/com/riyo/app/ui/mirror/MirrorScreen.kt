@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.riyo.app.data.local.MirrorStatementEntity
+import com.riyo.app.domain.mirror.MirrorStatementView
 import com.riyo.app.data.repository.MirrorRepository
 import com.riyo.app.domain.lio.LabelKind
 import com.riyo.app.domain.lio.LioMemory
@@ -57,8 +57,8 @@ fun MirrorScreen(nav: Nav) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.load() }
     val c = RiyoTheme.colors
-    var why by remember { mutableStateOf<MirrorStatementEntity?>(null) }
-    var evidenceFor by remember { mutableStateOf<MirrorStatementEntity?>(null) }
+    var why by remember { mutableStateOf<MirrorStatementView?>(null) }
+    var evidenceFor by remember { mutableStateOf<MirrorStatementView?>(null) }
 
     RiyoScaffold(title = "Your week", onBack = nav::back) {
         if (ui.loading) return@RiyoScaffold

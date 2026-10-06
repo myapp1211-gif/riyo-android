@@ -137,6 +137,28 @@ AMENDMENT v1.7 (2026-10-06, owner: Rio and real-life engagement)
    notifications. Default for anything Riyo might surface: no interruption.
    §4's rule stands: never optimise for "how can we get the user to open Riyo
    more"; reducing unnecessary phone checking remains a goal.
+
+------------------------------------------------------------
+AMENDMENT v1.8 (2026-10-06, owner: Phase 2 extension, Lio / Relationship
+Intelligence, LOCKED)
+------------------------------------------------------------
+
+29. Rio is NOT a domain and NOT a tab. It is the relationship lens inside Lio.
+   The canonical systems are Dio, Fio, Lio, Mio, Tio (supersedes v1.6 #20–22
+   for Rio). Navigation: DIO · FIO · LIO · HOME · MIO · TIO.
+30. Lio owns People, Moments, relationship facets (label, Season, context
+   note), Boundaries, Intentions, Gratitude tags and flower gesture records.
+   Tio and the Shared Life Event Layer receive no person data, ids, names,
+   counts or time-together values. No relationship content on Home, Relay,
+   lock screen or notifications (remembered birthdays stay as the user's own
+   reminders, v1.1 #9–10).
+31. No Dio or Fio signals, calendar, calls, SMS, email, location, Bluetooth,
+   proximity, background monitoring or LLM interpretation for relationships;
+   no new permissions; no network. Notification-sender person suggestions and
+   "heard from" counts are removed from People; contact IDs are no longer
+   stored for new people.
+32. Spec, rulings and gates: docs/LIO_RELATIONSHIP_READINESS.md (and the
+   owner's locked extension prompt).
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

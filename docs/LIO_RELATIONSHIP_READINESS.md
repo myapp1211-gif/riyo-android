@@ -157,3 +157,37 @@ context note **1,000 characters** (proposed). Extended prompt budgets and back-o
 
 C1–C7 above. Each needs a ruling before Gate 1, because they change the existing product (Phase 1 / Life 4A features and
 today's v1.6 tab).
+
+## Owner rulings (2026-10-06)
+
+| # | Ruling |
+|---|---|
+| C1 | **Remove the Rio tab.** Bar: Dio · Fio · Lio · Home · Mio · Tio. Rio is the People/relationship lens inside Lio. Contract v1.8 |
+| C2 | **Remove** notification-sender person suggestions ("You hear from …") and "heard from" counts from People |
+| C3 | **Stop storing contact IDs** for new people; "Call"/"Message" on a birthday opens the contact picker. Existing `contactKey` / `senderLabel` values are **kept** until the owner confirms clearing them in the migration review (nothing silent) |
+| C4 | **Birthdays stay** on Home and in the day-of alert (own reminders, contract v1.1 #9–10). No Rio data (labels, Seasons, notes, Intentions, flowers, links) ever appears on Home, Relay, lock screen or in notifications |
+| C5 | **Remove person counts from Tio:** "N moments with people you kept" and the People birthday lights. Phone time in messaging apps stays (Fio data, not person data) |
+| C6 | U1 applies: People delete loses its undo; 7-day sealed purge |
+| C7 | Per contract: existing enum values are not converted; People list becomes alphabetical; grouping by circle removed |
+| C8 | Birthdays/anniversaries (`life_moments`) unchanged until the Milestones gate (10) |
+
+## Gate 0: migration v20 → v21 design (for review before Gate 1 code)
+
+Additive only, one Room migration, tested on the emulator (2A pattern) before any phone install:
+
+1. `ALTER TABLE people ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`, `lifecycle TEXT NOT NULL DEFAULT 'ACTIVE'`,
+   `deletedAt INTEGER`, `purgeAt INTEGER`, `purgeAttempts INTEGER NOT NULL DEFAULT 0`.
+2. `CREATE TABLE relationship_facets (personId INTEGER PRIMARY KEY NOT NULL, label TEXT, season TEXT, seasonSetAt
+   INTEGER, contextNote TEXT, suggestions TEXT, pausedUntilDay TEXT, updatedAt INTEGER NOT NULL)`. **No rows created**:
+   every existing person starts with relationship context absent (UNSET = OFF).
+3. `CREATE TABLE moment_people (memoryId INTEGER NOT NULL, personId INTEGER NOT NULL, PRIMARY KEY(memoryId, personId))`
+   + index on `personId`. **No rows created.**
+4. `CREATE TABLE intentions (...)`, `intention_people (...)`, `gestures (...)` as §H. Empty.
+5. `ALTER TABLE lio_memories ADD COLUMN gratitude INTEGER NOT NULL DEFAULT 0`.
+6. Unchanged: `people.relationship / label / note / important / privacy / contactKey / senderLabel / source /
+   confidence` and all values; `life_moments`; evidence tables.
+
+Clearing existing `contactKey` / `senderLabel` values (C3) is a separate, explicit step proposed for owner confirmation,
+not part of v21.
+
+Migration tests: every existing row and value preserved; new tables empty; `gratitude` 0; schema export matches.

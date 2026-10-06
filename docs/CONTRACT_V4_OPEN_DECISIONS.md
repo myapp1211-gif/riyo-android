@@ -332,3 +332,9 @@ default for anything surfaced is no interruption. Rio remains locked in the app.
 - **PD-4:** owner-observed check of multi-app bills (digits masked), criteria §4 accepted. (`PD4_VALIDATION_2026-10-05.md`)
 - **Mio:** K1 after Phase 2; K2 sealed, separately consented money evidence, amounts hidden by default; K3 no location;
   K4 no Mio notifications by default. (`MIO_SPEC_DRAFT.md`)
+
+## Contract v1.8: Rio is a lens inside Lio (owner, 2026-10-06)
+
+The locked "Phase 2 Extension: Lio / Relationship Intelligence" supersedes v1.6 #20–22 for Rio: Rio is **not** a domain
+or a tab; it is the relationship lens inside Lio (People, Seasons, Boundaries, Intentions, flowers…). Bar: Dio · Fio ·
+Lio · Home · Mio · Tio. Rulings C1–C8 and the build gates: `LIO_RELATIONSHIP_READINESS.md`.

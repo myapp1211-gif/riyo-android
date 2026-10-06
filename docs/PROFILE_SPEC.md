@@ -58,3 +58,20 @@ contains no name; no age anywhere; no INTERNET permission (existing static check
 2. **Evening summary (8:00 pm):** birthdays appear **only as a count** of remembered birthdays tomorrow ("1 birthday
    tomorrow", "2 birthdays tomorrow"), never names; nothing when there are none. This applies to all remembered
    birthdays (the user's own and other people's).
+
+## 8. Riyo birthday cards (owner approved 2026-10-06; Gate C, after Gate P)
+
+- **Share:** Your profile → "Share my birthday" → Riyo renders a card image (Valley style, the sharer's name, "{name}
+  shared their birthday with you", "Open it in Riyo to remember it") with a **Riyo code**: a QR-style pattern holding
+  a versioned, obfuscated payload of **name + day + month only** (never the year, phone, email). Sent through the system
+  share sheet; Riyo sends nothing itself. The date is **not printed** on the card: only Riyo can turn it into a reminder.
+- **Receive (Riyo users):** share the image to Riyo or open it from the gallery; Riyo decodes the code from the image
+  on the phone and asks "Remember {name}'s birthday, {d} {Month}?". Nothing is stored until **Remember** (then a Person,
+  name only, plus a birthday Life Moment).
+- **Non-users:** see the card and the invitation; their phone cannot read the date.
+- **Consent:** only the owner shares their own card; one explanatory line before sharing.
+- **Constraints:** no server, no INTERNET, no account, **no new permission** (decoding from a shared image needs no
+  camera). One small offline open-source QR decoding library, reviewed before adding. Obfuscation, not real
+  encryption (stated honestly; payload is only a name and a day/month).
+- **Later, optional:** "Show my code" on screen for in-person scanning; a server-based automatic exchange is a future
+  phase needing its own contract (owner may add a server later).

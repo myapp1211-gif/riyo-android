@@ -343,3 +343,9 @@ Lio · Home · Mio · Tio. Rulings C1–C8 and the build gates: `LIO_RELATIONSHI
 
 Registration requires name, full date of birth and email, stored only on the phone (encrypted, covered by Erase, never
 sent; no account or verification). Birthday reminders the night before and on the day. Spec: `PROFILE_SPEC.md` (Gate P).
+
+## Riyo birthday cards (owner, 2026-10-06)
+
+Riyo-exclusive birthday cards: an image with an obfuscated Riyo code (name + day + month), shared via the share sheet,
+readable only by Riyo, invitation for non-users; no server, internet, account or new permission. Gate C after Gate P.
+A server may come in a future phase with its own contract. Spec: `PROFILE_SPEC.md` §8.

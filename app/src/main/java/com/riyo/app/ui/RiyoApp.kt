@@ -88,6 +88,8 @@ object Routes {
     /** Contract v1.6: Mio (money) and Rio (relationships), shown and locked until built. */
     const val MIO = "mio"
     const val RIO = "rio"
+    /** Contract v1.9: your profile (name, date of birth, email) and birthday reminders. */
+    const val ME = "me"
 
     fun space(key: String) = "space/$key"
     fun notification(id: Long) = "notification/$id"
@@ -148,13 +150,16 @@ class Nav(private val controller: NavHostController) {
 fun RiyoApp() {
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
+    val profileVm: YourProfileViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val gate by profileVm.gate.collectAsStateWithLifecycle()
 
     val loaded = settings
-    if (loaded == null) {
-        // DataStore takes a few ms on first read; keep the window calm instead of flashing onboarding.
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-    } else {
-        RiyoNavigation(settingsVm, startAtHome = loaded.onboardingDone)
+    when {
+        // DataStore and the profile take a few ms on first read; keep the window calm instead of flashing a screen.
+        loaded == null || gate == ProfileGate.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        // Contract v1.9: registering needs your profile first (new install: before onboarding; update: once, before Home).
+        gate == ProfileGate.Missing -> ProfileRequiredScreen(profileVm)
+        else -> RiyoNavigation(settingsVm, startAtHome = loaded.onboardingDone)
     }
 }
 
@@ -198,6 +203,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.SPIO) { SpioScreen(nav) }
+            composable(Routes.ME) { YourProfileEditScreen(nav) }
             composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
             composable(Routes.RIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.RIO, nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }

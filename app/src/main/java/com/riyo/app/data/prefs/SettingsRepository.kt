@@ -83,6 +83,8 @@ data class RiyoSettings(
     val stepsEnabled: Boolean = false,
     /** Life 4A: a gentle alert on the day of a moment you remembered (on; per-moment and global off). */
     val momentAlerts: Boolean = false,
+    /** Contract v1.9: your own birthday, the night before and on the day (owner decision: on). */
+    val birthdayReminders: Boolean = true,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
     /** Lio: off until the user turns it on; then each signal can be switched off. */
     val lioEnabled: Boolean = false,
@@ -230,6 +232,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val birthYear = intPreferencesKey("life_birth_year")
         val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
         val momentAlerts = booleanPreferencesKey("moment_alerts")
+        val birthdayReminders = booleanPreferencesKey("birthday_reminders")
         val lioEnabled = booleanPreferencesKey("lio_enabled")
         val lioPayments = booleanPreferencesKey("lio_payments")
         val lioIdle = booleanPreferencesKey("lio_idle")
@@ -283,6 +286,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
             momentAlerts = p[Keys.momentAlerts] ?: false,          // Decision 1: opt-in, default off
+            birthdayReminders = p[Keys.birthdayReminders] ?: true,
             lioEnabled = p[Keys.lioEnabled] ?: false,
             lioPayments = p[Keys.lioPayments] ?: true,
             lioIdle = p[Keys.lioIdle] ?: true,
@@ -382,6 +386,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         return id
     }
     suspend fun setMomentAlerts(on: Boolean) = write { it[Keys.momentAlerts] = on }
+    suspend fun setBirthdayReminders(on: Boolean) = write { it[Keys.birthdayReminders] = on }
     suspend fun setStepsEnabled(on: Boolean) = write { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
     suspend fun setLastStepCount(v: Long) = write { it[Keys.lastStepCount] = v }
     /** The tree's shape seed: created once, so the same person always sees the same tree. */

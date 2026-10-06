@@ -24,8 +24,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LivenessEntity::class, BlindPeriodEntity::class,
         // Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer, coverage and consent registries, durable outbox.
         EvidenceItemEntity::class, CoverageIntervalEntity::class, CoverageTransitionEntity::class, EvidenceLinkEntity::class,
-        EvidenceOutboxEntity::class, ConsentEntity::class],
-    version = 20,
+        EvidenceOutboxEntity::class, ConsentEntity::class,
+        // Contract v1.9 (docs/PROFILE_SPEC.md): your profile, one row.
+        UserProfileEntity::class],
+    version = 21,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -46,6 +48,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun visibility(): VisibilityDao
     abstract fun evidence(): EvidenceDao
     abstract fun mirror(): MirrorDao
+    abstract fun profile(): ProfileDao
 
     companion object {
         /**
@@ -424,7 +427,14 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+        /** v20 → v21 (contract v1.9, docs/PROFILE_SPEC.md): your profile, one row. New table only; nothing existing changes. */
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `user_profile` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `birthYear` INTEGER NOT NULL, `birthMonth` INTEGER NOT NULL, `birthDay` INTEGER NOT NULL, `email` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
 
         const val NAME = "riyo.db"
 

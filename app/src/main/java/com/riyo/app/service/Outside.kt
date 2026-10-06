@@ -42,7 +42,12 @@ private suspend fun summary(context: Context): GlanceSummary {
             val gap = com.riyo.app.domain.engine.Visibility.notice(c.visibility.periods(now - 2 * 86_400_000L), now)
             com.riyo.app.domain.engine.GlanceHealth.of(state, gap, null)
         }
-    return GlanceSummary.of(c.repository.observeAll().first(), now, prefs.mode, health = health)
+    val today = java.time.LocalDate.now()
+    val birthdays = runCatching {
+        com.riyo.app.domain.profile.BirthdayReminders.countTomorrow(c.profile.current()?.birth,
+            c.people.moments().filter { it.kind == com.riyo.app.domain.people.MomentKind.BIRTHDAY }.map { it.month to it.day }, today)
+    }.getOrDefault(0)
+    return GlanceSummary.of(c.repository.observeAll().first(), now, prefs.mode, health = health).copy(birthdaysTomorrow = birthdays)
 }
 
 /** The home-screen widget: the sky's colour for the time of day, and what needs you. */

@@ -68,6 +68,8 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change, health)
     /** Life 4A: people and the moments that matter (confirmed by the user; contacts read only on request). */
     val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
+    /** Contract v1.9: your profile (name, date of birth, email), on this phone only. */
+    val profile = com.riyo.app.data.repository.ProfileRepository(database)
     /** Lio: possible real-life moments and the experiences the user confirmed (opt-in; local only). */
     val lio = com.riyo.app.data.repository.LioRepository(database, settings, { repository.observeAll().first() }, com.riyo.app.data.repository.AndroidCalendarSource(context))
     /**
@@ -162,6 +164,11 @@ open class RiyoApplication : Application() {
             kotlinx.coroutines.flow.combine(container.people.observeMoments(), container.settings.settings.map { it.momentAlerts }.distinctUntilChanged()) { m, on -> m to on }
                 .collect { runCatching { com.riyo.app.service.MomentAlerts.schedule(this@RiyoApplication) } }
         }
+        // Contract v1.9: your own birthday, rescheduled whenever your profile or the switch changes.
+        container.appScope.launch {
+            kotlinx.coroutines.flow.combine(container.profile.observe(), container.settings.settings.map { it.birthdayReminders }.distinctUntilChanged()) { p, on -> p to on }
+                .collect { runCatching { com.riyo.app.service.BirthdayAlerts.schedule(this@RiyoApplication) } }
+        }
         // Phase 5A: reminders you set reach you at their time.
         container.appScope.launch {
             container.repository.observeReminders().collect { r -> runCatching { com.riyo.app.service.ReminderAlerts.schedule(this@RiyoApplication, r.values) } }
@@ -196,6 +203,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.42.0"
-    const val VERSION_CODE = 73
+    const val VERSION = "0.43.0"
+    const val VERSION_CODE = 74
 }

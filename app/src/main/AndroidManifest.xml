@@ -163,5 +163,8 @@
         <receiver
             android:name=".service.MomentAlertReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.BirthdayAlertReceiver"
+            android:exported="false" />
     </application>
 </manifest>

@@ -51,7 +51,7 @@ open class TrioScreenShots {
         val app = ApplicationProvider.getApplicationContext<RiyoApplication>()
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
-        runBlocking { app.container.settings.setOnboardingDone(true) }
+        runBlocking { app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com") }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)
         compose.onAllNodes(hasText("Tio")).onLast().performClick()

@@ -53,7 +53,7 @@ class AccessUiTest {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
-        runBlocking { app.container.settings.setOnboardingDone(true) }
+        runBlocking { app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com") }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)
     }

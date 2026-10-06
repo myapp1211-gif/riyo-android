@@ -53,7 +53,7 @@ class PeopleUiTest {
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
         val today = LocalDate.now()
         runBlocking {
-            app.container.settings.setOnboardingDone(true)
+            app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com")
             app.container.people.remember(MomentParser.Parsed("Mom", MomentKind.BIRTHDAY, today.monthValue, today.dayOfMonth, 1960, true, null), Relationship.FAMILY)
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }

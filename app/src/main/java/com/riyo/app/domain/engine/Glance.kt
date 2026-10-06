@@ -35,6 +35,8 @@ data class GlanceSummary(
     val held: Int,
     val live: Int,
     val health: GlanceHealth = GlanceHealth.UNKNOWN,
+    /** Owner 2026-10-06: remembered birthdays tomorrow, as a count only, never names. */
+    val birthdaysTomorrow: Int = 0,
 ) {
     /** Nothing needs you AND Riyo can vouch for that. */
     val quiet: Boolean get() = needYou == 0 && health.allClear
@@ -52,10 +54,11 @@ data class GlanceSummary(
         if (live > 0) (if (live == 1) "1 thing on its way" else "$live things on their way") else null,
         if (waiting > 0) "$waiting can wait" else null,
         if (held > 0) "$held held quietly" else null,
+        com.riyo.app.domain.profile.BirthdayReminders.countLine(birthdaysTomorrow),
     ).joinToString(" · ").ifEmpty { if (health.allClear) "Nothing new. No need to check." else health.line ?: GlanceHealth.UNKNOWN.line!! }
 
     /** A summary is worth a notification only when there is something to say. */
-    val worthSaying: Boolean get() = needYou > 0 || dueToday > 0 || waiting > 0
+    val worthSaying: Boolean get() = needYou > 0 || dueToday > 0 || waiting > 0 || birthdaysTomorrow > 0
 
     companion object {
         fun of(items: List<RiyoNotification>, now: Long, mode: ModeContext = ModeContext.NORMAL, zone: ZoneId = ZoneId.systemDefault(),

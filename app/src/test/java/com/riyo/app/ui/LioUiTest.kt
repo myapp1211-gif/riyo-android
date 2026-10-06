@@ -52,7 +52,7 @@ class LioUiTest {
         val pay = java.time.LocalDate.now().minusDays(1).atTime(19, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         runBlocking {
             val c = app.container
-            c.settings.setOnboardingDone(true)
+            c.settings.setOnboardingDone(true); c.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com")
             c.settings.setLio(enabled = true)
             c.repository.ingest(RawNotification("p1", "com.synthetic.bank", "Synthetic Bank", "Transaction alert", "Rs.350.00 paid to LANTERN COFFEE HOUSE via UPI.", postedAt = pay))
             val S = BehaviourRepository.KIND_SCREEN

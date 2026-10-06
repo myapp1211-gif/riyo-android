@@ -70,7 +70,7 @@ Emulator-only instrumented tests (`EvidenceEraseDeviceTest`).
 | `relationship` (enum) | Free-text label, never inferred | **Present**: fixed vocabulary, used for grouping by circle |
 | `label`, `note`, `important`, `privacy` | — | **Present**: user-authored |
 
-Per U13 nothing is migrated silently. Proposed minimum-safe migration **v20 → v21** (pending the decisions in §N):
+Per U13 nothing is migrated silently. Proposed minimum-safe migration **v21 → v22** (pending the decisions in §N):
 add new tables and new `people` columns; **leave every existing column and value in place**; stop writing
 `contactKey`/`senderLabel` from the new flows; no existing `relationship`, `label` or `note` value is converted into a
 label, Season, Intention or context note; no existing Lio Moment gets a person link.
@@ -171,7 +171,9 @@ today's v1.6 tab).
 | C7 | Per contract: existing enum values are not converted; People list becomes alphabetical; grouping by circle removed |
 | C8 | Birthdays/anniversaries (`life_moments`) unchanged until the Milestones gate (10) |
 
-## Gate 0: migration v20 → v21 design (for review before Gate 1 code)
+## Gate 0: migration v21 → v22 design (for review before Gate 1 code)
+
+(v21 is taken by the profile table, Gate P, contract v1.9.)
 
 Additive only, one Room migration, tested on the emulator (2A pattern) before any phone install:
 
@@ -188,6 +190,6 @@ Additive only, one Room migration, tested on the emulator (2A pattern) before an
    confidence` and all values; `life_moments`; evidence tables.
 
 Clearing existing `contactKey` / `senderLabel` values (C3) is a separate, explicit step proposed for owner confirmation,
-not part of v21.
+not part of v22.
 
 Migration tests: every existing row and value preserved; new tables empty; `gratitude` 0; schema export matches.

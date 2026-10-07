@@ -129,7 +129,18 @@ class EvidenceRepositoryTest {
         notifications().ingest(raw("k1", 90))
         layer().run { reconcile(now); processDue(now) }
         val text = allText()
-        listOf("Asha", "Verma", "4,500", "4500", "9876543210", "Rs ").forEach { assertFalse("'$it' leaked into the layer", text.contains(it)) }
+        listOf("Asha", "Verma", "4,500", "Rs ").forEach { assertFalse("'$it' leaked into the layer", text.contains(it)) }
+        // A number leaks only as a number of its own: digits inside a clock-derived timestamp (1791945000000) or a hex ID
+        // are not the amount. Matching them made this test fail whenever the current time happened to contain "4500".
+        listOf("4500", "9876543210").forEach { n ->
+            assertFalse("'$n' leaked into the layer", Regex("(?<![0-9A-Fa-f])$n(?![0-9A-Fa-f])").containsMatchIn(text))
+        }
+    }
+
+    @Test fun theNumberCheckStillCatchesARealLeak_andIgnoresTimestamps() {
+        fun leaks(n: String, text: String) = Regex("(?<![0-9A-Fa-f])$n(?![0-9A-Fa-f])").containsMatchIn(text)
+        assertTrue(leaks("4500", "amount=4500;")); assertTrue(leaks("4500", "Rs.4500 paid")); assertTrue(leaks("9876543210", "+91 9876543210"))
+        assertFalse(leaks("4500", "|1791945000000|")); assertFalse(leaks("4500", "ev:283efb4500da")); assertFalse(leaks("9876543210", "19876543210"))
     }
 
     @Test fun replayIsIdempotent_andAChangedSourceSupersedes() = runBlocking {

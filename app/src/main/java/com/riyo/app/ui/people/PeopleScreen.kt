@@ -117,14 +117,15 @@ private val personLight = Color(0xFFE8D9B5)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PeopleScreen(nav: Nav, asTab: Boolean = false) {
+fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
     val vm: PeopleViewModel = viewModel(factory = RiyoViewModels.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val c = RiyoTheme.colors
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf<Long?>(null) }
+    // [openPerson]: opened from Settings → Hidden people. It shows their detail; it never changes their hidden state.
+    var open by remember { mutableStateOf(openPerson) }
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
@@ -445,22 +446,27 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             if (addResult is MomentParser.Parsed) RiyoPrimaryButton("Remember", { if (vm.addFor(p, add) is MomentParser.Parsed) { add = ""; say("Riyo will remember it", null) } })
             // ---- Core: identity and privacy
             Spacer(Modifier.height(14.dp))
-            ToggleLine("Discreet on Home", "Home shows “${p.label ?: p.relationship.label}” instead of the name.",
+            ToggleLine("Discreet on Home", "Home never shows their name, only what kind of day it is, like “A birthday today”.",
                 p.privacy == PersonPrivacy.DISCREET) { vm.update(p.copy(privacy = if (it) PersonPrivacy.DISCREET else PersonPrivacy.NORMAL)) }
             ToggleLine("Hide from People", "They leave this list. Their days stay your reminders. Find them in Settings → People & privacy.", p.hidden) { vm.setHidden(p, it) }
-            // A note you wrote before relationship context existed (kept as you wrote it, F4).
+            // Gate 7A: a note you wrote before relationship context existed. Read-only; it becomes relationship context only
+            // if you tap "Use as context" (word for word), and only when there's no context written yet.
             p.note?.let {
                 Spacer(Modifier.height(12.dp))
                 Text("YOUR EARLIER NOTE", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                if (ctx?.contextNote == null) RiyoTertiaryButton("Use as context", {
+                    vm.useNoteAsContext(p) { r -> if (r == com.riyo.app.data.repository.PeopleRepository.UseNoteResult.USED) say("Your note is now this relationship's context", null) }
+                })
+                else Text("This relationship already has context. Copy anything you'd like into it yourself.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
             Spacer(Modifier.height(16.dp))
-            // The legacy `source` value and its wording stay until the F4 decision.
-            Text("Remembered because ${when (p.source) {
-                com.riyo.app.domain.people.MemorySource.USER -> "you told Riyo"
-                com.riyo.app.domain.people.MemorySource.CONTACTS -> "you confirmed it from Contacts"
-                com.riyo.app.domain.people.MemorySource.SEEN -> "you confirmed someone you hear from"
-            }}.",
+            // Core provenance (Gate 7A wording): how this person entered your directory. Never implies any communication.
+            Text(when (p.source) {
+                com.riyo.app.domain.people.MemorySource.USER -> "Remembered because you told Riyo."
+                com.riyo.app.domain.people.MemorySource.CONTACTS -> "Remembered because you confirmed it from Contacts."
+                com.riyo.app.domain.people.MemorySource.SEEN -> "You confirmed them in People."
+            },
                 style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             RiyoTertiaryButton("Remove ${p.name} from People", { confirmDelete = true })
         }

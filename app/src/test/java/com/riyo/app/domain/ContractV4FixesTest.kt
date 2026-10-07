@@ -15,7 +15,6 @@ import com.riyo.app.domain.people.LifeMoment
 import com.riyo.app.domain.people.LifeMoments
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.Relationship
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,7 +33,7 @@ class ContractV4FixesTest {
     // ------------------------------------------------------------ 1. Hide names on Home covers Life Moment cards
 
     @Test fun hideNamesOnHome_lifeMomentCardsShowNoName() {
-        val mom = Person(id = 1, name = "Mom Lakshmi", relationship = Relationship.FAMILY)
+        val mom = Person(id = 1, name = "Mom Lakshmi")
         val ann = LifeMoment(id = 10, personId = 1, kind = MomentKind.ANNIVERSARY, month = 10, day = 1, year = 2014)
         val shown = LifeMoments.forHome(listOf(mom), listOf(ann), today, at(10))!!
         assertTrue("off: the name may show", (shown.title + shown.what + shown.prompt).contains("Lakshmi"))

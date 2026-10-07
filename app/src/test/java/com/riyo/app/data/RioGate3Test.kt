@@ -18,7 +18,6 @@ import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.PeopleList
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.people.PersonDeletion
-import com.riyo.app.domain.people.Relationship
 import com.riyo.app.domain.rio.Boundaries
 import com.riyo.app.domain.rio.Season
 import com.riyo.app.domain.rio.SuggestionSetting
@@ -59,7 +58,7 @@ class RioGate3Test {
     @After fun close() { runCatching { db.close() } }
 
     private suspend fun add(name: String): Person {
-        val id = people.addPerson(Person(name = name, relationship = Relationship.OTHER), t0)
+        val id = people.addPerson(Person(name = name), t0)
         people.addMoment(LifeMoment(personId = id, kind = MomentKind.BIRTHDAY, month = 5, day = 12), t0)
         return people.people().single { it.id == id }
     }
@@ -188,8 +187,8 @@ class RioGate3Test {
             assertFalse("${f.name} guesses a relationship", f.readText().contains("suggestRelationship"))
         }
         val parsed = MomentParser.parse("Mom's birthday is November 14", LocalDate.of(2026, 10, 7)) as MomentParser.Parsed
-        people.remember(parsed, Relationship.OTHER)
-        assertEquals(Relationship.OTHER, people.people().single().relationship)
+        people.remember(parsed)
+        assertEquals("the name only, nothing guessed", listOf("Mom"), people.people().map { it.name })
     }
 
     @Test fun rioWritesOnlyComeFromUserActions_andRioReadsNoOtherDomain() {

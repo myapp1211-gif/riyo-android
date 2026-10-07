@@ -15,43 +15,28 @@ import java.time.temporal.ChronoUnit
 /** Where a memory came from. */
 enum class MemorySource { USER, CONTACTS, SEEN }
 
-/** How sure Riyo is. USER = the user said it; MEDIUM = from a source the user then confirmed. */
+/** How sure Riyo is about a remembered date (Lio). USER = the user said it; MEDIUM = from a source the user then confirmed. */
 enum class MemoryConfidence { HIGH, MEDIUM }
 
-/** Which orbit a relationship sits on. A circle of life, never a ranking. */
-enum class Circle(val label: String) { FAMILY("Family"), FRIENDS("Friends"), WORK("Work"), OTHERS("Others") }
-
-enum class Relationship(val label: String, val circle: Circle) {
-    PARTNER("Partner", Circle.FAMILY),
-    FAMILY("Family", Circle.FAMILY),
-    CLOSE_FRIEND("Close friend", Circle.FRIENDS),
-    FRIEND("Friend", Circle.FRIENDS),
-    COLLEAGUE("Colleague", Circle.WORK),
-    MANAGER("Manager", Circle.WORK),
-    MENTOR("Mentor", Circle.WORK),
-    ACQUAINTANCE("Acquaintance", Circle.OTHERS),
-    NEIGHBOUR("Neighbour", Circle.OTHERS),
-    SERVICE("Service", Circle.OTHERS),
-    OTHER("Someone else", Circle.OTHERS);
-
-    companion object {
-        /** The chips offered in "Who is X to you?" (one tap each). */
-        val choices = listOf(FAMILY, PARTNER, CLOSE_FRIEND, FRIEND, COLLEAGUE, MANAGER, MENTOR, NEIGHBOUR, OTHER)
-    }
-}
-
-/** NORMAL: Home may show the name. DISCREET: Home shows only the relationship ("Family · Birthday"). */
+/**
+ * Core privacy for shoulder-visible surfaces (Home, alerts). NORMAL: the name may show. DISCREET: no identity at all; only
+ * what kind of day it is ("A birthday today"). Gate 7A: never a stand-in name, label or relationship type.
+ */
 enum class PersonPrivacy { NORMAL, DISCREET }
 
+/**
+ * A Person in the Riyo Core People Directory. Gate 7A (Gate 6 decisions): the legacy fixed relationship type, "important"
+ * and "confidence" are gone; relationship meaning lives in RIO, in your own words.
+ */
 data class Person(
     val id: Long = 0,
     val name: String,
-    val relationship: Relationship,
+    /** Legacy free-text label from before RIO (not on the Gate 6 decision list): kept as stored, read by nothing. */
     val label: String? = null,
-    val important: Boolean = false,
+    /** Legacy "note only you see": shown read-only until you choose "Use as context" (moves it into RIO). */
     val note: String? = null,
+    /** Core provenance: how this person entered your directory. */
     val source: MemorySource = MemorySource.USER,
-    val confidence: MemoryConfidence = MemoryConfidence.HIGH,
     val privacy: PersonPrivacy = PersonPrivacy.NORMAL,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
@@ -61,8 +46,6 @@ data class Person(
     val hidden: Boolean = false,
 ) {
     val initial: String get() = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
-    /** How this person may appear on a shoulder-visible surface. */
-    val homeName: String get() = if (privacy == PersonPrivacy.DISCREET) (label ?: relationship.label) else name
 }
 
 enum class MomentKind(val label: String, val counts: Boolean) {

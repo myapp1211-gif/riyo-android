@@ -82,6 +82,9 @@ object Routes {
     const val LEDGER = "ledger"
     const val TRIO = "trio"
     const val PEOPLE = "people"
+    /** Gate 7A: one person's detail opened directly (Settings → Hidden people); opening never unhides them. */
+    const val PERSON = "people/{personId}"
+    fun person(id: Long) = "people/$id"
     const val LIO = "lio"
     /** Phase 2C-1: the Life Mirror ("Your week"). */
     const val MIRROR = "mirror"
@@ -216,6 +219,9 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
             composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
             composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
+            composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.LongType })) { e ->
+                com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
+            }
             composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
             composable(Routes.MIRROR) { com.riyo.app.ui.mirror.MirrorScreen(nav) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }

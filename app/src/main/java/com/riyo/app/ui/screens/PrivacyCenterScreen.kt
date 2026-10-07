@@ -170,7 +170,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                         Text("Not in People or pickers. Their days stay your reminders.", style = MaterialTheme.typography.bodySmall)
                         hiddenPeople.forEach { p ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                // Gate 7A: open their detail (their relationship context, Rituals, dates); they stay hidden.
+                                TextButton(onClick = { nav.to(Routes.person(p.id)) }, Modifier.weight(1f)) { Text(p.name, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium) }
                                 TextButton(onClick = { vm.unhide(p) }) { Text("Show again") }
                             }
                         }

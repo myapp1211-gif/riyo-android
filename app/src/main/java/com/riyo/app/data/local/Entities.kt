@@ -458,19 +458,21 @@ data class StepHourEntity(
 )
 
 /**
- * Life 4A: someone the user confirmed is in their life. What the user called them, the relationship
- * they chose. Never a phone number, an email, a contact ID or a notification sender (RIO contract v2.0 #40; DB v23).
+ * Riyo Core People Directory: someone the user confirmed is in their life. Never a phone number, an email, a contact ID
+ * or a notification sender (RIO contract v2.0 #40; DB v23). Gate 7A (DB v27): no fixed relationship type, no "important",
+ * no "confidence"; relationship meaning lives in RIO.
  */
 @Entity(tableName = "people", indices = [Index(value = ["uid"], unique = true)])
 data class PersonEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val relationship: String,
+    /** Legacy free-text label (pre-RIO); kept as stored, read by nothing. */
     val label: String?,
-    val important: Boolean,
+    /** Legacy note; moves into RIO context only when the user chooses "Use as context". */
     val note: String?,
+    /** Core provenance (USER / CONTACTS / SEEN). */
     val source: String,
-    val confidence: String,
+    /** Core Home privacy (NORMAL / DISCREET). */
     val privacy: String,
     val createdAt: Long,
     val updatedAt: Long,

@@ -15,7 +15,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
-import com.riyo.app.domain.people.Relationship
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -54,7 +53,7 @@ class PeopleUiTest {
         val today = LocalDate.now()
         runBlocking {
             app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com")
-            app.container.people.remember(MomentParser.Parsed("Mom", MomentKind.BIRTHDAY, today.monthValue, today.dayOfMonth, 1960, true, null), Relationship.FAMILY)
+            app.container.people.remember(MomentParser.Parsed("Mom", MomentKind.BIRTHDAY, today.monthValue, today.dayOfMonth, 1960, true, null))
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.waitUntil(15_000) { allText().any { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }

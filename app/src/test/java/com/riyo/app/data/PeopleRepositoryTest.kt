@@ -18,7 +18,6 @@ import com.riyo.app.domain.people.MemorySource
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.Relationship
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,13 +55,12 @@ class PeopleRepositoryTest {
 
     @Test fun tellingRiyoCreatesThePersonOnceAndTheMoment() = runBlocking {
         val p = MomentParser.parse("Mom's birthday is November 14", today) as MomentParser.Parsed
-        val (pid, _, created) = repo.remember(p, Relationship.FAMILY)
+        val (pid, _, created) = repo.remember(p)
         assertTrue(created)
         // A second moment for the same person reuses them (by name), never a duplicate.
-        val (pid2, _, created2) = repo.remember(MomentParser.parse("mom's anniversary 3 May 1990", today) as MomentParser.Parsed, Relationship.OTHER)
+        val (pid2, _, created2) = repo.remember(MomentParser.parse("mom's anniversary 3 May 1990", today) as MomentParser.Parsed)
         assertEquals(pid, pid2); assertFalse(created2)
         assertEquals(1, repo.people().size); assertEquals(2, repo.moments().size)
-        assertEquals(Relationship.FAMILY, repo.people().single().relationship)
         assertEquals(MemorySource.USER, repo.moments().first().source)
     }
 
@@ -76,7 +74,7 @@ class PeopleRepositoryTest {
         val salt = repo.salt()
         val cands = LifeMoments.candidates(events, repo.people(), repo.moments(), settings.current().noticedDeclined, salt, today)
         // Remember Mom (with the relationship the user chose); decline Rahul.
-        repo.remember(cands.first { it.name == "Mom" }, Relationship.FAMILY)
+        repo.remember(cands.first { it.name == "Mom" })
         repo.decline(cands.first { it.name == "Rahul" }.key)
         val again = LifeMoments.candidates(repo.contactEvents(), repo.people(), repo.moments(), settings.current().noticedDeclined, salt, today)
         assertTrue("remembered and declined are not proposed again", again.isEmpty())
@@ -88,24 +86,24 @@ class PeopleRepositoryTest {
     }
 
     @Test fun correctionsStick() = runBlocking {
-        val id = repo.addPerson(Person(name = "Rahul", relationship = Relationship.FRIEND))
+        val id = repo.addPerson(Person(name = "Rahul"))
         val p = repo.people().single { it.id == id }
-        repo.updatePerson(p.copy(relationship = Relationship.CLOSE_FRIEND, important = true, note = "  likes tea  "))
+        repo.updatePerson(p.copy(note = "  likes tea  "))
         val q = repo.people().single()
-        assertEquals(Relationship.CLOSE_FRIEND, q.relationship); assertTrue(q.important); assertEquals("likes tea", q.note)
+        assertEquals("likes tea", q.note)
     }
 
     // Gate 3 (RIO contract v2.0 #40): deleting seals at once (their dates leave every surface) and has no undo; the purge
     // is covered by RioGate3Test.
     @Test fun removingAPersonHidesTheirMomentsAtOnce_andKeepsOthers() = runBlocking {
-        val (pid, _, _) = repo.remember(MomentParser.parse("Dad's birthday 3 March", today) as MomentParser.Parsed, Relationship.FAMILY)
-        repo.remember(MomentParser.parse("our anniversary 12 June 2014", today) as MomentParser.Parsed, Relationship.OTHER)
+        val (pid, _, _) = repo.remember(MomentParser.parse("Dad's birthday 3 March", today) as MomentParser.Parsed)
+        repo.remember(MomentParser.parse("our anniversary 12 June 2014", today) as MomentParser.Parsed)
         repo.deletePerson(pid!!)
         assertTrue(repo.people().isEmpty()); assertEquals(1, repo.moments().size)
     }
 
     @Test fun handledAndLaterAreRemembered() = runBlocking {
-        val (_, mid, _) = repo.remember(MomentParser.parse("Mom's birthday 1 October", today) as MomentParser.Parsed, Relationship.FAMILY)
+        val (_, mid, _) = repo.remember(MomentParser.parse("Mom's birthday 1 October", today) as MomentParser.Parsed)
         repo.markHandled(mid, today.toString())
         assertEquals(today.toString(), repo.moments().single().handledFor)
         repo.unhandle(mid)
@@ -115,10 +113,10 @@ class PeopleRepositoryTest {
     }
 
     @Test fun clearingAndErasingEverythingRemovePeople() = runBlocking {
-        repo.remember(MomentParser.parse("Mom's birthday 1 October", today) as MomentParser.Parsed, Relationship.FAMILY)
+        repo.remember(MomentParser.parse("Mom's birthday 1 October", today) as MomentParser.Parsed)
         repo.clearAll()
         assertTrue(repo.people().isEmpty() && repo.moments().isEmpty())
-        repo.remember(MomentParser.parse("Mom's birthday 1 October", today) as MomentParser.Parsed, Relationship.FAMILY)
+        repo.remember(MomentParser.parse("Mom's birthday 1 October", today) as MomentParser.Parsed)
         NotificationRepository(db, settings = { RiyoSettings() }).resetEverything()
         assertTrue(repo.people().isEmpty() && repo.moments().isEmpty())
     }

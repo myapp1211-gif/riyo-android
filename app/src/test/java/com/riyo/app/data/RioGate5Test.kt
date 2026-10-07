@@ -20,7 +20,6 @@ import com.riyo.app.domain.people.LifeMoment
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.people.PersonDeletion
-import com.riyo.app.domain.people.Relationship
 import com.riyo.app.domain.rio.Occurrence
 import com.riyo.app.domain.rio.Rhythm
 import com.riyo.app.domain.rio.Ritual
@@ -71,7 +70,7 @@ class RioGate5Test {
     @After fun close() { runCatching { db.close() } }
 
     private suspend fun person(name: String): Person =
-        people.addPerson(Person(name = name, relationship = Relationship.OTHER), t0).let { id -> people.people().single { it.id == id } }
+        people.addPerson(Person(name = name), t0).let { id -> people.people().single { it.id == id } }
     private suspend fun rituals() = rio.observeRituals().first()
     private fun r(rhythm: Rhythm, weekday: Int? = null, dom: Int? = null, month: Int? = null, day: Int? = null, ref: String? = null, archived: Boolean = false,
                   who: Set<String> = setOf("a"), text: String = "x") = Ritual(1, text, rhythm, weekday, dom, month, day, ref, archived, who)
@@ -209,7 +208,7 @@ class RioGate5Test {
 
     @Test fun z_aa_ak_al_comingUpIsAbsentWhenEmptyOrOff_andTheSettingDefaultsOn() = runBlocking {
         assertTrue("default on", settings.current().ritualsComingUp)
-        val visible = Person(id = 1, name = "Asha", relationship = Relationship.OTHER, uid = "a")
+        val visible = Person(id = 1, name = "Asha", uid = "a")
         val on = PeopleUi(loaded = true, people = listOf(visible), today = today, rituals = listOf(r(Rhythm.WEEKLY, weekday = 7, text = "Sunday call")))
         assertEquals(1, comingUpList(on).size)
         assertTrue("empty: absent", comingUpList(on.copy(rituals = listOf(r(Rhythm.NONE)))).isEmpty())
@@ -218,7 +217,7 @@ class RioGate5Test {
     }
 
     @Test fun ag_ah_ai_comingUpShowsLiteralTextAndADay_noCountBadgeOrCountdown() {
-        val visible = Person(id = 1, name = "Asha", relationship = Relationship.OTHER, uid = "a")
+        val visible = Person(id = 1, name = "Asha", uid = "a")
         val ui = PeopleUi(loaded = true, people = listOf(visible), today = today,
             rituals = listOf(r(Rhythm.WEEKLY, weekday = 7, text = "Sunday call with Asha"), r(Rhythm.YEARLY, month = 10, day = 13, text = "Diwali at Nani's")))
         compose.setContent { RiyoTheme { ComingUp(ui) {} } }

@@ -18,7 +18,6 @@ import com.riyo.app.domain.lio.MomentMeaning
 import com.riyo.app.domain.people.ContactEvent
 import com.riyo.app.domain.people.PersonDeletion
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.Relationship
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -54,7 +53,7 @@ class RioGate4Test {
     @After fun close() { runCatching { db.close() } }
 
     private suspend fun person(name: String): Person =
-        people.addPerson(Person(name = name, relationship = Relationship.OTHER), t0).let { id -> people.people().single { it.id == id } }
+        people.addPerson(Person(name = name), t0).let { id -> people.people().single { it.id == id } }
 
     private val main get() = listOf(File("src/main/java/com/riyo/app"), File("app/src/main/java/com/riyo/app")).first { it.isDirectory }
 

@@ -131,16 +131,22 @@ object LifeMoments {
         val date = MomentCalendar.next(m, today) ?: return null
         val days = ChronoUnit.DAYS.between(today, date)
         val noNames = discreet && hideNames
-        val hidden = discreet && (hideNames || person?.privacy == PersonPrivacy.DISCREET)
-        val who = person?.let { if (noNames) null else if (discreet) it.homeName else it.name }
+        val hidden = discreet && (hideNames || person?.privacy == PersonPrivacy.DISCREET || person?.hidden == true)
+        // Gate 7A "Discreet on Home" (Core privacy): no identity at all, not even a stand-in label, relationship type or
+        // "someone"; no title you wrote (it could hold the name). Only what kind of day it is: "A birthday today".
+        // A hidden person (Core) is treated the same way on Home: their dates stay your reminders, their identity stays private.
+        val discreetPerson = discreet && !noNames && (person?.privacy == PersonPrivacy.DISCREET || person?.hidden == true)
+        val who = person?.let { if (noNames || discreetPerson) null else it.name }
         val title = when {
             noNames -> m.kind.label
+            discreetPerson -> contextual(m.kind, days)
             m.kind == MomentKind.CUSTOM || m.kind == MomentKind.OCCASION -> m.title ?: m.kind.label
             who != null -> who
             else -> m.title ?: m.kind.label
         }
         val what = when {
             noNames -> if (person != null) "Someone in your world" else "Your moment"
+            discreetPerson -> "A day you remember"
             m.kind == MomentKind.CUSTOM || m.kind == MomentKind.OCCASION -> if (who != null) "With $who" else "Your moment"
             who == null && m.title != null -> m.kind.label
             else -> m.kind.label
@@ -154,7 +160,7 @@ object LifeMoments {
         val kicker = when {
             tone == MomentTone.REMEMBER -> "A DAY TO REMEMBER"
             tone == MomentTone.MARK -> "A DAY WORTH REMEMBERING"
-            days == 0L && person != null -> "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY"
+            days == 0L && person != null && !discreetPerson -> "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY"
             else -> "A MOMENT WORTH REMEMBERING"
         }
         val prompt = when (tone) {
@@ -167,6 +173,12 @@ object LifeMoments {
         return MomentView(m, person, date, days, kicker, title, what, whenText(days, date), prompt, years, tone, hidden)
     }
 
+    /** "A birthday today", "An anniversary tomorrow", "A birthday": what kind of day, never whose. */
+    fun contextual(kind: MomentKind, days: Long): String {
+        val k = kind.label.lowercase()
+        val a = if (k.first() in "aeiou") "An" else "A"
+        return when (days) { 0L -> "$a $k today"; 1L -> "$a $k tomorrow"; else -> "$a $k" }
+    }
     // ---------------------------------------------------------------- the moment alert (once, on the day)
 
     const val ALERT_HOUR = 9
@@ -197,7 +209,6 @@ object LifeMoments {
     /** Diagnostics: counts only. Never a name, a date or a note. */
     fun diagnostics(people: List<Person>, moments: List<LifeMoment>): List<Pair<String, Int>> = buildList {
         add("People" to people.size)
-        Circle.entries.forEach { k -> add("  ${k.label}" to people.count { it.relationship.circle == k }) }
         add("Discreet on Home" to people.count { it.privacy == PersonPrivacy.DISCREET })
         add("Moments" to moments.size)
         MomentKind.entries.forEach { k -> moments.count { it.kind == k }.takeIf { it > 0 }?.let { add("  ${k.label}" to it) } }

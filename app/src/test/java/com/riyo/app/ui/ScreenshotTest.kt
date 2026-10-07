@@ -102,16 +102,14 @@ class ScreenshotTest {
         val today = LocalDate.now()
         fun say(s: String) = com.riyo.app.domain.people.MomentParser.parse(s, today) as com.riyo.app.domain.people.MomentParser.Parsed
         fun d(n: Long) = today.plusDays(n).let { "${it.dayOfMonth} ${it.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}" }
-        val F = com.riyo.app.domain.people.Relationship.FAMILY
-        p.remember(say("Mom's birthday ${d(0)}"), F)
-        p.remember(say("Rahul's birthday ${d(9)}"), com.riyo.app.domain.people.Relationship.CLOSE_FRIEND)
-        p.remember(say("Dad's birthday ${d(52)}"), F)
-        p.remember(say("Asha's birthday ${d(130)}"), com.riyo.app.domain.people.Relationship.FRIEND)
-        p.remember(say("Meera's work anniversary ${d(200)} 2019"), com.riyo.app.domain.people.Relationship.MENTOR)
-        p.remember(say("Nani's barsi ${d(75)}"), F)
-        p.remember(say("our anniversary ${d(31)} 2014"), F)
-        p.addPerson(com.riyo.app.domain.people.Person(name = "Priya", relationship = com.riyo.app.domain.people.Relationship.COLLEAGUE))
-        p.people().first { it.name == "Mom" }.let { p.updatePerson(it.copy(important = true)) }
+        p.remember(say("Mom's birthday ${d(0)}"))
+        p.remember(say("Rahul's birthday ${d(9)}"))
+        p.remember(say("Dad's birthday ${d(52)}"))
+        p.remember(say("Asha's birthday ${d(130)}"))
+        p.remember(say("Meera's work anniversary ${d(200)} 2019"))
+        p.remember(say("Nani's barsi ${d(75)}"))
+        p.remember(say("our anniversary ${d(31)} 2014"))
+        p.addPerson(com.riyo.app.domain.people.Person(name = "Priya"))
         // Lio: one synthetic café payment with a quiet stretch around it, three hours ago.
         app.container.settings.setLio(enabled = true)
         val pay = System.currentTimeMillis() - 3 * 3_600_000L

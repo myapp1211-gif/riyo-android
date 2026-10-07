@@ -22,7 +22,6 @@ import com.riyo.app.domain.people.ContactEvent
 import com.riyo.app.domain.people.LifeMoment
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.Relationship
 import com.riyo.app.domain.profile.BirthdayCode
 import com.riyo.app.service.BirthdayCards
 import com.riyo.app.ui.BirthdayCardInbox
@@ -120,18 +119,17 @@ class BirthdayCardTest {
         val repo = PeopleRepository(db, settings, NoContacts())
         assertEquals(PeopleRepository.CardResult.REMEMBERED, repo.rememberCard(BirthdayCode.Shared("Asha", 19, 11)))
         val p = repo.people().single()
-        assertEquals("Asha", p.name); assertEquals(Relationship.OTHER, p.relationship)
+        assertEquals("Asha", p.name)
         assertNull(p.note)
         val m = repo.moments().single()
         assertEquals(MomentKind.BIRTHDAY, m.kind); assertEquals(19, m.day); assertEquals(11, m.month); assertNull("never a year", m.year)
         assertEquals(PeopleRepository.CardResult.ALREADY_KNOWN, repo.rememberCard(BirthdayCode.Shared("asha", 19, 11)))
         assertEquals(1, repo.moments().size)
         // Someone already known by name gets the birthday added to them, not a second person.
-        val rahul = repo.addPerson(Person(name = "Rahul", relationship = Relationship.FRIEND))
+        val rahul = repo.addPerson(Person(name = "Rahul"))
         repo.addMoment(LifeMoment(personId = rahul, kind = MomentKind.ANNIVERSARY, month = 1, day = 2))
         assertEquals(PeopleRepository.CardResult.REMEMBERED, repo.rememberCard(BirthdayCode.Shared("Rahul", 3, 3)))
         assertEquals(2, repo.people().size)
-        assertEquals(Relationship.FRIEND, repo.people().single { it.name == "Rahul" }.relationship)
         db.close()
     }
 

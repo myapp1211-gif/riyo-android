@@ -10,7 +10,6 @@ import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.MomentView
 import com.riyo.app.domain.people.PeopleList
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.Relationship
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.Season
 import com.riyo.app.domain.rio.SuggestionSetting
@@ -99,12 +98,12 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
      * their own sheet, like anyone else.
      */
     fun remember(p: MomentParser.Parsed, onDone: (undo: (() -> Unit)?) -> Unit) = viewModelScope.launch {
-        val (_, momentId, created) = c.people.remember(p, Relationship.OTHER)
+        val (_, momentId, created) = c.people.remember(p)
         onDone(if (created) null else ({ viewModelScope.launch { c.people.deleteMoment(momentId) } }))
     }
 
     fun remember(cand: MomentCandidate, onDone: (undo: (() -> Unit)?) -> Unit) = viewModelScope.launch {
-        val (_, momentId, created) = c.people.remember(cand, Relationship.OTHER)
+        val (_, momentId, created) = c.people.remember(cand)
         onDone(if (created) null else ({ viewModelScope.launch { c.people.deleteMoment(momentId) } }))
     }
 
@@ -115,6 +114,10 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     // ---------------------------------------------------------------- Core: identity
 
     fun setHidden(p: Person, hidden: Boolean) = viewModelScope.launch { c.people.setHidden(p.id, hidden) }
+
+    /** Gate 7A: only on the user's tap ("Use as context"). The note moves into RIO word for word; nothing else changes. */
+    fun useNoteAsContext(p: Person, onDone: (com.riyo.app.data.repository.PeopleRepository.UseNoteResult) -> Unit) =
+        viewModelScope.launch { onDone(c.people.useNoteAsContext(p.id)) }
 
     /** Sealed at once, cleaned up 7 days later. No undo (RIO contract v2.0 #40). */
     fun delete(p: Person, alsoMoments: Boolean = false) = viewModelScope.launch {

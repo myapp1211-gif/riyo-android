@@ -147,7 +147,7 @@ object DataInventory {
         // ---------------------------------------------------------------- Core People Directory and RIO (Gate 3)
         table("people", Owner.CORE, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). No contact ID or " +
-                "notification sender (removed in DB v23). Legacy relationship / important / note / privacy / source / confidence kept untouched (F4)"),
+                "notification sender (removed in DB v23). Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
         table("relationship_context", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "RIO: your label, Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person"),
         // Gate 4

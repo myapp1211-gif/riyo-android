@@ -15,7 +15,6 @@ import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.people.PersonDeletion
 import com.riyo.app.domain.people.PersonPrivacy
-import com.riyo.app.domain.people.Relationship
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -81,15 +80,15 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     suspend fun unhandle(id: Long) = dao.moment(id)?.let { dao.updateMoment(it.copy(handledFor = null, snoozedUntil = null, updatedAt = System.currentTimeMillis())) }
 
     /**
-     * "Mom's birthday is November 14": the person (found by name, or created with the relationship the
-     * user confirmed in the preview) and the moment. Returns (personId, momentId, createdPerson).
+     * "Mom's birthday is November 14": the person (found by name, or created with the name only: Gate 7A, no
+     * relationship type) and the moment. Returns (personId, momentId, createdPerson).
      */
-    suspend fun remember(parsed: MomentParser.Parsed, relationship: Relationship, now: Long = System.currentTimeMillis()): Triple<Long?, Long, Boolean> =
+    suspend fun remember(parsed: MomentParser.Parsed, now: Long = System.currentTimeMillis()): Triple<Long?, Long, Boolean> =
         db.withTransaction {
             var created = false
             val personId = parsed.person?.let { name ->
                 dao.people().firstOrNull { it.name.equals(name, true) }?.id
-                    ?: addPerson(Person(name = name, relationship = relationship), now).also { created = true }
+                    ?: addPerson(Person(name = name), now).also { created = true }
             }
             val id = addMoment(LifeMoment(personId = personId, kind = parsed.kind, title = parsed.title, month = parsed.month, day = parsed.day,
                 year = parsed.year, recurring = parsed.recurring), now)
@@ -97,11 +96,10 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
         }
 
     /** "Riyo found a birthday for Mom": Remember. Creates the person (the name only, no contact link) when new. */
-    suspend fun remember(c: MomentCandidate, relationship: Relationship, now: Long = System.currentTimeMillis()): Triple<Long, Long, Boolean> =
+    suspend fun remember(c: MomentCandidate, now: Long = System.currentTimeMillis()): Triple<Long, Long, Boolean> =
         db.withTransaction {
             var created = false
-            val personId = c.personId ?: addPerson(Person(name = c.name, relationship = relationship, source = MemorySource.CONTACTS,
-                confidence = MemoryConfidence.MEDIUM), now).also { created = true }
+            val personId = c.personId ?: addPerson(Person(name = c.name, source = MemorySource.CONTACTS), now).also { created = true }
             val id = addMoment(LifeMoment(personId = personId, kind = c.kind, month = c.month, day = c.day, year = c.year, recurring = true,
                 source = MemorySource.CONTACTS, confidence = MemoryConfidence.MEDIUM), now)
             Triple(personId, id, created)
@@ -120,7 +118,7 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
             val existing = dao.people().firstOrNull { it.name.equals(name, true) }
             if (existing != null && dao.moments().any { it.personId == existing.id && it.kind == MomentKind.BIRTHDAY.name && it.day == s.day && it.month == s.month })
                 return@withTransaction CardResult.ALREADY_KNOWN
-            val personId = existing?.id ?: addPerson(Person(name = name, relationship = Relationship.OTHER), now)
+            val personId = existing?.id ?: addPerson(Person(name = name), now)
             addMoment(LifeMoment(personId = personId, kind = MomentKind.BIRTHDAY, month = s.month, day = s.day, year = null, recurring = true), now)
             CardResult.REMEMBERED
         }
@@ -137,15 +135,33 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     /** Forget all People: immediate, with their dates and Moment links (Lio) and relationship context and Intentions (RIO). */
     suspend fun clearAll() = db.withTransaction { dao.clearMoments(); db.momentPeople().clear(); RelationshipRepository(db).clearAll(); dao.clearPeople() }
 
+    enum class UseNoteResult { USED, NO_NOTE, CONTEXT_EXISTS }
+
+    /**
+     * Gate 7A (Gate 6 decision "note → RIO, only when the user chooses"): the user tapped "Use as context". In one
+     * transaction the legacy note becomes RIO's context note, word for word (no rewriting, summarising or inference), and the
+     * legacy note is cleared so it lives in one place. Never runs on its own. If the person already has a RIO context note,
+     * nothing changes: the user's existing words are never overwritten.
+     */
+    suspend fun useNoteAsContext(personId: Long, now: Long = System.currentTimeMillis()): UseNoteResult = db.withTransaction {
+        val p = dao.person(personId) ?: return@withTransaction UseNoteResult.NO_NOTE
+        val note = p.note?.takeIf { it.isNotBlank() } ?: return@withTransaction UseNoteResult.NO_NOTE
+        val rio = RelationshipRepository(db)
+        if (rio.get(p.uid)?.contextNote != null) return@withTransaction UseNoteResult.CONTEXT_EXISTS
+        rio.setNote(p.uid, note, now)
+        dao.updatePerson(p.copy(note = null, updatedAt = now))
+        UseNoteResult.USED
+    }
+
     /** Diagnostics: counts only (no names, dates or notes). */
     suspend fun counts(): Pair<Int, Int> = dao.people().size to dao.moments().size
 
     // ---------------------------------------------------------------- mapping
 
-    private fun PersonEntity.toDomain() = Person(id, name, enumOr(relationship, Relationship.OTHER), label, important, note,
-        enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), enumOr(privacy, PersonPrivacy.NORMAL), createdAt, updatedAt, uid, hidden)
+    private fun PersonEntity.toDomain() = Person(id, name, label, note,
+        enumOr(source, MemorySource.USER), enumOr(privacy, PersonPrivacy.NORMAL), createdAt, updatedAt, uid, hidden)
 
-    private fun Person.toEntity() = PersonEntity(id, name, relationship.name, label, important, note, source.name, confidence.name,
+    private fun Person.toEntity() = PersonEntity(id, name, label, note, source.name,
         privacy.name, createdAt, updatedAt).let { e -> if (uid.isNotBlank()) e.copy(uid = uid, hidden = hidden) else e.copy(hidden = hidden) }
 
     private fun LifeMomentEntity.toDomain() = LifeMoment(id, personId, enumOr(kind, MomentKind.CUSTOM), title, month, day, year, recurring,

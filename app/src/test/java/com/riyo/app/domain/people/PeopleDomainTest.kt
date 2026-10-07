@@ -13,7 +13,7 @@ import java.time.ZoneId
 class PeopleDomainTest {
     private val today = LocalDate.of(2026, 10, 1)
     private val zone = ZoneId.of("Asia/Kolkata")
-    private val mom = Person(id = 1, name = "Mom", relationship = Relationship.FAMILY)
+    private val mom = Person(id = 1, name = "Mom")
     private fun bday(day: LocalDate, id: Long = 10, personId: Long? = 1, year: Int? = null) =
         LifeMoment(id = id, personId = personId, kind = MomentKind.BIRTHDAY, month = day.monthValue, day = day.dayOfMonth, year = year)
     private fun at(date: LocalDate, h: Int, m: Int = 0) = date.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
@@ -130,7 +130,7 @@ class PeopleDomainTest {
     // ---------------------------------------------------------------- what surfaces
 
     @Test fun homeShowsOneMomentTodayFirst() {
-        val friend = Person(id = 2, name = "Rahul", relationship = Relationship.FRIEND)
+        val friend = Person(id = 2, name = "Rahul")
         val ms = listOf(bday(today.plusDays(2)), bday(today, id = 11, personId = 2), bday(today.plusDays(9), id = 12))
         val v = LifeMoments.forHome(listOf(mom, friend), ms, today, at(today, 10))!!
         assertEquals("Rahul", v.title); assertEquals("SOMEONE IN YOUR WORLD HAS A MOMENT TODAY", v.kicker)
@@ -146,7 +146,7 @@ class PeopleDomainTest {
     }
 
     @Test fun remembranceSurfacesOnlyOnTheDayAndNeverCelebrates() {
-        val nani = Person(id = 3, name = "Nani", relationship = Relationship.FAMILY)
+        val nani = Person(id = 3, name = "Nani")
         val r = LifeMoment(id = 20, personId = 3, kind = MomentKind.REMEMBRANCE, month = 10, day = 2)
         assertNull(LifeMoments.forHome(listOf(nani), listOf(r), today, at(today, 10)))
         val v = LifeMoments.forHome(listOf(nani), listOf(r.copy(day = 1)), today, at(today, 10))!!
@@ -155,12 +155,16 @@ class PeopleDomainTest {
         listOf("happy", "celebrate", "🎉").forEach { assertFalse(words, words.contains(it)) }
     }
 
-    @Test fun discreetPeopleShowOnlyTheRelationshipAndNoYears() {
-        val wife = Person(id = 4, name = "Anita", relationship = Relationship.PARTNER, privacy = PersonPrivacy.DISCREET)
+    // Gate 7A "Discreet on Home": no identity at all (no name, label, relationship type or "someone"), only the kind of day.
+    @Test fun discreetPeopleShowOnlyWhatKindOfDayItIs_andNoYears() {
+        val wife = Person(id = 4, name = "Anita", label = "Wife", privacy = PersonPrivacy.DISCREET)
         val ann = LifeMoment(id = 30, personId = 4, kind = MomentKind.ANNIVERSARY, month = 10, day = 2, year = 2014)
         val v = LifeMoments.forHome(listOf(wife), listOf(ann), today, at(today, 10))!!
-        assertEquals("Partner", v.title); assertNull(v.years)
-        assertFalse(LifeMoments.alert(v).title.contains("Anita"))
+        assertEquals("An anniversary tomorrow", v.title); assertNull(v.years)
+        val all = listOfNotNull(v.kicker, v.title, v.what, v.prompt, LifeMoments.alert(v).title, LifeMoments.alert(v).text).joinToString(" | ")
+        listOf("Anita", "Wife", "Partner", "Someone", "someone", "A person", "A friend").forEach { assertFalse(all, all.contains(it)) }
+        val bday = LifeMoment(id = 31, personId = 4, kind = MomentKind.BIRTHDAY, month = 10, day = 1)
+        assertEquals("A birthday today", LifeMoments.forHome(listOf(wife), listOf(bday), today, at(today, 10))!!.title)
         // Opened on purpose (People), the name and the years are there.
         val full = LifeMoments.upcoming(listOf(wife), listOf(ann), today).single()
         assertEquals("Anita", full.title); assertEquals("12 years tomorrow", full.years)
@@ -199,7 +203,7 @@ class PeopleDomainTest {
     // ---------------------------------------------------------------- language and diagnostics
 
     @Test fun everythingPhase4SaysPassesTheLanguagePolicy() {
-        val people = listOf(mom, Person(id = 2, name = "Rahul", relationship = Relationship.FRIEND), Person(id = 3, name = "Nani", relationship = Relationship.FAMILY))
+        val people = listOf(mom, Person(id = 2, name = "Rahul"), Person(id = 3, name = "Nani"))
         val ms = MomentKind.entries.mapIndexed { i, k -> LifeMoment(id = 100L + i, personId = (i % 4).toLong().takeIf { it in 1..3 }, kind = k, title = "Day", month = 10, day = 1 + (i % 3), year = 2000) }
         LifeMoments.upcoming(people, ms, today).forEach { v ->
             listOf(v.kicker, v.title, v.what, v.whenText, v.prompt, v.years, LifeMoments.alert(v).title, LifeMoments.alert(v).text).filterNotNull()

@@ -35,7 +35,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MomentPersonEntity::class, RelationshipIntentionEntity::class, IntentionPersonEntity::class,
         // Gate 5 (docs/RIO_RITUALS_CONTRACT.md): RIO Rituals (code name: anchors).
         AnchorEntity::class, AnchorPersonEntity::class],
-    version = 26,
+    version = 27,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -539,7 +539,34 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
+        /**
+         * Gate 7A (Gate 6 decisions, approved): `people` is rebuilt without the legacy fixed `relationship` type (REPLACE,
+         * then drop), `important` (DELETE: a ranking signal) and `confidence` (DELETE: every person is user-confirmed). Every
+         * other column is copied as is: id, uid, name, the legacy label and note (the note moves into RIO only by the user's
+         * "Use as context"), source and privacy (Core), hidden, lifecycle and purge state. Ids, uids and the auto-number
+         * counter are kept; no table references `people` by foreign key, so dates, Moments, links, Intentions, Rituals and
+         * relationship context are untouched. The uid index and triggers are recreated. Nothing is converted or inferred.
+         */
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val cols = "`id`, `name`, `label`, `note`, `source`, `privacy`, `createdAt`, `updatedAt`, `uid`, `hidden`, `lifecycle`, " +
+                    "`deletedAt`, `purgeAt`, `purgeAttempts`"
+                val seq = db.query("SELECT seq FROM sqlite_sequence WHERE name = 'people'").use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+                db.execSQL("CREATE TABLE `people_v27` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `label` TEXT, " +
+                    "`note` TEXT, `source` TEXT NOT NULL, `privacy` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                    "`uid` TEXT NOT NULL DEFAULT '', `hidden` INTEGER NOT NULL DEFAULT 0, `lifecycle` TEXT NOT NULL DEFAULT 'ACTIVE', " +
+                    "`deletedAt` INTEGER, `purgeAt` INTEGER, `purgeAttempts` INTEGER NOT NULL DEFAULT 0)")
+                db.execSQL("INSERT INTO `people_v27` ($cols) SELECT $cols FROM `people`")
+                db.execSQL("DROP TABLE `people`")
+                db.execSQL("ALTER TABLE `people_v27` RENAME TO `people`")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_people_uid` ON `people` (`uid`)")
+                // Never reuse the id of someone deleted before the rebuild.
+                if (seq != null) db.execSQL("UPDATE sqlite_sequence SET seq = MAX(seq, $seq) WHERE name = 'people'")
+                IdentityTriggers.install(db)
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27)
 
         const val NAME = "riyo.db"
 

@@ -66,6 +66,8 @@ data class RelationshipIntention(
     val personUids: Set<String>,
     val createdAt: Long,
     val editedAt: Long,
+    /** M1 identity (never changed). P3-G1 keys "Not now" / "Not from this" by it. */
+    val uid: String = "",
 ) {
     companion object {
         const val MAX = 500

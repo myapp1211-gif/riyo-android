@@ -43,6 +43,10 @@ data class PeopleUi(
     val rituals: List<com.riyo.app.domain.rio.Ritual> = emptyList(),
     /** AN-2: whether the quiet "Coming up" may appear at all (Settings; default on). */
     val comingUpOn: Boolean = true,
+    /** P3-G1: the global "Relationship suggestions" switch (Settings; default OFF). */
+    val suggestionsOn: Boolean = false,
+    /** P3-G1: your "Not now" / "Not from this" choices (the only stored part of a suggestion). */
+    val suppressions: List<com.riyo.app.domain.rio.SuggestionSuppression> = emptyList(),
 ) {
     /** The People Directory: alphabetical by name only, hidden people apart. */
     val visible: List<Person> get() = PeopleList.visible(people)
@@ -66,7 +70,7 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
             val with = links.entries.flatMap { (mid, uids) -> uids.mapNotNull { u -> byId[mid]?.let { u to it } } }
                 .groupBy({ it.first }, { it.second }).mapValues { (_, ms) -> ms.sortedByDescending { it.start } }
             RioState(ctx, ints, with, rituals)
-        },
+        }.let { rio -> combine(rio, c.relationships.observeSuggestionSuppressions()) { r, sup -> r.copy(suppressions = sup) } },
         combine(found, permitted, salt) { f, p, s -> Triple(f, p, s) },
     ) { people, moments, prefs, rio, (events, ok, s) ->
         val today = LocalDate.now(zone)
@@ -76,6 +80,7 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
             contactsPermitted = ok, today = today, context = rio.context, intentions = rio.intentions, momentsWith = rio.momentsWith,
             rituals = rio.rituals, comingUpOn = prefs.ritualsComingUp,
+            suggestionsOn = prefs.relationshipSuggestions, suppressions = rio.suppressions,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 
@@ -153,6 +158,17 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
         if (on) c.relationships.shareRitual(id, with.uid) else c.relationships.unshareRitual(id, with.uid)
     }
 
+
+    // P3-G1: Relationship Suggestions. Only your own choices are written; the suggestion itself is computed, never stored.
+    /** "Not now": that suggestion stays back for 7 days and may return on day 7 (P3-D66/67). No early undo (P3-D68). */
+    fun notNow(r: com.riyo.app.domain.rio.IntentionRecall) = viewModelScope.launch {
+        c.relationships.notNow(r.personUid, r.intentionUid, LocalDate.now(zone))
+    }
+    /** "Not from this": this Intention stops surfacing for this person until you undo it. */
+    fun notFromThis(r: com.riyo.app.domain.rio.IntentionRecall) = viewModelScope.launch { c.relationships.notFromThis(r.personUid, r.intentionUid) }
+    fun undoNotFromThis(p: Person, i: com.riyo.app.domain.rio.RelationshipIntention) = viewModelScope.launch {
+        if (p.uid.isNotBlank()) c.relationships.undoNotFromThis(p.uid, i.uid)
+    }
     private fun rio(p: Person, write: suspend (String) -> Unit) = viewModelScope.launch { if (p.uid.isNotBlank()) write(p.uid) }
 
     // ---------------------------------------------------------------- Lio: remembered dates
@@ -177,4 +193,5 @@ private data class RioState(
     val intentions: List<com.riyo.app.domain.rio.RelationshipIntention>,
     val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>>,
     val rituals: List<com.riyo.app.domain.rio.Ritual>,
+    val suppressions: List<com.riyo.app.domain.rio.SuggestionSuppression> = emptyList(),
 )

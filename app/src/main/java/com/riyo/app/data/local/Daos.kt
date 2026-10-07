@@ -782,6 +782,36 @@ interface RelationshipDao {
 
     @Query("DELETE FROM relationship_anchors")
     suspend fun clearAnchors()
+
+    // ---------------------------------------------------------------- P3-G1: Relationship Suggestions (your choices only)
+
+    @Query("SELECT * FROM relationship_suggestion_suppressions")
+    fun observeSuggestionSuppressions(): Flow<List<RelationshipSuggestionSuppressionEntity>>
+
+    @Query("SELECT * FROM relationship_suggestion_suppressions")
+    suspend fun suggestionSuppressions(): List<RelationshipSuggestionSuppressionEntity>
+
+    @androidx.room.Upsert
+    suspend fun upsertSuggestionSuppression(s: RelationshipSuggestionSuppressionEntity)
+
+    @Query("DELETE FROM relationship_suggestion_suppressions WHERE personUid = :personUid AND intentionUid = :intentionUid AND kind = :kind")
+    suspend fun deleteSuggestionSuppression(personUid: String, intentionUid: String, kind: String)
+
+    @Query("DELETE FROM relationship_suggestion_suppressions WHERE personUid = :personUid")
+    suspend fun deleteSuggestionSuppressionsOfPerson(personUid: String)
+
+    @Query("DELETE FROM relationship_suggestion_suppressions WHERE intentionUid = :intentionUid")
+    suspend fun deleteSuggestionSuppressionsOfIntention(intentionUid: String)
+
+    @Query("DELETE FROM relationship_suggestion_suppressions WHERE intentionUid = :intentionUid AND personUid = :personUid")
+    suspend fun deleteSuggestionSuppressionsOfPair(intentionUid: String, personUid: String)
+
+    /** NOT_NOW ends on its date (on-date convention, P3-D67): removed once today >= untilLocalDate (ISO dates compare as text). */
+    @Query("DELETE FROM relationship_suggestion_suppressions WHERE kind = 'NOT_NOW' AND untilLocalDate IS NOT NULL AND untilLocalDate <= :today")
+    suspend fun deleteEndedNotNow(today: String)
+
+    @Query("DELETE FROM relationship_suggestion_suppressions")
+    suspend fun clearSuggestionSuppressions()
 }
 
 /** Lio: candidates and memories. */

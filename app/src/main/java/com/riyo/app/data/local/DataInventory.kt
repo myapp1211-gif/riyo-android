@@ -160,6 +160,10 @@ object DataInventory {
         table("relationship_anchors", Owner.RIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
             "RIO: your Rituals (text, rhythm, archived); passive context, never tracked; the next occurrence is never stored"),
         table("anchor_people", Owner.RIO, A, Sensitivity.USER_AUTHORED, userDeletes, true, "RIO: which people each Ritual is about"),
+        // P3-G1 (docs/phase3/RIO_RELATIONSHIP_SUGGESTIONS_CONTRACT.md §11): LOCAL_ONLY, not a sync candidate.
+        table("relationship_suggestion_suppressions", Owner.RIO, A, Sensitivity.USER_AUTHORED,
+            Retention(RetentionRule.UNTIL_USER_DELETES, note = "Not now: physically removed on its date (dismissal day + 7); Not from this: until you undo it or the person, Intention or relationship context goes"), true,
+            "RIO: your \"Not now\" / \"Not from this\" choices per person and Intention; no count, history or outcome. Suggestions themselves are never stored"),
         // ---------------------------------------------------------------- Tio (derived: re-derived per device, never synced as fact)
         table("life_days", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
         table("life_snapshots", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
@@ -204,7 +208,7 @@ object DataInventory {
                 "behaviour_patterns_hidden", "behaviour_allow_suggestions", "theme_mode", "behaviour_allow_hold", "behaviour_experiment_days",
                 "behaviour_quiet_window", "behaviour_focus_window", "behaviour_home_insights", "riyo_only_apps", "relay_all", "relay_missed_calls",
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
-                "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up")),
+                "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions")),
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: operational state", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
             "Cursors, versions, flags and counters about this phone",
             keys = setOf("capture_locked", "learning_reset_at", "onboarding_done", "profile_prompt_done", "attention_mode_since", "usage_cursor",
@@ -272,7 +276,7 @@ object DataInventory {
         "lio_memories" to Tier.T3_PERSONAL_CONTENT, "user_labels" to Tier.T3_PERSONAL_CONTENT, "moment_labels" to Tier.T3_PERSONAL_CONTENT,
         "lio_candidates" to Tier.T4_HIGHEST, "people" to Tier.T4_HIGHEST, "life_moments" to Tier.T4_HIGHEST, "relationship_context" to Tier.T4_HIGHEST, "moment_people" to Tier.T4_HIGHEST,
         "relationship_intentions" to Tier.T4_HIGHEST, "intention_people" to Tier.T4_HIGHEST, "relationship_anchors" to Tier.T4_HIGHEST,
-        "anchor_people" to Tier.T4_HIGHEST,
+        "anchor_people" to Tier.T4_HIGHEST, "relationship_suggestion_suppressions" to Tier.T3_PERSONAL_CONTENT,
         "life_days" to Tier.T2_BEHAVIOURAL, "life_snapshots" to Tier.T2_BEHAVIOURAL, "life_recognitions" to Tier.T2_BEHAVIOURAL,
         "step_hours" to Tier.T4_HIGHEST, "mirror_weeks" to Tier.T2_BEHAVIOURAL, "mirror_statements" to Tier.T2_BEHAVIOURAL,
         "mirror_not_true" to Tier.T3_PERSONAL_CONTENT, "mirror_template_off" to Tier.T3_PERSONAL_CONTENT, "mirror_notes" to Tier.T3_PERSONAL_CONTENT,

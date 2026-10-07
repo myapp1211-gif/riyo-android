@@ -6,10 +6,14 @@ import com.riyo.app.data.local.AnchorPersonEntity
 import com.riyo.app.data.local.IntentionPersonEntity
 import com.riyo.app.data.local.RelationshipContextEntity
 import com.riyo.app.data.local.RelationshipIntentionEntity
+import com.riyo.app.data.local.RelationshipSuggestionSuppressionEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.RelationshipIntention
 import com.riyo.app.domain.rio.RelationshipLabels
+import com.riyo.app.domain.rio.RelationshipSuggestions
+import com.riyo.app.domain.rio.SuggestionSuppression
+import com.riyo.app.domain.rio.SuggestionSuppressionKind
 import com.riyo.app.domain.rio.Rhythm
 import com.riyo.app.domain.rio.Ritual
 import com.riyo.app.domain.rio.RitualRhythmChoice
@@ -48,18 +52,21 @@ class RelationshipRepository(private val db: RiyoDatabase) {
      * "Remove relationship context" (A9): label, Season, note, suggestions and the Intentions about only this person go at
      * once; shared Intentions just lose them. The person, their dates and Moments stay.
      */
-    suspend fun removeContext(uid: String) = db.withTransaction { dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid) }
+    suspend fun removeContext(uid: String) = db.withTransaction {
+        dao.deleteSuggestionSuppressionsOfPerson(uid); dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid)
+    }
 
     /** Core's purge only (inside its transaction): everything RIO holds about this person, in the contract's order. */
-    internal suspend fun purgeFor(uid: String) { dropIntentionsOf(uid); dropRitualsOf(uid); dao.delete(uid) }
+    internal suspend fun purgeFor(uid: String) { dao.deleteSuggestionSuppressionsOfPerson(uid); dropIntentionsOf(uid); dropRitualsOf(uid); dao.delete(uid) }
 
     /** Forget all People: every relationship context, Intention and Ritual. */
     internal suspend fun clearAll() {
-        dao.clearIntentionLinks(); dao.clearIntentions(); dao.clearAnchorLinks(); dao.clearAnchors(); dao.clear()
+        dao.clearSuggestionSuppressions(); dao.clearIntentionLinks(); dao.clearIntentions(); dao.clearAnchorLinks(); dao.clearAnchors(); dao.clear()
     }
 
     private suspend fun dropIntentionsOf(uid: String) {
         dao.intentionsOf(uid).forEach { id ->
+            dao.intention(id)?.let { dao.deleteSuggestionSuppressionsOfPair(it.uid, uid) }
             if (dao.intentionPeopleCount(id) <= 1) { dao.deleteIntentionLinks(id); dao.deleteIntention(id) } else dao.unlinkIntention(id, uid)
         }
     }
@@ -132,7 +139,7 @@ class RelationshipRepository(private val db: RiyoDatabase) {
     fun observeIntentions(): Flow<List<RelationshipIntention>> =
         kotlinx.coroutines.flow.combine(dao.observeIntentions(), dao.observeIntentionPeople()) { rows, links ->
             val byIntention = links.groupBy({ it.intentionId }, { it.personUid })
-            rows.map { RelationshipIntention(it.id, it.text, it.status == ARCHIVED, byIntention[it.id].orEmpty().toSet(), it.createdAt, it.editedAt) }
+            rows.map { RelationshipIntention(it.id, it.text, it.status == ARCHIVED, byIntention[it.id].orEmpty().toSet(), it.createdAt, it.editedAt, it.uid) }
         }
 
     /** A new Intention about one or more people. Blank text, or nobody, adds nothing. */
@@ -154,13 +161,48 @@ class RelationshipRepository(private val db: RiyoDatabase) {
     suspend fun setArchived(id: Long, archived: Boolean, now: Long = System.currentTimeMillis()) =
         dao.setIntentionStatus(id, if (archived) ARCHIVED else ACTIVE, now)
 
-    suspend fun deleteIntention(id: Long) = db.withTransaction { dao.deleteIntentionLinks(id); dao.deleteIntention(id) }
+    suspend fun deleteIntention(id: Long) = db.withTransaction {
+        dao.intention(id)?.let { dao.deleteSuggestionSuppressionsOfIntention(it.uid) }
+        dao.deleteIntentionLinks(id); dao.deleteIntention(id)
+    }
 
     suspend fun linkIntention(id: Long, uid: String) { if (uid.isNotBlank() && dao.intention(id) != null) dao.linkIntention(IntentionPersonEntity(id, uid)) }
 
     /** An Intention is always about someone: the last person can't be unlinked (delete the Intention instead). */
     suspend fun unlinkIntention(id: Long, uid: String) = db.withTransaction {
-        if (dao.intentionPeopleCount(id) > 1) dao.unlinkIntention(id, uid)
+        if (dao.intentionPeopleCount(id) > 1) { dao.intention(id)?.let { dao.deleteSuggestionSuppressionsOfPair(it.uid, uid) }; dao.unlinkIntention(id, uid) }
+    }
+
+    // ---------------------------------------------------------------- P3-G1: Relationship Suggestions (your choices only)
+    // Nothing here makes, stores or counts a suggestion: a suggestion is computed when Person Detail is open
+    // (RelationshipSuggestions.pick). Only your "Not now" / "Not from this" choices are kept, keyed by person and Intention.
+
+    fun observeSuggestionSuppressions(): Flow<List<SuggestionSuppression>> =
+        dao.observeSuggestionSuppressions().map { rows -> rows.mapNotNull { it.toDomain() } }
+
+    /** "Not now" on local date [today]: that suggestion stays back until today + 7 and may return on that date (P3-D66/67). */
+    suspend fun notNow(personUid: String, intentionUid: String, today: LocalDate, now: Long = System.currentTimeMillis()) {
+        if (personUid.isBlank() || intentionUid.isBlank()) return
+        dao.upsertSuggestionSuppression(RelationshipSuggestionSuppressionEntity(personUid, intentionUid, SuggestionSuppressionKind.NOT_NOW.name,
+            RelationshipSuggestions.notNowUntil(today).toString(), now))
+    }
+
+    /** "Not from this": this Intention no longer surfaces for this person until you undo it. */
+    suspend fun notFromThis(personUid: String, intentionUid: String, now: Long = System.currentTimeMillis()) {
+        if (personUid.isBlank() || intentionUid.isBlank()) return
+        dao.upsertSuggestionSuppression(RelationshipSuggestionSuppressionEntity(personUid, intentionUid, SuggestionSuppressionKind.NOT_FROM_THIS.name, null, now))
+    }
+
+    /** Undo one "Not from this". There is no early undo for "Not now" (P3-D68): it simply ends on its date. */
+    suspend fun undoNotFromThis(personUid: String, intentionUid: String) =
+        dao.deleteSuggestionSuppression(personUid, intentionUid, SuggestionSuppressionKind.NOT_FROM_THIS.name)
+
+    /** Retention (contract §11.3): a "Not now" whose date is reached has no purpose left and is physically removed. */
+    suspend fun deleteEndedNotNow(today: LocalDate) = dao.deleteEndedNotNow(today.toString())
+
+    private fun RelationshipSuggestionSuppressionEntity.toDomain(): SuggestionSuppression? {
+        val k = SuggestionSuppressionKind.entries.firstOrNull { it.name == kind } ?: return null
+        return SuggestionSuppression(personUid, intentionUid, k, untilLocalDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
     }
 
     private companion object {

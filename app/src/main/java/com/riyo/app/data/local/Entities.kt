@@ -691,3 +691,22 @@ data class AnchorEntity(
 /** Gate 5, RIO: which people a Ritual is about (always at least one). */
 @Entity(tableName = "anchor_people", primaryKeys = ["anchorId", "personUid"], indices = [Index("personUid")])
 data class AnchorPersonEntity(val anchorId: Long, val personUid: String)
+
+/**
+ * P3-G1, RIO Relationship Suggestions (docs/phase3/RIO_RELATIONSHIP_SUGGESTIONS_CONTRACT.md §11.2): the only stored part of
+ * a suggestion is your own choice to hold one back. A suggestion itself is never stored. Keyed by the Core Person uid and
+ * the Intention uid; one row per kind. NOT_NOW holds a local date (dismissal day + 7, on-date convention P3-D67) and is
+ * physically removed once that date is reached; NOT_FROM_THIS stays until you undo it or its person, Intention or
+ * relationship context goes. No count, last-shown, outcome, score or any other tracking field exists, by design.
+ */
+@Entity(tableName = "relationship_suggestion_suppressions", primaryKeys = ["personUid", "intentionUid", "kind"],
+    indices = [Index("intentionUid")])
+data class RelationshipSuggestionSuppressionEntity(
+    val personUid: String,
+    val intentionUid: String,
+    /** NOT_NOW or NOT_FROM_THIS. */
+    val kind: String,
+    /** NOT_NOW only: the local date (ISO yyyy-MM-dd) from which the suggestion may return. */
+    val untilLocalDate: String?,
+    val createdAt: Long,
+)

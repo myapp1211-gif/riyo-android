@@ -394,7 +394,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth()) {
             // ---- RIO: what this relationship is to you (yours alone; Riyo never sets or reads meaning into it)
-            RelationshipSection(p, ctx, vm, ui.today)
+            RelationshipSection(p, ctx, vm, ui.today, ui)
             Spacer(Modifier.height(14.dp))
             IntentionsSection(p, ui, vm)
             Spacer(Modifier.height(14.dp))
@@ -493,7 +493,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
 /** RIO: label, Season, context note and suggestions. Every value is yours; "Remove relationship context" clears them all. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.RelationshipContext?, vm: PeopleViewModel, today: LocalDate) {
+private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.RelationshipContext?, vm: PeopleViewModel, today: LocalDate, ui: PeopleUi) {
     val c = RiyoTheme.colors
     var label by rememberSaveable(p.id, ctx?.label) { mutableStateOf(ctx?.label ?: "") }
     var note by rememberSaveable(p.id, ctx?.contextNote) { mutableStateOf(ctx?.contextNote ?: "") }
@@ -520,6 +520,13 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
     if (note.trim() != (ctx?.contextNote ?: "")) RiyoTertiaryButton("Save", { vm.setContextNote(p, note) })
     Spacer(Modifier.height(10.dp))
     Text("Suggestions", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+    // P3-G1 (P3-D66 / P3-D68): the one suggestion sits at the top of this existing Suggestions area, then "Why am I seeing
+    // this?", then the existing boundary state and controls below. Nothing appears (no empty state) when none is eligible.
+    com.riyo.app.domain.rio.RelationshipSuggestions.pick(ui.suggestionsOn, p, ctx, ui.intentions, ui.suppressions, today)?.let { recall ->
+        Spacer(Modifier.height(6.dp))
+        IntentionRecallCard(recall, onNotNow = { vm.notNow(recall) }, onNotFromThis = { vm.notFromThis(recall) })
+        SuggestionWhy(p.name)
+    }
     val eff = com.riyo.app.domain.rio.Boundaries.effective(ctx, today)
     Text(when (eff) {
         com.riyo.app.domain.rio.SuggestionSetting.ON -> "Allowed for ${p.name}."
@@ -534,6 +541,8 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
             onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.PAUSED) })
         RiyoChip("Off", eff == com.riyo.app.domain.rio.SuggestionSetting.OFF, onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.OFF) })
     }
+    // P3-G1: your "Not from this" choices for this person, each undoable; never a "Not now" (P3-D68).
+    NotFromThisList(com.riyo.app.domain.rio.RelationshipSuggestions.notFromThis(p, ui.intentions, ui.suppressions)) { vm.undoNotFromThis(p, it) }
     if (ctx != null) RiyoTertiaryButton("Remove relationship context", { vm.removeContext(p) })
 }
 

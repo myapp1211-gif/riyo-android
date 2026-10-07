@@ -85,6 +85,8 @@ data class RiyoSettings(
     val momentAlerts: Boolean = false,
     /** Gate 5 (RIO Rituals AN-2): the quiet "Coming up" on the Rio tab. Default on; when off it never appears. */
     val ritualsComingUp: Boolean = true,
+    /** P3-G1 (RIO A6, P3-D65/D68): the global "Relationship suggestions" switch. Default OFF; nothing surfaces until you turn it on. */
+    val relationshipSuggestions: Boolean = false,
     /** Contract v1.9: your own birthday, the night before and on the day (owner decision: on). */
     val birthdayReminders: Boolean = true,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
@@ -235,6 +237,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
         val momentAlerts = booleanPreferencesKey("moment_alerts")
         val ritualsComingUp = booleanPreferencesKey("rituals_coming_up")
+        val relationshipSuggestions = booleanPreferencesKey("relationship_suggestions")
         val birthdayReminders = booleanPreferencesKey("birthday_reminders")
         val lioEnabled = booleanPreferencesKey("lio_enabled")
         val lioPayments = booleanPreferencesKey("lio_payments")
@@ -290,6 +293,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
             momentAlerts = p[Keys.momentAlerts] ?: false,          // Decision 1: opt-in, default off
             ritualsComingUp = p[Keys.ritualsComingUp] ?: true,
+            relationshipSuggestions = p[Keys.relationshipSuggestions] ?: false,   // A6: default OFF
             birthdayReminders = p[Keys.birthdayReminders] ?: true,
             lioEnabled = p[Keys.lioEnabled] ?: false,
             lioPayments = p[Keys.lioPayments] ?: true,
@@ -391,6 +395,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
     suspend fun setMomentAlerts(on: Boolean) = write { it[Keys.momentAlerts] = on }
     suspend fun setRitualsComingUp(on: Boolean) = write { it[Keys.ritualsComingUp] = on }
+    /** P3-G1: turning it off or on never erases anyone's boundary or your "Not now" / "Not from this" choices. */
+    suspend fun setRelationshipSuggestions(on: Boolean) = write { it[Keys.relationshipSuggestions] = on }
     suspend fun setBirthdayReminders(on: Boolean) = write { it[Keys.birthdayReminders] = on }
     suspend fun setStepsEnabled(on: Boolean) = write { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
     suspend fun setLastStepCount(v: Long) = write { it[Keys.lastStepCount] = v }

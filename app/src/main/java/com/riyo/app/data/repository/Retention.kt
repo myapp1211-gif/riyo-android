@@ -38,6 +38,8 @@ class Retention(private val db: RiyoDatabase, private val settings: SettingsRepo
         db.lio().deleteCandidatesBefore(now - s.retentionDays.coerceIn(1, 30) * DAY, now)
         db.life().deleteRecognitionsUpdatedBefore(now - 365 * DAY)
         db.visibility().deletePeriodsBefore(now - 30 * DAY)
+        // P3-G1 (contract §11.3): a "Not now" ends on its date (P3-D67) and is then physically removed.
+        db.relationships().deleteEndedNotNow(today.toString())
         settings.pruneLearningKeys()
     }
 

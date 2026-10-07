@@ -304,6 +304,19 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
+        // P3-G1 (RIO A6; P3-D65 wording, P3-D68 placement): the global "Relationship suggestions" switch, a standalone card
+        // next to "Rituals coming up". Default OFF. Off: no suggestion appears anywhere; nothing anyone set is erased.
+        item {
+            RiyoCard {
+                ToggleRow(
+                    title = com.riyo.app.domain.rio.RelationshipSuggestions.GLOBAL_LABEL,
+                    body = com.riyo.app.domain.rio.RelationshipSuggestions.GLOBAL_DESCRIPTION,
+                    checked = s.relationshipSuggestions,
+                    onChange = vm::setRelationshipSuggestions,
+                )
+            }
+        }
+
         }
 
         if (section == SettingsSection.PRIORITY) {

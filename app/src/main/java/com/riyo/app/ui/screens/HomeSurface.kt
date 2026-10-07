@@ -129,7 +129,14 @@ internal fun AttentionSurface(
 
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
     sky?.let { s ->
-        com.riyo.app.ui.design.RiyoSky(s.hour, v.pulse != PulseLevel.STILL, Modifier.matchParentSize(), tide = s.tide, lanterns = s.lanterns, boats = s.boats, nowHour = s.hour)
+        // Gate 8: the approved Valley (docs/design/home-valley), chosen by the local clock only. The river keeps Home's live
+        // signals: boats in progress, and the tide of what is waiting.
+        com.riyo.app.ui.design.ValleyScene(s.hour, Modifier.matchParentSize(), tide = s.tide, boats = s.boats)
+        if (com.riyo.app.ui.design.ValleyState.showsSleepOn(s.hour, s.sleepOn)) {
+            // Only when the user's own Sleep mode is on (owner, Gate 8). Nothing is inferred about sleep.
+            Text("Sleep on", Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
+                style = MaterialTheme.typography.labelLarge, color = Color(0xFFF3EBDD))
+        }
     }
     Box(Modifier.fillMaxWidth().aspectRatio(1.75f)
         .semantics {
@@ -258,4 +265,6 @@ internal fun SuggestionCompact(title: String, line: String, action: String, onAc
 
 /** What the living sky behind the horizon shows: the real hour, the tide of what waits, lanterns kept quietly, boats on the way. */
 @androidx.compose.runtime.Immutable
-internal data class SkyState(val hour: Float, val tide: Float, val lanterns: Int, val boats: List<com.riyo.app.ui.design.SkyBoat>)
+internal data class SkyState(val hour: Float, val tide: Float, val lanterns: Int, val boats: List<com.riyo.app.ui.design.SkyBoat>,
+    /** Gate 8: the user's own Sleep mode is on (never inferred). Only then does the night Valley say "Sleep on". */
+    val sleepOn: Boolean = false)

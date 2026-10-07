@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riyo — the Valley, three moments of the day</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#E9E4DA;font-family:Manrope,system-ui,sans-serif;color:#1E2823;-webkit-font-smoothing:antialiased}
+.wrap{display:flex;flex-wrap:wrap;gap:56px;justify-content:center;padding:40px 16px 80px;align-items:flex-start}
+.blk{display:flex;flex-direction:column;gap:14px}
+.p0{margin:0}
+.serif{font-family:Fraunces,Georgia,serif}
+.phone{width:390px;border-radius:44px;overflow:hidden;background:#F5F1E9;box-shadow:0 40px 80px -40px rgba(40,34,24,.55),0 0 0 1px rgba(0,0,0,.04)}
+.hero{position:relative;height:610px;overflow:hidden}
+.hero svg.sc{position:absolute;inset:0}
+.cap{font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;margin:0}
+.card{background:#FFFDF9;border-radius:24px;padding:20px;box-shadow:0 1px 0 rgba(60,50,30,.05),0 12px 30px -22px rgba(60,50,30,.45);border:1px solid rgba(120,100,70,.08)}
+.btn{font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:0 20px;height:44px;border:0;cursor:pointer}
+.ghost{background:transparent;border:1px solid #D9D0BF;color:#3B4A3F}
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;align-items:center;gap:14px}
+.world{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:#2B372F}
+.world .disc{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#F3EEE4;border:1px solid #E6DECF;color:#33503C}
+.world b{font-size:12px;font-weight:600}
+.world span{font-size:11px;color:#7B7A70;font-weight:500;margin-top:-4px}
+.nav{display:flex;justify-content:space-around;padding:12px 10px 26px}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;font-weight:600;letter-spacing:.04em;color:#8D8A7E;text-decoration:none;min-width:56px}
+.nav a.on{color:#25412F}
+.label{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#7A6346;margin:0}
+.title{font-family:Fraunces,Georgia,serif;font-size:30px;font-weight:300;margin:0}
+.why{font-size:14px;line-height:1.55;color:#55605A;margin:0;max-width:390px}
+.sheet{width:820px;background:#F5F1E9;border-radius:36px;padding:44px;box-shadow:0 30px 60px -36px rgba(40,34,24,.5)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 26px;margin-top:30px}
+.cell{display:flex;flex-direction:column;gap:10px}
+.cell .big{width:76px;height:76px;border-radius:50%;background:#FFFDF9;border:1px solid #E6DECF;display:flex;align-items:center;justify-content:center;color:#25412F}
+.cell .big svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.cell h3{margin:4px 0 0;font-size:16px;font-weight:700}
+.cell h3 span{font-family:Fraunces,Georgia,serif;font-weight:400;font-style:italic;color:#8A6440;margin-left:6px}
+.cell p{margin:0;font-size:13px;line-height:1.55;color:#5D665F}
+.minis{display:flex;gap:26px;margin-top:30px;padding-top:24px;border-top:1px solid #E6DECF}
+.minis div{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#3B4A3F}
+.minis svg{width:30px;height:30px;fill:none;stroke:#25412F;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+@keyframes drift{from{transform:translateX(-230px)}to{transform:translateX(560px)}}
+@keyframes mist{0%,100%{transform:translateX(-26px)}50%{transform:translateX(26px)}}
+@keyframes rays{to{transform:rotate(360deg)}}
+@keyframes bloom{0%,100%{opacity:.78}50%{opacity:1}}
+@keyframes sway{0%,100%{transform:rotate(-1.1deg)}50%{transform:rotate(1.3deg)}}
+@keyframes grass{0%,100%{transform:skewX(-4deg)}50%{transform:skewX(5deg)}}
+@keyframes glint{0%,100%{opacity:0}45%,55%{opacity:.95}}
+@keyframes fly{from{transform:translate(-40px,30px)}to{transform:translate(440px,-50px)}}
+@keyframes flap{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.3)}}
+@keyframes smoke{0%{transform:translate(0,0) scale(.6);opacity:0}20%{opacity:.55}100%{transform:translate(14px,-46px) scale(1.8);opacity:0}}
+@keyframes twinkle{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes ffly{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}70%{opacity:.7;transform:translate(9px,-12px)}100%{opacity:0;transform:translate(-5px,-22px)}}
+@keyframes window{0%,100%{opacity:.85}50%{opacity:1}}
+.cloud{animation:drift linear infinite}
+.mist{animation:mist 22s ease-in-out infinite}
+.rays{transform-box:view-box;animation:rays 180s linear infinite}
+.bloom{animation:bloom 8s ease-in-out infinite}
+.tree{transform-box:fill-box;transform-origin:50% 100%;animation:sway 7s ease-in-out infinite}
+.blade{transform-box:fill-box;transform-origin:50% 100%;animation:grass ease-in-out infinite}
+.glint{animation:glint ease-in-out infinite}
+.birds{animation:fly 34s linear infinite}
+.wing{transform-box:fill-box;transform-origin:50% 70%;animation:flap 1s ease-in-out infinite}
+.smoke{transform-box:fill-box;transform-origin:center;animation:smoke 6s ease-out infinite}
+.star{animation:twinkle ease-in-out infinite}
+.ffly{transform-box:fill-box;animation:ffly ease-in-out infinite}
+.win{animation:window 5s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- RIYO ICONS: each world's sign is what the page means, not what it looks like -->
+<svg width="0" height="0" style="position:absolute">
+  <!-- Home: a doorway open onto the sun. The way out of the phone and into your day. -->
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M5.5 21V11.5a6.5 6.5 0 0 1 13 0V21"/><path d="M3 21h18"/><circle cx="12" cy="14" r="2.4"/><path d="M8 18.2c1.3-.7 2.6-.7 4 0s2.7.7 4 0"/></symbol>
+  <!-- Spio: one leaf, many veins. Every area of life grows from the same stem. -->
+  <symbol id="i-spio" viewBox="0 0 24 24"><path d="M12 2.8c4.6 3 6.9 6.6 6.9 10.1 0 4.3-3 7.3-6.9 8.3-3.9-1-6.9-4-6.9-8.3 0-3.5 2.3-7.1 6.9-10.1z"/><path d="M12 6.5V21.2M12 10.6 9.2 8.6M12 10.6l2.8-2M12 14.2 8.6 11.9M12 14.2l3.4-2.3M12 17.7l-2.9-2M12 17.7l2.9-2"/></symbol>
+  <!-- Mio: water moving around a stone. Money flows; Mio shows the flow, never judges it. -->
+  <symbol id="i-mio" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.2"/><path d="M12 5.6v2.8"/><ellipse cx="12" cy="17" rx="8.5" ry="2.4"/><ellipse cx="12" cy="17" rx="4.2" ry="1.1" opacity=".6"/><path d="M12 11.6v1.6" opacity=".5"/></symbol>
+  <!-- Srio: the sun and its reflection in still water. A mirror, not a judge. -->
+  <symbol id="i-srio" viewBox="0 0 24 24"><path d="M3 13.5h18"/><path d="M7.4 13.5a4.6 4.6 0 0 1 9.2 0"/><path d="M8.6 16.2h6.8M10.2 18.6h3.6" opacity=".6"/><path d="M12 4.2V6M6.1 6.8l1.2 1.2M17.9 6.8l-1.2 1.2"/></symbol>
+  <!-- Lio: cupped hands holding a small light. The moments you choose to keep. -->
+  <symbol id="i-lio" viewBox="0 0 24 24"><path d="M3.8 12.5c0 4.4 3.7 7.7 8.2 7.7s8.2-3.3 8.2-7.7"/><path d="M3.8 12.5c1.6-.1 3.1.6 4 1.9M20.2 12.5c-1.6-.1-3.1.6-4 1.9"/><path d="M12 6.2c1.3 1.6 1.9 2.7 1.9 3.7a1.9 1.9 0 0 1-3.8 0c0-1 .6-2.1 1.9-3.7z"/><path d="M12 3v1.2M8.3 4.5l.7.9M15.7 4.5l-.7.9" opacity=".6"/></symbol>
+  <!-- Trio: a tree whose roots answer its branches. All of you, above and below, together. -->
+  <symbol id="i-trio" viewBox="0 0 24 24"><path d="M12 3.2c-3.2 0-5.4 2.2-5.4 4.8 0 2.5 2.4 4.1 5.4 4.1s5.4-1.6 5.4-4.1c0-2.6-2.2-4.8-5.4-4.8z"/><path d="M12 12.1V16M3.5 16h17"/><path d="M12 16v4.8M12 16.6l-3.3 3.6M12 16.6l3.3 3.6" opacity=".7"/></symbol>
+  <!-- modes -->
+  <symbol id="i-focus" viewBox="0 0 24 24"><path d="M12 3.5c2.6 3.3 4.4 5.6 4.4 8.6a4.4 4.4 0 0 1-8.8 0c0-1.8.8-3.2 1.9-4.6.4 1.3 1 2 1.9 2.4-.3-2.4.2-4.4.6-6.4z"/><path d="M5 20.5h14"/></symbol>
+  <symbol id="i-work" viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M6.5 19.5V9.5l5.5-4.5 5.5 4.5v10"/><path d="M10 19.5v-5h4v5"/></symbol>
+  <symbol id="i-sleep" viewBox="0 0 24 24"><path d="M17.6 12.4A6.6 6.6 0 1 1 10.4 4.6a5.2 5.2 0 0 0 7.2 7.8z"/><path d="M3.5 19.5h17" opacity=".7"/><path d="M7 22h10" opacity=".4"/></symbol>
+  <symbol id="i-weekend" viewBox="0 0 24 24"><path d="M2.5 18c3.2-3.3 6.3-3.3 9.5 0s6.3 3.3 9.5 0"/><path d="M7.5 9.2q1.8-1.8 3.6 0q1.8-1.8 3.6 0"/><path d="M13.6 5.6q1.2-1.2 2.4 0q1.2-1.2 2.4 0" opacity=".6"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="M12 13c-3.4 0-5.6-2.3-5.6-5.4 2.9 0 5.6 2 5.6 5.4zM12 13c3.4 0 5.6-2.3 5.6-5.4-2.9 0-5.6 2-5.6 5.4z"/><path d="M12 13c0-3.2.8-6 2.6-8.4"/><path d="M8.5 21h7"/></symbol>
+  <symbol id="i-calm" viewBox="0 0 24 24"><path d="M3 15c3-2.6 6-2.6 9 0s6 2.6 9 0"/><path d="M5 10c2.4-2 4.8-2 7 0s4.6 2 7 0" opacity=".5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 11.5c0-4 3.6-7 8-7s8 3 8 7-3.6 7-8 7c-1 0-2-.1-2.9-.4L5 19.5l1-3.4c-1.2-1.3-2-2.9-2-4.6z"/></symbol>
+  <symbol id="i-due" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12.5" rx="2.5"/><path d="M3.5 10.5h17M7 14.8h3.5"/></symbol>
+</svg>
+
+<div class="wrap">
+
+<!-- =================== 1 · CALM AFTERNOON =================== -->
+<div class="blk" id="b1">
+  <p class="label">The Valley · 1</p><p class="title">Calm afternoon</p>
+  <p class="why">Nothing needs you. Smoke rises from the cabin, the river carries the sun, the meadow is in flower. Your real life takes the room; the noise is one quiet line.</p>
+  <div class="phone">
+    <div class="hero"><svg class="sc" id="sc1" width="390" height="610" viewBox="0 0 390 610"></svg>
+      <div style="position:absolute;left:26px;top:30px;right:26px;color:#1C2E27">
+        <p class="cap" style="color:#3D5A52">Monday · 5 October</p>
+        <h1 class="p0 serif" style="font-size:54px;font-weight:300;letter-spacing:-.02em;line-height:1;margin-top:16px">All clear</h1>
+        <p class="p0" style="margin-top:12px;font-size:16px;font-weight:500;color:#2C3F38">Nothing needs you right now.</p>
+      </div>
+      <p class="p0" style="position:absolute;left:26px;bottom:34px;font-size:12px;font-weight:600;letter-spacing:.04em;color:#F3F0E6;display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#CFE7C6;box-shadow:0 0 0 4px rgba(207,231,198,.25)"></span>Watching quietly · seen a minute ago</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px;padding:6px 18px 8px;margin-top:-18px;position:relative">
+      <div class="card row"><div style="width:48px;height:48px;border-radius:50%;background:#F4E6D6;color:#8A5434;display:flex;align-items:center;justify-content:center"><svg class="ic"><use href="#i-gift"/></svg></div><div style="flex:1"><p class="p0 serif" style="font-size:20px">Amma's birthday</p><p class="p0" style="font-size:13px;color:#8A7F70;margin-top:2px">Tomorrow</p></div><button class="btn" style="background:#8A5434;color:#FFF8EF">Plan</button></div>
+      <div class="card">
+        <p class="cap" style="color:#58745C">Your life today</p>
+        <div style="display:flex;align-items:baseline;gap:12px;margin-top:12px"><p class="p0 serif" style="font-size:46px;font-weight:300;color:#25412F;line-height:1">1h 50m</p><p class="p0" style="font-size:13px;color:#5D665F;line-height:1.4">away from your phone<br>2:05 – 3:55 pm</p></div>
+        <div style="height:1px;background:#EEE7DA;margin:18px 0 16px"></div>
+        <p class="p0" style="font-size:15px;line-height:1.5">Sunday evening, two hours of your own. Keep it as a moment?</p>
+        <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" style="background:#25412F;color:#F5F1E9">Keep it</button><button class="btn ghost">Not now</button></div>
+      </div>
+      <div class="card" style="padding:18px 8px 16px"><p class="cap" style="color:#8B887C;padding-left:12px">Your worlds</p>
+        <div style="display:flex;margin-top:14px">
+          <a class="world" href="#"><span class="disc"><svg class="ic"><use href="#i-spio"/></svg></span><b>Spio</b><span>112 today</span></a>
+          <a class="world" href="#"><span class="disc"><svg class="ic"><use href="#i-mio"/></svg></span><b>Mio</b><span>1 due</span></a>
+          <a class="world" href="#"><span class="disc"><svg class="ic"><use href="#i-srio"/></svg></span><b>Srio</b><span>42 checks</span></a>
+          <a class="world" href="#"><span class="disc"><svg class="ic"><use href="#i-lio"/></svg></span><b>Lio</b><span>2 kept</span></a>
+          <a class="world" href="#"><span class="disc"><svg class="ic"><use href="#i-trio"/></svg></span><b>Trio</b><span>+3 leaves</span></a>
+        </div></div>
+      <div style="display:flex;gap:12px"><div class="card" style="flex:1;padding:16px"><p class="cap" style="color:#4A6C80">Tomorrow</p><p class="p0 serif" style="font-size:17px;margin-top:8px">Card payment</p></div><div class="card" style="flex:1;padding:16px"><p class="cap" style="color:#8A6440">Thu · 4:30 pm</p><p class="p0 serif" style="font-size:17px;margin-top:8px">Dentist</p></div></div>
+      <div style="display:flex;justify-content:space-between;padding:8px 10px 2px">
+        <a class="world" href="#"><span class="disc" style="background:transparent"><svg class="ic"><use href="#i-focus"/></svg></span><b>Focus</b></a>
+        <a class="world" href="#"><span class="disc" style="background:transparent"><svg class="ic"><use href="#i-work"/></svg></span><b>Work</b></a>
+        <a class="world" href="#"><span class="disc" style="background:transparent"><svg class="ic"><use href="#i-sleep"/></svg></span><b>Sleep</b></a>
+        <a class="world" href="#"><span class="disc" style="background:transparent"><svg class="ic"><use href="#i-weekend"/></svg></span><b>Weekend</b></a>
+      </div>
+      <div class="row" style="padding:14px 4px 4px;border-top:1px solid #E6DECF;margin-top:6px;color:#7B7A70;gap:12px"><svg class="ic" style="width:18px;height:18px"><use href="#i-calm"/></svg><p class="p0" style="flex:1;font-size:13px">54 held for you · 186 kept quiet</p><a href="#" style="font-size:13px;font-weight:600;color:#25412F;text-decoration:none">All seen</a></div>
+    </div>
+    <nav class="nav"><a class="on" href="#"><svg class="ic"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic"><use href="#i-spio"/></svg>Spio</a><a href="#"><svg class="ic"><use href="#i-srio"/></svg>Srio</a><a href="#"><svg class="ic"><use href="#i-lio"/></svg>Lio</a><a href="#"><svg class="ic"><use href="#i-trio"/></svg>Trio</a></nav>
+  </div>
+</div>
+
+<!-- =================== 2 · NEEDS YOU, SUNRISE =================== -->
+<div class="blk" id="b2">
+  <p class="label">The Valley · 2</p><p class="title">Something needs you</p>
+  <p class="why">Sunrise, morning mist still in the valley. Two things need you, and they come forward; the land stays calm behind them. Nothing flashes, nothing is red.</p>
+  <div class="phone">
+    <div class="hero" style="height:520px"><svg class="sc" id="sc2" width="390" height="520" viewBox="0 0 390 520"></svg>
+      <div style="position:absolute;left:26px;top:30px;right:26px;color:#3A2516">
+        <p class="cap" style="color:#7A4E2E">Tuesday · 6 October · 8:12 am</p>
+        <h1 class="p0 serif" style="font-size:54px;font-weight:300;letter-spacing:-.02em;line-height:1;margin-top:16px">2 need you</h1>
+        <p class="p0" style="margin-top:12px;font-size:16px;font-weight:500;color:#4A3424">Everything else can wait.</p>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px;padding:0 18px 8px;margin-top:-56px;position:relative">
+      <div class="card">
+        <div class="row"><div style="width:48px;height:48px;border-radius:50%;background:#E3EFE6;color:#2F6B4A;display:flex;align-items:center;justify-content:center"><svg class="ic"><use href="#i-chat"/></svg></div><div style="flex:1"><p class="p0 serif" style="font-size:20px">Mom</p><p class="p0" style="font-size:13px;color:#7B7A70;margin-top:2px">WhatsApp · 2 new messages · 8 min</p></div><span class="cap" style="font-size:10px;padding:6px 10px;border-radius:999px;background:#F6E7D6;color:#8A5434">Priority</span></div>
+        <div style="display:flex;gap:10px;margin-top:16px"><button class="btn" style="background:#25412F;color:#F5F1E9">Open chat</button><button class="btn ghost">Done</button></div>
+      </div>
+      <div class="card">
+        <div class="row"><div style="width:48px;height:48px;border-radius:50%;background:#E4ECF2;color:#3F5C75;display:flex;align-items:center;justify-content:center"><svg class="ic"><use href="#i-due"/></svg></div><div style="flex:1"><p class="p0 serif" style="font-size:20px">Card payment</p><p class="p0" style="font-size:13px;color:#7B7A70;margin-top:2px">Due today</p></div><span class="cap" style="font-size:10px;padding:6px 10px;border-radius:999px;background:#F6E7D6;color:#8A5434">Today</span></div>
+        <div style="display:flex;gap:10px;margin-top:16px"><button class="btn" style="background:#25412F;color:#F5F1E9">Pay in app</button><button class="btn ghost">Paid</button></div>
+      </div>
+      <div class="card row"><div style="width:48px;height:48px;border-radius:50%;background:#F4E6D6;color:#8A5434;display:flex;align-items:center;justify-content:center"><svg class="ic"><use href="#i-gift"/></svg></div><div style="flex:1"><p class="p0 serif" style="font-size:20px">Amma's birthday</p><p class="p0" style="font-size:13px;color:#8A7F70;margin-top:2px">Today</p></div><button class="btn" style="background:#8A5434;color:#FFF8EF">Call</button></div>
+      <div class="card" style="padding:16px 20px"><p class="cap" style="color:#58745C">Last night</p><p class="p0" style="font-size:15px;margin-top:8px">Your phone rested <span class="serif" style="font-size:18px">11:40 pm – 6:50 am</span></p></div>
+      <div class="row" style="padding:14px 4px 4px;border-top:1px solid #E6DECF;color:#7B7A70;gap:12px"><svg class="ic" style="width:18px;height:18px"><use href="#i-calm"/></svg><p class="p0" style="flex:1;font-size:13px">26 held for you · 41 kept quiet overnight</p><a href="#" style="font-size:13px;font-weight:600;color:#25412F;text-decoration:none">All seen</a></div>
+    </div>
+    <nav class="nav"><a class="on" href="#"><svg class="ic"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic"><use href="#i-spio"/></svg>Spio</a><a href="#"><svg class="ic"><use href="#i-srio"/></svg>Srio</a><a href="#"><svg class="ic"><use href="#i-lio"/></svg>Lio</a><a href="#"><svg class="ic"><use href="#i-trio"/></svg>Trio</a></nav>
+  </div>
+</div>
+
+<!-- =================== 3 · NIGHT, SLEEP ON =================== -->
+<div class="blk" id="b3">
+  <p class="label">The Valley · 3</p><p class="title">Night, Sleep on</p>
+  <p class="why">The same valley under the moon. The cabin window glows, fireflies drift by the tree, the moon lays a path on the river. Only your priority people and safety alerts can reach you.</p>
+  <div class="phone" style="background:#0C1517">
+    <div class="hero"><svg class="sc" id="sc3" width="390" height="610" viewBox="0 0 390 610"></svg>
+      <div style="position:absolute;left:26px;top:30px;right:26px;color:#EDE6D8">
+        <div class="row" style="justify-content:space-between"><p class="cap" style="color:#93A6A6">Monday · 11:40 pm</p><span class="cap" style="font-size:10px;padding:7px 12px;border-radius:999px;background:rgba(160,200,195,.14);color:#BFE0DA;display:flex;gap:6px;align-items:center"><svg class="ic" style="width:14px;height:14px"><use href="#i-sleep"/></svg>Sleep</span></div>
+        <h1 class="p0 serif" style="font-size:54px;font-weight:300;letter-spacing:-.02em;line-height:1;margin-top:150px">Sleep is on</h1>
+        <p class="p0" style="margin-top:12px;font-size:15px;font-weight:500;color:#C3CFCC;line-height:1.5;max-width:270px">Only your priority people and safety alerts can reach you until 7:00 am.</p>
+      </div>
+      <p class="p0" style="position:absolute;left:26px;bottom:34px;font-size:12px;font-weight:600;letter-spacing:.04em;color:#BFE0DA">23 waiting for the morning</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px;padding:6px 18px 8px;margin-top:-18px;position:relative">
+      <div class="card" style="background:#14232A;border-color:rgba(255,255,255,.04);color:#E7E0D3"><p class="cap" style="color:#8FA2A1">Tomorrow</p>
+        <div class="row" style="margin-top:12px"><svg class="ic" style="color:#9DB8D0"><use href="#i-due"/></svg><span class="serif" style="font-size:18px">Card payment due</span></div>
+        <div class="row" style="margin-top:10px"><svg class="ic" style="color:#E3B08A"><use href="#i-gift"/></svg><span class="serif" style="font-size:18px">Amma's birthday</span></div>
+      </div>
+      <div class="card" style="background:#14232A;border-color:rgba(255,255,255,.04);color:#E7E0D3"><p class="cap" style="color:#A9C79A">Today, lived</p><p class="p0" style="font-size:15px;margin-top:10px;line-height:1.55"><span class="serif" style="font-size:24px">3h 05m</span> away from your phone, and one moment kept: an evening walk.</p></div>
+      <button class="btn" style="height:52px;background:rgba(160,200,195,.12);color:#E7E0D3;font-size:15px">End Sleep</button>
+      <div class="row" style="padding:14px 4px 4px;border-top:1px solid rgba(255,255,255,.06);color:#7F908F;gap:12px"><svg class="ic" style="width:18px;height:18px"><use href="#i-calm"/></svg><p class="p0" style="flex:1;font-size:13px">23 held for the morning · 64 kept quiet</p></div>
+    </div>
+    <nav class="nav" style="background:#0C1517"><a class="on" href="#" style="color:#BFE0DA"><svg class="ic"><use href="#i-home"/></svg>Home</a><a href="#" style="color:#5F7272"><svg class="ic"><use href="#i-spio"/></svg>Spio</a><a href="#" style="color:#5F7272"><svg class="ic"><use href="#i-srio"/></svg>Srio</a><a href="#" style="color:#5F7272"><svg class="ic"><use href="#i-lio"/></svg>Lio</a><a href="#" style="color:#5F7272"><svg class="ic"><use href="#i-trio"/></svg>Trio</a></nav>
+  </div>
+</div>
+
+<!-- =================== ICONS =================== -->
+<div class="sheet" id="icons">
+  <p class="label">Riyo icons</p>
+  <h2 class="p0 serif" style="font-size:40px;font-weight:300;margin-top:10px">Signs that mean something</h2>
+  <p class="p0" style="font-size:15px;line-height:1.6;color:#55605A;margin-top:12px;max-width:640px">Each world's sign is the idea of the page, drawn from nature, and each carries Riyo's philosophy: less noise, more life; a mirror, not a judge; your life, not your phone. One line, round ends, no fills.</p>
+  <div class="grid">
+    <div class="cell"><div class="big"><svg><use href="#i-home"/></svg></div><h3>Home<span>the open door</span></h3><p>A doorway open onto the sun. Home isn't a feed; it's the way out of your phone and into your day.</p></div>
+    <div class="cell"><div class="big"><svg><use href="#i-spio"/></svg></div><h3>Spio<span>one leaf</span></h3><p>Many veins, one stem. Work, family, money, travel: every area of your life grows from the same life.</p></div>
+    <div class="cell"><div class="big"><svg><use href="#i-mio"/></svg></div><h3>Mio<span>a coin into still water</span></h3><p>Money moves, and the ripples settle. Mio shows what moved, calmly; it never scores or judges your spending.</p></div>
+    <div class="cell"><div class="big"><svg><use href="#i-srio"/></svg></div><h3>Srio<span>the still reflection</span></h3><p>The sun and its reflection in still water. Srio is a mirror of your attention, not a judge of it.</p></div>
+    <div class="cell"><div class="big"><svg><use href="#i-lio"/></svg></div><h3>Lio<span>cupped hands, a small light</span></h3><p>Real-life moments are held, not captured. Lio keeps only what you choose to keep.</p></div>
+    <div class="cell"><div class="big"><svg><use href="#i-trio"/></svg></div><h3>Trio<span>roots answer branches</span></h3><p>What grows above the ground and what holds below. Trio is all of you, together, over time.</p></div>
+  </div>
+  <div class="minis">
+    <div><svg><use href="#i-focus"/></svg>Focus</div>
+    <div><svg><use href="#i-work"/></svg>Work</div>
+    <div><svg><use href="#i-sleep"/></svg>Sleep</div>
+    <div><svg><use href="#i-weekend"/></svg>Weekend</div>
+    <div><svg><use href="#i-gift"/></svg>A moment</div>
+    <div><svg><use href="#i-calm"/></svg>Held</div>
+    <div><svg><use href="#i-chat"/></svg>Message</div>
+    <div><svg><use href="#i-due"/></svg>Due</div>
+  </div>
+</div>
+
+</div>
+
+<script>
+(function(){
+var NS='http://www.w3.org/2000/svg';
+function scene(svgId,H,P){
+  var sv=document.getElementById(svgId),seed=P.seed||11,uid=svgId;
+  function rnd(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646}
+  function el(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);(p||sv).appendChild(e);return e}
+  var defs=el('defs',{});
+  function lg(id,stops){var g=el('linearGradient',{id:uid+id,x1:0,y1:0,x2:0,y2:1},defs);stops.forEach(function(s){el('stop',{offset:s[0],'stop-color':s[1],'stop-opacity':s[2]==null?1:s[2]},g)});return 'url(#'+uid+id+')'}
+  function rg(id,cx,cy,r,stops){var g=el('radialGradient',{id:uid+id,cx:cx,cy:cy,r:r,gradientUnits:'userSpaceOnUse'},defs);stops.forEach(function(s){el('stop',{offset:s[0],'stop-color':s[1],'stop-opacity':s[2]==null?1:s[2]},g)});return 'url(#'+uid+id+')'}
+  function filt(id,fn){var f=el('filter',{id:uid+id,x:'-40%',y:'-200%',width:'180%',height:'500%'},defs);fn(f);return 'url(#'+uid+id+')'}
+  var cloudF=filt('c',function(f){el('feTurbulence',{type:'fractalNoise',baseFrequency:'.012 .045',numOctaves:3,seed:4,result:'n'},f);el('feDisplacementMap',{in:'SourceGraphic',in2:'n',scale:28},f);el('feGaussianBlur',{stdDeviation:5},f)});
+  var mistF=filt('m',function(f){el('feGaussianBlur',{stdDeviation:10},f)});
+  var softF=filt('s',function(f){el('feGaussianBlur',{stdDeviation:.6},f)});
+  var glowF=filt('g',function(f){el('feGaussianBlur',{stdDeviation:3},f)});
+  var leafF=filt('l',function(f){el('feTurbulence',{type:'fractalNoise',baseFrequency:.9,numOctaves:1,seed:9,result:'n'},f);el('feDisplacementMap',{in:'SourceGraphic',in2:'n',scale:3},f)});
+  var gr=el('filter',{id:uid+'gr',x:0,y:0,width:'100%',height:'100%'},defs);el('feTurbulence',{type:'fractalNoise',baseFrequency:.85,numOctaves:2,seed:3,stitchTiles:'stitch'},gr);el('feColorMatrix',{type:'matrix',values:'0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .22  0 0 0 '+(P.grain||.08)+' 0'},gr);
+
+  var s=H/610; // vertical scale so shorter heroes keep the composition
+  function Y(y){return y*s}
+  el('rect',{width:390,height:H,fill:lg('sky',P.sky)});
+  // stars
+  if(P.stars){for(var i=0;i<70;i++){var sy=rnd()*Y(330);el('circle',{cx:rnd()*390,cy:sy,r:(rnd()*.9+.3).toFixed(2),fill:'#FFF7E6','class':'star',style:'animation-duration:'+(2+rnd()*4)+'s;animation-delay:'+(-rnd()*4)+'s',opacity:.8})}
+    el('path',{d:'M-20 '+Y(40)+' C120 '+Y(120)+' 260 '+Y(160)+' 420 '+Y(280),stroke:'#C9D4E8','stroke-width':60,opacity:.05,fill:'none',filter:mistF})}
+  // the light: sun or moon
+  var L=P.light,lx=L.x,ly=Y(L.y);
+  el('circle',{cx:lx,cy:ly,r:L.bloom,fill:rg('bl',lx,ly,L.bloom,[[0,L.bloomC,L.bloomA],[.3,L.bloomC,L.bloomA*.45],[1,L.bloomC,0]]),'class':'bloom'});
+  if(L.rays){var rays=el('g',{'class':'rays',style:'transform-origin:'+lx+'px '+ly+'px',opacity:L.rays});for(var r=0;r<16;r++){var a=r/16*Math.PI*2,a2=a+.045;el('path',{d:'M'+lx+' '+ly+' L'+(lx+Math.cos(a)*460)+' '+(ly+Math.sin(a)*460)+' L'+(lx+Math.cos(a2)*460)+' '+(ly+Math.sin(a2)*460)+'Z',fill:L.rayC},rays)}}
+  if(P.moon){el('circle',{cx:lx,cy:ly,r:L.r,fill:rg('mo',lx-6,ly-6,L.r*1.2,[[0,'#FBF6EA'],[.7,'#E9E2D2'],[1,'#CFC8B8']])});el('circle',{cx:lx+8,cy:ly-4,r:L.r*.18,fill:'#D8D0BF',opacity:.6});el('circle',{cx:lx-7,cy:ly+7,r:L.r*.12,fill:'#D8D0BF',opacity:.5})}
+  else el('circle',{cx:lx,cy:ly,r:L.r,fill:rg('su',lx-4,ly-5,L.r,[[0,'#FFFDF4'],[.55,L.core1],[1,L.core2]])});
+  // clouds
+  P.clouds.forEach(function(c,ci){var g=el('g',{'class':'cloud',style:'animation-duration:'+c[4]+'s;animation-delay:'+c[5]+'s'});var gg=el('g',{filter:cloudF,opacity:c[3]},g);for(var k=0;k<6;k++)el('ellipse',{cx:c[0]+k*c[2]/6+rnd()*10,cy:Y(c[1])+(rnd()-.5)*8,rx:c[2]/4,ry:6+rnd()*6,fill:P.cloudC},gg)});
+  // birds
+  if(P.birds){var b=el('g',{'class':'birds',style:'animation-delay:-12s'});[[60,Y(250),1],[78,Y(242),.8],[94,Y(254),.7]].forEach(function(p,i){el('path',{d:'M'+p[0]+' '+p[1]+' q4 -4 8 0 q4 -4 8 0','class':'wing',stroke:P.birdC,'stroke-width':1.2*p[2],fill:'none','stroke-linecap':'round',style:'animation-delay:'+(-i*.3)+'s'},b)})}
+  // ridges, with light catching the sun-side edges
+  function ry(x,base,amp,ph){return Y(base+amp*(.55*Math.sin(x/61+ph)+.3*Math.sin(x/27+2.1*ph)+.15*Math.sin(x/9+3.7*ph)))}
+  function ridge(base,amp,ph,fill,rim,step){var d='M-10 '+H+' L-10 '+ry(-10,base,amp,ph),e='M-10 '+ry(-10,base,amp,ph);for(var x=-10;x<=400;x+=step||5){var y=ry(x,base,amp,ph)+(rnd()-.5)*1.6;d+=' L'+x+' '+y.toFixed(1);e+=' L'+x+' '+y.toFixed(1)}el('path',{d:d+' L400 '+H+'Z',fill:fill});if(rim)el('path',{d:e,stroke:rim[0],'stroke-width':rim[1],fill:'none',opacity:rim[2],filter:softF})}
+  var R=P.ridges;
+  ridge(336,36,1.3,lg('r1',R[0]),P.rim?[P.rim,1.6,.55]:null);
+  el('rect',{x:-40,y:Y(350),width:470,height:Y(30),fill:P.mistC,opacity:P.mistA,filter:mistF,'class':'mist'});
+  ridge(368,26,2.4,lg('r2',R[1]),P.rim?[P.rim,1.4,.4]:null);
+  ridge(398,16,3.1,lg('r3',R[2]),null,4);
+  for(var x=-6;x<400;x+=3+rnd()*4){var y=ry(x,398,16,3.1),h=(6+rnd()*11)*s,w=2.4+rnd()*2.6;el('path',{d:'M'+x+' '+(y+2)+' L'+(x+w)+' '+(y-h)+' L'+(x+2*w)+' '+(y+2)+'Z',fill:rnd()>.5?P.pine[0]:P.pine[1],opacity:.92})}
+  el('rect',{x:-40,y:Y(402),width:470,height:Y(26),fill:P.mistC,opacity:P.mistA*.85,filter:mistF,'class':'mist',style:'animation-duration:30s;animation-delay:-9s'});
+  ridge(446,12,4.2,lg('r4',R[3]));
+  // wildflowers on the meadow
+  if(P.flowers)for(var fl=0;fl<60;fl++){var fx=rnd()*390,fy=ry(fx,446,12,4.2)+4+rnd()*Y(60);if(fx>180&&fx<290&&fy<Y(520))continue;el('circle',{cx:fx,cy:fy,r:.8+rnd()*1.1,fill:P.flowers[Math.floor(rnd()*P.flowers.length)],opacity:.9})}
+  // cabin by the tree: smoke by day, a warm window by night
+  var cx=252,cy=ry(252,446,12,4.2)+Y(4);
+  el('path',{d:'M'+(cx-12)+' '+cy+' v-11 h24 v11z',fill:P.cabin[0]});
+  el('path',{d:'M'+(cx-15)+' '+(cy-10)+' l15 -10 l15 10z',fill:P.cabin[1]});
+  el('rect',{x:cx+6,y:cy-22,width:3,height:7,fill:P.cabin[1]});
+  if(P.night){el('rect',{x:cx-5,y:cy-8,width:5,height:5,fill:'#FFD58C','class':'win'});el('circle',{cx:cx-2.5,cy:cy-5.5,r:9,fill:'#FFC870',opacity:.35,filter:glowF,'class':'win'})}
+  else{el('rect',{x:cx-5,y:cy-8,width:5,height:5,fill:'#6B5B48'});for(var sm=0;sm<3;sm++)el('circle',{cx:cx+7.5,cy:cy-24,r:3,fill:'#F4EFE6',opacity:.5,filter:glowF,'class':'smoke',style:'animation-delay:'+(-sm*2)+'s'})}
+  // river: sky in the water, the light reflected, glints
+  var rv='M206 '+Y(446)+' C214 '+Y(470)+' 190 '+Y(488)+' 170 '+Y(508)+' C140 '+Y(538)+' 90 '+Y(560)+' -10 '+Y(576)+' L-10 '+H+' L170 '+H+' C230 '+Y(580)+' 268 '+Y(548)+' 274 '+Y(512)+' C280 '+Y(484)+' 246 '+Y(470)+' 236 '+Y(446)+'Z';
+  el('path',{d:rv,fill:lg('rv',P.river)});
+  el('ellipse',{cx:L.x>220?232:206,cy:Y(500),rx:14,ry:Y(44),fill:P.reflect,filter:mistF,'class':'bloom'},el('g',{opacity:(P.reflectA||.45)}));
+  el('path',{d:'M206 '+Y(446)+' C214 '+Y(470)+' 190 '+Y(488)+' 170 '+Y(508)+' C140 '+Y(538)+' 90 '+Y(560)+' -10 '+Y(576),stroke:P.bank,'stroke-width':2.5,fill:'none',opacity:.6,filter:softF});
+  el('path',{d:'M236 '+Y(446)+' C246 '+Y(470)+' 280 '+Y(484)+' 274 '+Y(512)+' C268 '+Y(548)+' 230 '+Y(580)+' 170 '+H,stroke:P.bank,'stroke-width':2.5,fill:'none',opacity:.6,filter:softF});
+  for(var g=0;g<16;g++){var t=rnd(),yy=452+t*128,gx=(yy<510?219:219-(yy-510)*1.9)+(rnd()-.5)*(yy<510?14:26),gy=Y(yy);el('ellipse',{cx:gx,cy:gy,rx:3+rnd()*7,ry:.8,fill:P.glint,'class':'glint',style:'animation-duration:'+(3+rnd()*4)+'s;animation-delay:'+(-rnd()*6)+'s'})}
+  // the tree
+  var tr=el('g',{'class':'tree'}),tb=ry(304,446,12,4.2)+Y(24);
+  el('path',{d:'M300 '+tb+' C301 '+(tb-15)+' 299 '+(tb-26)+' 303 '+(tb-44)+' L306 '+(tb-44)+' C304 '+(tb-26)+' 307 '+(tb-14)+' 308 '+tb+'Z',fill:P.trunk},tr);
+  el('path',{d:'M303 '+(tb-24)+' C296 '+(tb-32)+' 290 '+(tb-36)+' 284 '+(tb-40)+' M303 '+(tb-32)+' C310 '+(tb-40)+' 316 '+(tb-44)+' 322 '+(tb-46),stroke:P.trunk,'stroke-width':3,fill:'none','stroke-linecap':'round'},tr);
+  var ccy=tb-66;for(var k=0;k<80;k++){var an=rnd()*Math.PI*2,rad=Math.sqrt(rnd())*34,lx2=304+Math.cos(an)*rad*1.15,ly2=ccy+Math.sin(an)*rad*.8,side=(lx2-304)*P.lightSide-(ly2-ccy);var ci=Math.max(0,Math.min(5,Math.round(2+side/18+rnd()*1.4)));el('circle',{cx:lx2.toFixed(1),cy:ly2.toFixed(1),r:(5+rnd()*8).toFixed(1),fill:P.leaves[ci],opacity:.93,filter:leafF},tr)}
+  el('ellipse',{cx:306,cy:tb+2,rx:22,ry:3,fill:'#2E3E28',opacity:.35});
+  if(P.fireflies)for(var ff=0;ff<9;ff++){el('circle',{cx:270+rnd()*80,cy:ccy-20+rnd()*90,r:1.6,fill:'#F7E59A','class':'ffly',filter:glowF,style:'animation-duration:'+(4+rnd()*4)+'s;animation-delay:'+(-rnd()*6)+'s'});}
+  // near bank, grass, and a few wild stems in the corner
+  ridge(560,10,5.3,lg('r5',P.near),null,6);
+  for(var gx2=-4;gx2<400;gx2+=2+rnd()*3){var by=ry(gx2,560,10,5.3)+4,hh=(8+rnd()*16)*s;el('path',{d:'M'+gx2+' '+(by+6)+' Q'+(gx2+1+rnd()*3)+' '+(by-hh*.5)+' '+(gx2+(rnd()-.3)*6)+' '+(by-hh),stroke:rnd()>.5?P.grass[0]:P.grass[1],'stroke-width':1.1,fill:'none','stroke-linecap':'round','class':'blade',style:'animation-duration:'+(3+rnd()*3)+'s;animation-delay:'+(-rnd()*4)+'s'})}
+  if(P.stems)[[350,40],[362,54],[372,34],[340,30]].forEach(function(st,i){var bx=st[0],by2=H-Y(30);var g=el('g',{'class':'blade',style:'animation-duration:'+(5+i)+'s'});el('path',{d:'M'+bx+' '+by2+' Q'+(bx-4)+' '+(by2-st[1]*.6)+' '+(bx+2)+' '+(by2-st[1]),stroke:P.grass[0],'stroke-width':1.2,fill:'none'},g);el('circle',{cx:bx+2,cy:by2-st[1],r:2.4,fill:P.stems[i%P.stems.length]},g)});
+  // grade: warm light, vignette, grain, headline shade
+  el('rect',{width:390,height:H,fill:rg('wl',lx,ly,440,[[0,P.lightC,P.lightA],[1,P.lightC,0]])});
+  el('rect',{width:390,height:H,fill:rg('vg',195,H*.45,420,[[.55,'#000',0],[1,'#0B140F',P.vignette]])});
+  el('rect',{width:390,height:H,filter:'url(#'+uid+'gr)'});
+  el('rect',{width:390,height:Y(190),fill:lg('ts',[[0,P.topShade,P.topA],[1,P.topShade,0]])});
+}
+
+/* afternoon */
+scene('sc1',610,{seed:11,sky:[[0,'#78AFBB'],[.3,'#B3D3D1'],[.52,'#EAE3CE'],[.68,'#F3DDBC']],
+  light:{x:300,y:150,r:30,bloom:240,bloomC:'#FFE2B3',bloomA:.75,rays:.16,rayC:'#FFF3DA',core1:'#FFE6B8',core2:'#F9C886'},
+  clouds:[[-40,214,170,.7,120,-40],[60,252,130,.5,150,-100],[120,184,110,.45,180,-20]],cloudC:'#FFFDF8',birds:1,birdC:'#3E4D48',
+  ridges:[[[0,'#9AADBA'],[.3,'#B7C5C8'],[1,'#D9DED4']],[[0,'#7C978E'],[.3,'#9BB0A2'],[1,'#C9D1C0']],[[0,'#4F6C57'],[.35,'#6C8968'],[1,'#A4B594']],[[0,'#7E9A60'],[.4,'#99B178'],[1,'#BAC48E']]],
+  rim:'#FFF0CF',pine:['#43604B','#526F56'],mistC:'#F6EFE2',mistA:.65,flowers:['#F2E3A0','#F7F2E6','#E6B3A3','#C9B6DC'],
+  cabin:['#E8DCC6','#7D5A43'],river:[[0,'#DCE7E0'],[.35,'#9DC4C6'],[1,'#4C8A9A']],reflect:'#FFE7BC',bank:'#E7DFC6',glint:'#FFFDF5',
+  trunk:'#4E3E2E',leaves:['#4B6743','#5A784E','#6B8959','#7D9A66','#93AF77','#AAC28A'],lightSide:.6,
+  near:[[0,'#6E8B50'],[.5,'#5C7844'],[1,'#4B663A']],grass:['#486335','#6E8B50'],stems:['#F3E6A6','#E9B8A6','#F7F2E6'],
+  lightC:'#FFE3B5',lightA:.22,vignette:.3,topShade:'#6AA2B0',topA:.35});
+
+/* sunrise: sun low behind the far ridge, thick morning mist */
+scene('sc2',520,{seed:5,sky:[[0,'#E9B98C'],[.3,'#F2CFA6'],[.55,'#F5E2C6'],[.72,'#EDE4D1']],
+  light:{x:150,y:322,r:26,bloom:260,bloomC:'#FFD39A',bloomA:.9,rays:.12,rayC:'#FFEBCB',core1:'#FFE0A6',core2:'#F7B56A'},
+  clouds:[[-60,180,190,.55,140,-30],[80,224,140,.45,170,-80]],cloudC:'#FFF3E4',birds:1,birdC:'#5A3F2E',
+  ridges:[[[0,'#C7A99A'],[.3,'#D6BDAB'],[1,'#E8D6C2']],[[0,'#A99B8C'],[.3,'#BCAF9C'],[1,'#D8CDB8']],[[0,'#5E6B55'],[.35,'#77856A'],[1,'#ABB496']],[[0,'#8E9C6A'],[.4,'#A6B07F'],[1,'#C2C394']]],
+  rim:'#FFE0B0',pine:['#4F5D48','#5D6C53'],mistC:'#FBEEDD',mistA:.85,flowers:['#F4E2A6','#F8F0E2','#E9B3A0'],
+  cabin:['#EADCC4','#7A5540'],river:[[0,'#F4DEC2'],[.35,'#D7C3AE'],[1,'#6D8E94']],reflect:'#FFD9A0',bank:'#EDDCC0',glint:'#FFF4DE',
+  trunk:'#4A3828',leaves:['#4F6143','#5E714E','#6F8259','#839566','#9AAA77','#B3BE8A'],lightSide:-.6,
+  near:[[0,'#7A8650'],[.5,'#667345'],[1,'#525E39']],grass:['#4E5A34','#79864F'],stems:['#F4E2A6','#F2C9B4'],
+  lightC:'#FFD7A0',lightA:.3,vignette:.26,topShade:'#E2AE80',topA:.3});
+
+/* night: moon, stars, a lit window, fireflies */
+scene('sc3',610,{seed:23,night:1,moon:1,stars:1,grain:.1,sky:[[0,'#050A12'],[.4,'#0D1B28'],[.62,'#18303A'],[.75,'#1D3A3E']],
+  light:{x:300,y:150,r:24,bloom:200,bloomC:'#DDE6F0',bloomA:.22,rays:0,core1:'#fff',core2:'#fff'},
+  clouds:[[-40,230,170,.12,160,-40],[100,200,120,.08,200,-120]],cloudC:'#C9D3E0',
+  ridges:[[[0,'#1E2C3A'],[.3,'#22323C'],[1,'#2A3A40']],[[0,'#17262C'],[.3,'#1C2D30'],[1,'#233434']],[[0,'#0F1D1C'],[.35,'#142422'],[1,'#1B2D28']],[[0,'#1A2D24'],[.4,'#1F3329'],[1,'#253829']]],
+  pine:['#0B1715','#101E1B'],reflectA:.16,mistC:'#7F95A6',mistA:.18,
+  cabin:['#2B2A26','#1A1814'],river:[[0,'#2C4250'],[.35,'#203A47'],[1,'#13283A']],reflect:'#E9EEF2',bank:'#2E3A38',glint:'#E8EEF2',
+  trunk:'#14110D',leaves:['#10221E','#142A24','#18312A','#1D3A30','#234436','#2A4E3D'],lightSide:.6,fireflies:1,
+  near:[[0,'#13241B'],[.5,'#0F1E16'],[1,'#0B1711']],grass:['#0E1C14','#1A2E21'],
+  lightC:'#C9D8E8',lightA:.08,vignette:.45,topShade:'#050A12',topA:.3});
+})();
+var n=location.hash.slice(1);if(n){['b1','b2','b3','icons'].forEach(function(id){document.getElementById(id).style.display=(id===n?'':'none')})}
+</script>
+</body>
+</html>

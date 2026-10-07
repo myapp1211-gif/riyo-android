@@ -106,7 +106,7 @@ private val topLevel = listOf(
     com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Fio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
     com.riyo.app.ui.design.RiyoNavItem(Routes.LIO, "Lio", com.riyo.app.ui.design.RiyoGlyphs.Lio),
     com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.MIO, "Mio", com.riyo.app.ui.design.RiyoGlyphs.Money),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.MIO, "Mio", com.riyo.app.ui.design.RiyoGlyphs.Mio),
     com.riyo.app.ui.design.RiyoNavItem(Routes.RIO, "Rio", com.riyo.app.ui.design.RiyoGlyphs.Personal),
     com.riyo.app.ui.design.RiyoNavItem(Routes.TRIO, "Tio", com.riyo.app.ui.design.RiyoGlyphs.Tree),
 )

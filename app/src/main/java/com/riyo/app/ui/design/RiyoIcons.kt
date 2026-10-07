@@ -40,7 +40,7 @@ import com.riyo.app.ui.theme.RiyoTheme
  *  - glyph.vector       a duotone ImageVector for Material's Icon() (inline 18–20dp), tinted by context.
  */
 
-enum class Role { BASE, SHADE, HIGHLIGHT, DETAIL, BASE_STROKE, DETAIL_STROKE, LINE, DOT }
+enum class Role { BASE, SHADE, HIGHLIGHT, DETAIL, BASE_STROKE, DETAIL_STROKE, LINE, DOT, FAINT_LINE }
 
 class Layer(val role: Role, val d: String, val width: Float = 1.8f)
 
@@ -58,6 +58,8 @@ class RiyoGlyph(val name: String, val layers: List<Layer>) {
                 Role.BASE_STROKE -> b.addPath(nodes, stroke = SolidColor(Color.Black), strokeAlpha = 0.45f, strokeLineWidth = l.width,
                     strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
                 Role.DETAIL_STROKE, Role.LINE -> b.addPath(nodes, stroke = SolidColor(Color.Black), strokeLineWidth = l.width,
+                    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+                Role.FAINT_LINE -> b.addPath(nodes, stroke = SolidColor(Color.Black), strokeAlpha = 0.6f, strokeLineWidth = l.width,
                     strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
             }
         }
@@ -78,12 +80,18 @@ private fun DK(d: String, w: Float = 1.8f) = Layer(Role.DETAIL_STROKE, d, w)
 private fun L(d: String, w: Float = 1.9f) = Layer(Role.LINE, d, w)
 private fun DOT(d: String) = Layer(Role.DOT, d)
 
+// Gate 8: the approved world signs (docs/design/home-valley/icons.png, "Signs that mean something", 6 Oct 2026).
+// One line, round ends, no fills; parts drawn at 50–70% opacity in the reference are FAINT_LINE.
+private const val SIGN = 1.5f
+private fun W(d: String) = Layer(Role.LINE, d, SIGN)
+private fun F(d: String) = Layer(Role.FAINT_LINE, d, SIGN)
+private fun ellipse(cx: Float, cy: Float, rx: Float, ry: Float) = "M${cx - rx} ${cy}A$rx $ry 0 1 0 ${cx + rx} ${cy}A$rx $ry 0 1 0 ${cx - rx} ${cy}Z"
+
 private const val PEBBLE = "M12 3C17.3 3 21 6.7 21 12S17.3 21 12 21 3 17.3 3 12 6.7 3 12 3Z"
 private const val PEBBLE_TOP = "M3.4 10C4.3 5.9 7.7 3 12 3S19.7 5.9 20.6 10Z"
 private const val SQUARE = "M7.5 3.5H16.5C18.7 3.5 20.5 5.3 20.5 7.5V16.5C20.5 18.7 18.7 20.5 16.5 20.5H7.5C5.3 20.5 3.5 18.7 3.5 16.5V7.5C3.5 5.3 5.3 3.5 7.5 3.5Z"
 private const val SQUARE_TOP = "M7.5 3.5H16.5C18.7 3.5 20.5 5.3 20.5 7.5V10.5H3.5V7.5C3.5 5.3 5.3 3.5 7.5 3.5Z"
 private const val ARCH = "M12 3C16.4 3 20 6.7 20 11.3V17C20 19.2 18.2 21 16 21H8C5.8 21 4 19.2 4 17V11.3C4 6.7 7.6 3 12 3Z"
-private const val ARCH_WAVE = "M4 15.6C6.6 13.9 9.3 14 12 15.4C14.7 16.8 17.4 16.8 20 15.2V17C20 19.2 18.2 21 16 21H8C5.8 21 4 19.2 4 17Z"
 private const val PERSON_HEAD = "M12 4.3A3.2 3.2 0 1 0 12 10.7A3.2 3.2 0 1 0 12 4.3Z"
 private const val PERSON_BODY = "M12 12C16.2 12 19 15 19 18.3C19 19.2 18.2 20 17.3 20H6.7C5.8 20 5 19.2 5 18.3C5 15 7.8 12 12 12Z"
 private const val BELL = "M12 3.5C15.3 3.5 18 6.2 18 9.5V13.5L19.5 16.2C19.9 16.9 19.4 17.8 18.6 17.8H5.4C4.6 17.8 4.1 16.9 4.5 16.2L6 13.5V9.5C6 6.2 8.7 3.5 12 3.5Z"
@@ -93,24 +101,26 @@ private const val EYE = "M2.8 12C4.8 8.2 8.2 6 12 6S19.2 8.2 21.2 12C19.2 15.8 1
 /** Every glyph Riyo draws. Names describe meaning, not shape. */
 object RiyoGlyphs {
     // ---- navigation
-    val Home = g("home", B(ARCH), S(ARCH_WAVE), H("M4 11.3C4 6.7 7.6 3 12 3S20 6.7 20 11.3Z"), D(circle(12f, 9.6f, 2.3f)))
+    // Gate 8: the approved world signs (meaning, not category). The code names stay; the user sees Dio, Fio, Tio.
+    /** Home, the open door: a doorway open onto the sun. Home isn't a feed; it's the way out of your phone and into your day. */
+    val Home = g("home", W("M5.5 21V11.5a6.5 6.5 0 0 1 13 0V21"), W("M3 21h18"), W(circle(12f, 14f, 2.4f)), W("M8 18.2c1.3-.7 2.6-.7 4 0s2.7.7 4 0"))
+    /** Dio, one leaf: many veins, one stem. Every area of your life grows from the same life. */
     val Spaces = g("spaces",
-        B("M4 7C4 5.3 5.3 4 7 4H8.5C10.2 4 11.5 5.3 11.5 7V8.5C11.5 10.2 10.2 11.5 8.5 11.5H7C5.3 11.5 4 10.2 4 8.5Z"),
-        B("M4 15.5C4 13.8 5.3 12.5 7 12.5H8.5C10.2 12.5 11.5 13.8 11.5 15.5V17C11.5 18.7 10.2 20 8.5 20H7C5.3 20 4 18.7 4 17Z"),
-        S("M12.5 15.5C12.5 13.8 13.8 12.5 15.5 12.5H17C18.7 12.5 20 13.8 20 15.5V17C20 18.7 18.7 20 17 20H15.5C13.8 20 12.5 18.7 12.5 17Z"),
-        D(circle(16.25f, 7.75f, 3.75f)),
-        H("M4 7C4 5.3 5.3 4 7 4H8.5C10.2 4 11.5 5.3 11.5 7V7.6H4Z"))
-    val Srio = g("srio", B(PEBBLE), H(PEBBLE_TOP), DK("M6.5 13.2C7.8 13.2 8.4 9 10 9S11.9 15.4 13.4 15.4 15.3 11 17.5 11"))
+        W("M12 2.8c4.6 3 6.9 6.6 6.9 10.1 0 4.3-3 7.3-6.9 8.3-3.9-1-6.9-4-6.9-8.3 0-3.5 2.3-7.1 6.9-10.1z"),
+        W("M12 6.5V21.2M12 10.6 9.2 8.6M12 10.6l2.8-2M12 14.2 8.6 11.9M12 14.2l3.4-2.3M12 17.7l-2.9-2M12 17.7l2.9-2"))
+    /** Fio, the still reflection: the sun and its reflection in still water. A mirror of your attention, not a judge. */
+    val Srio = g("srio", W("M3 13.5h18"), W("M7.4 13.5a4.6 4.6 0 0 1 9.2 0"), F("M8.6 16.2h6.8M10.2 18.6h3.6"),
+        W("M12 4.2V6M6.1 6.8l1.2 1.2M17.9 6.8l-1.2 1.2"))
+    /** Mio, a coin into still water: money moves, and the ripples settle. Never a score of your spending. */
+    val Mio = g("mio", W(circle(12f, 7f, 3.2f)), W("M12 5.6v2.8"), W(ellipse(12f, 17f, 8.5f, 2.4f)), F(ellipse(12f, 17f, 4.2f, 1.1f)), F("M12 11.6v1.6"))
     val Settings = g("settings", B(SQUARE), H(SQUARE_TOP), DK("M7.5 9H16.5", 1.6f), DK("M7.5 15H16.5", 1.6f),
         D(circle(10f, 9f, 2.1f)), D(circle(14.5f, 15f, 2.1f)))
-    /** Lio: a moment on a winding path (real-life experiences). Not a map pin: Lio isn't location tracking. */
-    val Lio = g("lio", B(circle(12f, 9.5f, 6.5f)), H("M5.6 8.4C6.1 5.3 8.8 3 12 3S17.9 5.3 18.4 8.4Z"), D(circle(12f, 9.5f, 2.2f)),
-        DK("M3.8 20.2C6.5 18.2 9 20.6 12 19.2S17.2 17.4 20.2 19.6", 1.8f))
-    /** Trio (formerly Life Tree): a growing tree (canopy, trunk, roots). Organic, not an analytics icon. */
-    val Tree = g("tree",
-        B("M12 3C15.6 3 18.2 5.4 18.4 8.4C20.1 9.2 21 10.8 21 12.5C21 15.2 18.8 17 16.2 17H7.8C5.2 17 3 15.2 3 12.5C3 10.8 3.9 9.2 5.6 8.4C5.8 5.4 8.4 3 12 3Z"),
-        H("M5.6 8.4C5.8 5.4 8.4 3 12 3S18.2 5.4 18.4 8.4Z"),
-        DK("M12 11V20.5", 2.2f), DK("M12 14.2L9.6 12.2", 1.5f), DK("M12 18.6L9.4 21M12 18.6L14.6 21", 1.5f))
+    /** Lio, cupped hands, a small light: real-life moments are held, not captured. Lio keeps only what you choose to keep. */
+    val Lio = g("lio", W("M3.8 12.5c0 4.4 3.7 7.7 8.2 7.7s8.2-3.3 8.2-7.7"), W("M3.8 12.5c1.6-.1 3.1.6 4 1.9M20.2 12.5c-1.6-.1-3.1.6-4 1.9"),
+        W("M12 6.2c1.3 1.6 1.9 2.7 1.9 3.7a1.9 1.9 0 0 1-3.8 0c0-1 .6-2.1 1.9-3.7z"), F("M12 3v1.2M8.3 4.5l.7.9M15.7 4.5l-.7.9"))
+    /** Tio, roots answer branches: what grows above the ground and what holds below. All of you, together, over time. */
+    val Tree = g("tree", W("M12 3.2c-3.2 0-5.4 2.2-5.4 4.8 0 2.5 2.4 4.1 5.4 4.1s5.4-1.6 5.4-4.1c0-2.6-2.2-4.8-5.4-4.8z"),
+        W("M12 12.1V16M3.5 16h17"), F("M12 16v4.8M12 16.6l-3.3 3.6M12 16.6l3.3 3.6"))
 
     // ---- Spaces
     val Work = g("work", B("M4 9.5C4 8.1 5.1 7 6.5 7H17.5C18.9 7 20 8.1 20 9.5V17.5C20 18.9 18.9 20 17.5 20H6.5C5.1 20 4 18.9 4 17.5Z"),
@@ -339,6 +349,7 @@ fun RiyoIcon(glyph: RiyoGlyph, tint: Color, modifier: Modifier = Modifier, size:
                     Role.BASE_STROKE -> drawPath(p, shade, style = Stroke(l.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     Role.DETAIL_STROKE -> drawPath(p, detail, style = Stroke(l.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     Role.LINE -> drawPath(p, tint, style = Stroke(l.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    Role.FAINT_LINE -> drawPath(p, tint.copy(alpha = tint.alpha * 0.6f), style = Stroke(l.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }

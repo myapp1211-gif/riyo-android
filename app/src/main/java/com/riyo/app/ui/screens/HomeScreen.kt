@@ -256,7 +256,7 @@ fun HomeScreen(nav: Nav) {
                     AttentionSurface(horizon, com.riyo.app.domain.engine.HorizonLayer.NOW, {
                         // A tap on the path brings the flow into view.
                         if (!quiet) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(3).coerceAtLeast(0)) }
-                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }),
+                    }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }, sleepOn = ui.mode == com.riyo.app.domain.model.AttentionMode.SLEEP),
                         // Recovered from a gap with nothing to show: never an all-clear (Decision 9).
                         blocked = blocked ?: if (empty && gapNotice != null) com.riyo.app.domain.engine.Visibility.recovered(gapNotice) else null)
                 }

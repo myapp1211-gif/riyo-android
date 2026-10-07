@@ -40,7 +40,7 @@ enum class LockedWorld(val route: String, val title: String, val kind: String, v
     MIO(Routes.MIO, "Mio", "Money Intelligence", "What's happening with my money?", "Your money world will live here when it's ready."),
     ;
 
-    val glyph: RiyoGlyph get() = when (this) { MIO -> RiyoGlyphs.Money }
+    val glyph: RiyoGlyph get() = when (this) { MIO -> RiyoGlyphs.Mio }
 }
 
 @Composable

@@ -302,9 +302,11 @@ fun HomeScreen(nav: Nav) {
                                     open(); vm.momentHandled(v)
                                     say("Done for this time. Riyo will remember next time") { vm.momentUndo(v) }
                                 }
+                                // Ruling C3: Call / Message open the phone picker; handled only once someone was picked.
+                                val reach = com.riyo.app.ui.people.rememberReach { acted { } }
                                 com.riyo.app.ui.people.LifeMomentCard(v,
-                                    onCall = { acted { com.riyo.app.ui.people.MomentActions.call(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
-                                    onMessage = { acted { com.riyo.app.ui.people.MomentActions.message(context, v.person?.contactKey?.let { vm.phone(it) }, v.person?.contactKey) } },
+                                    onCall = { reach(com.riyo.app.ui.people.Reach.CALL) },
+                                    onMessage = { reach(com.riyo.app.ui.people.Reach.MESSAGE) },
                                     onPlan = { acted { com.riyo.app.ui.people.MomentActions.plan(context, v) } },
                                     onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
                                     onOpen = { nav.to(Routes.PEOPLE) })

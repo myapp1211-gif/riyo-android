@@ -459,7 +459,7 @@ data class StepHourEntity(
 
 /**
  * Life 4A: someone the user confirmed is in their life. What the user called them, the relationship
- * they chose and, optionally, a link to open their contact. Never a phone number or an email.
+ * they chose. Never a phone number, an email, a contact ID or a notification sender (RIO contract v2.0 #40; DB v23).
  */
 @Entity(tableName = "people", indices = [Index(value = ["uid"], unique = true)])
 data class PersonEntity(
@@ -469,8 +469,6 @@ data class PersonEntity(
     val label: String?,
     val important: Boolean,
     val note: String?,
-    val contactKey: String?,
-    val senderLabel: String?,
     val source: String,
     val confidence: String,
     val privacy: String,

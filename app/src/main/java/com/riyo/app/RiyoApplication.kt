@@ -137,6 +137,13 @@ open class RiyoApplication : Application() {
         container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
+        // RIO contract v2.0 (Gate 2): the removed sender suggestions leave no declined keys (salted hashes of sender names) behind.
+        container.appScope.launch {
+            runCatching {
+                val p = com.riyo.app.domain.people.LifeMoments.SENDER_DECLINE_PREFIX
+                if (container.settings.current().noticedDeclined.any { it.startsWith(p) }) container.settings.clearNoticed(p)
+            }
+        }
         // Phase 4F: keep the home-screen widget current (only when one exists), and keep the calm summary scheduled.
         container.appScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -203,6 +210,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.44.1"
-    const val VERSION_CODE = 77
+    const val VERSION = "0.44.2"
+    const val VERSION_CODE = 78
 }

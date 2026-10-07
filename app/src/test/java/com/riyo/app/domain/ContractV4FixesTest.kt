@@ -34,7 +34,7 @@ class ContractV4FixesTest {
     // ------------------------------------------------------------ 1. Hide names on Home covers Life Moment cards
 
     @Test fun hideNamesOnHome_lifeMomentCardsShowNoName() {
-        val mom = Person(id = 1, name = "Mom Lakshmi", relationship = Relationship.FAMILY, contactKey = "lk1")
+        val mom = Person(id = 1, name = "Mom Lakshmi", relationship = Relationship.FAMILY)
         val ann = LifeMoment(id = 10, personId = 1, kind = MomentKind.ANNIVERSARY, month = 10, day = 1, year = 2014)
         val shown = LifeMoments.forHome(listOf(mom), listOf(ann), today, at(10))!!
         assertTrue("off: the name may show", (shown.title + shown.what + shown.prompt).contains("Lakshmi"))

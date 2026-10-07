@@ -6,15 +6,12 @@ import com.riyo.app.domain.engine.OpenAsks
 import com.riyo.app.domain.engine.EntityKind
 import com.riyo.app.domain.engine.Ledger
 import com.riyo.app.domain.engine.Senders
-import com.riyo.app.domain.engine.SourceDay
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.PriorityLevel
-import com.riyo.app.domain.people.LifeMoments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 import java.time.ZoneId
 
 /** Entity boundary (product decision 2026-10-04): only HUMAN and HUMAN_GROUP are people. Communication is not a person. */
@@ -52,14 +49,14 @@ class EntityBoundaryTest {
         assertEquals(setOf("WhatsApp Business", "Snapchat"), rows.filterNot { it.isPerson }.map { it.label }.toSet())
     }
 
-    // Session 24: People suggested "You hear from Snapchat often" and "You hear from Truecaller often".
-    @Test fun peopleNeverSuggestsAppsOrBrands_evenFromOldRows() {
-        val today = LocalDate.of(2026, 10, 4)
-        fun rows(label: String, app: String, pkg: String) = (1..5).map { d -> SourceDay(today.minusDays(d.toLong()).toString(), "h:" + label.hashCode(), pkg, app, label, true, 3, 0) }
-        val old = rows("Snapchat", "Snapchat", "com.snapchat.android") + rows("Truecaller", "Truecaller", "com.truecaller") +
-            rows("Domino’s Pizza India", "WhatsApp Business", "com.whatsapp.w4b") + rows("Peak scrolling hours", "cult.fit", "com.curefit.cultfit") +
-            rows("R Shaik", "WhatsApp", "com.whatsapp")
-        assertEquals(listOf("R Shaik"), LifeMoments.seen(old, emptyList(), emptySet(), "salt", today).map { it.name })
+    // Session 24: old ledger rows labelled "Snapchat" or "Truecaller" read as people. The entity boundary still says no
+    // (RIO contract v2.0: People no longer suggests anyone from senders; see data/RioContractGapTest).
+    @Test fun oldLedgerLabelsForAppsOrBrandsAreNeverPeople() {
+        assertFalse(Senders.labelCanBePerson("Snapchat", "Snapchat", "com.snapchat.android"))
+        assertFalse(Senders.labelCanBePerson("Truecaller", "Truecaller", "com.truecaller"))
+        assertFalse(Senders.labelCanBePerson("Domino’s Pizza India", "WhatsApp Business", "com.whatsapp.w4b"))
+        assertFalse(Senders.labelCanBePerson("Peak scrolling hours", "cult.fit", "com.curefit.cultfit"))
+        assertTrue(Senders.labelCanBePerson("R Shaik", "WhatsApp", "com.whatsapp"))
     }
 
     @Test fun onlyHumansAskYouForThings() {

@@ -1,6 +1,5 @@
 package com.riyo.app.data
 
-import android.net.Uri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
@@ -49,11 +48,9 @@ class PeopleRepositoryTest {
         var reads = 0
         override fun permitted() = allowed
         override fun events(): List<ContactEvent> { reads++; return if (allowed) list else emptyList() }
-        override fun phone(contactKey: String) = if (allowed) "+910000000000" else null
-        override fun resolvePicked(uri: Uri): Pair<String, String>? = null
     }
 
-    private val contacts = FakeContacts(true, listOf(ContactEvent("lk1", "Mom", MomentKind.BIRTHDAY, 11, 14, 1962), ContactEvent("lk2", "Rahul", MomentKind.BIRTHDAY, 3, 3, null)))
+    private val contacts = FakeContacts(true, listOf(ContactEvent("Mom", MomentKind.BIRTHDAY, 11, 14, 1962), ContactEvent("Rahul", MomentKind.BIRTHDAY, 3, 3, null)))
     private val settings by lazy { SettingsRepository(ApplicationProvider.getApplicationContext(), PreferenceDataStoreFactory.create { tmp.newFile("p.preferences_pb") }) }
     private val repo by lazy { PeopleRepository(db, settings, contacts) }
 
@@ -84,7 +81,7 @@ class PeopleRepositoryTest {
         val again = LifeMoments.candidates(repo.contactEvents(), repo.people(), repo.moments(), settings.current().noticedDeclined, salt, today)
         assertTrue("remembered and declined are not proposed again", again.isEmpty())
         val mom = repo.people().single()
-        assertEquals("lk1", mom.contactKey); assertEquals(MemorySource.CONTACTS, mom.source)
+        assertEquals("Mom", mom.name); assertEquals(MemorySource.CONTACTS, mom.source)
         assertEquals(1962, repo.moments().single().year)
         // The decline is a hash: the contact's name is not in the settings.
         assertFalse(settings.current().noticedDeclined.any { it.contains("Rahul", ignoreCase = true) })

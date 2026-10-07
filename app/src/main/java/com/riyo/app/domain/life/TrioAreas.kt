@@ -33,7 +33,7 @@ enum class LifeArea(
     ATTENTION("Attention", 15, "Late-night phone use, checking, switching and long focus.", "the colour of the leaves",
         "Android's usage records (Fio). Never what you read or type."),
     CONNECTION("Connection", 15, "Time with the people in your life.", "the relationships branch and pink crystals",
-        "Time in messaging and social apps (Fio), moments with people you keep in Lio, dates in People."),
+        "Time in messaging and social apps (Fio)."),
     MOMENTS("Moments", 10, "Experiences that mattered to you.", "the crystals",
         "Moments you confirm in Lio, and real-world events Riyo saw finish (a trip, a delivery)."),
 }
@@ -92,7 +92,7 @@ object TrioAreas {
         val base = days.filter { it.day < from && it.day >= from.minusDays(28) }
         val span = if (period <= 7) "this week" else if (period <= 31) "this month" else "lately"
         return listOf(rest(recent, base, span), rhythm(recent, base, usageAllowed), movement(recent, base, stepsAllowed, span),
-            attention(recent, base, usageAllowed, span), connection(recent, base, lights, usageAllowed, span), moments(lights, finishedEvents, span))
+            attention(recent, base, usageAllowed, span), connection(recent, base, usageAllowed, span), moments(lights, finishedEvents, span))
     }
 
     private fun rest(recent: List<LifeDay>, base: List<LifeDay>, span: String): AreaReading {
@@ -160,16 +160,15 @@ object TrioAreas {
         return AreaReading(LifeArea.ATTENTION, line, Basis.MEASURED, d, c)
     }
 
-    private fun connection(recent: List<LifeDay>, base: List<LifeDay>, lights: List<LifeLight>, allowed: Boolean, span: String): AreaReading {
-        val withPeople = lights.count { it.provenance == Provenance.CONFIRMED && it.kind.domain == Domain.RELATIONSHIPS }
+    // RIO contract v2.0 #43 (ruling C5): no person counts here (the count of moments with people is gone). Phone time in
+    // messaging apps stays: it is Fio data, not person data.
+    private fun connection(recent: List<LifeDay>, base: List<LifeDay>, allowed: Boolean, span: String): AreaReading {
         val mins = recent.mapNotNull { it.domainMinutes[Domain.RELATIONSHIPS]?.toDouble() }
-        if (mins.isEmpty() && withPeople == 0) return AreaReading(LifeArea.CONNECTION, if (allowed) "Riyo hasn't seen time with people $span yet." else "Riyo can't see time with people yet.",
+        if (mins.isEmpty()) return AreaReading(LifeArea.CONNECTION, if (allowed) "Riyo hasn't seen time with people $span yet." else "Riyo can't see time with people yet.",
             if (allowed) Basis.MEASURED else Basis.NOT_MEASURED, Drift.NEW, 0f, if (allowed) null else AccessKind.PHONE_USAGE)
-        val (d, c) = if (mins.isNotEmpty()) rel(mins.average(), avg(base.mapNotNull { it.domainMinutes[Domain.RELATIONSHIPS]?.toDouble() })) else Drift.NEW to 0f
-        val time = when (d) { Drift.MORE -> "More time messaging people than usual"; Drift.LESS -> "Less time messaging people than usual"; Drift.SAME -> "Time messaging people close to your usual"; Drift.NEW -> if (mins.isEmpty()) null else "About ${dur(mins.average())} a day with people on your phone" }
-        val kept = withPeople.takeIf { it > 0 }?.let { "$it ${if (it == 1) "moment" else "moments"} with people you kept" }
-        val line = listOfNotNull(time, kept).joinToString("; ") + "."
-        return AreaReading(LifeArea.CONNECTION, line, if (time == null) Basis.YOU_TOLD else Basis.MEASURED, d, c)
+        val (d, c) = rel(mins.average(), avg(base.mapNotNull { it.domainMinutes[Domain.RELATIONSHIPS]?.toDouble() }))
+        val time = when (d) { Drift.MORE -> "More time messaging people than usual"; Drift.LESS -> "Less time messaging people than usual"; Drift.SAME -> "Time messaging people close to your usual"; Drift.NEW -> "About ${dur(mins.average())} a day with people on your phone" }
+        return AreaReading(LifeArea.CONNECTION, "$time.", Basis.MEASURED, d, c)
     }
 
     private fun moments(lights: List<LifeLight>, finished: Int, span: String): AreaReading {

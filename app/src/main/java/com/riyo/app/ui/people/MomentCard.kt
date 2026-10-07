@@ -52,19 +52,19 @@ import kotlin.random.Random
 
 /** Riyo suggests; the user does it. Each action opens the user's own app, prefilled, and nothing more. */
 object MomentActions {
-    /** Opens the dialler with the number in it (the user presses call), or the contact, or an empty dialler. */
-    fun call(context: Context, phone: String?, contactKey: String?) = start(context, when {
-        phone != null -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone)))
-        contactKey != null -> Intent(Intent.ACTION_VIEW, Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_LOOKUP_URI, contactKey))
-        else -> Intent(Intent.ACTION_DIAL)
-    })
+    /** Opens the dialler with the number in it (the user presses call), or an empty dialler. */
+    fun call(context: Context, phone: String?) = start(context,
+        if (phone != null) Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone))) else Intent(Intent.ACTION_DIAL))
 
     /** Opens a new, empty message to them (nothing is written or sent for the user). */
-    fun message(context: Context, phone: String?, contactKey: String?) = start(context, when {
-        phone != null -> Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(phone)))
-        contactKey != null -> Intent(Intent.ACTION_VIEW, Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_LOOKUP_URI, contactKey))
-        else -> Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
-    })
+    fun message(context: Context, phone: String?) = start(context,
+        if (phone != null) Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(phone))) else Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")))
+
+    /** The number of the one phone entry the user just picked, readable once through the picker's grant. Never stored. */
+    fun numberOf(context: Context, picked: Uri): String? = runCatching {
+        context.contentResolver.query(picked, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()?.trim()?.ifBlank { null }
 
     /** Opens the calendar's new-event screen for that day; the user decides whether to save it. */
     fun plan(context: Context, v: MomentView) {
@@ -77,6 +77,33 @@ object MomentActions {
 
     private fun start(context: Context, i: Intent): Boolean =
         runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+}
+
+enum class Reach { CALL, MESSAGE }
+
+/** Android's phone-number picker (no permission needed): returns the one entry the user chose. */
+class PickPhone : androidx.activity.result.contract.ActivityResultContract<Unit, Uri?>() {
+    override fun createIntent(context: Context, input: Unit): Intent =
+        Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = intent?.data.takeIf { resultCode == android.app.Activity.RESULT_OK }
+}
+
+/**
+ * Ruling C3 (2026-10-06) under RIO contract v2.0 #40: Call / Message open the phone-number picker, then the dialler or a
+ * new message with that number. Riyo keeps no contact link and no number. [onReached] runs only when someone was picked.
+ */
+@Composable
+fun rememberReach(onReached: (Reach) -> Unit = {}): (Reach) -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pending = androidx.compose.runtime.remember { java.util.concurrent.atomic.AtomicReference<Reach?>(null) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(PickPhone()) { uri ->
+        val r = pending.getAndSet(null) ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        val number = MomentActions.numberOf(context, uri)
+        if (r == Reach.CALL) MomentActions.call(context, number) else MomentActions.message(context, number)
+        onReached(r)
+    }
+    return { r -> pending.set(r); runCatching { launcher.launch(Unit) }.onFailure { pending.set(null) } }
 }
 
 /** Each kind of moment has its own light: sun for celebrations, rose for anniversaries, moonlight for remembrance. */

@@ -7,9 +7,6 @@ import com.riyo.app.domain.lio.LioMemory
 import com.riyo.app.domain.lio.MomentMeaning
 import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.ValueTag
-import com.riyo.app.domain.people.LifeMoment
-import com.riyo.app.domain.people.MomentCalendar
-import com.riyo.app.domain.people.MomentKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -17,7 +14,8 @@ import java.time.ZoneId
 /*
  * TRIO VIEW — what Trio shows for a time range, as pure functions over data Riyo already has:
  * Srio's days (OBSERVED), Trio's own life reading (patterns and estimates: INFERRED), Lio's
- * confirmed moments and People's saved dates (CONFIRMED), Lio's open questions (INFERRED).
+ * confirmed moments (CONFIRMED), Lio's open questions (INFERRED). No People data: no person, no
+ * remembered date, no person count (RIO contract v2.0 #43).
  *
  * DIGITAL LIFE + REAL LIFE + TIME + MEANING. Srio says what happens on the phone, Lio what happens
  * in life, Trio shows the shape over time. No score, no rating, no grade: states are visual moods
@@ -140,15 +138,10 @@ object TrioView {
         else -> LightKind.EXPERIENCE
     }
 
-    private fun kindOf(k: MomentKind): LightKind = when (k) {
-        MomentKind.WORK_ANNIVERSARY, MomentKind.GRADUATION -> LightKind.ACHIEVEMENT
-        MomentKind.ANNIVERSARY, MomentKind.REMEMBRANCE -> LightKind.FAMILY
-        else -> LightKind.CELEBRATION
-    }
-
     /**
-     * Every real moment inside the range: Lio's confirmed memories and People's saved dates that fell
-     * in it (CONFIRMED), and Lio's still-open questions (INFERRED: a hollow light, never a fact).
+     * Every real moment inside the range: Lio's confirmed memories that fell in it (CONFIRMED), and Lio's still-open
+     * questions (INFERRED: a hollow light, never a fact). People's remembered dates are not lights: Tio receives no
+     * People data (RIO contract v2.0 #43; the dates stay Lio's own reminders).
      */
     fun lights(
         zoom: LifeZoom,
@@ -156,7 +149,6 @@ object TrioView {
         zone: ZoneId,
         memories: List<LioMemory> = emptyList(),
         candidates: List<MomentCandidate> = emptyList(),
-        moments: List<LifeMoment> = emptyList(),
     ): List<LifeLight> {
         val from = zoom.days?.let { today.minusDays(it - 1) }
         fun inRange(d: LocalDate) = d <= today && (from == null || d >= from)
@@ -171,13 +163,6 @@ object TrioView {
             val d = dayOf(c.start)
             if (inRange(d)) out += LifeLight("ask:${c.id}", c.start, d, kindOf(c.guess), Provenance.INFERRED,
                 "Maybe ${(c.guess?.phrase ?: "a moment")}, at ${c.placeLabel}")
-        }
-        moments.forEach { m ->
-            // The latest time this date came round, on or before today.
-            val d = (if (m.recurring) MomentCalendar.next(m, today.minusYears(1).plusDays(1))
-                else m.year?.let { y -> runCatching { LocalDate.of(y, m.month, m.day) }.getOrNull() }) ?: return@forEach
-            if (inRange(d)) out += LifeLight("day:${m.id}:$d", d.atStartOfDay(zone).toInstant().toEpochMilli(), d, kindOf(m.kind),
-                Provenance.CONFIRMED, m.title ?: m.kind.label)
         }
         return out.sortedBy { it.at }
     }

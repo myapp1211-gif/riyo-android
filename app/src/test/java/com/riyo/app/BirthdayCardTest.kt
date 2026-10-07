@@ -112,8 +112,6 @@ class BirthdayCardTest {
     private class NoContacts : ContactDates {
         override fun permitted() = false
         override fun events(): List<ContactEvent> = emptyList()
-        override fun phone(contactKey: String): String? = null
-        override fun resolvePicked(uri: Uri): Pair<String, String>? = null
     }
 
     @Test fun remember_createsNameAndBirthdayOnly_andNeverTwice() = runBlocking {
@@ -123,7 +121,7 @@ class BirthdayCardTest {
         assertEquals(PeopleRepository.CardResult.REMEMBERED, repo.rememberCard(BirthdayCode.Shared("Asha", 19, 11)))
         val p = repo.people().single()
         assertEquals("Asha", p.name); assertEquals(Relationship.OTHER, p.relationship)
-        assertNull(p.contactKey); assertNull(p.senderLabel); assertNull(p.note)
+        assertNull(p.note)
         val m = repo.moments().single()
         assertEquals(MomentKind.BIRTHDAY, m.kind); assertEquals(19, m.day); assertEquals(11, m.month); assertNull("never a year", m.year)
         assertEquals(PeopleRepository.CardResult.ALREADY_KNOWN, repo.rememberCard(BirthdayCode.Shared("asha", 19, 11)))

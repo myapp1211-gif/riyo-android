@@ -1,31 +1,26 @@
 package com.riyo.app.domain.people
 
-import com.riyo.app.domain.engine.SourceDay
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** One date a contact holds (read on request; nothing is stored until the user confirms). */
-data class ContactEvent(val contactKey: String, val name: String, val kind: MomentKind, val month: Int, val day: Int, val year: Int?)
+/** One date a contact holds (read on request; nothing is stored until the user confirms). Name and date only, no contact ID. */
+data class ContactEvent(val name: String, val kind: MomentKind, val month: Int, val day: Int, val year: Int?)
 
 /** "Riyo found a birthday for Mom: November 14. Remember this every year?" */
 data class MomentCandidate(
     /** Hashed decline key (the contact is never stored for a "Not now"). */
     val key: String,
-    val contactKey: String,
     val name: String,
     val kind: MomentKind,
     val month: Int,
     val day: Int,
     val year: Int?,
-    /** Someone already in People this belongs to (by contact link or by exact name). */
+    /** Someone already in People this belongs to (by exact name). */
     val personId: Long?,
 )
-
-/** "You hear from Rahul often. Who is Rahul to you?" Counts only. */
-data class PersonCandidate(val key: String, val name: String, val days: Int, val appName: String)
 
 enum class MomentTone { CELEBRATE, MARK, REMEMBER, PLAN }
 
@@ -44,7 +39,6 @@ data class MomentView(
     /** "12 years": only for anniversaries with a known year, and never for a discreet person. */
     val years: String?,
     val tone: MomentTone,
-    val canReach: Boolean,
     /** The person asked to stay discreet on shared surfaces (Home, alerts). */
     val discreet: Boolean = false,
 )
@@ -84,39 +78,19 @@ object LifeMoments {
         events.filter { MomentCalendar.valid(it.month, it.day) && it.name.isNotBlank() }
             .distinctBy { listOf(it.name.trim().lowercase(), it.kind, it.month, it.day) }
             .mapNotNull { e ->
-                val person = people.firstOrNull { it.contactKey != null && it.contactKey == e.contactKey } ?: people.firstOrNull { it.name.equals(e.name.trim(), true) }
+                val person = people.firstOrNull { it.name.equals(e.name.trim(), true) }
                 if (person != null && moments.any { it.personId == person.id && it.kind == e.kind }) return@mapNotNull null
                 val key = "moment:" + key(salt, e.name.trim().lowercase(), e.kind.name)
                 if (key in declined) return@mapNotNull null
-                MomentCandidate(key, e.contactKey, e.name.trim(), e.kind, e.month, e.day, e.year, person?.id)
+                MomentCandidate(key, e.name.trim(), e.kind, e.month, e.day, e.year, person?.id)
             }
             .sortedBy { MomentCalendar.daysUntil(LifeMoment(kind = it.kind, month = it.month, day = it.day), today) ?: Long.MAX_VALUE }
 
-    /**
-     * People Riyo hears from on at least [minDays] of the last 30 days, not yet in People and not
-     * declined. Only the name Riyo already shows on Home; numbers are never proposed.
-     */
-    fun seen(sourceDays: List<SourceDay>, people: List<Person>, declined: Set<String>, salt: String, today: LocalDate, minDays: Int = 3, max: Int = 3): List<PersonCandidate> {
-        val since = today.minusDays(30).toString()
-        val known = people.flatMap { listOfNotNull(it.name, it.senderLabel) }.map { it.trim().lowercase() }.toSet()
-        return sourceDays.filter { it.isPerson && it.day >= since && it.received > 0 }
-            .groupBy { it.label.trim() }
-            .filter { (label, _) -> label.length >= 2 && label.count { it.isDigit() } < 4 && label.lowercase() !in known && !label.contains('•') && !label.contains('*') }
-            // Rows stored before the entity boundary: an app, a brand or an app's title is never offered as a person.
-            .filter { (label, rows) -> com.riyo.app.domain.engine.Senders.labelCanBePerson(label, rows.first().appName, rows.first().packageName) }
-            .map { (label, rows) -> PersonCandidate("person:" + key(salt, label.lowercase()), label, rows.map { it.day }.distinct().size, rows.first().appName) }
-            .filter { it.days >= minDays && it.key !in declined }
-            .sortedByDescending { it.days }
-            .take(max)
-    }
+    // RIO contract v2.0 (#38, #44): People are never suggested from notification senders, and there are no "heard
+    // from" counts. Communication is not connection; Dio's sender facts never become People data.
 
-    /** "Heard from on 5 of the last 14 days": counts only, for a person linked to a sender. */
-    fun heardFrom(person: Person, sourceDays: List<SourceDay>, today: LocalDate, days: Int = 14): Int? {
-        val label = (person.senderLabel ?: person.name).trim().lowercase()
-        val since = today.minusDays(days.toLong() - 1).toString()
-        val rows = sourceDays.filter { it.isPerson && it.day >= since && it.label.trim().lowercase() == label && it.received > 0 }
-        return rows.map { it.day }.distinct().size.takeIf { rows.isNotEmpty() }
-    }
+    /** Declined-suggestion keys of the removed sender suggestions (salted hashes of sender names), cleared at start. */
+    const val SENDER_DECLINE_PREFIX = "person:"
 
     // ---------------------------------------------------------------- what surfaces
 
@@ -190,7 +164,7 @@ object LifeMoments {
             MomentTone.PLAN -> "Want to plan for it?"
         }
         val years = if (m.kind.counts && !hidden) MomentCalendar.yearsOn(m, date)?.let { n -> "$n ${if (n == 1) "year" else "years"} ${whenText(days, date).lowercase().takeIf { days <= 1 } ?: "on ${date.format(dateFmt)}"}" } else null
-        return MomentView(m, person, date, days, kicker, title, what, whenText(days, date), prompt, years, tone, person?.contactKey != null, hidden)
+        return MomentView(m, person, date, days, kicker, title, what, whenText(days, date), prompt, years, tone, hidden)
     }
 
     // ---------------------------------------------------------------- the moment alert (once, on the day)
@@ -220,11 +194,10 @@ object LifeMoments {
         }.minOrNull()
     }
 
-    /** Diagnostics: counts only. Never a name, a date, a note or a contact key. */
+    /** Diagnostics: counts only. Never a name, a date or a note. */
     fun diagnostics(people: List<Person>, moments: List<LifeMoment>): List<Pair<String, Int>> = buildList {
         add("People" to people.size)
         Circle.entries.forEach { k -> add("  ${k.label}" to people.count { it.relationship.circle == k }) }
-        add("Linked to a contact" to people.count { it.contactKey != null })
         add("Discreet on Home" to people.count { it.privacy == PersonPrivacy.DISCREET })
         add("Moments" to moments.size)
         MomentKind.entries.forEach { k -> moments.count { it.kind == k }.takeIf { it > 0 }?.let { add("  ${k.label}" to it) } }

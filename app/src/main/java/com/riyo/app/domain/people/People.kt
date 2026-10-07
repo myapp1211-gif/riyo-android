@@ -50,10 +50,6 @@ data class Person(
     val label: String? = null,
     val important: Boolean = false,
     val note: String? = null,
-    /** Android contact LOOKUP_KEY: opens the contact / reads a number at tap time. No number is stored. */
-    val contactKey: String? = null,
-    /** The name Riyo sees on this person's notifications, when linked (for "heard from"). */
-    val senderLabel: String? = null,
     val source: MemorySource = MemorySource.USER,
     val confidence: MemoryConfidence = MemoryConfidence.HIGH,
     val privacy: PersonPrivacy = PersonPrivacy.NORMAL,

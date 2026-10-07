@@ -9,7 +9,6 @@ import com.riyo.app.domain.people.MomentCandidate
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.MomentView
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.PersonCandidate
 import com.riyo.app.domain.people.Relationship
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,9 +27,6 @@ data class PeopleUi(
     /** Every remembered moment ahead (a year), with full names: this screen is opened on purpose. */
     val upcoming: List<MomentView> = emptyList(),
     val found: List<MomentCandidate> = emptyList(),
-    val seen: List<PersonCandidate> = emptyList(),
-    /** personId → days heard from in the last 14 (counts only). */
-    val heard: Map<Long, Int> = emptyMap(),
     val contactsPermitted: Boolean = false,
     val today: LocalDate = LocalDate.now(),
 )
@@ -43,16 +39,15 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     private val salt = MutableStateFlow("")
 
     val ui: StateFlow<PeopleUi> = combine(
-        c.people.observePeople(), c.people.observeMoments(), c.ledger.observeSourceDays(31), c.settings.settings,
+        // RIO contract v2.0: People reads no Dio data (no notification senders, no "heard from").
+        c.people.observePeople(), c.people.observeMoments(), c.settings.settings,
         combine(found, permitted, salt) { f, p, s -> Triple(f, p, s) },
-    ) { people, moments, sources, prefs, (events, ok, s) ->
+    ) { people, moments, prefs, (events, ok, s) ->
         val today = LocalDate.now(zone)
         PeopleUi(
             loaded = true, people = people, moments = moments,
             upcoming = LifeMoments.upcoming(people, moments, today),
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
-            seen = if (s.isEmpty()) emptyList() else LifeMoments.seen(sources, people, prefs.noticedDeclined, s, today),
-            heard = people.mapNotNull { p -> LifeMoments.heardFrom(p, sources, today)?.let { p.id to it } }.toMap(),
             contactsPermitted = ok, today = today,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
@@ -81,11 +76,6 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
         onDone { viewModelScope.launch { if (created) c.people.deletePerson(personId) else c.people.deleteMoment(momentId) } }
     }
 
-    fun remember(cand: PersonCandidate, rel: Relationship, onDone: (undo: () -> Unit) -> Unit) = viewModelScope.launch {
-        val id = c.people.remember(cand, rel)
-        onDone { viewModelScope.launch { c.people.deletePerson(id) } }
-    }
-
     fun decline(key: String) = viewModelScope.launch { c.people.decline(key) }
 
     fun update(p: Person) = viewModelScope.launch { c.people.updatePerson(p) }
@@ -109,11 +99,4 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
         c.people.deleteMoment(m.id)
         onDone { viewModelScope.launch { c.people.restoreMoment(m) } }
     }
-
-    /** Link a person to a contact chosen in the system picker (no permission needed for that one contact). */
-    fun link(p: Person, uri: android.net.Uri) = viewModelScope.launch {
-        c.people.resolvePicked(uri)?.let { (key, _) -> c.people.updatePerson(p.copy(contactKey = key)) }
-    }
-
-    suspend fun phone(p: Person): String? = p.contactKey?.let { c.people.phone(it) }
 }

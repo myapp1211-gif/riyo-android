@@ -272,7 +272,6 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         val until = if (v.daysUntil == 0L && now.hour < 18) now.withHour(18).withMinute(0) else now.toLocalDate().plusDays(1).atTime(9, 0).atZone(zone)
         c.people.snooze(v.moment.id, until.toInstant().toEpochMilli())
     }
-    suspend fun phone(contactKey: String): String? = c.people.phone(contactKey)
 
     /** "Remind me" / "Snooze" from a card. Reports whether it was set (false = time passed or resolved). */
     fun remind(id: Long, at: Long, kind: ReminderKind, onDone: (Boolean) -> Unit) = viewModelScope.launch {

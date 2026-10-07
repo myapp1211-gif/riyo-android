@@ -143,7 +143,7 @@ object DataInventory {
             Retention(RetentionRule.TIED_TO_SOURCE, note = "open: no longer than notification content; closed: 90 days"), false,
             "Possible moments from notifications and calendar; never confirmed"),
         table("people", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
-            "Stored in Lio until the RIO Domain Contract (identity → future Core People Directory; relationship → RIO). contactKey / senderLabel are this phone's contact and notification links: never portable"),
+            "Stored in Lio until the RIO Domain Contract (identity → future Core People Directory; relationship → RIO). No contact ID or notification sender (removed in DB v23, RIO contract v2.0 #40)"),
         table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Birthdays and dates that matter; ownership per the RIO Domain Contract"),
         // ---------------------------------------------------------------- Tio (derived: re-derived per device, never synced as fact)
         table("life_days", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),

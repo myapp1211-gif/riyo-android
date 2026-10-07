@@ -121,12 +121,12 @@ class MomentLogTest {
         val gem = art.crystals.single()
         assertTrue("${gem.center} ground=${art.ground} base=${art.base}", gem.center.y < art.ground && kotlin.math.abs(gem.center.x - art.base.x) < 200f)
         assertEquals(com.riyo.app.ui.life.TrioHit.Moment(gem.crystal), com.riyo.app.ui.life.hitTree(art, gem.center.x, gem.center.y))
-        // In the reading: the Moments and Connection areas know about it, in words, never a score.
+        // In the reading: the Moments area knows about it, in words, never a score; Connection does not count it.
         val readings = TrioAreas.read(emptyList(), today, 7, lights, 0, usageAllowed = false, stepsAllowed = false)
         val moments = readings.first { it.area == LifeArea.MOMENTS }
         val connection = readings.first { it.area == LifeArea.CONNECTION }
         assertTrue(moments.line, moments.line.startsWith("1 moment you kept"))
-        assertTrue(connection.line, connection.line.contains("moment with people"))
+        assertFalse("RIO contract v2.0 #43 / ruling C5: no count of moments with people in Tio", connection.line.contains("moment with people"))
         readings.forEach { assertFalse(it.line, Regex("(?i)score|%|points").containsMatchIn(it.line)) }
         // Every meaning has a branch.
         MomentMeaning.entries.forEach { TrioView.kindOf(it) }

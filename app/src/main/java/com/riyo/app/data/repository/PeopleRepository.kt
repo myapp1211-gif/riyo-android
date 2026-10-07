@@ -13,7 +13,6 @@ import com.riyo.app.domain.people.MomentCandidate
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.PersonCandidate
 import com.riyo.app.domain.people.PersonPrivacy
 import com.riyo.app.domain.people.Relationship
 import kotlinx.coroutines.Dispatchers
@@ -84,23 +83,16 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
             Triple(personId, id, created)
         }
 
-    /** "Riyo found a birthday for Mom": Remember. Creates the person (linked to the contact) when new. */
+    /** "Riyo found a birthday for Mom": Remember. Creates the person (the name only, no contact link) when new. */
     suspend fun remember(c: MomentCandidate, relationship: Relationship, now: Long = System.currentTimeMillis()): Triple<Long, Long, Boolean> =
         db.withTransaction {
             var created = false
-            val personId = c.personId?.also { pid ->
-                // Link an existing person to the contact if they weren't yet (so Call can open it).
-                dao.person(pid)?.takeIf { it.contactKey == null }?.let { dao.updatePerson(it.copy(contactKey = c.contactKey, updatedAt = now)) }
-            } ?: addPerson(Person(name = c.name, relationship = relationship, contactKey = c.contactKey, source = MemorySource.CONTACTS,
+            val personId = c.personId ?: addPerson(Person(name = c.name, relationship = relationship, source = MemorySource.CONTACTS,
                 confidence = MemoryConfidence.MEDIUM), now).also { created = true }
             val id = addMoment(LifeMoment(personId = personId, kind = c.kind, month = c.month, day = c.day, year = c.year, recurring = true,
                 source = MemorySource.CONTACTS, confidence = MemoryConfidence.MEDIUM), now)
             Triple(personId, id, created)
         }
-
-    /** "You hear from Rahul often. Who is Rahul to you?": the user's answer creates the person. */
-    suspend fun remember(c: PersonCandidate, relationship: Relationship, now: Long = System.currentTimeMillis()): Long =
-        addPerson(Person(name = c.name, relationship = relationship, senderLabel = c.name, source = MemorySource.SEEN, confidence = MemoryConfidence.MEDIUM), now)
 
     /** Gate C: a Riyo birthday card, after the user tapped Remember. */
     enum class CardResult { REMEMBERED, ALREADY_KNOWN }
@@ -126,8 +118,6 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
 
     fun contactsPermitted(): Boolean = contacts.permitted()
     suspend fun contactEvents(): List<ContactEvent> = withContext(Dispatchers.IO) { contacts.events() }
-    suspend fun phone(contactKey: String): String? = withContext(Dispatchers.IO) { contacts.phone(contactKey) }
-    suspend fun resolvePicked(uri: android.net.Uri): Pair<String, String>? = withContext(Dispatchers.IO) { contacts.resolvePicked(uri) }
 
     // ---------------------------------------------------------------- privacy
 
@@ -138,10 +128,10 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
 
     // ---------------------------------------------------------------- mapping
 
-    private fun PersonEntity.toDomain() = Person(id, name, enumOr(relationship, Relationship.OTHER), label, important, note, contactKey, senderLabel,
+    private fun PersonEntity.toDomain() = Person(id, name, enumOr(relationship, Relationship.OTHER), label, important, note,
         enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), enumOr(privacy, PersonPrivacy.NORMAL), createdAt, updatedAt)
 
-    private fun Person.toEntity() = PersonEntity(id, name, relationship.name, label, important, note, contactKey, senderLabel, source.name, confidence.name,
+    private fun Person.toEntity() = PersonEntity(id, name, relationship.name, label, important, note, source.name, confidence.name,
         privacy.name, createdAt, updatedAt)
 
     private fun LifeMomentEntity.toDomain() = LifeMoment(id, personId, enumOr(kind, MomentKind.CUSTOM), title, month, day, year, recurring,

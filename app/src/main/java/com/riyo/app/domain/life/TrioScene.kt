@@ -13,7 +13,7 @@ import java.time.temporal.ChronoUnit
  * - LEAF CLUSTERS are periods of your life: a day (Day/Week/Month), a week (Year), a month (Life).
  *   Their colour is what that period was like (descriptive, never a grade), their size how many areas
  *   of life it touched, and the current one is brighter. OBSERVED from Srio's measured days.
- * - CRYSTALS are key moments: moments you kept in Lio and dates you saved in People (CONFIRMED),
+ * - CRYSTALS are key moments: moments you kept in Lio (CONFIRMED; no People data, RIO contract v2.0 #43),
  *   finished real-world events such as a trip or a delivery (OBSERVED), and Lio's open questions
  *   (INFERRED: drawn hollow, never as fact).
  * - ROOTS are your rhythm's steadiness; the POND your estimated rest window against your usual.

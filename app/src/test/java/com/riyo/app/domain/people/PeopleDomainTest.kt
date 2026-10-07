@@ -1,6 +1,5 @@
 package com.riyo.app.domain.people
 
-import com.riyo.app.domain.engine.SourceDay
 import com.riyo.app.domain.life.HealthLanguagePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,7 +13,7 @@ import java.time.ZoneId
 class PeopleDomainTest {
     private val today = LocalDate.of(2026, 10, 1)
     private val zone = ZoneId.of("Asia/Kolkata")
-    private val mom = Person(id = 1, name = "Mom", relationship = Relationship.FAMILY, contactKey = "lk1")
+    private val mom = Person(id = 1, name = "Mom", relationship = Relationship.FAMILY)
     private fun bday(day: LocalDate, id: Long = 10, personId: Long? = 1, year: Int? = null) =
         LifeMoment(id = id, personId = personId, kind = MomentKind.BIRTHDAY, month = day.monthValue, day = day.dayOfMonth, year = year)
     private fun at(date: LocalDate, h: Int, m: Int = 0) = date.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
@@ -100,11 +99,11 @@ class PeopleDomainTest {
 
     @Test fun candidatesMergeDuplicatesAndSkipKnownOrDeclined() {
         val events = listOf(
-            ContactEvent("lk1", "Mom", MomentKind.BIRTHDAY, 11, 14, null),
-            ContactEvent("lk2", "Rahul", MomentKind.BIRTHDAY, 3, 3, 1990),
-            ContactEvent("lk3", "Rahul", MomentKind.BIRTHDAY, 3, 3, 1990),        // duplicate contact
-            ContactEvent("lk4", "Asha", MomentKind.ANNIVERSARY, 2, 30, null),     // impossible date
-            ContactEvent("lk5", "Sam", MomentKind.BIRTHDAY, 10, 2, null),
+            ContactEvent("Mom", MomentKind.BIRTHDAY, 11, 14, null),
+            ContactEvent("Rahul", MomentKind.BIRTHDAY, 3, 3, 1990),
+            ContactEvent("Rahul", MomentKind.BIRTHDAY, 3, 3, 1990),        // duplicate contact
+            ContactEvent("Asha", MomentKind.ANNIVERSARY, 2, 30, null),     // impossible date
+            ContactEvent("Sam", MomentKind.BIRTHDAY, 10, 2, null),
         )
         val salt = "s"
         val remembered = listOf(bday(LocalDate.of(2026, 11, 14)))                 // Mom's birthday is already remembered
@@ -123,20 +122,13 @@ class PeopleDomainTest {
         assertFalse(k == LifeMoments.key("other", "rahul", "BIRTHDAY"))
     }
 
-    @Test fun peopleSeenOftenAreProposedButNeverNumbers() {
-        fun d(day: Int, label: String, person: Boolean = true) = SourceDay(today.minusDays(day.toLong()).toString(), "s:$label", "com.whatsapp", "WhatsApp", label, person, 2, 1)
-        val rows = (0..4).map { d(it, "Rahul") } + (0..5).map { d(it, "+91 98•••••12") } + (0..1).map { d(it, "Asha") } +
-            (0..6).map { d(it, "Bank", person = false) } + (0..3).map { d(it, "Mom") }
-        val out = LifeMoments.seen(rows, listOf(mom), emptySet(), "s", today)
-        assertEquals(listOf("Rahul"), out.map { it.name })
-        assertEquals(5, out.single().days)
-        assertTrue(LifeMoments.seen(rows, listOf(mom), setOf(out.single().key), "s", today).isEmpty())
-    }
+    // RIO contract v2.0: the sender-based "You hear from …" and "heard from" tests were replaced by
+    // data/RioContractGapTest (no sender suggestion or sender-frequency inference exists).
 
-    @Test fun heardFromIsACountOfDays() {
-        val rows = (0..2).map { SourceDay(today.minusDays(it.toLong()).toString(), "s", "p", "WhatsApp", "Mom", true, 3, 1) }
-        assertEquals(3, LifeMoments.heardFrom(mom, rows, today))
-        assertNull(LifeMoments.heardFrom(mom.copy(name = "Dad"), rows, today))
+    @Test fun aContactBirthdayMatchesAPersonByNameOnly() {
+        val e = ContactEvent("mom", MomentKind.ANNIVERSARY, 5, 3, null)
+        assertEquals(1L, LifeMoments.candidates(listOf(e), listOf(mom), emptyList(), emptySet(), "s", today).single().personId)
+        assertNull(LifeMoments.candidates(listOf(e.copy(name = "Rahul")), listOf(mom), emptyList(), emptySet(), "s", today).single().personId)
     }
 
     // ---------------------------------------------------------------- what surfaces

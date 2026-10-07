@@ -58,10 +58,9 @@ data class TrioUi(
     val stepsOn: Boolean = false,
     val placeKnown: Boolean = false,
     val birthYear: Int? = null,
-    // Real-life moments for Trio's lights (Lio confirmed + open questions, People's saved dates). Never invented.
+    // Real-life moments for Trio's lights (Lio confirmed + open questions). Never invented. No People data (RIO contract v2.0 #43).
     val memories: List<com.riyo.app.domain.lio.LioMemory> = emptyList(),
     val candidates: List<com.riyo.app.domain.lio.MomentCandidate> = emptyList(),
-    val moments: List<com.riyo.app.domain.people.LifeMoment> = emptyList(),
     // Real-world events from notifications (finished trips, deliveries…) for crystals. Labels only, never text.
     val events: List<com.riyo.app.domain.engine.EventThread> = emptyList(),
     /** What Health Connect lets Riyo read (empty = not allowed or not on this phone). */
@@ -115,7 +114,6 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
             stepsOn = s.stepsEnabled, placeKnown = s.lifeLat != null, birthYear = s.birthYear,
             memories = runCatching { c.lio.memories() }.getOrDefault(emptyList()),
             candidates = runCatching { c.lio.observeOpen().first() }.getOrDefault(emptyList()),
-            moments = runCatching { c.people.observeMoments().first() }.getOrDefault(emptyList()),
             events = runCatching { com.riyo.app.domain.engine.EventThreads.link(c.repository.observeAll().first()).values.distinctBy { it.key } }.getOrDefault(emptyList()),
             health = runCatching { c.health.granted() }.getOrDefault(emptySet()),
         )

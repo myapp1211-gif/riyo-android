@@ -126,7 +126,7 @@ fun TrioScreen(nav: Nav) {
     val today = LocalDate.now(zone)
 
     // The range's scene, moments and words: all from real data, recomputed only when they change.
-    val lights = remember(zoom, ui.memories, ui.candidates, ui.moments, today) { TrioView.lights(zoom, today, zone, ui.memories, ui.candidates, ui.moments) }
+    val lights = remember(zoom, ui.memories, ui.candidates, today) { TrioView.lights(zoom, today, zone, ui.memories, ui.candidates) }
     val scene = remember(zoom, ui.reading, ui.states, ui.days, lights, ui.events, today) {
         TrioScenes.of(zoom, today, zone, ui.reading, ui.states, ui.days, lights, ui.events)
     }

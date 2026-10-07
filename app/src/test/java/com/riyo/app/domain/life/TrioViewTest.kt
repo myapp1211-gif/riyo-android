@@ -9,8 +9,6 @@ import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.PlaceCategory
 import com.riyo.app.domain.lio.Strength
 import com.riyo.app.domain.lio.ValueTag
-import com.riyo.app.domain.people.LifeMoment
-import com.riyo.app.domain.people.MomentKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,15 +64,12 @@ class TrioViewTest {
         assertEquals(LightKind.ACHIEVEMENT, TrioView.lights(LifeZoom.DAY, today, zone, listOf(memory(7, today, ExperienceType.OTHER, setOf(ValueTag.ACHIEVEMENT)))).single().kind)
     }
 
-    @Test fun savedDatesGlowWhenTheyComeRound() {
-        val mom = LifeMoment(id = 4, kind = MomentKind.BIRTHDAY, title = "Mom's birthday", month = 9, day = 27)
-        val next = LifeMoment(id = 5, kind = MomentKind.ANNIVERSARY, month = 10, day = 5)
-        val week = TrioView.lights(LifeZoom.WEEK, today, zone, moments = listOf(mom, next))
-        assertEquals(1, week.size)
-        assertEquals(LocalDate.of(2026, 9, 27), week.single().day)
-        assertEquals(LightKind.CELEBRATION, week.single().kind)
-        assertTrue("a future date isn't shown as something that happened", week.none { it.id.startsWith("day:5") })
-        assertTrue(TrioView.lights(LifeZoom.DAY, today, zone, moments = listOf(mom)).isEmpty())
+    // RIO contract v2.0 #43 (Gate 2): People's remembered dates are no longer Tio lights (no birthday lights).
+    // The static check that Tio has no People input is in data/RioContractGapTest.
+    @Test fun tioLightsComeOnlyFromLio() {
+        val week = TrioView.lights(LifeZoom.WEEK, today, zone, listOf(memory(1, today, ExperienceType.SOCIAL)))
+        assertEquals(listOf("lio:1"), week.map { it.id })
+        assertTrue("no saved-date light", week.none { it.id.startsWith("day:") })
     }
 
     // ------------------------------------------------------------------ words

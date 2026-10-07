@@ -1,8 +1,6 @@
 package com.riyo.app.ui.people
 
 import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -48,7 +46,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +64,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -92,7 +88,6 @@ import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.MomentView
 import com.riyo.app.domain.people.Person
-import com.riyo.app.domain.people.PersonCandidate
 import com.riyo.app.domain.people.PersonPrivacy
 import com.riyo.app.domain.people.Relationship
 import com.riyo.app.ui.Nav
@@ -143,7 +138,6 @@ fun PeopleScreen(nav: Nav) {
     val vm: PeopleViewModel = viewModel(factory = RiyoViewModels.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val c = RiyoTheme.colors
-    val context = LocalContext.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
@@ -195,7 +189,7 @@ fun PeopleScreen(nav: Nav) {
                 }
             }
             // What Riyo found: to confirm with one tap, never saved on its own.
-            if (!ui.contactsPermitted || ui.found.isNotEmpty() || ui.seen.isNotEmpty()) item(key = "found-header") { RiyoSectionHeader("Riyo found", count = (ui.found.size + ui.seen.size).takeIf { it > 0 }) }
+            if (!ui.contactsPermitted || ui.found.isNotEmpty()) item(key = "found-header") { RiyoSectionHeader("Riyo found", count = ui.found.size.takeIf { it > 0 }) }
             if (!ui.contactsPermitted) item(key = "contacts-invite") {
                 FoundSurface {
                     Text("Birthdays you already saved", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
@@ -208,11 +202,6 @@ fun PeopleScreen(nav: Nav) {
             items(ui.found.take(6), key = { it.key }) { cand ->
                 FoundMoment(cand, ui,
                     onRemember = { rel -> vm.remember(cand, rel) { undo -> say("Riyo will remember ${cand.name}'s ${cand.kind.label.lowercase()}", undo) } },
-                    onNotNow = { vm.decline(cand.key) })
-            }
-            items(ui.seen, key = { it.key }) { cand ->
-                SeenPerson(cand,
-                    onPick = { rel -> vm.remember(cand, rel) { undo -> say("${cand.name} is in your ${rel.circle.label.lowercase()} now", undo) } },
                     onNotNow = { vm.decline(cand.key) })
             }
             item(key = "tell") { TellRiyo(vm, ui) { msg, undo -> say(msg, undo) } }
@@ -237,10 +226,12 @@ fun PeopleScreen(nav: Nav) {
     }
 
     val person = ui.people.firstOrNull { it.id == open }
+    // Ruling C3: Call / Message open the phone picker; no contact link or number is kept.
+    val reach = rememberReach()
     if (person != null) ModalBottomSheet(onDismissRequest = { open = null }) {
         PersonSheet(person, ui, vm,
-            onCall = { scope.launch { MomentActions.call(context, vm.phone(person), person.contactKey) } },
-            onMessage = { scope.launch { MomentActions.message(context, vm.phone(person), person.contactKey) } },
+            onCall = { reach(Reach.CALL) },
+            onMessage = { reach(Reach.MESSAGE) },
             onRemoved = { undo -> open = null; say("${person.name} was removed from People", undo) },
             say = { m, u -> say(m, u) })
     }
@@ -442,18 +433,6 @@ private fun FoundMoment(cand: MomentCandidate, ui: PeopleUi, onRemember: (Relati
     }
 }
 
-@Composable
-private fun SeenPerson(cand: PersonCandidate, onPick: (Relationship) -> Unit, onNotNow: () -> Unit) {
-    val c = RiyoTheme.colors
-    FoundSurface {
-        Text("You hear from ${cand.name} often", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        Text("On ${cand.days} of the last 30 days, in ${cand.appName}. Is ${cand.name} someone in your life?", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-        Spacer(Modifier.height(8.dp))
-        RelationshipChips(null) { onPick(it) }
-        TextButton(onClick = onNotNow) { Text("Not now", color = c.textMuted) }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RelationshipChips(selected: Relationship?, onPick: (Relationship) -> Unit) {
@@ -537,7 +516,6 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
     val theirs = ui.moments.filter { it.personId == p.id }
     var add by rememberSaveable(p.id) { mutableStateOf("") }
     var note by rememberSaveable(p.id) { mutableStateOf(p.note ?: "") }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri -> if (uri != null) vm.link(p, uri) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         val light = circleLight(p.relationship.circle)
@@ -550,11 +528,9 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
         }
         Text(p.name, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
         Text(p.relationship.label + if (p.important) " · someone important to you" else "", style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
-        ui.heard[p.id]?.let { Text("You heard from ${p.name} on $it of the last 14 days", style = MaterialTheme.typography.bodySmall, color = c.textSecondary) }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (p.contactKey != null) { MomentPill("Call", c.teal, c.textPrimary, onCall); MomentPill("Message", c.teal, c.textPrimary, onMessage) }
-            else MomentPill("Link to a contact", c.teal, c.textPrimary) { pick.launch(null) }
+            MomentPill("Call", c.teal, c.textPrimary, onCall); MomentPill("Message", c.teal, c.textPrimary, onMessage)
         }
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth()) {
@@ -601,11 +577,12 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             OutlinedTextField(note, { note = it.take(280) }, Modifier.fillMaxWidth(), placeholder = { Text("Likes jasmine tea") }, minLines = 2)
             if (note != (p.note ?: "")) RiyoTertiaryButton("Save note", { vm.update(p.copy(note = note)) })
             Spacer(Modifier.height(16.dp))
-            Text(listOf("Remembered because ${when (p.source) {
+            // The legacy `source` value and its wording stay until the F4 decision (RIO contract v2.0, Gate 1 rework).
+            Text("Remembered because ${when (p.source) {
                 com.riyo.app.domain.people.MemorySource.USER -> "you told Riyo"
                 com.riyo.app.domain.people.MemorySource.CONTACTS -> "you confirmed it from Contacts"
                 com.riyo.app.domain.people.MemorySource.SEEN -> "you confirmed someone you hear from"
-            }}.", if (p.contactKey != null) "Linked to a contact (no number is stored)." else null).filterNotNull().joinToString(" "),
+            }}.",
                 style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             RiyoTertiaryButton("Remove ${p.name} from People", { vm.delete(p) { undo -> onRemoved(undo) } })
         }

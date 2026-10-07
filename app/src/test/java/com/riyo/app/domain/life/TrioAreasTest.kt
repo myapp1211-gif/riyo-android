@@ -85,7 +85,7 @@ class TrioAreasTest {
         val r = TrioAreas.read(days(), today, 7, lights, 2, true, true).associateBy { it.area }
         assertTrue(r.getValue(LifeArea.MOMENTS).line.startsWith("1 moment you kept this week"))
         assertTrue(r.getValue(LifeArea.MOMENTS).line.contains("2 real-world events finished"))
-        assertTrue(r.getValue(LifeArea.CONNECTION).line.contains("1 moment with people you kept"))
+        assertFalse("RIO contract v2.0 #43: no person counts in Tio", r.getValue(LifeArea.CONNECTION).line.contains("with people you kept"))
     }
 
     @Test fun theTreeGrowsWithDaysAndNeverShrinksForAHardWeek() {

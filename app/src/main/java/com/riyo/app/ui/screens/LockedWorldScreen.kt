@@ -31,16 +31,16 @@ import com.riyo.app.ui.design.RiyoIcon
 import com.riyo.app.ui.theme.RiyoTheme
 
 /*
- * Contract v1.6 #22: a Riyo intelligence system that is part of Riyo but not built yet (Mio, Rio). It is shown, calm and
+ * Contract v1.6 #22: a Riyo intelligence system that is part of Riyo but not built yet (Mio; Rio became the People
+ * Directory at Gate 3, owner decision F2). It is shown, calm and
  * intentionally locked: its name, its question, and that it is under construction. It reads no data at all, so it can
  * never show a number, an amount, a currency or a sample; no error or warning styling.
  */
 enum class LockedWorld(val route: String, val title: String, val kind: String, val question: String, val promise: String) {
     MIO(Routes.MIO, "Mio", "Money Intelligence", "What's happening with my money?", "Your money world will live here when it's ready."),
-    RIO(Routes.RIO, "Rio", "Relationship Centre", "Who matters in my life?", "Your relationships will live here when they're ready."),
     ;
 
-    val glyph: RiyoGlyph get() = when (this) { MIO -> RiyoGlyphs.Money; RIO -> RiyoGlyphs.Personal }
+    val glyph: RiyoGlyph get() = when (this) { MIO -> RiyoGlyphs.Money }
 }
 
 @Composable

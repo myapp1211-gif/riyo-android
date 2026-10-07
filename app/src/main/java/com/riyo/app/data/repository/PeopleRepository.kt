@@ -13,6 +13,7 @@ import com.riyo.app.domain.people.MomentCandidate
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.Person
+import com.riyo.app.domain.people.PersonDeletion
 import com.riyo.app.domain.people.PersonPrivacy
 import com.riyo.app.domain.people.Relationship
 import kotlinx.coroutines.Dispatchers
@@ -41,17 +42,29 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     suspend fun addPerson(p: Person, now: Long = System.currentTimeMillis()): Long =
         dao.insertPerson(p.copy(id = 0, name = p.name.trim().take(40), createdAt = now, updatedAt = now).toEntity())
 
-    suspend fun updatePerson(p: Person, now: Long = System.currentTimeMillis()) =
-        dao.updatePerson(p.copy(name = p.name.trim().take(40).ifBlank { p.name }, note = p.note?.trim()?.take(280)?.ifBlank { null }, updatedAt = now).toEntity())
-
-    /** Removes the person and every moment of theirs, together. */
-    suspend fun deletePerson(id: Long) = db.withTransaction { dao.deleteMomentsOf(id); dao.deletePersonRow(id) }
-
-    /** For undo: put a removed person (and their moments) back exactly as they were. */
-    suspend fun restore(p: Person, moments: List<LifeMoment>) = db.withTransaction {
-        val id = dao.insertPerson(p.toEntity())
-        moments.forEach { dao.insertMoment(it.copy(personId = id).toEntity()) }
+    /**
+     * Edits only what the user can edit. Identity state (uid, hidden, lifecycle, purge) is kept from the stored row, and a
+     * sealed person is never touched, so a stale edit can't bring anyone back.
+     */
+    suspend fun updatePerson(p: Person, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        val stored = dao.person(p.id) ?: return@withTransaction
+        val e = p.copy(name = p.name.trim().take(40).ifBlank { p.name }, note = p.note?.trim()?.take(280)?.ifBlank { null }, updatedAt = now).toEntity()
+        dao.updatePerson(e.copy(uid = stored.uid, hidden = stored.hidden, lifecycle = stored.lifecycle, deletedAt = stored.deletedAt,
+            purgeAt = stored.purgeAt, purgeAttempts = stored.purgeAttempts, createdAt = stored.createdAt))
     }
+
+    /** Core: hide or show a person in People (their Moments, dates and relationship context stay). */
+    suspend fun setHidden(id: Long, hidden: Boolean, now: Long = System.currentTimeMillis()) = dao.setHidden(id, hidden, now)
+
+    /**
+     * Core (RIO contract v2.0 #40): delete a person. Sealed at once, so they vanish from every surface; Core's [PersonPurge]
+     * removes their remembered dates (Lio), relationship context (RIO) and the person [PersonDeletion.PURGE_DAYS] later.
+     * No undo.
+     */
+    suspend fun deletePerson(id: Long, now: Long = System.currentTimeMillis()) = dao.seal(id, now, now + PersonDeletion.PURGE_MS)
+
+    /** People being removed, and how many of them couldn't be finished yet (counts only: sealed people are unreadable). */
+    fun observeRemoval(): Flow<Pair<Int, Int>> = kotlinx.coroutines.flow.combine(dao.observeSealedCount(), dao.observeStuckCount()) { a, b -> a to b }
 
     // ---------------------------------------------------------------- moments
 
@@ -121,7 +134,8 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
 
     // ---------------------------------------------------------------- privacy
 
-    suspend fun clearAll() = db.withTransaction { dao.clearMoments(); dao.clearPeople() }
+    /** Forget all People: immediate, with their dates (Lio) and relationship context (RIO). */
+    suspend fun clearAll() = db.withTransaction { dao.clearMoments(); db.relationships().clear(); dao.clearPeople() }
 
     /** Diagnostics: counts only (no names, dates or notes). */
     suspend fun counts(): Pair<Int, Int> = dao.people().size to dao.moments().size
@@ -129,10 +143,10 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     // ---------------------------------------------------------------- mapping
 
     private fun PersonEntity.toDomain() = Person(id, name, enumOr(relationship, Relationship.OTHER), label, important, note,
-        enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), enumOr(privacy, PersonPrivacy.NORMAL), createdAt, updatedAt)
+        enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), enumOr(privacy, PersonPrivacy.NORMAL), createdAt, updatedAt, uid, hidden)
 
     private fun Person.toEntity() = PersonEntity(id, name, relationship.name, label, important, note, source.name, confidence.name,
-        privacy.name, createdAt, updatedAt)
+        privacy.name, createdAt, updatedAt).let { e -> if (uid.isNotBlank()) e.copy(uid = uid, hidden = hidden) else e.copy(hidden = hidden) }
 
     private fun LifeMomentEntity.toDomain() = LifeMoment(id, personId, enumOr(kind, MomentKind.CUSTOM), title, month, day, year, recurring,
         enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), confirmedAt, remind, handledFor, snoozedUntil, expiresAt, createdAt, updatedAt)

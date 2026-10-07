@@ -114,18 +114,5 @@ object MomentParser {
             .takeIf { it.length in 1..40 }
     }
 
-    /** A kinship word only pre-selects a chip in the visible preview; the user confirms or changes it. */
-    fun suggestRelationship(name: String): Relationship? {
-        val w = name.lowercase().split(Regex("""[^a-z]+""")).filter { it.isNotBlank() }.toSet()
-        val partner = setOf("wife", "husband", "partner", "girlfriend", "boyfriend", "fiance", "fiancee", "spouse")
-        val family = setOf("mom", "mum", "mother", "mummy", "mommy", "maa", "ma", "amma", "ammi", "aai", "dad", "father", "papa", "pappa", "appa", "abba",
-            "baba", "sister", "brother", "didi", "bhaiya", "bhai", "behen", "son", "daughter", "grandma", "grandpa", "grandmother", "grandfather",
-            "nani", "nana", "dadi", "dada", "aunt", "aunty", "uncle", "chacha", "chachi", "mama", "mami", "masi", "mausi", "bua", "cousin",
-            "parents", "family", "in-laws", "sasur", "saas")
-        return when {
-            w.any { it in partner } -> Relationship.PARTNER
-            w.any { it in family } -> Relationship.FAMILY
-            else -> null
-        }
-    }
+    // D-18 (RIO contract v2.0, Gate 3): no relationship is ever guessed from a name (kinship pre-selection removed).
 }

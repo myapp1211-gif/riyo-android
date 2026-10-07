@@ -28,8 +28,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // Contract v1.9 (docs/PROFILE_SPEC.md): your profile, one row.
         UserProfileEntity::class,
         // M1 (docs/M1_CLOUD_READY_SEMANTICS.md): purpose-bound consent foundation (empty).
-        PurposeConsentEntity::class],
-    version = 23,
+        PurposeConsentEntity::class,
+        // Gate 3 (docs/GATE3_RIO_REWORK_DESIGN.md): RIO relationship context, keyed by the Core Person uid.
+        RelationshipContextEntity::class],
+    version = 24,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -46,6 +48,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     abstract fun life(): LifeDao
     abstract fun people(): PeopleDao
+    abstract fun relationships(): RelationshipDao
     abstract fun lio(): LioDao
     abstract fun visibility(): VisibilityDao
     abstract fun evidence(): EvidenceDao
@@ -479,7 +482,24 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)
+        /**
+         * Gate 3 (docs/GATE3_RIO_REWORK_DESIGN.md), additive only: the Core People Directory's visibility and lifecycle on
+         * `people` (everyone stays ACTIVE and visible), and RIO's empty `relationship_context` table. Nothing is converted
+         * from the legacy relationship / label / note values (F4); no other table changes.
+         */
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `people` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `people` ADD COLUMN `lifecycle` TEXT NOT NULL DEFAULT 'ACTIVE'")
+                db.execSQL("ALTER TABLE `people` ADD COLUMN `deletedAt` INTEGER")
+                db.execSQL("ALTER TABLE `people` ADD COLUMN `purgeAt` INTEGER")
+                db.execSQL("ALTER TABLE `people` ADD COLUMN `purgeAttempts` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `relationship_context` (`personUid` TEXT NOT NULL, `label` TEXT, `contextNote` TEXT, " +
+                    "`season` TEXT, `seasonSetAt` INTEGER, `suggestions` TEXT, `pausedUntilDay` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`personUid`))")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
 
         const val NAME = "riyo.db"
 

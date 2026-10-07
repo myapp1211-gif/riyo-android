@@ -562,16 +562,20 @@ interface LifeDao {
     @Query("DELETE FROM step_hours") suspend fun clearSteps()
 }
 
-/** Life 4A: people and their moments. Deleting a person removes their moments (one transaction, in PeopleRepository). */
+/**
+ * Life 4A people (Riyo Core People Directory since Gate 3) and their remembered dates (Lio). Every normal read returns
+ * ACTIVE people only, and only dates of nobody or of an ACTIVE person: a sealed (PENDING_DELETION) person disappears from
+ * every surface at once. Only the `sealed*` / `purge*` queries, used by Core's PersonPurge, see sealed rows.
+ */
 @Dao
 interface PeopleDao {
-    @Query("SELECT * FROM people ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM people WHERE lifecycle = 'ACTIVE' ORDER BY name COLLATE NOCASE")
     fun observePeople(): Flow<List<PersonEntity>>
 
-    @Query("SELECT * FROM people ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM people WHERE lifecycle = 'ACTIVE' ORDER BY name COLLATE NOCASE")
     suspend fun people(): List<PersonEntity>
 
-    @Query("SELECT * FROM people WHERE id = :id")
+    @Query("SELECT * FROM people WHERE id = :id AND lifecycle = 'ACTIVE'")
     suspend fun person(id: Long): PersonEntity?
 
     @Insert
@@ -580,10 +584,17 @@ interface PeopleDao {
     @androidx.room.Update
     suspend fun updatePerson(p: PersonEntity)
 
-    @Query("SELECT * FROM life_moments")
+    @Query("UPDATE people SET hidden = :hidden, updatedAt = :now WHERE id = :id AND lifecycle = 'ACTIVE'")
+    suspend fun setHidden(id: Long, hidden: Boolean, now: Long): Int
+
+    /** Seal: gone from every surface now, purged at [purgeAt]. Only an ACTIVE person can be sealed. */
+    @Query("UPDATE people SET lifecycle = 'PENDING_DELETION', deletedAt = :now, purgeAt = :purgeAt, purgeAttempts = 0, updatedAt = :now WHERE id = :id AND lifecycle = 'ACTIVE'")
+    suspend fun seal(id: Long, now: Long, purgeAt: Long): Int
+
+    @Query("SELECT * FROM life_moments WHERE personId IS NULL OR personId IN (SELECT id FROM people WHERE lifecycle = 'ACTIVE')")
     fun observeMoments(): Flow<List<LifeMomentEntity>>
 
-    @Query("SELECT * FROM life_moments")
+    @Query("SELECT * FROM life_moments WHERE personId IS NULL OR personId IN (SELECT id FROM people WHERE lifecycle = 'ACTIVE')")
     suspend fun moments(): List<LifeMomentEntity>
 
     @Query("SELECT * FROM life_moments WHERE id = :id")
@@ -598,17 +609,59 @@ interface PeopleDao {
     @Query("DELETE FROM life_moments WHERE id = :id")
     suspend fun deleteMoment(id: Long)
 
-    @Query("DELETE FROM life_moments WHERE personId = :personId")
-    suspend fun deleteMomentsOf(personId: Long)
-
-    @Query("DELETE FROM people WHERE id = :id")
-    suspend fun deletePersonRow(id: Long)
-
     @Query("DELETE FROM life_moments")
     suspend fun clearMoments()
 
     @Query("DELETE FROM people")
     suspend fun clearPeople()
+
+    // ---------------------------------------------------------------- Core purge only
+
+    @Query("SELECT id FROM people WHERE lifecycle = 'PENDING_DELETION' AND purgeAt <= :now ORDER BY id")
+    suspend fun sealedDue(now: Long): List<Long>
+
+    @Query("SELECT uid FROM people WHERE id = :id AND lifecycle = 'PENDING_DELETION'")
+    suspend fun sealedUid(id: Long): String?
+
+    @Query("SELECT COUNT(*) FROM people WHERE lifecycle = 'PENDING_DELETION'")
+    fun observeSealedCount(): Flow<Int>
+
+    /** Sealed people whose purge already failed at least once (Settings offers Retry). */
+    @Query("SELECT COUNT(*) FROM people WHERE lifecycle = 'PENDING_DELETION' AND purgeAttempts > 0")
+    fun observeStuckCount(): Flow<Int>
+
+    @Query("UPDATE people SET purgeAttempts = purgeAttempts + 1 WHERE id = :id")
+    suspend fun countPurgeAttempt(id: Long)
+
+    @Query("DELETE FROM life_moments WHERE personId = :id")
+    suspend fun purgeDatesOf(id: Long)
+
+    @Query("DELETE FROM people WHERE id = :id AND lifecycle = 'PENDING_DELETION'")
+    suspend fun purgePerson(id: Long)
+
+    /** Rows that still name this person (by id or uid); must be zero after a purge. */
+    @Query("SELECT (SELECT COUNT(*) FROM people WHERE id = :id) + (SELECT COUNT(*) FROM life_moments WHERE personId = :id) + " +
+        "(SELECT COUNT(*) FROM relationship_context WHERE personUid = :uid)")
+    suspend fun referencesTo(id: Long, uid: String): Int
+}
+
+/** Gate 3, RIO: relationship context. Written only by explicit user actions (and removed by Core's purge). */
+@Dao
+interface RelationshipDao {
+    @Query("SELECT * FROM relationship_context")
+    fun observeAll(): Flow<List<RelationshipContextEntity>>
+
+    @Query("SELECT * FROM relationship_context WHERE personUid = :uid")
+    suspend fun get(uid: String): RelationshipContextEntity?
+
+    @androidx.room.Upsert
+    suspend fun upsert(c: RelationshipContextEntity)
+
+    @Query("DELETE FROM relationship_context WHERE personUid = :uid")
+    suspend fun delete(uid: String)
+
+    @Query("DELETE FROM relationship_context")
+    suspend fun clear()
 }
 
 /** Lio: candidates and memories. */

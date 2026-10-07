@@ -476,6 +476,31 @@ data class PersonEntity(
     val updatedAt: Long,
     /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
     @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
+    // Gate 3, Riyo Core People Directory (RIO contract v2.0 #40): visibility and lifecycle. Sealed (PENDING_DELETION)
+    // people are read only by Core's purge.
+    @androidx.room.ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "ACTIVE") val lifecycle: String = "ACTIVE",
+    val deletedAt: Long? = null,
+    val purgeAt: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val purgeAttempts: Int = 0,
+)
+
+/**
+ * Gate 3, RIO (RIO contract v2.0 A6): one person's user-authored relationship context, keyed by the Core Person's
+ * portable uid. No row = relationship context REMOVED / never set (suggestions UNSET = OFF). Riyo never writes it on its own.
+ */
+@Entity(tableName = "relationship_context")
+data class RelationshipContextEntity(
+    @PrimaryKey val personUid: String,
+    val label: String?,
+    val contextNote: String?,
+    val season: String?,
+    val seasonSetAt: Long?,
+    /** ON / PAUSED / OFF; null = UNSET. */
+    val suggestions: String?,
+    /** PAUSED until this local date (ISO); null = until changed. */
+    val pausedUntilDay: String?,
+    val updatedAt: Long,
 )
 
 /** Life 4A: a date that matters (birthday, anniversary, remembrance...). The year only when known. */

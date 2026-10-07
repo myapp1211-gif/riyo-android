@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.riyo.app.ui.RiyoApp
 import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +49,11 @@ class MainActivity : ComponentActivity() {
     }
 
     // Pilot: opens and minutes in Riyo (counts only).
-    override fun onStart() { super.onStart(); com.riyo.app.service.AppForeground.visible = true; com.riyo.app.service.PilotUsage.started() }
+    override fun onStart() {
+        super.onStart(); com.riyo.app.service.AppForeground.visible = true; com.riyo.app.service.PilotUsage.started()
+        // Gate 3, Riyo Core: people deleted 7+ days ago are removed when Riyo comes to the foreground (no background job).
+        (application as RiyoApplication).container.let { c -> c.appScope.launch { runCatching { c.personPurge.run() } } }
+    }
     // Home re-reads the clock when it comes back (after an OEM freeze it would show the lock-time clock for seconds).
     override fun onResume() { super.onResume(); com.riyo.app.ui.UiClock.refresh() }
     override fun onStop() { com.riyo.app.service.PilotUsage.stopped(); com.riyo.app.service.AppForeground.visible = false; super.onStop() }

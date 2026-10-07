@@ -45,6 +45,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
     val context = LocalContext.current
     var confirm by remember { mutableStateOf<String?>(null) }
     val peopleCounts by vm.peopleCounts.collectAsStateWithLifecycle()
+    val hiddenPeople by vm.hiddenPeople.collectAsStateWithLifecycle()
+    val removal by vm.removal.collectAsStateWithLifecycle()
     val s = settings ?: return
 
     RiyoScaffold(title = "Privacy Center", onBack = nav::back) {
@@ -156,6 +158,36 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 if (granted) "Notification access: on" else "Notification access: off",
                 "Manage it in Riyo access; turning it off disables Riyo completely",
             ) { nav.to(Routes.ACCESS) }
+        }
+
+        // Gate 3, Riyo Core People Directory: hidden people, and people being removed (counts only: they are sealed).
+        if (hiddenPeople.isNotEmpty() || removal.first > 0) {
+            item { SectionLabel("People & privacy", Modifier.padding(start = 4.dp)) }
+            item {
+                RiyoCard {
+                    if (hiddenPeople.isNotEmpty()) {
+                        Text("Hidden people", style = MaterialTheme.typography.titleSmall)
+                        Text("Not in People or pickers. Their days stay your reminders.", style = MaterialTheme.typography.bodySmall)
+                        hiddenPeople.forEach { p ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { vm.unhide(p) }) { Text("Show again") }
+                            }
+                        }
+                    }
+                    if (removal.first > 0) {
+                        if (hiddenPeople.isNotEmpty()) Spacer(Modifier.height(12.dp))
+                        val n = removal.first
+                        Text(if (n == 1) "1 person is being removed" else "$n people are being removed", style = MaterialTheme.typography.titleSmall)
+                        Text("They're already gone from Riyo. The cleanup finishes within 7 days; it can't be undone.", style = MaterialTheme.typography.bodySmall)
+                        if (removal.second > 0) {
+                            Text("Riyo couldn't finish removing ${if (removal.second == 1) "1 person" else "${removal.second} people"} yet.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { vm.retryRemoval() }) { Text("Retry") }
+                        }
+                    }
+                }
+            }
         }
 
         item { SectionLabel("Delete", Modifier.padding(start = 4.dp)) }

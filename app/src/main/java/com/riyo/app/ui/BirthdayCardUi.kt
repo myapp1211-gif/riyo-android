@@ -95,6 +95,6 @@ fun BirthdayCardInbox() {
             text = { Text("It's with the people and days Riyo remembers for you.") },
             confirmButton = { TextButton(onClick = close) { Text("OK") } },
             // Riyo's own People screen (an internal route, not one an outside app can ask for).
-            dismissButton = { TextButton(onClick = { state = null; LaunchRoute.pending.value = Routes.PEOPLE }) { Text("See it") } })
+            dismissButton = { TextButton(onClick = { state = null; LaunchRoute.pending.value = Routes.RIO }) { Text("See it") } })
     }
 }

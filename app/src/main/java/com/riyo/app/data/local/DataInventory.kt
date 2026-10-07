@@ -142,9 +142,14 @@ object DataInventory {
         table("lio_candidates", Owner.LIO, A, Sensitivity.PERSONAL_DERIVED,
             Retention(RetentionRule.TIED_TO_SOURCE, note = "open: no longer than notification content; closed: 90 days"), false,
             "Possible moments from notifications and calendar; never confirmed"),
-        table("people", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
-            "Stored in Lio until the RIO Domain Contract (identity → future Core People Directory; relationship → RIO). No contact ID or notification sender (removed in DB v23, RIO contract v2.0 #40)"),
-        table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Birthdays and dates that matter; ownership per the RIO Domain Contract"),
+        table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "Remembered dates (birthdays, anniversaries): Lio's, per the RIO Domain Contract; removed with their person by Core's purge"),
+        // ---------------------------------------------------------------- Core People Directory and RIO (Gate 3)
+        table("people", Owner.CORE, B, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). No contact ID or " +
+                "notification sender (removed in DB v23). Legacy relationship / important / note / privacy / source / confidence kept untouched (F4)"),
+        table("relationship_context", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "RIO: your label, Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person"),
         // ---------------------------------------------------------------- Tio (derived: re-derived per device, never synced as fact)
         table("life_days", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
         table("life_snapshots", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
@@ -255,7 +260,7 @@ object DataInventory {
         "usage_sessions" to Tier.T2_BEHAVIOURAL, "usage_days" to Tier.T2_BEHAVIOURAL, "usage_app_days" to Tier.T2_BEHAVIOURAL,
         "behaviour_days" to Tier.T2_BEHAVIOURAL, "behaviour_goals" to Tier.T3_PERSONAL_CONTENT, "behaviour_experiments" to Tier.T3_PERSONAL_CONTENT,
         "lio_memories" to Tier.T3_PERSONAL_CONTENT, "user_labels" to Tier.T3_PERSONAL_CONTENT, "moment_labels" to Tier.T3_PERSONAL_CONTENT,
-        "lio_candidates" to Tier.T4_HIGHEST, "people" to Tier.T4_HIGHEST, "life_moments" to Tier.T4_HIGHEST,
+        "lio_candidates" to Tier.T4_HIGHEST, "people" to Tier.T4_HIGHEST, "life_moments" to Tier.T4_HIGHEST, "relationship_context" to Tier.T4_HIGHEST,
         "life_days" to Tier.T2_BEHAVIOURAL, "life_snapshots" to Tier.T2_BEHAVIOURAL, "life_recognitions" to Tier.T2_BEHAVIOURAL,
         "step_hours" to Tier.T4_HIGHEST, "mirror_weeks" to Tier.T2_BEHAVIOURAL, "mirror_statements" to Tier.T2_BEHAVIOURAL,
         "mirror_not_true" to Tier.T3_PERSONAL_CONTENT, "mirror_template_off" to Tier.T3_PERSONAL_CONTENT, "mirror_notes" to Tier.T3_PERSONAL_CONTENT,

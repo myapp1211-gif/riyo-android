@@ -55,6 +55,10 @@ data class Person(
     val privacy: PersonPrivacy = PersonPrivacy.NORMAL,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    /** Core People Directory (Gate 3): the portable Person ID RIO keys relationship context by. Blank until stored. */
+    val uid: String = "",
+    /** Core visibility: hidden people leave the People list and pickers; their remembered dates stay your own reminders. */
+    val hidden: Boolean = false,
 ) {
     val initial: String get() = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
     /** How this person may appear on a shoulder-visible surface. */
@@ -136,4 +140,19 @@ object MomentCalendar {
 
     private fun dateIn(year: Int, month: Int, day: Int): LocalDate =
         if (month == 2 && day == 29 && !Year.isLeap(year.toLong())) LocalDate.of(year, 2, 28) else LocalDate.of(year, month, day)
+}
+
+/** Riyo Core People Directory (RIO contract v2.0 #40, Gate 3): deleting a person. */
+object PersonDeletion {
+    /** Sealed at once; the cleanup finishes this long after (retention, not recovery: there is no undo). */
+    const val PURGE_DAYS = 7L
+    const val PURGE_MS = PURGE_DAYS * 24 * 60 * 60 * 1000
+    /** Purge attempts per person per process start; after that the person stays sealed and Settings offers Retry. */
+    const val MAX_ATTEMPTS_PER_START = 5
+}
+
+/** What the People Directory lists: alphabetical by name only (never activity, recency, Season or anything else). */
+object PeopleList {
+    fun visible(people: List<Person>): List<Person> = people.filter { !it.hidden }.sortedBy { it.name.lowercase() }
+    fun hidden(people: List<Person>): List<Person> = people.filter { it.hidden }.sortedBy { it.name.lowercase() }
 }

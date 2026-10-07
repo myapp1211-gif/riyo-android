@@ -146,8 +146,11 @@ class RiyoUiTest {
         assertFalse(allText().any { old.containsMatchIn(it) })
         tab("Tio"); runCatching { compose.waitUntil(10_000) { allText().none { it == "Your tree is waking up…" } } }
         assertTrue(allText().contains("Tio")); assertFalse(allText().any { old.containsMatchIn(it) })
-        // Contract v1.6 #22: Mio and Rio are shown, calm and locked; no numbers, no money, nothing collected.
-        listOf("Mio" to "Money Intelligence", "Rio" to "Relationship Centre").forEach { (t, kind) ->
+        // Owner decision F2 (Gate 3): Rio is the People Directory.
+        tab("Rio"); runCatching { compose.waitUntil(5_000) { allText().contains("People in your life") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("People in your life") && !allText().contains("UNDER CONSTRUCTION"))
+        // Contract v1.6 #22: Mio is shown, calm and locked; no numbers, no money, nothing collected.
+        listOf("Mio" to "Money Intelligence").forEach { (t, kind) ->
             tab(t)
             val shown = allText()
             assertTrue(shown.joinToString(" | "), shown.contains(kind) && shown.contains("UNDER CONSTRUCTION"))

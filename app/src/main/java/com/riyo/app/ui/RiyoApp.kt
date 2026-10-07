@@ -209,7 +209,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SPIO) { SpioScreen(nav) }
             composable(Routes.ME) { YourProfileEditScreen(nav) }
             composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
-            composable(Routes.RIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.RIO, nav) }
+            // Owner decision F2 (RIO Domain Contract v2.0, Gate 3): the Rio tab is the Riyo Core People Directory.
+            composable(Routes.RIO) { com.riyo.app.ui.people.PeopleScreen(nav, asTab = true) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }

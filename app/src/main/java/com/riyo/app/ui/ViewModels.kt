@@ -1098,6 +1098,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setHideNames(on)
     }
     fun clearPeople() = viewModelScope.launch { c.people.clearAll() }
+    /** Gate 3, Riyo Core: hidden people (to show again), and people being removed (counts only: sealed people are unreadable). */
+    val hiddenPeople: StateFlow<List<com.riyo.app.domain.people.Person>> = c.people.observePeople().map { com.riyo.app.domain.people.PeopleList.hidden(it) }
+        .stateIn(viewModelScope, WhileSubscribed, emptyList())
+    val removal: StateFlow<Pair<Int, Int>> = c.people.observeRemoval().stateIn(viewModelScope, WhileSubscribed, 0 to 0)
+    fun unhide(p: com.riyo.app.domain.people.Person) = viewModelScope.launch { c.people.setHidden(p.id, false) }
+    fun retryRemoval() = viewModelScope.launch { c.personPurge.run() }
     val peopleCounts: StateFlow<Pair<Int, Int>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> p.size to m.size }
         .stateIn(viewModelScope, WhileSubscribed, 0 to 0)
 

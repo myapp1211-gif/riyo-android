@@ -95,15 +95,13 @@ class PeopleRepositoryTest {
         assertEquals(Relationship.CLOSE_FRIEND, q.relationship); assertTrue(q.important); assertEquals("likes tea", q.note)
     }
 
-    @Test fun removingAPersonRemovesTheirMomentsAndUndoRestoresThem() = runBlocking {
+    // Gate 3 (RIO contract v2.0 #40): deleting seals at once (their dates leave every surface) and has no undo; the purge
+    // is covered by RioGate3Test.
+    @Test fun removingAPersonHidesTheirMomentsAtOnce_andKeepsOthers() = runBlocking {
         val (pid, _, _) = repo.remember(MomentParser.parse("Dad's birthday 3 March", today) as MomentParser.Parsed, Relationship.FAMILY)
         repo.remember(MomentParser.parse("our anniversary 12 June 2014", today) as MomentParser.Parsed, Relationship.OTHER)
-        val dad = repo.people().single()
-        val his = repo.moments().filter { it.personId == pid }
         repo.deletePerson(pid!!)
         assertTrue(repo.people().isEmpty()); assertEquals(1, repo.moments().size)
-        repo.restore(dad, his)
-        assertEquals(1, repo.people().size); assertEquals(2, repo.moments().size)
     }
 
     @Test fun handledAndLaterAreRemembered() = runBlocking {

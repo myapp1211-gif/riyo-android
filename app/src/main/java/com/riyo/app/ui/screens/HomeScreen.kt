@@ -280,7 +280,7 @@ fun HomeScreen(nav: Nav) {
                 AttentionFlow(bands, horizon.pulse,
                     onOpen = { o ->
                         when {
-                            o.kind == com.riyo.app.ui.FlowKind.INVITE && o.key.startsWith("moment:") -> nav.to(Routes.PEOPLE)
+                            o.kind == com.riyo.app.ui.FlowKind.INVITE && o.key.startsWith("moment:") -> nav.tab(Routes.RIO)
                             o.kind == com.riyo.app.ui.FlowKind.INVITE -> nav.to(Routes.LIO)
                             o.kind == com.riyo.app.ui.FlowKind.ROUTINE -> nav.to(Routes.LEARNED)
                             o.thread != null -> if (o.thread.thread.count > 1 || o.thread.thread.isConversation) nav.thread(o.thread.thread.id) else nav.notification(o.thread.lead.id)
@@ -309,7 +309,7 @@ fun HomeScreen(nav: Nav) {
                                     onMessage = { reach(com.riyo.app.ui.people.Reach.MESSAGE) },
                                     onPlan = { acted { com.riyo.app.ui.people.MomentActions.plan(context, v) } },
                                     onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
-                                    onOpen = { nav.to(Routes.PEOPLE) })
+                                    onOpen = { nav.tab(Routes.RIO) })
                             }
                             o.key == "lio-rate" && rate != null ->
                                 com.riyo.app.ui.lio.LioRateCard(rate.second, onRate = { r -> lioVm.rate(rate.first, r); lioRate = null }, onSkip = { lioRate = null })

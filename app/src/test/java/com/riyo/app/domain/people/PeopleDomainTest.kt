@@ -82,11 +82,7 @@ class PeopleDomainTest {
         assertFalse(trip.recurring); assertEquals(2026, trip.year)
     }
 
-    @Test fun kinshipOnlyPreselectsNeverDecides() {
-        assertEquals(Relationship.FAMILY, MomentParser.suggestRelationship("Mom"))
-        assertEquals(Relationship.PARTNER, MomentParser.suggestRelationship("My wife"))
-        assertNull(MomentParser.suggestRelationship("Rahul"))
-    }
+    // D-18: no relationship is guessed from a name (static check in data/RioGate3Test).
 
     // ---------------------------------------------------------------- discovery
 

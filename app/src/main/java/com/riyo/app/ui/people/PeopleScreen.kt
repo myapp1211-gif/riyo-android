@@ -1,13 +1,6 @@
 package com.riyo.app.ui.people
 
-import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,14 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -79,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.riyo.app.domain.people.Circle
 import com.riyo.app.domain.people.LifeMoment
 import com.riyo.app.domain.people.LifeMoments
 import com.riyo.app.domain.people.MomentCalendar
@@ -89,7 +77,6 @@ import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.MomentView
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.people.PersonPrivacy
-import com.riyo.app.domain.people.Relationship
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.PeopleUi
 import com.riyo.app.ui.PeopleViewModel
@@ -100,7 +87,6 @@ import com.riyo.app.ui.design.RiyoIconButton
 import com.riyo.app.ui.design.RiyoPrimaryButton
 import com.riyo.app.ui.design.RiyoSectionHeader
 import com.riyo.app.ui.design.RiyoTertiaryButton
-import com.riyo.app.ui.design.reducedMotion
 import com.riyo.app.ui.screens.rememberSnackbar
 import com.riyo.app.ui.theme.RiyoSpacing
 import com.riyo.app.ui.theme.RiyoTheme
@@ -113,14 +99,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Each circle of life has its own light in the constellation. */
-fun circleLight(c: Circle): Color = when (c) {
-    Circle.FAMILY -> Color(0xFFFFB38A)
-    Circle.FRIENDS -> Color(0xFF8FF0DE)
-    Circle.WORK -> Color(0xFF9FB8FF)
-    Circle.OTHERS -> Color(0xFFE8D9B5)
-}
-
 private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 
 fun dateText(m: LifeMoment): String {
@@ -128,13 +106,18 @@ fun dateText(m: LifeMoment): String {
     return d + (m.year?.let { " $it" } ?: "") + if (m.recurring) " · every year" else ""
 }
 
+/** One calm light for everyone: no circles, no ranks, no halo (RIO contract v2.0; ruling C7). */
+private val personLight = Color(0xFFE8D9B5)
+
 /**
- * Life 4A: People in your life. Not a contact list: a constellation of the people the user said
- * matter, the year of moments ahead, what Riyo found (to confirm with one tap), and "Tell Riyo".
+ * The Rio tab (owner decision F2): the Riyo Core People Directory. The dates you remember (Lio), what Riyo found in your
+ * Contacts (to confirm with one tap), "Tell Riyo", and everyone, alphabetical by name only. Each person's detail combines
+ * Core identity, their remembered dates (Lio) and the relationship context you wrote (RIO). [asTab]: shown as the Rio tab
+ * (no back arrow); otherwise opened from elsewhere.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PeopleScreen(nav: Nav) {
+fun PeopleScreen(nav: Nav, asTab: Boolean = false) {
     val vm: PeopleViewModel = viewModel(factory = RiyoViewModels.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val c = RiyoTheme.colors
@@ -154,29 +137,14 @@ fun PeopleScreen(nav: Nav) {
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RiyoIconButton(RiyoGlyphs.Back, "Back") { nav.back() }
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    if (!asTab) RiyoIconButton(RiyoGlyphs.Back, "Back") { nav.back() }
+                    Column(Modifier.weight(1f).padding(start = if (asTab) 0.dp else 4.dp)) {
                         Text("People in your life", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
                         Text("The people and days that matter to you. Only what you told Riyo.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
                 }
             }
-            if (!ui.loaded) { item(key = "loading") { com.riyo.app.ui.design.RiyoSkeleton(height = 340.dp) }; return@LazyColumn }
-            item(key = "sky") {
-                Box(Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(28.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF0B1426), Color(0xFF15233A), Color(0xFF1E2A3A))))) {
-                    Constellation(ui, Modifier.matchParentSize()) { open = it.id }
-                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        listOf(Circle.FAMILY, Circle.FRIENDS, Circle.WORK).forEach { k ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(circleLight(k)))
-                                Spacer(Modifier.width(5.dp))
-                                Text(k.label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCFD8E6))
-                            }
-                        }
-                    }
-                }
-            }
+            if (!ui.loaded) { item(key = "loading") { com.riyo.app.ui.design.RiyoSkeleton(height = 240.dp) }; return@LazyColumn }
             if (ui.upcoming.isNotEmpty()) {
                 item(key = "year") {
                     Column {
@@ -200,24 +168,18 @@ fun PeopleScreen(nav: Nav) {
                 }
             }
             items(ui.found.take(6), key = { it.key }) { cand ->
-                FoundMoment(cand, ui,
-                    onRemember = { rel -> vm.remember(cand, rel) { undo -> say("Riyo will remember ${cand.name}'s ${cand.kind.label.lowercase()}", undo) } },
+                FoundMoment(cand,
+                    onRemember = { vm.remember(cand) { undo -> say("Riyo will remember ${cand.name}'s ${cand.kind.label.lowercase()}", undo) } },
                     onNotNow = { vm.decline(cand.key) })
             }
             item(key = "tell") { TellRiyo(vm, ui) { msg, undo -> say(msg, undo) } }
-            // Everyone, by circle (the constellation in words, for every reader).
-            if (ui.people.isNotEmpty()) {
-                item(key = "everyone") { RiyoSectionHeader("Everyone", count = ui.people.size) }
-                Circle.entries.forEach { k ->
-                    val inCircle = ui.people.filter { it.relationship.circle == k }
-                    if (inCircle.isNotEmpty()) item(key = "circle-$k") {
-                        Column {
-                            Text(k.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
-                            Spacer(Modifier.height(6.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                inCircle.forEach { p -> PersonPill(p) { open = p.id } }
-                            }
-                        }
+            // Everyone: alphabetical by name only. Hidden people live in Settings → People & privacy.
+            val everyone = ui.visible
+            if (everyone.isNotEmpty()) {
+                item(key = "everyone") { RiyoSectionHeader("Everyone", count = everyone.size) }
+                item(key = "everyone-list") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        everyone.forEach { p -> PersonPill(p) { open = p.id } }
                     }
                 }
             }
@@ -232,94 +194,8 @@ fun PeopleScreen(nav: Nav) {
         PersonSheet(person, ui, vm,
             onCall = { reach(Reach.CALL) },
             onMessage = { reach(Reach.MESSAGE) },
-            onRemoved = { undo -> open = null; say("${person.name} was removed from People", undo) },
+            onRemoved = { open = null; say("${person.name} was removed from People") },
             say = { m, u -> say(m, u) })
-    }
-}
-
-// ============================================================== constellation
-
-/**
- * The people in your life as soft lights on three orbits around you: family closest, then friends,
- * then work and everyone else. A circle of life, not a ranking. Important people carry a halo; someone
- * with a moment in the next two weeks carries a warm spark. Drifts very slowly; still with reduced motion.
- */
-@Composable
-fun Constellation(ui: PeopleUi, modifier: Modifier, onTap: (Person) -> Unit) {
-    val still = reducedMotion()
-    val t by if (still) remember { mutableStateOf(0f) } else
-        rememberInfiniteTransition(label = "orbit").animateFloat(0f, 1f, infiniteRepeatable(tween(240_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val soon = ui.upcoming.filter { it.daysUntil <= 14 }.mapNotNull { it.person?.id }.toSet()
-    val placed = remember { java.util.concurrent.atomic.AtomicReference<List<Pair<Person, Offset>>>(emptyList()) }
-    val desc = if (ui.people.isEmpty()) "No one yet" else "${ui.people.size} people: " + ui.people.joinToString { "${it.name}, ${it.relationship.label}" }
-    Canvas(modifier.semantics { contentDescription = desc }.pointerInput(ui.people) {
-        detectTapGestures { pos ->
-            val hit = placed.get().minByOrNull { (_, o) -> hypot(o.x - pos.x, o.y - pos.y) }
-            if (hit != null && hypot(hit.second.x - pos.x, hit.second.y - pos.y) < 34.dp.toPx()) onTap(hit.first)
-        }
-    }) {
-        val center = Offset(size.width / 2, size.height * 0.46f)
-        val unit = minOf(size.width, size.height * 1.15f)
-        val radii = mapOf(Circle.FAMILY to unit * 0.17f, Circle.FRIENDS to unit * 0.29f, Circle.WORK to unit * 0.40f, Circle.OTHERS to unit * 0.40f)
-        // Stars.
-        val rnd = kotlin.random.Random(11)
-        repeat(60) {
-            val p = Offset(rnd.nextFloat() * size.width, rnd.nextFloat() * size.height)
-            val tw = 0.25f + 0.35f * ((sin((t * 40f + it) * 1.3f) + 1f) / 2f)
-            drawCircle(Color.White.copy(alpha = tw * (0.4f + rnd.nextFloat() * 0.6f)), radius = 0.6f + rnd.nextFloat() * 1.1f, center = p)
-        }
-        // Orbits.
-        listOf(Circle.FAMILY, Circle.FRIENDS, Circle.WORK).forEach { k ->
-            drawCircle(circleLight(k).copy(alpha = 0.16f), radius = radii.getValue(k), center = center,
-                style = Stroke(width = 1.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 9f))))
-        }
-        // You.
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE7B8).copy(alpha = 0.55f), Color.Transparent), center = center, radius = 46.dp.toPx()), radius = 46.dp.toPx(), center = center, blendMode = BlendMode.Plus)
-        drawCircle(Color(0xFFFFF4DC), radius = 7.dp.toPx(), center = center)
-        val you = measurer.measure("You", TextStyle(color = Color(0xFFE8E2D4), fontSize = 11.sp))
-        drawText(you, topLeft = Offset(center.x - you.size.width / 2f, center.y + 12.dp.toPx()))
-        if (ui.people.isEmpty()) {
-            val hint = measurer.measure("The people you tell Riyo about will appear here", TextStyle(color = Color(0xFFB8C2D3), fontSize = 12.sp, textAlign = TextAlign.Center),
-                constraints = androidx.compose.ui.unit.Constraints(maxWidth = (size.width * 0.8f).toInt()))
-            drawText(hint, topLeft = Offset(center.x - hint.size.width / 2f, center.y + radii.getValue(Circle.WORK) - 8.dp.toPx()))
-            placed.set(emptyList()); return@Canvas
-        }
-        val out = ArrayList<Pair<Person, Offset>>()
-        ui.people.groupBy { it.relationship.circle }.forEach { (k, group) ->
-            val r = radii.getValue(k)
-            val phase = when (k) { Circle.FAMILY -> 0.1f; Circle.FRIENDS -> 0.37f; Circle.WORK -> 0.71f; Circle.OTHERS -> 0.95f }
-            val drift = t * 2f * PI.toFloat() * (if (k == Circle.FRIENDS) -1f else 1f)
-            group.sortedBy { it.id }.forEachIndexed { i, p ->
-                val n = if (k == Circle.OTHERS || k == Circle.WORK) group.size + ui.people.count { it.relationship.circle == (if (k == Circle.WORK) Circle.OTHERS else Circle.WORK) } else group.size
-                val slot = if (k == Circle.OTHERS) i + ui.people.count { it.relationship.circle == Circle.WORK } else i
-                val a = (phase + slot / n.toFloat()) * 2f * PI.toFloat() + drift - PI.toFloat() / 2
-                out += p to Offset(center.x + cos(a) * r, center.y + sin(a) * r * 0.86f)
-            }
-        }
-        // Soft threads from you to each person: a constellation, not a chart.
-        out.forEach { (p, o) -> drawLine(circleLight(p.relationship.circle).copy(alpha = 0.10f), center, o, strokeWidth = 1f) }
-        out.forEach { (p, o) ->
-            val light = circleLight(p.relationship.circle)
-            val rr = (if (p.important) 17.dp else 14.dp).toPx()
-            drawCircle(Brush.radialGradient(listOf(light.copy(alpha = if (p.important) 0.55f else 0.35f), Color.Transparent), center = o, radius = rr * 2.6f), radius = rr * 2.6f, center = o, blendMode = BlendMode.Plus)
-            if (p.important) drawCircle(light.copy(alpha = 0.6f), radius = rr + 4.dp.toPx(), center = o, style = Stroke(width = 1.4f))
-            drawCircle(Brush.radialGradient(listOf(Color.White, light, light.copy(alpha = 0.85f)), center = Offset(o.x - rr * 0.3f, o.y - rr * 0.3f), radius = rr * 1.4f), radius = rr, center = o)
-            val ini = measurer.measure(p.initial, TextStyle(color = Color(0xFF1B2433), fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
-            drawText(ini, topLeft = Offset(o.x - ini.size.width / 2f, o.y - ini.size.height / 2f))
-            val name = measurer.measure(p.name.take(14), TextStyle(color = Color(0xFFDCE3EE), fontSize = 11.sp))
-            drawText(name, topLeft = Offset(o.x - name.size.width / 2f, o.y + rr + 3.dp.toPx()))
-            if (p.id in soon) {
-                // A warm four-point spark: a moment is near.
-                val s = Offset(o.x + rr * 0.85f, o.y - rr * 0.85f); val k = 6.dp.toPx() * (0.85f + 0.15f * sin(t * 600f))
-                val star = Path().apply { moveTo(s.x, s.y - k); lineTo(s.x + k * 0.25f, s.y - k * 0.25f); lineTo(s.x + k, s.y); lineTo(s.x + k * 0.25f, s.y + k * 0.25f)
-                    lineTo(s.x, s.y + k); lineTo(s.x - k * 0.25f, s.y + k * 0.25f); lineTo(s.x - k, s.y); lineTo(s.x - k * 0.25f, s.y - k * 0.25f); close() }
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFF5A451).copy(alpha = 0.7f), Color.Transparent), center = s, radius = k * 2.2f), radius = k * 2.2f, center = s, blendMode = BlendMode.Plus)
-                drawPath(star, Color(0xFFFFE2A8))
-            }
-        }
-        placed.set(out)
     }
 }
 
@@ -407,37 +283,21 @@ private fun FoundSurface(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) { content() }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** D-18: nothing is guessed from the name; the person is remembered by name only. */
 @Composable
-private fun FoundMoment(cand: MomentCandidate, ui: PeopleUi, onRemember: (Relationship) -> Unit, onNotNow: () -> Unit) {
+private fun FoundMoment(cand: MomentCandidate, onRemember: () -> Unit, onNotNow: () -> Unit) {
     val c = RiyoTheme.colors
-    val existing = ui.people.firstOrNull { it.id == cand.personId }
-    var rel by rememberSaveable(cand.key) { mutableStateOf(existing?.relationship ?: MomentParser.suggestRelationship(cand.name)) }
     val date = runCatching { LocalDate.of(2000, cand.month, cand.day).format(dayMonth) }.getOrDefault("")
     FoundSurface {
         Text("Riyo found ${if (cand.kind == MomentKind.BIRTHDAY) "a birthday" else "an anniversary"} for ${cand.name}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
         Text("$date${cand.year?.let { " $it" } ?: ""} · from your Contacts", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         Spacer(Modifier.height(8.dp))
-        if (existing == null) {
-            Text("Who is ${cand.name} to you?", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-            Spacer(Modifier.height(6.dp))
-            RelationshipChips(rel) { rel = it }
-            Spacer(Modifier.height(8.dp))
-        }
         Text("Remember this every year?", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RiyoPrimaryButton("Remember", { onRemember(rel ?: Relationship.OTHER) }, enabled = existing != null || rel != null)
+            RiyoPrimaryButton("Remember", onRemember)
             Spacer(Modifier.width(8.dp))
             RiyoTertiaryButton("Not now", onNotNow)
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun RelationshipChips(selected: Relationship?, onPick: (Relationship) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Relationship.choices.forEach { r -> RiyoChip(r.label, selected == r, onClick = { onPick(r) }) }
     }
 }
 
@@ -449,11 +309,9 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, say: (String, (() -> Uni
     var text by rememberSaveable { mutableStateOf("") }
     val result = remember(text) { if (text.isBlank()) null else vm.preview(text) }
     val parsed = result as? MomentParser.Parsed
-    val known = parsed?.person?.let { name -> ui.people.firstOrNull { it.name.equals(name, true) } }
-    var rel by remember(parsed?.person) { mutableStateOf(parsed?.person?.let { MomentParser.suggestRelationship(it) }) }
     fun save() {
         val p = parsed ?: return
-        vm.remember(p, known?.relationship ?: rel ?: Relationship.OTHER) { undo ->
+        vm.remember(p) { undo ->
             text = ""
             say("Riyo will remember ${p.person?.let { "$it's ${p.kind.label.lowercase()}" } ?: (p.title ?: p.kind.label)}", undo)
         }
@@ -464,7 +322,7 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, say: (String, (() -> Uni
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(text, { text = it.take(120) }, Modifier.fillMaxWidth(), placeholder = { Text("Mom's birthday is November 14") }, singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (parsed != null && (known != null || parsed.person == null || rel != null)) save() }))
+            keyboardActions = KeyboardActions(onDone = { if (parsed != null) save() }))
         AnimatedVisibility(result != null) {
             Column(Modifier.padding(top = 10.dp)) {
                 when (result) {
@@ -475,14 +333,8 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, say: (String, (() -> Uni
                             style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                         Text(dateText(m) + (next?.let { " · next: " + LifeMoments.whenText(java.time.temporal.ChronoUnit.DAYS.between(ui.today, it), it).lowercase() } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                        if (result.person != null && known == null) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("Who is ${result.person} to you?", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                            Spacer(Modifier.height(6.dp))
-                            RelationshipChips(rel) { rel = it }
-                        }
                         Spacer(Modifier.height(10.dp))
-                        RiyoPrimaryButton("Remember", ::save, enabled = known != null || result.person == null || rel != null)
+                        RiyoPrimaryButton("Remember", ::save)
                     }
                     is MomentParser.NeedsDate -> Text("When is ${result.person?.let { "$it's " } ?: "the "}${result.kind.label.lowercase()}? Add a date, like 14 November.",
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -498,7 +350,7 @@ private fun PersonPill(p: Person, onClick: () -> Unit) {
     val c = RiyoTheme.colors
     Row(Modifier.clip(CircleShape).background(c.surface).clickable(onClick = onClick).padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(circleLight(p.relationship.circle)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(personLight), contentAlignment = Alignment.Center) {
             Text(p.initial, style = MaterialTheme.typography.labelMedium, color = Color(0xFF1B2433))
         }
         Spacer(Modifier.width(8.dp))
@@ -508,41 +360,41 @@ private fun PersonPill(p: Person, onClick: () -> Unit) {
 
 // ============================================================== one person
 
+/**
+ * Person Detail (F2): Core identity (name, Call / Message, hide, delete), their remembered dates (Lio), and the
+ * relationship context you wrote (RIO: label, Season, note, suggestions). All user-authored; nothing computed.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: () -> Unit, onMessage: () -> Unit, onRemoved: (() -> Unit) -> Unit,
+private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: () -> Unit, onMessage: () -> Unit, onRemoved: () -> Unit,
                         say: (String, (() -> Unit)?) -> Unit) {
     val c = RiyoTheme.colors
     val theirs = ui.moments.filter { it.personId == p.id }
+    val ctx = ui.context[p.uid]
     var add by rememberSaveable(p.id) { mutableStateOf("") }
-    var note by rememberSaveable(p.id) { mutableStateOf(p.note ?: "") }
+    var confirmDelete by remember(p.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        val light = circleLight(p.relationship.circle)
         Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.6f), Color.Transparent)), radius = size.minDimension / 2)
-                drawCircle(Brush.radialGradient(listOf(Color.White, light), center = Offset(size.width * 0.4f, size.height * 0.4f), radius = size.minDimension * 0.4f), radius = size.minDimension * 0.3f)
+                drawCircle(Brush.radialGradient(listOf(personLight.copy(alpha = 0.6f), Color.Transparent)), radius = size.minDimension / 2)
+                drawCircle(Brush.radialGradient(listOf(Color.White, personLight), center = Offset(size.width * 0.4f, size.height * 0.4f), radius = size.minDimension * 0.4f), radius = size.minDimension * 0.3f)
             }
             Text(p.initial, style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2433))
         }
         Text(p.name, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-        Text(p.relationship.label + if (p.important) " · someone important to you" else "", style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+        ctx?.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textMuted) }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MomentPill("Call", c.teal, c.textPrimary, onCall); MomentPill("Message", c.teal, c.textPrimary, onMessage)
         }
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth()) {
-            Text("WHO THEY ARE TO YOU", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
-            Spacer(Modifier.height(6.dp))
-            RelationshipChips(p.relationship) { vm.update(p.copy(relationship = it)) }
-            ToggleLine("Someone important to me", "Only you decide this. Riyo never guesses it.", p.important) { vm.update(p.copy(important = it)) }
-            ToggleLine("Discreet on Home", "Home shows “${p.relationship.label}” instead of the name.", p.privacy == PersonPrivacy.DISCREET) {
-                vm.update(p.copy(privacy = if (it) PersonPrivacy.DISCREET else PersonPrivacy.NORMAL))
-            }
+            // ---- RIO: what this relationship is to you (yours alone; Riyo never sets or reads meaning into it)
+            RelationshipSection(p, ctx, vm, ui.today)
             Spacer(Modifier.height(14.dp))
-            Text("MOMENTS", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
+            // ---- Lio: the dates you remember for them
+            Text("DAYS YOU REMEMBER", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
             theirs.sortedBy { MomentCalendar.daysUntil(it, ui.today) ?: Long.MAX_VALUE }.forEach { m ->
                 val v = LifeMoments.view(m, p, ui.today, discreet = false)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -557,7 +409,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
                     RiyoIconButton(RiyoGlyphs.Delete, "Remove this moment") { vm.deleteMoment(m) { undo -> say("Moment removed", undo) } }
                 }
             }
-            if (theirs.isEmpty()) Text("No moments yet.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            if (theirs.isEmpty()) Text("No days yet.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             Spacer(Modifier.height(6.dp))
             val addResult = remember(add) { if (add.isBlank()) null else MomentParser.parse("${p.name}'s $add", ui.today) }
             OutlinedTextField(add, { add = it.take(60) }, Modifier.fillMaxWidth(), placeholder = { Text("Add: birthday 14 November") }, singleLine = true,
@@ -572,21 +424,82 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (vm.addFor(p, add) is MomentParser.Parsed) { add = ""; say("Riyo will remember it", null) } }))
             if (addResult is MomentParser.Parsed) RiyoPrimaryButton("Remember", { if (vm.addFor(p, add) is MomentParser.Parsed) { add = ""; say("Riyo will remember it", null) } })
+            // ---- Core: identity and privacy
             Spacer(Modifier.height(14.dp))
-            Text("A NOTE ONLY YOU SEE", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
-            OutlinedTextField(note, { note = it.take(280) }, Modifier.fillMaxWidth(), placeholder = { Text("Likes jasmine tea") }, minLines = 2)
-            if (note != (p.note ?: "")) RiyoTertiaryButton("Save note", { vm.update(p.copy(note = note)) })
+            ToggleLine("Discreet on Home", "Home shows “${p.label ?: p.relationship.label}” instead of the name.",
+                p.privacy == PersonPrivacy.DISCREET) { vm.update(p.copy(privacy = if (it) PersonPrivacy.DISCREET else PersonPrivacy.NORMAL)) }
+            ToggleLine("Hide from People", "They leave this list. Their days stay your reminders. Find them in Settings → People & privacy.", p.hidden) { vm.setHidden(p, it) }
+            // A note you wrote before relationship context existed (kept as you wrote it, F4).
+            p.note?.let {
+                Spacer(Modifier.height(12.dp))
+                Text("YOUR EARLIER NOTE", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+            }
             Spacer(Modifier.height(16.dp))
-            // The legacy `source` value and its wording stay until the F4 decision (RIO contract v2.0, Gate 1 rework).
+            // The legacy `source` value and its wording stay until the F4 decision.
             Text("Remembered because ${when (p.source) {
                 com.riyo.app.domain.people.MemorySource.USER -> "you told Riyo"
                 com.riyo.app.domain.people.MemorySource.CONTACTS -> "you confirmed it from Contacts"
                 com.riyo.app.domain.people.MemorySource.SEEN -> "you confirmed someone you hear from"
             }}.",
                 style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-            RiyoTertiaryButton("Remove ${p.name} from People", { vm.delete(p) { undo -> onRemoved(undo) } })
+            RiyoTertiaryButton("Remove ${p.name} from People", { confirmDelete = true })
         }
     }
+    if (confirmDelete) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Remove ${p.name}?") },
+        text = { Text("${p.name} leaves Riyo now, with the days you remember for them and what you wrote about your relationship. Riyo finishes clearing it within 7 days. This can't be undone.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false; vm.delete(p); onRemoved() }) { Text("Remove") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Keep") } },
+    )
+}
+
+/** RIO: label, Season, context note and suggestions. Every value is yours; "Remove relationship context" clears them all. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.RelationshipContext?, vm: PeopleViewModel, today: LocalDate) {
+    val c = RiyoTheme.colors
+    var label by rememberSaveable(p.id, ctx?.label) { mutableStateOf(ctx?.label ?: "") }
+    var note by rememberSaveable(p.id, ctx?.contextNote) { mutableStateOf(ctx?.contextNote ?: "") }
+    Text("YOUR RELATIONSHIP", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
+    Text("Only what you write here. Riyo never guesses, scores or changes it.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(label, { label = it.take(com.riyo.app.domain.rio.RelationshipLabels.MAX) }, Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text("Who they are to you") }, placeholder = { Text("Dad, Best Friend, Mentor…") })
+    if (label.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.riyo.app.domain.rio.RelationshipLabels.presets.forEach { s -> RiyoChip(s, false, onClick = { label = s }) }
+    }
+    if (label.trim() != (ctx?.label ?: "")) RiyoTertiaryButton("Save", { vm.setRelationshipLabel(p, label) })
+    Spacer(Modifier.height(10.dp))
+    Text("Season", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+    Text("Where things are right now, in your words. A quiet or distant season is not a problem.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.riyo.app.domain.rio.Season.entries.forEach { s ->
+            RiyoChip(s.label, ctx?.season == s, onClick = { vm.setSeason(p, if (ctx?.season == s) null else s) })
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(note, { note = it.take(com.riyo.app.domain.rio.RelationshipLabels.NOTE_MAX) }, Modifier.fillMaxWidth(), minLines = 2,
+        label = { Text("Context") }, placeholder = { Text("Something only you need to remember") })
+    if (note.trim() != (ctx?.contextNote ?: "")) RiyoTertiaryButton("Save", { vm.setContextNote(p, note) })
+    Spacer(Modifier.height(10.dp))
+    Text("Suggestions", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+    val eff = com.riyo.app.domain.rio.Boundaries.effective(ctx, today)
+    Text(when (eff) {
+        com.riyo.app.domain.rio.SuggestionSetting.ON -> "Allowed for ${p.name}."
+        com.riyo.app.domain.rio.SuggestionSetting.PAUSED -> "Paused" + (ctx?.pausedUntil?.let { " until ${it.format(dayMonth)}" } ?: "") + "."
+        else -> "Off. Riyo makes no relationship suggestions unless you allow them."
+    }, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        RiyoChip("Allow", eff == com.riyo.app.domain.rio.SuggestionSetting.ON, onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.ON) })
+        RiyoChip("Pause a week", false, onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.PAUSED, today.plusWeeks(1)) })
+        RiyoChip("Pause a month", false, onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.PAUSED, today.plusMonths(1)) })
+        RiyoChip("Pause", eff == com.riyo.app.domain.rio.SuggestionSetting.PAUSED && ctx?.pausedUntil == null,
+            onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.PAUSED) })
+        RiyoChip("Off", eff == com.riyo.app.domain.rio.SuggestionSetting.OFF, onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.OFF) })
+    }
+    if (ctx != null) RiyoTertiaryButton("Remove relationship context", { vm.removeContext(p) })
 }
 
 @Composable

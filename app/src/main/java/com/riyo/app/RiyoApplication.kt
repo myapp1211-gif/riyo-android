@@ -68,6 +68,10 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val life = com.riyo.app.data.repository.LifeRepository(database, settings, behaviour, repository, change, health)
     /** Life 4A: people and the moments that matter (confirmed by the user; contacts read only on request). */
     val people = com.riyo.app.data.repository.PeopleRepository(database, settings, com.riyo.app.data.repository.AndroidContactDates(context))
+    /** Gate 3, RIO: user-authored relationship context, keyed by the Core Person uid. */
+    val relationships = com.riyo.app.data.repository.RelationshipRepository(database)
+    /** Gate 3, Riyo Core: removes sealed (deleted) people 7 days later, at start and on foreground only. */
+    val personPurge = com.riyo.app.data.repository.PersonPurge(database, relationships)
     /** Contract v1.9: your profile (name, date of birth, email), on this phone only. */
     val profile = com.riyo.app.data.repository.ProfileRepository(database)
     /** Lio: possible real-life moments and the experiences the user confirmed (opt-in; local only). */
@@ -137,6 +141,8 @@ open class RiyoApplication : Application() {
         container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
+        // Gate 3, Riyo Core: finish removing people deleted 7+ days ago (also on every foreground, MainActivity).
+        container.appScope.launch { runCatching { container.personPurge.run() } }
         // RIO contract v2.0 (Gate 2): the removed sender suggestions leave no declined keys (salted hashes of sender names) behind.
         container.appScope.launch {
             runCatching {
@@ -210,6 +216,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.44.2"
-    const val VERSION_CODE = 78
+    const val VERSION = "0.45.0"
+    const val VERSION_CODE = 79
 }

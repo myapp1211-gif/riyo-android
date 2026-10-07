@@ -204,7 +204,7 @@ fun TrioScreen(nav: Nav) {
                     is Sheet.Period -> PeriodSheet(s.cluster)
                     Sheet.Reading -> ReadingSheet(readings, scene, ui, zoom, lights, today, onFocus = { focus = it; sheet = null },
                         onReviewAccess = { sheet = null; nav.to(Routes.ACCESS) }, onLio = { sheet = null; nav.to(Routes.LIO) },
-                        onHow = { sheet = null; explain = true }, onPeople = { sheet = null; nav.to(Routes.PEOPLE) },
+                        onHow = { sheet = null; explain = true }, onPeople = { sheet = null; nav.tab(Routes.RIO) },
                         onDemo = { k -> vm.demo(k); sheet = null }, onSettings = { sheet = null; nav.to(Routes.TRIO_SETTINGS) })
                 }
             }

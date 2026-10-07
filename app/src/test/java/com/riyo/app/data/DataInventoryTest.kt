@@ -4,7 +4,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.data.local.DataInventory
-import com.riyo.app.data.local.DataInventory.DataClass
+import com.riyo.app.data.local.DataInventory.Location
+import com.riyo.app.data.local.DataInventory.SyncCandidacy
 import com.riyo.app.data.local.DataInventory.Kind
 import com.riyo.app.data.local.RiyoDatabase
 import org.junit.Assert.assertEquals
@@ -88,23 +89,42 @@ class DataInventoryTest {
             DataInventory.preferencesAndFiles.any { it.kind == Kind.FILE })
     }
 
-    @Test fun personalDataIsNeverC_nothingIsCYet_andNothingMayLeaveTheDevice() {
-        assertTrue("personal data marked C: ${DataInventory.all.filter { it.sensitivity.personal && it.dataClass == DataClass.C_ANALYTICS }.map { it.name }}",
-            DataInventory.all.none { it.sensitivity.personal && it.dataClass == DataClass.C_ANALYTICS })
-        assertTrue("no analytics contract exists (OD-8): nothing is C", DataInventory.all.none { it.dataClass == DataClass.C_ANALYTICS })
+    @Test fun everythingIsLocalOnly_nothingMayLeave_andAnalyticsNeverHoldsPersonalData() {
+        assertTrue("M1: every entry is LOCAL_ONLY", DataInventory.all.all { it.location == Location.LOCAL_ONLY })
+        assertTrue(DataInventory.all.none { it.sensitivity.personal && it.location == Location.ANALYTICS })
         assertTrue("no contract lets anything leave the device", DataInventory.all.none(DataInventory::mayLeaveDevice))
     }
 
+    @Test fun everyEntryHasATier_t4OnlyWhereTheModelSays_andAmbiguityIsFlagged() {
+        val names = DataInventory.all.map { it.name }.toSet()
+        assertEquals("tiers for unknown entries: ${DataInventory.tierNames - names}", names, DataInventory.tierNames)
+        assertTrue("review flags name real entries", names.containsAll(DataInventory.reviewNames))
+        DataInventory.all.forEach { it.tier }          // throws if one is missing
+        fun tier(name: String) = DataInventory.all.single { it.name == name }.tier
+        // T4: relationship data, health, raw location, raw notification text and senders, keys.
+        listOf("notifications", "source_days", "rules", "people", "life_moments", "step_hours", "riyo_settings: sealed personal values",
+            "files/riyo_db.key", "files/riyo_id_salt", "system: Riyo's own notifications in the shade")
+            .forEach { assertEquals(it, DataInventory.Tier.T4_HIGHEST, tier(it)) }
+        // Owner decision Q3: a Moment with user-authored Place/Activity labels is T3, not T4.
+        listOf("lio_memories", "user_labels", "moment_labels").forEach { assertEquals(it, DataInventory.Tier.T3_PERSONAL_CONTENT, tier(it)) }
+        assertTrue("secrets are T4", DataInventory.all.filter { it.sensitivity == DataInventory.Sensitivity.SECRET }.all { it.tier == DataInventory.Tier.T4_HIGHEST })
+        assertTrue("third-party content is T4", DataInventory.all.filter { it.sensitivity == DataInventory.Sensitivity.THIRD_PARTY_CONTENT }.all { it.tier == DataInventory.Tier.T4_HIGHEST })
+        assertTrue("the merchant-derived place fields are flagged, not silently settled", DataInventory.all.single { it.name == "lio_memories" }.review != null)
+    }
+
     @Test fun theAssessmentsFindings_holdInTheInventory() {
-        fun cls(name: String) = DataInventory.tables.single { it.name == name }.dataClass
-        // Notification content and raw usage stay on the phone; Moments and People are B-candidates; Tio is derived.
-        assertEquals(DataClass.A_DEVICE_LOCAL, cls("notifications"))
-        listOf("usage_sessions", "usage_days", "usage_app_days").forEach { assertEquals(it, DataClass.A_DEVICE_LOCAL, cls(it)) }
-        listOf("lio_memories", "people", "life_moments").forEach { assertEquals(it, DataClass.B_CANDIDATE, cls(it)) }
-        DataInventory.tables.filter { it.owner == DataInventory.Owner.TIO && !it.userAuthored }.forEach { assertEquals(it.name, DataClass.A_DEVICE_LOCAL, it.dataClass) }
-        // Evidence is device-derived (OD-3); keys never leave; the profile is local by contract #33.
-        listOf("evidence_items", "evidence_links", "evidence_outbox", "consent_registry", "user_profile").forEach { assertEquals(it, DataClass.A_DEVICE_LOCAL, cls(it)) }
-        assertTrue(DataInventory.all.filter { it.sensitivity == DataInventory.Sensitivity.SECRET }.all { it.dataClass == DataClass.A_DEVICE_LOCAL })
+        fun cls(name: String) = DataInventory.tables.single { it.name == name }.sync
+        assertEquals(SyncCandidacy.DEVICE_ONLY, cls("notifications"))
+        listOf("usage_sessions", "usage_days", "usage_app_days").forEach { assertEquals(it, SyncCandidacy.DEVICE_ONLY, cls(it)) }
+        listOf("lio_memories", "people", "life_moments").forEach { assertEquals(it, SyncCandidacy.CANDIDATE, cls(it)) }
+        DataInventory.tables.filter { it.owner == DataInventory.Owner.TIO && !it.userAuthored }.forEach { assertEquals(it.name, SyncCandidacy.DEVICE_ONLY, it.sync) }
+        listOf("evidence_items", "evidence_links", "evidence_outbox", "consent_registry", "purpose_consents", "user_profile")
+            .forEach { assertEquals(it, SyncCandidacy.DEVICE_ONLY, cls(it)) }
+        assertTrue(DataInventory.all.filter { it.sensitivity == DataInventory.Sensitivity.SECRET }.all { it.sync == SyncCandidacy.DEVICE_ONLY })
         assertFalse("Mio is not built: nothing is owned by Mio", DataInventory.all.any { it.owner == DataInventory.Owner.MIO })
+        assertFalse("RIO owns nothing yet: no data moves before the RIO Domain Contract", DataInventory.all.any { it.owner == DataInventory.Owner.RIO })
+        assertEquals("copies outside Riyo's files are registered", setOf(Kind.MEMORY, Kind.SYSTEM_COPY), DataInventory.copies.map { it.kind }.toSet())
+        listOf("memory: active notification cache", "memory: relay state", "system: Riyo's own notifications in the shade", "system: home-screen widget",
+            "system: Recents thumbnail", "system: logcat").forEach { n -> assertTrue(n, DataInventory.all.any { it.name == n }) }
     }
 }

@@ -26,8 +26,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EvidenceItemEntity::class, CoverageIntervalEntity::class, CoverageTransitionEntity::class, EvidenceLinkEntity::class,
         EvidenceOutboxEntity::class, ConsentEntity::class,
         // Contract v1.9 (docs/PROFILE_SPEC.md): your profile, one row.
-        UserProfileEntity::class],
-    version = 21,
+        UserProfileEntity::class,
+        // M1 (docs/M1_CLOUD_READY_SEMANTICS.md): purpose-bound consent foundation (empty).
+        PurposeConsentEntity::class],
+    version = 22,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -434,7 +436,27 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+        /**
+         * M1 (docs/M1_CLOUD_READY_SEMANTICS.md), additive only: a random global ID (UUID v4) for every future-syncable record,
+         * filled for existing rows and unique; and the empty purpose-bound consent table (no existing consent migrated into it).
+         * No existing column, ID, evidence ID, link ID, evidence subject or fingerprint changes. [IdentityTriggers] (also
+         * installed on every open) keep IDs from ever changing.
+         */
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                IdentityTriggers.TABLES.forEach { t ->
+                    db.execSQL("ALTER TABLE `$t` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("UPDATE `$t` SET `uid` = ${IdentityTriggers.UUID_V4} WHERE `uid` = ''")
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_${t}_uid` ON `$t` (`uid`)")
+                }
+                db.execSQL("CREATE TABLE IF NOT EXISTS `purpose_consents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `purpose` TEXT NOT NULL, " +
+                    "`dataClass` TEXT NOT NULL, `scope` TEXT NOT NULL, `grantedAt` INTEGER NOT NULL, `noticeVersion` INTEGER NOT NULL, `revokedAt` INTEGER)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_purpose_consents_purpose_dataClass_scope` ON `purpose_consents` (`purpose`, `dataClass`, `scope`)")
+                IdentityTriggers.install(db)
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22)
 
         const val NAME = "riyo.db"
 
@@ -455,6 +477,8 @@ abstract class RiyoDatabase : RoomDatabase() {
                         // Phase 2A: outbox entries written with their source facts (Freeze §28.2). If this ever failed, Phase 1
                         // keeps working and the start-up reconciliation repairs the layer (Freeze §28.6).
                         runCatching { EvidenceTriggers.install(db) }
+                        // M1: stable global IDs for future-syncable records (given at creation, never changed).
+                        runCatching { IdentityTriggers.install(db) }
                     }
                 })
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a

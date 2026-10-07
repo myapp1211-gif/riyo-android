@@ -114,3 +114,20 @@ data class ConsentEntity(
     val updatedAt: Long,
     val revokedAt: Long?,
 )
+
+/**
+ * M1 (docs/M1_CLOUD_READY_SEMANTICS.md): one purpose-bound consent, kept apart from the collection scopes above so that
+ * no existing behaviour changes and no existing consent is migrated into a purpose. Empty: no screen and no code writes it
+ * until a contract for that purpose exists. [purpose] is a `PurposeConsent.Purpose`; [dataClass] a `DataInventory.Tier`;
+ * [scope] what it covers (for example a table).
+ */
+@Entity(tableName = "purpose_consents", indices = [Index(value = ["purpose", "dataClass", "scope"])])
+data class PurposeConsentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val purpose: String,
+    val dataClass: String,
+    val scope: String,
+    val grantedAt: Long,
+    val noticeVersion: Int,
+    val revokedAt: Long?,
+)

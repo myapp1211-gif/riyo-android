@@ -214,7 +214,8 @@ class HumanContextTest {
         val markers = listOf(Regex("""\bUserLabel\b"""), Regex("""user_labels|moment_labels"""), Regex("""\bsetTitle\(|\bsetWords\(|\bsetLabel\(|\bsetDescription\("""))
         // Cloud-readiness G1: the data inventory names every table (as text, to classify it) and reads none. It may name the
         // label tables; every other marker (the label type, the setters) still applies to it.
-        val namesTablesOnly = setOf("data/local/DataInventory.kt")
+        // M1: IdentityTriggers names the table to keep its global-ID column; it never reads a label.
+        val namesTablesOnly = setOf("data/local/DataInventory.kt", "data/local/IdentityTriggers.kt")
         val offenders = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.mapNotNull { f ->
             val rel = f.relativeTo(root).invariantSeparatorsPath
             val applicable = if (rel in namesTablesOnly) markers.filter { it.pattern != "user_labels|moment_labels" } else markers

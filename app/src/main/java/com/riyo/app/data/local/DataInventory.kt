@@ -1,28 +1,41 @@
 package com.riyo.app.data.local
 
 /**
- * Cloud-readiness G1 (docs/CLOUD_READINESS_ASSESSMENT_2026-10-06.md): every place Riyo keeps data on the phone, with its
- * owner, data class, sensitivity and retention. It is documentation that `DataInventoryTest` keeps complete; no code
- * reads it at run time, and it grants nothing.
+ * Cloud-readiness G1 + M1 (docs/CLOUD_READINESS_ASSESSMENT_2026-10-06.md, docs/M1_CLOUD_READY_SEMANTICS.md): every place
+ * personal data can exist because of Riyo (the Data Copy Register on Android), with its owner, sensitivity tier (T0–T4),
+ * location class, retention and whether it is a future sync candidate. It is documentation that `DataInventoryTest` keeps
+ * complete; no code reads it at run time, and it grants nothing.
  *
- * "What data is allowed to leave the device?" Today: **none** ([mayLeaveDevice] is false for every entry). Riyo has no
- * network (no INTERNET permission); the only ways anything leaves are files the user shares themselves through Android's
- * share sheet (the pilot report, the birthday card).
+ * "What data is allowed to leave the device?" Today: **none**. Every entry is [Location.LOCAL_ONLY] and [mayLeaveDevice] is
+ * false. Riyo has no network (no INTERNET permission); the only ways anything leaves are files the user shares themselves
+ * through Android's share sheet (the pilot report, the birthday card). A future contract, not a field, changes this.
  */
 object DataInventory {
-    enum class Owner { DIO, FIO, LIO, MIO, TIO, CORE }
+    /** The owner ADR of 2026-10-07: Dio, Fio, Lio, Mio, RIO, Tio, with Riyo Core above them. */
+    enum class Owner { DIO, FIO, LIO, MIO, RIO, TIO, CORE }
 
-    enum class DataClass {
-        /** A: Riyo never sends it anywhere. Final unless a contract amendment says otherwise. */
-        A_DEVICE_LOCAL,
-        /**
-         * B-candidate: could become user-controlled cloud data under a future, separately approved contract and the user's
-         * explicit consent (OD-6). A candidate only: not a permission, and nothing here is sent today.
-         */
-        B_CANDIDATE,
-        /** C: aggregate, de-identified product analytics. Reserved: no analytics contract exists (OD-8), so nothing is C. */
-        C_ANALYTICS,
+    /** M1: the approved sensitivity tiers. A tier describes the data; it never permits anything. */
+    enum class Tier {
+        /** Non-personal configuration. */
+        T0_CONFIGURATION,
+        /** Content-free operational state. */
+        T1_OPERATIONAL,
+        /** Personal behavioural aggregates (counts, durations, measured days). */
+        T2_BEHAVIOURAL,
+        /** Personal content the user wrote or chose. */
+        T3_PERSONAL_CONTENT,
+        /** Highest sensitivity: relationships, health/body, location, identity, raw notification text and senders, keys. */
+        T4_HIGHEST,
     }
+
+    /** M1: where a copy may live. Everything is LOCAL_ONLY; nothing becomes USER_CLOUD or ANALYTICS because this exists. */
+    enum class Location { LOCAL_ONLY, USER_CLOUD, ANALYTICS }
+
+    /**
+     * Whether a store is a candidate for future user-controlled sync (OD-6), under a separately approved contract and the
+     * user's explicit, purpose-bound consent. A candidate is not a permission; it changes no location.
+     */
+    enum class SyncCandidacy { DEVICE_ONLY, CANDIDATE }
 
     enum class Sensitivity(val personal: Boolean) {
         /** Other people's words and senders as they arrived (notification content). */
@@ -52,38 +65,51 @@ object DataInventory {
         REPLACED_IN_PLACE,
         /** No automatic expiry; removed by Erase Everything (or replaced). */
         UNTIL_ERASE,
+        /** Lives only while the process runs (memory). */
+        PROCESS_LIFETIME,
+        /** Held by Android, not Riyo; Riyo removes what it can (cancels its notifications, refreshes the widget). */
+        SYSTEM_HELD,
     }
 
     data class Retention(val rule: RetentionRule, val days: Int? = null, val note: String = "")
 
-    enum class Kind { ROOM_TABLE, DATASTORE_GROUP, SHARED_PREFERENCES, FILE }
+    /**
+     * ROOM_TABLE, DATASTORE_GROUP, SHARED_PREFERENCES, FILE: Riyo's own stores (checked against the code by the test).
+     * MEMORY: in-process caches. SYSTEM_COPY: copies Android holds because Riyo showed or logged something.
+     */
+    enum class Kind { ROOM_TABLE, DATASTORE_GROUP, SHARED_PREFERENCES, FILE, MEMORY, SYSTEM_COPY }
 
     /**
-     * One store. [name] is the table, the DataStore group, the preferences file or the path under app storage.
-     * [keys]: the DataStore keys in this group. [code]: where it is written, as "File.kt:token" (checked by the test).
+     * One place. [name] is the table, the DataStore group, the preferences file, the path, or the copy. [keys]: the DataStore
+     * keys in this group. [code]: where it is written, as "File.kt:token" (checked by the test). [tier] comes from [TIERS].
      */
     data class Entry(
         val kind: Kind,
         val name: String,
         val owner: Owner,
-        val dataClass: DataClass,
+        val sync: SyncCandidacy,
         val sensitivity: Sensitivity,
         val retention: Retention,
         val userAuthored: Boolean,
         val note: String = "",
         val keys: Set<String> = emptySet(),
         val code: List<String> = emptyList(),
-    )
+        val location: Location = Location.LOCAL_ONLY,
+    ) {
+        val tier: Tier get() = TIERS[name] ?: error("No tier for $name")
+        /** Why this tier is provisional and needs an owner review (null = settled by the approved model). */
+        val review: String? get() = REVIEW[name]
+    }
 
     /** No contract permits any data to leave the device (OD-6, OD-11). A future contract changes this, not a flag. */
     @Suppress("UNUSED_PARAMETER")
     fun mayLeaveDevice(entry: Entry): Boolean = false
 
-    private fun table(name: String, owner: Owner, cls: DataClass, s: Sensitivity, r: Retention, authored: Boolean, note: String = "") =
+    private fun table(name: String, owner: Owner, cls: SyncCandidacy, s: Sensitivity, r: Retention, authored: Boolean, note: String = "") =
         Entry(Kind.ROOM_TABLE, name, owner, cls, s, r, authored, note)
 
-    private val A = DataClass.A_DEVICE_LOCAL
-    private val B = DataClass.B_CANDIDATE
+    private val A = SyncCandidacy.DEVICE_ONLY
+    private val B = SyncCandidacy.CANDIDATE
     private fun days(n: Int, note: String = "") = Retention(RetentionRule.FIXED_DAYS, n, note)
     private val userDeletes = Retention(RetentionRule.UNTIL_USER_DELETES)
     private val tied = Retention(RetentionRule.TIED_TO_SOURCE)
@@ -109,7 +135,7 @@ object DataInventory {
         table("behaviour_days", Owner.FIO, A, Sensitivity.PERSONAL_DERIVED, days(180, "2 without history"), false),
         table("behaviour_goals", Owner.FIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Goals you chose"),
         table("behaviour_experiments", Owner.FIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Experiments you chose"),
-        // ---------------------------------------------------------------- Lio (People: Lio per contract v1.8 #30; ownership is OD-1)
+        // ---------------------------------------------------------------- Lio (People stay here until the RIO Domain Contract; ADR 2026-10-07)
         table("lio_memories", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Moments (canonical, user-confirmed)"),
         table("user_labels", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true),
         table("moment_labels", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true),
@@ -117,8 +143,8 @@ object DataInventory {
             Retention(RetentionRule.TIED_TO_SOURCE, note = "open: no longer than notification content; closed: 90 days"), false,
             "Possible moments from notifications and calendar; never confirmed"),
         table("people", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
-            "OD-1 (RIO ownership) unresolved. contactKey / senderLabel are this phone's contact and notification links: never portable"),
-        table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Birthdays and dates that matter; OD-1"),
+            "Stored in Lio until the RIO Domain Contract (identity → future Core People Directory; relationship → RIO). contactKey / senderLabel are this phone's contact and notification links: never portable"),
+        table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Birthdays and dates that matter; ownership per the RIO Domain Contract"),
         // ---------------------------------------------------------------- Tio (derived: re-derived per device, never synced as fact)
         table("life_days", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
         table("life_snapshots", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
@@ -137,6 +163,8 @@ object DataInventory {
         table("coverage_transitions", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, tied, false),
         table("evidence_outbox", Owner.CORE, A, Sensitivity.CONTENT_FREE, Retention(RetentionRule.UNTIL_PROCESSED), false, "Local work queue, never a network outbox"),
         table("consent_registry", Owner.CORE, A, Sensitivity.USER_AUTHORED, untilErase, true, "This device's consent; reset to defaults by Erase"),
+        table("purpose_consents", Owner.CORE, A, Sensitivity.USER_AUTHORED, untilErase, true,
+            "M1 foundation: purpose-bound consent (sync, backup, analytics, AI processing, support diagnostics). Empty; nothing writes it; no existing consent migrated"),
         table("liveness", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.REPLACED_IN_PLACE), false),
         table("blind_periods", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30), false),
         table("user_profile", Owner.CORE, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), true,
@@ -197,5 +225,67 @@ object DataInventory {
             code = listOf("BirthdayCards.kt:cacheDir, \"cards\"", "EraseEverything.kt:cacheDir, \"cards\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
     )
 
-    val all: List<Entry> get() = tables + settings + preferencesAndFiles
+    /** M1 Data Copy Register: copies outside Riyo's own files, in memory or held by Android. Inventory only (no remediation in M1). */
+    val copies: List<Entry> = listOf(
+        Entry(Kind.MEMORY, "memory: active notification cache", Owner.DIO, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.PROCESS_LIFETIME), false,
+            "ActiveNotificationCache: what is in the shade now; cleared by Erase"),
+        Entry(Kind.MEMORY, "memory: app identity and loudness caches", Owner.DIO, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.PROCESS_LIFETIME), false,
+            "AppIdentityResolver, AppLoudness; cleared by Erase"),
+        Entry(Kind.MEMORY, "memory: relay state", Owner.DIO, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.PROCESS_LIFETIME), false,
+            "RelayPoster: what Riyo has re-posted; reset by Erase"),
+        Entry(Kind.SYSTEM_COPY, "system: Riyo's own notifications in the shade", Owner.CORE, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.SYSTEM_HELD), false,
+            "Relay, dashboard, alerts, summary: may show message text; the lock screen gets a private version. Erase cancels all"),
+        Entry(Kind.SYSTEM_COPY, "system: home-screen widget", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.SYSTEM_HELD), false,
+            "A title and one line from the summary; refreshed by Erase"),
+        Entry(Kind.SYSTEM_COPY, "system: Recents thumbnail", Owner.CORE, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.SYSTEM_HELD), false,
+            "Android keeps a picture of the last screen; no screen-capture protection is set (deferred: a separate privacy/security decision)"),
+        Entry(Kind.SYSTEM_COPY, "system: logcat", Owner.CORE, A, Sensitivity.CONTENT_FREE, Retention(RetentionRule.SYSTEM_HELD), false,
+            "Storage and background-task warnings with exception types; readable only over adb; no notification content is logged"),
+    )
+
+    /**
+     * M1 tiers (owner decisions 2026-10-07). T4 only for highest sensitivity, special-category, third-party or high-risk data:
+     * relationship data, health/body, raw location, raw notification text and sender identifiers, keys. Moments with
+     * user-authored Place/Activity labels are T3 (decision Q3). Anything ambiguous is listed in [REVIEW], not invented.
+     */
+    private val TIERS: Map<String, Tier> = mapOf(
+        "notifications" to Tier.T4_HIGHEST, "reminders" to Tier.T3_PERSONAL_CONTENT, "rule_log" to Tier.T2_BEHAVIOURAL,
+        "spaces" to Tier.T3_PERSONAL_CONTENT, "rules" to Tier.T4_HIGHEST, "daily_stats" to Tier.T2_BEHAVIOURAL,
+        "corrections" to Tier.T4_HIGHEST, "behavior" to Tier.T4_HIGHEST, "event_ledger" to Tier.T2_BEHAVIOURAL, "source_days" to Tier.T4_HIGHEST,
+        "usage_sessions" to Tier.T2_BEHAVIOURAL, "usage_days" to Tier.T2_BEHAVIOURAL, "usage_app_days" to Tier.T2_BEHAVIOURAL,
+        "behaviour_days" to Tier.T2_BEHAVIOURAL, "behaviour_goals" to Tier.T3_PERSONAL_CONTENT, "behaviour_experiments" to Tier.T3_PERSONAL_CONTENT,
+        "lio_memories" to Tier.T3_PERSONAL_CONTENT, "user_labels" to Tier.T3_PERSONAL_CONTENT, "moment_labels" to Tier.T3_PERSONAL_CONTENT,
+        "lio_candidates" to Tier.T4_HIGHEST, "people" to Tier.T4_HIGHEST, "life_moments" to Tier.T4_HIGHEST,
+        "life_days" to Tier.T2_BEHAVIOURAL, "life_snapshots" to Tier.T2_BEHAVIOURAL, "life_recognitions" to Tier.T2_BEHAVIOURAL,
+        "step_hours" to Tier.T4_HIGHEST, "mirror_weeks" to Tier.T2_BEHAVIOURAL, "mirror_statements" to Tier.T2_BEHAVIOURAL,
+        "mirror_not_true" to Tier.T3_PERSONAL_CONTENT, "mirror_template_off" to Tier.T3_PERSONAL_CONTENT, "mirror_notes" to Tier.T3_PERSONAL_CONTENT,
+        "evidence_links" to Tier.T1_OPERATIONAL, "evidence_items" to Tier.T2_BEHAVIOURAL, "coverage_intervals" to Tier.T2_BEHAVIOURAL,
+        "coverage_transitions" to Tier.T2_BEHAVIOURAL, "evidence_outbox" to Tier.T1_OPERATIONAL, "consent_registry" to Tier.T3_PERSONAL_CONTENT,
+        "purpose_consents" to Tier.T3_PERSONAL_CONTENT, "liveness" to Tier.T2_BEHAVIOURAL, "blind_periods" to Tier.T2_BEHAVIOURAL,
+        "user_profile" to Tier.T3_PERSONAL_CONTENT,
+        "riyo_settings: sealed personal values" to Tier.T4_HIGHEST, "riyo_settings: legacy plaintext keys" to Tier.T4_HIGHEST,
+        "riyo_settings: installation identifiers" to Tier.T1_OPERATIONAL, "riyo_settings: your preferences" to Tier.T3_PERSONAL_CONTENT,
+        "riyo_settings: operational state" to Tier.T2_BEHAVIOURAL,
+        "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
+        "files/riyo_id_salt" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
+        "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,
+        "cache/cards/riyo-birthday-card.png" to Tier.T3_PERSONAL_CONTENT,
+        "memory: active notification cache" to Tier.T4_HIGHEST, "memory: app identity and loudness caches" to Tier.T2_BEHAVIOURAL,
+        "memory: relay state" to Tier.T4_HIGHEST, "system: Riyo's own notifications in the shade" to Tier.T4_HIGHEST,
+        "system: home-screen widget" to Tier.T3_PERSONAL_CONTENT, "system: Recents thumbnail" to Tier.T4_HIGHEST, "system: logcat" to Tier.T1_OPERATIONAL,
+    )
+
+    /** Provisional tiers, flagged for owner review rather than decided here. */
+    private val REVIEW: Map<String, String> = mapOf(
+        "lio_memories" to "placeKey / placeLabel can hold a merchant name taken from a payment notification (not user-authored, not raw location); T3 pending review",
+        "lio_candidates" to "built from payment-notification merchants and calendar events (third-party, money-derived); T4 pending review",
+        "user_profile" to "identity (name, full date of birth, email) is not in the approved T4 list; T3 pending review",
+        "riyo_settings: installation identifiers" to "pseudonymous per-install IDs (pilot ID appears in shared pilot reports); T1 pending review",
+    )
+
+    val all: List<Entry> get() = tables + settings + preferencesAndFiles + copies
+
+    /** For the test: every tier key must name a real entry. */
+    internal val tierNames: Set<String> get() = TIERS.keys
+    internal val reviewNames: Set<String> get() = REVIEW.keys
 }

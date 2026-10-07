@@ -97,7 +97,7 @@ data class NotificationEntity(
  * A treatment of the attention item, not a lifecycle state. Shown inside Riyo when due; posting a
  * phone notification for it is Phase 3.
  */
-@Entity(tableName = "reminders", indices = [Index("notificationId")])
+@Entity(tableName = "reminders", indices = [Index("notificationId"), Index(value = ["uid"], unique = true)])
 data class ReminderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val notificationId: Long,
@@ -107,6 +107,8 @@ data class ReminderEntity(
     val createdAt: Long,
     val kind: String,
     val cancelled: Boolean = false,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /** v7: one change to the user's rules, for "Recent changes" and undo. Copies the rule's fields. */
@@ -142,7 +144,7 @@ data class SpaceEntity(
     val updatedAt: Long,
 )
 
-@Entity(tableName = "rules")
+@Entity(tableName = "rules", indices = [Index(value = ["uid"], unique = true)])
 data class RuleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val scope: String,
@@ -156,6 +158,8 @@ data class RuleEntity(
     val targetSpace: String? = null,
     /** v3: USER (made directly) or LEARNED (accepted from a "you keep moving this" suggestion). */
     @ColumnInfo(defaultValue = "USER") val origin: String = "USER",
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /**
@@ -307,7 +311,7 @@ data class BehaviourDayEntity(
 )
 
 /** Phase 3C: a goal the user set. A measurable metric (encoded `MetricSpec`) and a target; numbers only. */
-@Entity(tableName = "behaviour_goals")
+@Entity(tableName = "behaviour_goals", indices = [Index(value = ["uid"], unique = true)])
 data class BehaviourGoalEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -322,6 +326,8 @@ data class BehaviourGoalEntity(
     val status: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /**
@@ -329,7 +335,7 @@ data class BehaviourGoalEntity(
  * baseline, and, once over, the frozen result and the user's own feedback. Numbers, windows and at
  * most a package name: never notification content.
  */
-@Entity(tableName = "behaviour_experiments")
+@Entity(tableName = "behaviour_experiments", indices = [Index(value = ["uid"], unique = true)])
 data class BehaviourExperimentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val goalId: Long?,
@@ -359,6 +365,8 @@ data class BehaviourExperimentEntity(
     val heldCount: Int,
     val createdAt: Long,
     val updatedAt: Long,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /**
@@ -453,7 +461,7 @@ data class StepHourEntity(
  * Life 4A: someone the user confirmed is in their life. What the user called them, the relationship
  * they chose and, optionally, a link to open their contact. Never a phone number or an email.
  */
-@Entity(tableName = "people")
+@Entity(tableName = "people", indices = [Index(value = ["uid"], unique = true)])
 data class PersonEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -468,10 +476,12 @@ data class PersonEntity(
     val privacy: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /** Life 4A: a date that matters (birthday, anniversary, remembrance...). The year only when known. */
-@Entity(tableName = "life_moments", indices = [Index("personId")])
+@Entity(tableName = "life_moments", indices = [Index("personId"), Index(value = ["uid"], unique = true)])
 data class LifeMomentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val personId: Long?,
@@ -490,6 +500,8 @@ data class LifeMomentEntity(
     val expiresAt: Long?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /**
@@ -519,7 +531,7 @@ data class LioCandidateEntity(
 )
 
 /** Lio: a confirmed experience. What happened and how it felt; provenance as kinds of evidence only. */
-@Entity(tableName = "lio_memories")
+@Entity(tableName = "lio_memories", indices = [Index(value = ["uid"], unique = true)])
 data class LioMemoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val start: Long,
@@ -546,13 +558,15 @@ data class LioMemoryEntity(
     @androidx.room.ColumnInfo(defaultValue = "NULL") val occurredOffsetMinutes: Int? = null,
     /** v19: RECORDED_NOW or USER_ENTERED; null = Riyo's suggested time, or a moment from before v19. */
     @androidx.room.ColumnInfo(defaultValue = "NULL") val timeSource: String? = null,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /**
  * 2B-lite (B5): your own Place / Activity label, a plain tag kept until you delete it. [textKey] (trimmed, lower case)
  * makes typing the same text again reuse it; there is no other matching.
  */
-@Entity(tableName = "user_labels", indices = [androidx.room.Index(value = ["kind", "textKey"], unique = true)])
+@Entity(tableName = "user_labels", indices = [androidx.room.Index(value = ["kind", "textKey"], unique = true), androidx.room.Index(value = ["uid"], unique = true)])
 data class UserLabelEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val kind: String,
@@ -560,6 +574,8 @@ data class UserLabelEntity(
     val textKey: String,
     val createdAt: Long,
     val lastUsedAt: Long,
+    /** M1 (docs/M1_CLOUD_READY_SEMANTICS.md): a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /** 2B-lite (owner E): at most one label of each kind per Moment. Removed with the Moment or the label (repository). */

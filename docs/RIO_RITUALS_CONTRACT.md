@@ -1,6 +1,11 @@
-# RIO Anchors / Rituals contract: DRAFT for owner sign-off
+# RIO Rituals contract (architecture name: Anchors)
 
-**Status:** proposed, not in force. Date 2026-10-07.
+**Status:** **APPROVED by the owner on 2026-10-07**, with decisions AN-1 to AN-4 (see the end of this document).
+**Not implemented:** Gate 5 is built only on the owner's explicit instruction.
+
+- **Naming (AN-1):** the user sees **"Rituals"** everywhere. "Anchor" is the architecture and code name only.
+- **The governing rule:** Rituals are passive relationship context, not tasks. Riyo implements no completion, adherence,
+  compliance or performance tracking of any kind.
 
 - **Authority:**
   - RIO Domain Contract v2.0 (master contract v2.0 #36–46), especially A10 (Anchors defined, a future gate) and A13 (each
@@ -8,7 +13,7 @@
     ownership and a privacy review);
   - the locked v1.8 extension rules it carries forward: Extended gate 8 "Anchors/Rituals", U14 ("define at their own
     gate"), and the prompts rule "Anchor next occurrence" (prompts stay out of scope here).
-- **Builds on:** Gate 4 (0.46.0, DB v25). If approved, this becomes Gate 5 (DB v26).
+- **Builds on:** Gate 4 (0.46.0, DB v25). Implemented as Gate 5 (DB v26) only when the owner says so.
 
 ---
 
@@ -70,20 +75,30 @@ It answers "what do we do together, and when does it come round?". It never answ
   - remind, notify or snooze;
   - time of day;
   - location or duration.
-- **Next occurrence:** computed when shown, never stored. "Next: Sunday", "Next: 12 May", "Some time this month". For
-  NONE it shows nothing.
+- **Next occurrence:** computed when shown, never stored, and always shown as a **day or date, never a countdown**:
+  "Sunday", "12 May", "Some time this month". Never "in 3 days" or "2 days left". For NONE it shows nothing.
 - **If the referenced Lio date is deleted:** the reference is cleared and the Anchor stays, without a date ("now and
   then"). Nothing is copied.
 
 ## 5. Surfaces
 
 - **Person Detail (Rio tab):**
-  - an "Anchors" section listing the person's Anchors and their next occurrence;
+  - a "Rituals" section listing the person's Rituals and when each next comes round (a day or date);
   - add, edit, change rhythm, archive and delete;
   - share with other people (an Anchor is always about at least one person).
 - **Call / Message** may appear on an Anchor and opens the phone picker (ruling C3; nothing stored).
-- **Nowhere else by default.** No Home card, no notification, no lock-screen content, no widget, no Relay, no Tio, no
-  Mirror. See open decision AN-2 for an optional calm list on the Rio tab.
+- **Rio tab "Coming up" (AN-2, approved with modification).** It is optional. Its only purpose:
+  *"Something you chose to remember is coming up."*
+  - It lists only Rituals whose next occurrence falls within the **next 7 days**, literally ("Sunday call with Mom ·
+    Sunday").
+  - It is **not an always-visible agenda**. When nothing is relevant the section is **absent**: no header, no empty
+    state, no "nothing this week".
+  - You can **turn it off** (a setting; default on, because it only shows what you wrote). When off, it never appears.
+  - Never present: a badge, a notification, a reminder, a countdown, a missed or overdue state, completion tracking, a
+    streak, "it's been X weeks", any count, Tio input, evidence, or any inferred relationship quality.
+  - Rituals that are archived, about only hidden people, or about sealed (deleted) people are never listed.
+  - Rhythm NONE ("now and then") never appears here: it has no occurrence.
+- **Nowhere else.** No Home card, no notification, no lock-screen content, no widget, no Relay, no Tio, no Mirror.
 
 ## 6. Rules
 
@@ -148,11 +163,20 @@ It answers "what do we do together, and when does it come round?". It never answ
 
 ---
 
-## Open decisions (for sign-off)
+## Owner decisions (2026-10-07)
 
-| # | Decision | Proposal |
-|---|---|---|
-| AN-1 | **Name the user sees:** "Anchors", "Rituals" or "Traditions"? | **Rituals** (warmer; "Anchor" stays the architecture name) |
-| AN-2 | Beyond Person Detail, may the **Rio tab** show a calm "Coming up" list (rituals in the next 7 days, literal, no badge, no notification, no count)? | **Yes**, pull-only, below the year ahead; can be turned off |
-| AN-3 | **Rhythms:** weekly, monthly (optional day), yearly (date or a Lio date), "now and then". Enough? Any "every N weeks"? | The four listed; no "every N weeks" in v1 |
-| AN-4 | **Text length** | 140 characters (same as the locked flower note) |
+| # | Decision |
+|---|---|
+| AN-1 | **Approved:** the user-facing name is **"Rituals"** ("Anchor" is the architecture and code name only) |
+| AN-2 | **Approved with modification:** an optional Rio-tab "Coming up" section with Rituals in the next 7 days. It is absent when nothing is relevant, can be turned off, and is not an always-visible agenda. It has no badge, notification, reminder, countdown, missed or overdue state, completion tracking, streak, "it's been X weeks", Tio input, evidence or inferred relationship quality (§5) |
+| AN-3 | **Approved:** weekly, monthly, yearly and "now and then" only. No "every N weeks" in v1 |
+| AN-4 | **Approved:** at most 140 characters of Ritual text |
+| — | **Additional rule:** Rituals are passive relationship context, not tasks. No completion, adherence, compliance or performance tracking is ever implemented |
+
+## Gate 5 additions to the tests (from the decisions)
+
+- "Coming up" is absent when there is nothing in the next 7 days, and absent when turned off.
+- It lists only Rituals within 7 days, excluding NONE, archived, hidden-only and sealed ones.
+- No countdown wording ("in N days", "days left"), no count and no badge, checked by a static wording test.
+- The setting is stored and defaults to on; turning it off removes the section at once.
+- No Rituals code in Tio, evidence, notifications, Home, the widget or Relay.

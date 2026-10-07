@@ -323,12 +323,64 @@ class RioP3G1Test {
     @Test fun t28_personDeletion_purgesTheirSuppressions_zeroReferences() = runBlocking {
         val a = person("Asha"); val b = person("Bina")
         val shared = rio.addIntention("Monthly dinner", setOf(a.uid, b.uid), t0)!!
+        val own = rio.addIntention("Sunday walks", setOf(a.uid), t0)!!
         val sUid = intentions().single { it.id == shared }.uid
-        rio.notFromThis(a.uid, sUid, t0); rio.notNow(b.uid, sUid, today, t0)
+        val oUid = intentions().single { it.id == own }.uid
+        val refs = suspend { db.people().referencesTo(a.id, a.uid) }
+        val base = refs()                                                   // person + their two Intention links
+        // Core's zero-reference check sees every live suppression of this person.
+        rio.notFromThis(a.uid, sUid, t0)
+        assertEquals("a live Not from this is a reference", base + 1, refs())
+        rio.notNow(a.uid, oUid, today, t0)
+        assertEquals("a live Not now is a reference", base + 2, refs())
+        // Deleting a suppression removes exactly its reference.
+        rio.undoNotFromThis(a.uid, sUid)
+        assertEquals("undoing Not from this removes its reference", base + 1, refs())
+        rio.deleteEndedNotNow(today.plusDays(7))
+        assertEquals("an ended Not now removes its reference", base, refs())
+        // The purge still leaves zero references with both kinds live, and the other person's choice stays.
+        rio.notFromThis(a.uid, sUid, t0); rio.notNow(a.uid, oUid, today, t0); rio.notNow(b.uid, sUid, today, t0)
+        assertEquals(base + 2, refs())
         people.deletePerson(a.id, t0)
         assertEquals(PersonPurge.Result(1, 0), PersonPurge(db, rio).run(t0 + PersonDeletion.PURGE_MS))
         assertEquals(0, db.people().referencesTo(a.id, a.uid))
         assertEquals("only the other person's choice stays", listOf(b.uid), suppressions().map { it.personUid })
+    }
+
+    // ------------------------------------------------------------------ contract §18.8: no forbidden field, anywhere
+
+    private val allowedSuppressionFields = setOf("personUid", "intentionUid", "kind", "untilLocalDate", "createdAt")
+    /** Concepts a suppression must never record (RIO A6; contract §11.2). untilLocalDate and createdAt are allowed by name. */
+    private val forbiddenConcept = Regex("(?i)count|total|frequen|last|shown|times|score|rank|outcome|acted|streak|complet|state|seen|dismiss|impression")
+    private fun forbiddenIn(names: Collection<String>) = names.filter { it !in allowedSuppressionFields && forbiddenConcept.containsMatchIn(it) }
+
+    @Test fun t18_8_suppressionTable_hasExactlyTheFiveAllowedFields_liveExportedAndDeclared() {
+        // The checker itself catches the forbidden concepts it exists for.
+        assertEquals(listOf("dismissCount", "lastShownAt", "timesShown", "score", "rank", "outcome", "acted", "streak", "completedAt", "state", "seen", "impressions", "total", "frequency"),
+            forbiddenIn(listOf("dismissCount", "lastShownAt", "timesShown", "score", "rank", "outcome", "acted", "streak", "completedAt", "state", "seen", "impressions", "total", "frequency")))
+        assertTrue("the allowed names pass", forbiddenIn(allowedSuppressionFields).isEmpty())
+
+        // 1. Live SQLite table (as Room creates it).
+        val live = db.openHelper.readableDatabase.query("PRAGMA table_info(relationship_suggestion_suppressions)").use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name"))) }
+        }
+        assertEquals("live columns", allowedSuppressionFields, live.toSet()); assertEquals(5, live.size)
+
+        // 2. Exported schema 28.json (what migrations are validated against).
+        val schemas = listOf(File("schemas"), File("app/schemas")).first { it.isDirectory }.resolve("com.riyo.app.data.local.RiyoDatabase")
+        val entities = org.json.JSONObject(schemas.resolve("28.json").readText()).getJSONObject("database").getJSONArray("entities")
+        val table = (0 until entities.length()).map { entities.getJSONObject(it) }.single { it.getString("tableName") == "relationship_suggestion_suppressions" }
+        val exported = table.getJSONArray("fields").let { f -> (0 until f.length()).map { f.getJSONObject(it).getString("columnName") } }
+        assertEquals("exported columns", allowedSuppressionFields, exported.toSet()); assertEquals(5, exported.size)
+
+        // 3. Declared fields of the entity and the domain record.
+        fun declared(c: Class<*>) = c.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) || it.isSynthetic }.map { it.name }
+        val entity = declared(com.riyo.app.data.local.RelationshipSuggestionSuppressionEntity::class.java)
+        assertEquals("entity fields", allowedSuppressionFields, entity.toSet())
+        val domain = declared(SuggestionSuppression::class.java)
+        assertTrue("domain record holds no forbidden concept: $domain", forbiddenIn(domain).isEmpty())
+
+        listOf(live, exported, entity, domain).forEach { assertTrue("forbidden field: ${forbiddenIn(it)}", forbiddenIn(it).isEmpty()) }
     }
 
     @Test fun t28b_hiddenPerson_showsNothing_butKeepsTheirChoices() = runBlocking {

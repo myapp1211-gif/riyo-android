@@ -639,10 +639,14 @@ interface PeopleDao {
     @Query("DELETE FROM people WHERE id = :id AND lifecycle = 'PENDING_DELETION'")
     suspend fun purgePerson(id: Long)
 
-    /** Rows that still name this person (by id or uid); must be zero after a purge. */
+    /**
+     * Rows that still name this person (by id or uid); must be zero after a purge. P3-G1: includes their
+     * "Not now" / "Not from this" choices (relationship_suggestion_suppressions).
+     */
     @Query("SELECT (SELECT COUNT(*) FROM people WHERE id = :id) + (SELECT COUNT(*) FROM life_moments WHERE personId = :id) + " +
         "(SELECT COUNT(*) FROM relationship_context WHERE personUid = :uid) + (SELECT COUNT(*) FROM moment_people WHERE personUid = :uid) + " +
-        "(SELECT COUNT(*) FROM intention_people WHERE personUid = :uid) + (SELECT COUNT(*) FROM anchor_people WHERE personUid = :uid)")
+        "(SELECT COUNT(*) FROM intention_people WHERE personUid = :uid) + (SELECT COUNT(*) FROM anchor_people WHERE personUid = :uid) + " +
+        "(SELECT COUNT(*) FROM relationship_suggestion_suppressions WHERE personUid = :uid)")
     suspend fun referencesTo(id: Long, uid: String): Int
 }
 

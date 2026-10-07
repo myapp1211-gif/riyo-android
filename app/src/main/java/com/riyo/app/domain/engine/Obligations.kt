@@ -118,6 +118,7 @@ object Obligations {
     /** Whether two alerts are the same obligation, from what they say. */
     fun match(a: Evidence, b: Evidence): Match {
         if (a.digits != null && b.digits != null && a.digits != b.digits) return Match.DIFFERENT       // two cards
+        if (autopayChainOnly(a, b)) return Match.UNSURE                                                 // PD-4 AutoPay: ask
         if (a.issuer != null && b.issuer != null && a.issuer != b.issuer) return Match.DIFFERENT       // two issuers
         if (a.digits != null && a.digits == b.digits) return Match.SAME                                 // the same card
         if (a.type != b.type) return Match.DIFFERENT
@@ -133,6 +134,23 @@ object Obligations {
         if (a.issuer != null && a.issuer == b.issuer) return if (sameDay) Match.SAME else Match.UNSURE   // e.g. IDFC in Paytm and PhonePe
         if (sameDay && sameAmount) return Match.UNSURE                                                // same amount and date, no names
         return Match.DIFFERENT
+    }
+
+    /**
+     * PD-4 AutoPay correction (owner OWNER-PD4-AUTOPAY, 2026-10-08; docs/PD4_AUTOPAY_ADDENDUM_2026-10-08.md). Several
+     * participants in ONE payment chain announce the same debit (the AutoPay app, the paying bank, the payment-service
+     * bank), naming different institutions and describing the payee differently ("Mobile Recharge" vs "Amazon India").
+     * A different institution or payee wording therefore cannot by itself prove two different AutoPay obligations. When
+     * two AutoPay alerts agree on the due day and the amount and differ ONLY in institution and/or counterparty, they are
+     * UNSURE: kept apart and asked "Same bill?", never merged automatically. Card, bill and EMI matching are unchanged;
+     * differing card or account digits (checked first) still mean two different obligations.
+     */
+    private fun autopayChainOnly(a: Evidence, b: Evidence): Boolean {
+        if (a.type != EventType.AUTOPAY || b.type != EventType.AUTOPAY) return false
+        if (a.dueDay == null || a.dueDay != b.dueDay || a.amount == null || a.amount != b.amount) return false
+        val institutions = a.issuer != null && b.issuer != null && a.issuer != b.issuer
+        val payees = a.counterparty != null && b.counterparty != null && a.counterparty != b.counterparty
+        return institutions || payees
     }
 
     /** The remembered answer's key for two alerts (order-free). Hash it before storing: it holds card digits. */
@@ -172,14 +190,19 @@ object Obligations {
             }
             val groupDigits = HashMap<Long, MutableSet<String>>(); val groupIssuers = HashMap<Long, MutableSet<String>>()
             rows.forEach { n -> ev[n.id]?.let { e -> e.digits?.let { groupDigits.getOrPut(n.id) { mutableSetOf() } += it }; e.issuer?.let { groupIssuers.getOrPut(n.id) { mutableSetOf() } += it } } }
+            val groupAutopay = HashMap<Long, Boolean>().apply { rows.forEach { put(it.id, ev[it.id]?.type == EventType.AUTOPAY) } }
             for (p in pairs.sortedByDescending { it.strength }) {
                 val ra = root(p.a.id); val rb = root(p.b.id)
                 if (ra == rb) continue
                 val digits = groupDigits[ra].orEmpty() + groupDigits[rb].orEmpty()
                 val issuers = groupIssuers[ra].orEmpty() + groupIssuers[rb].orEmpty()
-                if (digits.size > 1 || issuers.size > 1) continue
+                // PD-4 AutoPay: a "Same bill" the USER confirmed may join one payment chain's participants, which name
+                // different banks. Only between all-AutoPay groups, only for a confirmed answer; digits still never mix.
+                val confirmedAutopay = p.strength == 0 && groupAutopay[ra] == true && groupAutopay[rb] == true
+                if (digits.size > 1 || (issuers.size > 1 && !confirmedAutopay)) continue
                 parent[rb] = ra
                 groupDigits[ra] = digits.toMutableSet(); groupIssuers[ra] = issuers.toMutableSet()
+                groupAutopay[ra] = groupAutopay[ra] == true && groupAutopay[rb] == true
             }
             rows.forEach { members.getOrPut(root(it.id)) { mutableListOf() } += it }
         }

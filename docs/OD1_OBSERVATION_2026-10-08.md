@@ -1,0 +1,60 @@
+# OD-1 real-device observation (2026-10-08)
+
+OD-1 (dated payment obligations, decided 2026-10-04, implemented 0.34.0) moved to Phase 2 validation. This is the
+read-only capture P0-1 of the Friends Beta queue. No row was opened for this capture, nothing was tapped except
+navigation (Home tab, Riyo Centre → Settings → Diagnostics, the display-only "+ N more" expander), and no setting, data,
+code or build was changed. All financial digits are masked.
+
+**Device:** OnePlus CPH2691 (`a5bce632`), Android build of Riyo **0.51.0 / 86** (commit `0fc9483`, = `main`).
+**Status: HOLD** (consistent so far; the remaining dated checks are not due yet).
+
+## 1. Home (accessibility tree, 2026-10-08 00:54:07 IST)
+
+| Section | Observed |
+|---|---|
+| NOW | "Now, 2, Needs you now"; one bill: **"PhonePe, Card payment due, Important"** |
+| NEXT ("Coming up") | "Next, 53, Coming up"; bill-type rows: "Amazon, Auto-debit, Sat" and "Messages, Auto-debit, Sat" (at 00:27 the same list showed the Messages row **twice**: rows at y 1228–1374 and 1394–1540) |
+| LATER | "Later, 4, Further ahead" |
+| "Card payment due" occurrences across NOW + NEXT | **1** |
+| The word "Overdue" anywhere on Home | **0** |
+
+## 2. Diagnostics → Events by type (2026-10-08 00:56:00 IST)
+
+Counts of classified notification events in Riyo's retained window (not obligations, not unique bills):
+
+| Bill type | Count |
+|---|---|
+| Scheduled auto-debit | 6 |
+| Bill due | 5 |
+| Card payment due | 4 |
+| EMI due | 0 (not listed) |
+| **Total bill-type events** | **15** |
+
+(5 Oct baseline, same method: Bill due 6, Card payment due 4, Scheduled auto-debit 3; 13 total.)
+
+## 3. The "Card payment due" item over time
+
+| Time (IST) | Day relative to the expected due date (Wed 7 Oct) | Where | Count |
+|---|---|---|---|
+| 7 Oct 15:55, 17:02, 17:12, 18:03, 18:12 | T-0 | NOW, "Important" | 1 each time |
+| 8 Oct 00:05, 00:20, 00:27, 00:54 | T+1 | NOW, "Important" | 1 each time |
+
+## 4. What this supports, and what it does not
+
+Supports (consistent with the OD-1 rule): one card-bill entry in NOW on T-0 and on T+1 (OPEN until due date + 1 day is
+allowed), never duplicated, no second attention instance.
+
+Not established:
+- that this card item's due date is 7 Oct (the row was not opened: opening marks it seen and needs the owner present);
+- the T-3…T-1 "once per day" window for this bill (no observation on 4–6 Oct; cannot be reconstructed);
+- expiry after T+1 and no daily resurfacing (check on 9 Oct);
+- the "Overdue" display in Coming up ending within 3 days (check on 11 Oct).
+
+Separate PD-4 finding on the same screen (diagnosed separately; see `PD4_AUTOPAY_ADDENDUM_2026-10-08.md`): one
+AutoPay due Sat 10 Oct appears as three NEXT rows.
+
+## 5. Remaining scheduled OD-1 checks (read-only)
+
+1. **9 Oct:** the card bill has left NOW and does not resurface; the Amazon AutoPay (due 10 Oct) is at T-1.
+2. **10 Oct:** that AutoPay is in NOW on its due day.
+3. **11 Oct:** the card bill's overdue display has ended.

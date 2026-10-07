@@ -83,6 +83,8 @@ data class RiyoSettings(
     val stepsEnabled: Boolean = false,
     /** Life 4A: a gentle alert on the day of a moment you remembered (on; per-moment and global off). */
     val momentAlerts: Boolean = false,
+    /** Gate 5 (RIO Rituals AN-2): the quiet "Coming up" on the Rio tab. Default on; when off it never appears. */
+    val ritualsComingUp: Boolean = true,
     /** Contract v1.9: your own birthday, the night before and on the day (owner decision: on). */
     val birthdayReminders: Boolean = true,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
@@ -232,6 +234,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val birthYear = intPreferencesKey("life_birth_year")
         val stepsEnabled = booleanPreferencesKey("life_steps_enabled")
         val momentAlerts = booleanPreferencesKey("moment_alerts")
+        val ritualsComingUp = booleanPreferencesKey("rituals_coming_up")
         val birthdayReminders = booleanPreferencesKey("birthday_reminders")
         val lioEnabled = booleanPreferencesKey("lio_enabled")
         val lioPayments = booleanPreferencesKey("lio_payments")
@@ -286,6 +289,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
             momentAlerts = p[Keys.momentAlerts] ?: false,          // Decision 1: opt-in, default off
+            ritualsComingUp = p[Keys.ritualsComingUp] ?: true,
             birthdayReminders = p[Keys.birthdayReminders] ?: true,
             lioEnabled = p[Keys.lioEnabled] ?: false,
             lioPayments = p[Keys.lioPayments] ?: true,
@@ -386,6 +390,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         return id
     }
     suspend fun setMomentAlerts(on: Boolean) = write { it[Keys.momentAlerts] = on }
+    suspend fun setRitualsComingUp(on: Boolean) = write { it[Keys.ritualsComingUp] = on }
     suspend fun setBirthdayReminders(on: Boolean) = write { it[Keys.birthdayReminders] = on }
     suspend fun setStepsEnabled(on: Boolean) = write { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
     suspend fun setLastStepCount(v: Long) = write { it[Keys.lastStepCount] = v }

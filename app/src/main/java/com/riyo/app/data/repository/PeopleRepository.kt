@@ -149,10 +149,10 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
         privacy.name, createdAt, updatedAt).let { e -> if (uid.isNotBlank()) e.copy(uid = uid, hidden = hidden) else e.copy(hidden = hidden) }
 
     private fun LifeMomentEntity.toDomain() = LifeMoment(id, personId, enumOr(kind, MomentKind.CUSTOM), title, month, day, year, recurring,
-        enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), confirmedAt, remind, handledFor, snoozedUntil, expiresAt, createdAt, updatedAt)
+        enumOr(source, MemorySource.USER), enumOr(confidence, MemoryConfidence.HIGH), confirmedAt, remind, handledFor, snoozedUntil, expiresAt, createdAt, updatedAt, uid)
 
     private fun LifeMoment.toEntity() = LifeMomentEntity(id, personId, kind.name, title, month, day, year, recurring, source.name, confidence.name,
-        confirmedAt, remind, handledFor, snoozedUntil, expiresAt, createdAt, updatedAt)
+        confirmedAt, remind, handledFor, snoozedUntil, expiresAt, createdAt, updatedAt).let { e -> if (uid.isNotBlank()) e.copy(uid = uid) else e }
 
     private inline fun <reified E : Enum<E>> enumOr(v: String, fallback: E): E = runCatching { enumValueOf<E>(v) }.getOrDefault(fallback)
 }

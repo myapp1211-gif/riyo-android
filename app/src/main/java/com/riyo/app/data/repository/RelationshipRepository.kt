@@ -1,6 +1,8 @@
 package com.riyo.app.data.repository
 
 import androidx.room.withTransaction
+import com.riyo.app.data.local.AnchorEntity
+import com.riyo.app.data.local.AnchorPersonEntity
 import com.riyo.app.data.local.IntentionPersonEntity
 import com.riyo.app.data.local.RelationshipContextEntity
 import com.riyo.app.data.local.RelationshipIntentionEntity
@@ -8,6 +10,9 @@ import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.RelationshipIntention
 import com.riyo.app.domain.rio.RelationshipLabels
+import com.riyo.app.domain.rio.Rhythm
+import com.riyo.app.domain.rio.Ritual
+import com.riyo.app.domain.rio.RitualRhythmChoice
 import com.riyo.app.domain.rio.Season
 import com.riyo.app.domain.rio.SuggestionSetting
 import kotlinx.coroutines.flow.Flow
@@ -43,19 +48,84 @@ class RelationshipRepository(private val db: RiyoDatabase) {
      * "Remove relationship context" (A9): label, Season, note, suggestions and the Intentions about only this person go at
      * once; shared Intentions just lose them. The person, their dates and Moments stay.
      */
-    suspend fun removeContext(uid: String) = db.withTransaction { dao.delete(uid); dropIntentionsOf(uid) }
+    suspend fun removeContext(uid: String) = db.withTransaction { dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid) }
 
-    /** Core's purge only (inside its transaction): everything RIO holds about this person. */
-    internal suspend fun purgeFor(uid: String) { dropIntentionsOf(uid); dao.delete(uid) }
+    /** Core's purge only (inside its transaction): everything RIO holds about this person, in the contract's order. */
+    internal suspend fun purgeFor(uid: String) { dropIntentionsOf(uid); dropRitualsOf(uid); dao.delete(uid) }
 
-    /** Forget all People: every relationship context and Intention. */
-    internal suspend fun clearAll() { dao.clearIntentionLinks(); dao.clearIntentions(); dao.clear() }
+    /** Forget all People: every relationship context, Intention and Ritual. */
+    internal suspend fun clearAll() {
+        dao.clearIntentionLinks(); dao.clearIntentions(); dao.clearAnchorLinks(); dao.clearAnchors(); dao.clear()
+    }
 
     private suspend fun dropIntentionsOf(uid: String) {
         dao.intentionsOf(uid).forEach { id ->
             if (dao.intentionPeopleCount(id) <= 1) { dao.deleteIntentionLinks(id); dao.deleteIntention(id) } else dao.unlinkIntention(id, uid)
         }
     }
+
+    /** Rituals about only this person are deleted; shared Rituals lose them (a Ritual never has nobody). */
+    private suspend fun dropRitualsOf(uid: String) {
+        dao.anchorsOf(uid).forEach { id ->
+            if (dao.anchorPeopleCount(id) <= 1) { dao.deleteAnchorLinks(id); dao.deleteAnchor(id) } else dao.unlinkAnchor(id, uid)
+        }
+    }
+
+    // ---------------------------------------------------------------- Rituals (docs/RIO_RITUALS_CONTRACT.md)
+    // Passive relationship context, never tasks. Every write is your own action; nothing records whether one happened.
+
+    fun observeRituals(): Flow<List<Ritual>> =
+        kotlinx.coroutines.flow.combine(dao.observeAnchors(), dao.observeAnchorPeople()) { rows, links ->
+            val who = links.groupBy({ it.anchorId }, { it.personUid })
+            rows.map { it.toRitual(who[it.id].orEmpty().toSet()) }
+        }
+
+    /** A new Ritual: your words, about one or more people, with a rhythm. Blank text, or nobody, adds nothing. */
+    suspend fun addRitual(text: String, personUids: Set<String>, rhythm: RitualRhythmChoice, now: Long = System.currentTimeMillis()): Long? {
+        val t = Ritual.clean(text) ?: return null
+        val who = personUids.filter { it.isNotBlank() }
+        if (who.isEmpty()) return null
+        return db.withTransaction {
+            val id = dao.insertAnchor(rhythm.applyTo(AnchorEntity(text = t, rhythm = "NONE", weekday = null, dayOfMonth = null, month = null, day = null,
+                lifeMomentUid = null, createdAt = now, editedAt = now)))
+            who.forEach { dao.linkAnchor(AnchorPersonEntity(id, it)) }
+            id
+        }
+    }
+
+    suspend fun editRitualText(id: Long, text: String, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        val t = Ritual.clean(text) ?: return@withTransaction
+        dao.anchor(id)?.let { dao.updateAnchor(it.copy(text = t, editedAt = now)) }
+    }
+
+    suspend fun setRitualRhythm(id: Long, rhythm: RitualRhythmChoice, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        dao.anchor(id)?.let { dao.updateAnchor(rhythm.applyTo(it).copy(editedAt = now)) }
+    }
+
+    /** Archived is simply archived: not "done", "failed" or "stopped". */
+    suspend fun setRitualArchived(id: Long, archived: Boolean, now: Long = System.currentTimeMillis()) = dao.setAnchorArchived(id, archived, now)
+
+    suspend fun deleteRitual(id: Long) = db.withTransaction { dao.deleteAnchorLinks(id); dao.deleteAnchor(id) }
+
+    suspend fun shareRitual(id: Long, uid: String) { if (uid.isNotBlank() && dao.anchor(id) != null) dao.linkAnchor(AnchorPersonEntity(id, uid)) }
+
+    /** A Ritual is always about someone: the last person can't be removed (delete the Ritual instead). */
+    suspend fun unshareRitual(id: Long, uid: String) = db.withTransaction { if (dao.anchorPeopleCount(id) > 1) dao.unlinkAnchor(id, uid) }
+
+    /** Writes a rhythm choice onto a stored Ritual, clearing every field another rhythm used. */
+    private fun RitualRhythmChoice.applyTo(e: AnchorEntity): AnchorEntity {
+        val clear = e.copy(weekday = null, dayOfMonth = null, month = null, day = null, lifeMomentUid = null)
+        return when (this) {
+            RitualRhythmChoice.NowAndThen -> clear.copy(rhythm = Rhythm.NONE.name)
+            is RitualRhythmChoice.Weekly -> clear.copy(rhythm = Rhythm.WEEKLY.name, weekday = weekday.coerceIn(1, 7))
+            is RitualRhythmChoice.Monthly -> clear.copy(rhythm = Rhythm.MONTHLY.name, dayOfMonth = dayOfMonth?.coerceIn(1, 31))
+            is RitualRhythmChoice.Yearly -> clear.copy(rhythm = Rhythm.YEARLY.name, month = month.coerceIn(1, 12), day = day.coerceIn(1, 31))
+            is RitualRhythmChoice.YearlyOn -> clear.copy(rhythm = Rhythm.YEARLY.name, lifeMomentUid = lifeMomentUid)
+        }
+    }
+
+    private fun AnchorEntity.toRitual(people: Set<String>) = Ritual(id, text,
+        Rhythm.entries.firstOrNull { it.name == rhythm } ?: Rhythm.NONE, weekday, dayOfMonth, month, day, lifeMomentUid, archived, people, createdAt, editedAt)
 
     // ---------------------------------------------------------------- Relationship Intentions (A8): your words, literally
 

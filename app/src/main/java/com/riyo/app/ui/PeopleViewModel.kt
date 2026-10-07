@@ -40,6 +40,10 @@ data class PeopleUi(
     val intentions: List<com.riyo.app.domain.rio.RelationshipIntention> = emptyList(),
     /** Lio: the Moments you linked to each person (by uid), newest first. Displayed literally; never counted. */
     val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>> = emptyMap(),
+    /** RIO Rituals (passive relationship context, never tasks). */
+    val rituals: List<com.riyo.app.domain.rio.Ritual> = emptyList(),
+    /** AN-2: whether the quiet "Coming up" may appear at all (Settings; default on). */
+    val comingUpOn: Boolean = true,
 ) {
     /** The People Directory: alphabetical by name only, hidden people apart. */
     val visible: List<Person> get() = PeopleList.visible(people)
@@ -58,20 +62,21 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<PeopleUi> = combine(
         // RIO contract v2.0: People reads no Dio data (no notification senders, no "heard from").
         c.people.observePeople(), c.people.observeMoments(), c.settings.settings,
-        combine(c.relationships.observe(), c.relationships.observeIntentions(), c.lio.observeMemories(), c.lio.observePeopleLinks()) { ctx, ints, mems, links ->
+        combine(c.relationships.observe(), c.relationships.observeIntentions(), c.lio.observeMemories(), c.lio.observePeopleLinks(), c.relationships.observeRituals()) { ctx, ints, mems, links, rituals ->
             val byId = mems.associateBy { it.id }
             val with = links.entries.flatMap { (mid, uids) -> uids.mapNotNull { u -> byId[mid]?.let { u to it } } }
                 .groupBy({ it.first }, { it.second }).mapValues { (_, ms) -> ms.sortedByDescending { it.start } }
-            Triple(ctx, ints, with)
+            RioState(ctx, ints, with, rituals)
         },
         combine(found, permitted, salt) { f, p, s -> Triple(f, p, s) },
-    ) { people, moments, prefs, (context, intentions, with), (events, ok, s) ->
+    ) { people, moments, prefs, rio, (events, ok, s) ->
         val today = LocalDate.now(zone)
         PeopleUi(
             loaded = true, people = people, moments = moments,
             upcoming = LifeMoments.upcoming(people, moments, today),
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
-            contactsPermitted = ok, today = today, context = context, intentions = intentions, momentsWith = with,
+            contactsPermitted = ok, today = today, context = rio.context, intentions = rio.intentions, momentsWith = rio.momentsWith,
+            rituals = rio.rituals, comingUpOn = prefs.ritualsComingUp,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 
@@ -135,6 +140,16 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
         if (on) c.relationships.linkIntention(id, with.uid) else c.relationships.unlinkIntention(id, with.uid)
     }
 
+    // RIO Rituals (docs/RIO_RITUALS_CONTRACT.md): your words and rhythm only. No completion, check-off or tracking exists.
+    fun addRitual(p: Person, text: String, rhythm: com.riyo.app.domain.rio.RitualRhythmChoice) = rio(p) { c.relationships.addRitual(text, setOf(it), rhythm) }
+    fun editRitualText(id: Long, text: String) = viewModelScope.launch { c.relationships.editRitualText(id, text) }
+    fun setRitualRhythm(id: Long, rhythm: com.riyo.app.domain.rio.RitualRhythmChoice) = viewModelScope.launch { c.relationships.setRitualRhythm(id, rhythm) }
+    fun setRitualArchived(id: Long, archived: Boolean) = viewModelScope.launch { c.relationships.setRitualArchived(id, archived) }
+    fun deleteRitual(id: Long) = viewModelScope.launch { c.relationships.deleteRitual(id) }
+    fun shareRitual(id: Long, with: Person, on: Boolean) = viewModelScope.launch {
+        if (on) c.relationships.shareRitual(id, with.uid) else c.relationships.unshareRitual(id, with.uid)
+    }
+
     private fun rio(p: Person, write: suspend (String) -> Unit) = viewModelScope.launch { if (p.uid.isNotBlank()) write(p.uid) }
 
     // ---------------------------------------------------------------- Lio: remembered dates
@@ -153,3 +168,10 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
         onDone { viewModelScope.launch { c.people.restoreMoment(m) } }
     }
 }
+
+private data class RioState(
+    val context: Map<String, RelationshipContext>,
+    val intentions: List<com.riyo.app.domain.rio.RelationshipIntention>,
+    val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>>,
+    val rituals: List<com.riyo.app.domain.rio.Ritual>,
+)

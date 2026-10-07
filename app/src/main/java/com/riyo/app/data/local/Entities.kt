@@ -657,3 +657,35 @@ data class RelationshipIntentionEntity(
 /** Gate 4, RIO: which people an Intention is about (one or more). */
 @Entity(tableName = "intention_people", primaryKeys = ["intentionId", "personUid"], indices = [Index("personUid")])
 data class IntentionPersonEntity(val intentionId: Long, val personUid: String)
+
+/**
+ * Gate 5, RIO Rituals (docs/RIO_RITUALS_CONTRACT.md; "Anchor" is the code name only): a recurring part of a relationship,
+ * in your words. Passive relationship context, never a task: there is no field for done, kept, missed, count, streak, due,
+ * reminder, time of day or anything Riyo could keep score with. The next occurrence is computed when shown, never stored.
+ */
+@Entity(tableName = "relationship_anchors", indices = [Index(value = ["uid"], unique = true)])
+data class AnchorEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Your words, at most 140 characters, shown literally. */
+    val text: String,
+    /** NONE ("now and then") / WEEKLY / MONTHLY / YEARLY. */
+    val rhythm: String,
+    /** WEEKLY: ISO day of week, 1 = Monday … 7 = Sunday. */
+    val weekday: Int?,
+    /** MONTHLY: 1–31 (31 = the month's last day when shorter); null = some time each month. */
+    val dayOfMonth: Int?,
+    /** YEARLY, unless [lifeMomentUid] is set. */
+    val month: Int?,
+    val day: Int?,
+    /** YEARLY: a reference to a Lio remembered date (never a copy). Cleared when that date is deleted. */
+    val lifeMomentUid: String?,
+    @androidx.room.ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    val createdAt: Long,
+    val editedAt: Long,
+    /** M1: a random, content-free global ID (UUID v4), never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
+)
+
+/** Gate 5, RIO: which people a Ritual is about (always at least one). */
+@Entity(tableName = "anchor_people", primaryKeys = ["anchorId", "personUid"], indices = [Index("personUid")])
+data class AnchorPersonEntity(val anchorId: Long, val personUid: String)

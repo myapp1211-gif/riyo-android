@@ -123,7 +123,8 @@ class DataInventoryTest {
         assertTrue(DataInventory.all.filter { it.sensitivity == DataInventory.Sensitivity.SECRET }.all { it.sync == SyncCandidacy.DEVICE_ONLY })
         assertFalse("Mio is not built: nothing is owned by Mio", DataInventory.all.any { it.owner == DataInventory.Owner.MIO })
         // Gate 3: RIO owns exactly its relationship context; the People Directory is Core's; remembered dates stay Lio's.
-        assertEquals(setOf("relationship_context", "relationship_intentions", "intention_people"), DataInventory.all.filter { it.owner == DataInventory.Owner.RIO }.map { it.name }.toSet())
+        assertEquals(setOf("relationship_context", "relationship_intentions", "intention_people", "relationship_anchors", "anchor_people"),
+            DataInventory.all.filter { it.owner == DataInventory.Owner.RIO }.map { it.name }.toSet())
         assertEquals(DataInventory.Owner.CORE, DataInventory.all.single { it.name == "people" }.owner)
         assertEquals(DataInventory.Owner.LIO, DataInventory.all.single { it.name == "life_moments" }.owner)
         assertEquals("copies outside Riyo's files are registered", setOf(Kind.MEMORY, Kind.SYSTEM_COPY), DataInventory.copies.map { it.kind }.toSet())

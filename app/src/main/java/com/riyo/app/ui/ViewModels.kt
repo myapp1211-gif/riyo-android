@@ -1093,6 +1093,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Life 4A. */
     fun setMomentAlerts(on: Boolean) = viewModelScope.launch { c.settings.setMomentAlerts(on) }
+    fun setRitualsComingUp(on: Boolean) = viewModelScope.launch { c.settings.setRitualsComingUp(on) }
     fun setHideNames(on: Boolean) = viewModelScope.launch {
         com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = on       // before the write, so the next Home pass already hides
         c.settings.setHideNames(on)

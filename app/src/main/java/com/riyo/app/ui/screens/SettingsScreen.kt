@@ -291,6 +291,19 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
+        // Gate 5 (RIO Rituals AN-2): the quiet "Coming up" on the Rio tab. Never a notification.
+        item {
+            RiyoCard {
+                ToggleRow(
+                    title = "Rituals coming up",
+                    body = "On the Rio tab, a quiet note when a Ritual you chose to remember comes round in the next 7 days. " +
+                        "Nothing appears when nothing is coming up. Never a notification.",
+                    checked = s.ritualsComingUp,
+                    onChange = vm::setRitualsComingUp,
+                )
+            }
+        }
+
         }
 
         if (section == SettingsSection.PRIORITY) {

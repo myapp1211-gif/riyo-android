@@ -32,8 +32,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // Gate 3 (docs/GATE3_RIO_REWORK_DESIGN.md): RIO relationship context, keyed by the Core Person uid.
         RelationshipContextEntity::class,
         // Gate 4 (docs/GATE4_MOMENT_PEOPLE_INTENTIONS.md): Lio Moment→Person links; RIO Relationship Intentions.
-        MomentPersonEntity::class, RelationshipIntentionEntity::class, IntentionPersonEntity::class],
-    version = 25,
+        MomentPersonEntity::class, RelationshipIntentionEntity::class, IntentionPersonEntity::class,
+        // Gate 5 (docs/RIO_RITUALS_CONTRACT.md): RIO Rituals (code name: anchors).
+        AnchorEntity::class, AnchorPersonEntity::class],
+    version = 26,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -519,7 +521,25 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
+        /**
+         * Gate 5 (docs/RIO_RITUALS_CONTRACT.md), additive only: two empty RIO tables for Rituals ("anchors" in code), the M1
+         * identity trigger for them, and the trigger that clears a Ritual's reference when its Lio date is deleted. Nothing
+         * existing changes; no evidence identity is touched.
+         */
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `relationship_anchors` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, " +
+                    "`rhythm` TEXT NOT NULL, `weekday` INTEGER, `dayOfMonth` INTEGER, `month` INTEGER, `day` INTEGER, `lifeMomentUid` TEXT, " +
+                    "`archived` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, `editedAt` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '')")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_relationship_anchors_uid` ON `relationship_anchors` (`uid`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `anchor_people` (`anchorId` INTEGER NOT NULL, `personUid` TEXT NOT NULL, PRIMARY KEY(`anchorId`, `personUid`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_anchor_people_personUid` ON `anchor_people` (`personUid`)")
+                IdentityTriggers.install(db)
+                RitualTriggers.install(db)
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
 
         const val NAME = "riyo.db"
 
@@ -542,6 +562,7 @@ abstract class RiyoDatabase : RoomDatabase() {
                         runCatching { EvidenceTriggers.install(db) }
                         // M1: stable global IDs for future-syncable records (given at creation, never changed).
                         runCatching { IdentityTriggers.install(db) }
+                        runCatching { RitualTriggers.install(db) }
                     }
                 })
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a

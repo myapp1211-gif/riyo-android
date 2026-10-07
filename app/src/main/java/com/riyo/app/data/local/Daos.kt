@@ -642,7 +642,7 @@ interface PeopleDao {
     /** Rows that still name this person (by id or uid); must be zero after a purge. */
     @Query("SELECT (SELECT COUNT(*) FROM people WHERE id = :id) + (SELECT COUNT(*) FROM life_moments WHERE personId = :id) + " +
         "(SELECT COUNT(*) FROM relationship_context WHERE personUid = :uid) + (SELECT COUNT(*) FROM moment_people WHERE personUid = :uid) + " +
-        "(SELECT COUNT(*) FROM intention_people WHERE personUid = :uid)")
+        "(SELECT COUNT(*) FROM intention_people WHERE personUid = :uid) + (SELECT COUNT(*) FROM anchor_people WHERE personUid = :uid)")
     suspend fun referencesTo(id: Long, uid: String): Int
 }
 
@@ -738,6 +738,50 @@ interface RelationshipDao {
 
     @Query("DELETE FROM relationship_intentions")
     suspend fun clearIntentions()
+
+    // ---------------------------------------------------------------- Gate 5: Rituals (code name: anchors)
+
+    @Query("SELECT * FROM relationship_anchors")
+    fun observeAnchors(): Flow<List<AnchorEntity>>
+
+    @Query("SELECT * FROM anchor_people")
+    fun observeAnchorPeople(): Flow<List<AnchorPersonEntity>>
+
+    @Query("SELECT * FROM relationship_anchors WHERE id = :id")
+    suspend fun anchor(id: Long): AnchorEntity?
+
+    @Insert
+    suspend fun insertAnchor(a: AnchorEntity): Long
+
+    @androidx.room.Update
+    suspend fun updateAnchor(a: AnchorEntity)
+
+    @Query("UPDATE relationship_anchors SET archived = :archived, editedAt = :now WHERE id = :id")
+    suspend fun setAnchorArchived(id: Long, archived: Boolean, now: Long)
+
+    @Query("DELETE FROM relationship_anchors WHERE id = :id")
+    suspend fun deleteAnchor(id: Long)
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun linkAnchor(row: AnchorPersonEntity)
+
+    @Query("DELETE FROM anchor_people WHERE anchorId = :id AND personUid = :uid")
+    suspend fun unlinkAnchor(id: Long, uid: String)
+
+    @Query("DELETE FROM anchor_people WHERE anchorId = :id")
+    suspend fun deleteAnchorLinks(id: Long)
+
+    @Query("SELECT anchorId FROM anchor_people WHERE personUid = :uid")
+    suspend fun anchorsOf(uid: String): List<Long>
+
+    @Query("SELECT COUNT(*) FROM anchor_people WHERE anchorId = :id")
+    suspend fun anchorPeopleCount(id: Long): Int
+
+    @Query("DELETE FROM anchor_people")
+    suspend fun clearAnchorLinks()
+
+    @Query("DELETE FROM relationship_anchors")
+    suspend fun clearAnchors()
 }
 
 /** Lio: candidates and memories. */

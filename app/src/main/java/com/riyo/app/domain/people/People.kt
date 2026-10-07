@@ -97,6 +97,8 @@ data class LifeMoment(
     val expiresAt: Long? = null,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    /** M1 identity of this remembered date (Lio); Rituals may reference it (never copy it). Blank until stored. */
+    val uid: String = "",
 ) {
     fun name(person: Person?): String = when {
         kind == MomentKind.CUSTOM || kind == MomentKind.OCCASION -> title ?: kind.label

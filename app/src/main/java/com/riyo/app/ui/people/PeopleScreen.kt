@@ -156,6 +156,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false) {
                     MomentRow(v) { v.person?.let { open = it.id } }
                 }
             }
+            // RIO Rituals AN-2: absent unless something you chose to remember comes round in the next 7 days (and it is on).
+            if (comingUpList(ui).isNotEmpty()) item(key = "coming-up") { ComingUp(ui) { open = it.id } }
             // What Riyo found: to confirm with one tap, never saved on its own.
             if (!ui.contactsPermitted || ui.found.isNotEmpty()) item(key = "found-header") { RiyoSectionHeader("Riyo found", count = ui.found.size.takeIf { it > 0 }) }
             if (!ui.contactsPermitted) item(key = "contacts-invite") {
@@ -394,6 +396,8 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             RelationshipSection(p, ctx, vm, ui.today)
             Spacer(Modifier.height(14.dp))
             IntentionsSection(p, ui, vm)
+            Spacer(Modifier.height(14.dp))
+            RitualsSection(p, ui, vm)
             Spacer(Modifier.height(14.dp))
             // ---- Lio: Moments you linked them to (your Moments, shown as you kept them; never counted)
             val with = ui.momentsWith[p.uid].orEmpty()

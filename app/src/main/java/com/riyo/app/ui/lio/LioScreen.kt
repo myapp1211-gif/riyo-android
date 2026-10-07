@@ -228,6 +228,7 @@ private fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel,
         EditableText(m.notes, "A few words, if you like", com.riyo.app.data.repository.LioRepository.MAX_WORDS, singleLine = false) { vm.setDescription(m.id, it) }
         LabelPicker(m, LabelKind.PLACE, labels, vm)
         LabelPicker(m, LabelKind.ACTIVITY, labels, vm)
+        PeoplePicker(m, vm)
         if (m.meaning != null) {
             // A moment you logged: what it meant, and whether you'd do it again. No ratings, no tags: a moment, not a review.
             Section("WHAT IT WAS")
@@ -311,6 +312,22 @@ private fun LabelPicker(m: LioMemory, kind: LabelKind, all: List<UserLabel>, vm:
     }
     if (adding) EditableText(null, if (kind == LabelKind.PLACE) "A place, in your words" else "What you were doing, in your words", MomentTime.MAX_LABEL, singleLine = true) { t ->
         t?.let { vm.addLabel(m.id, kind, it) }; adding = false
+    }
+}
+
+/**
+ * Gate 4 (RIO contract v2.0 A14): who this Moment involved, chosen by you from the people in your directory. Riyo never
+ * links anyone by reading your words. Hidden or removed people are not offered or shown.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PeoplePicker(m: LioMemory, vm: LioViewModel) {
+    val mp by vm.momentPeople.collectAsStateWithLifecycle()
+    if (mp.choosable.isEmpty()) return
+    val linked = mp.links[m.id].orEmpty()
+    Section("PEOPLE (OPTIONAL)")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        mp.choosable.forEach { p -> com.riyo.app.ui.design.RiyoChip(p.name, p.uid in linked, onClick = { vm.linkPerson(m.id, p.uid, p.uid !in linked) }) }
     }
 }
 

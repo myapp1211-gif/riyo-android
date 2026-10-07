@@ -251,8 +251,41 @@ class LioRepository(
         val m = dao.memory(memoryId)?.toDomain() ?: return@withTransaction null
         val links = dao.momentLabels(memoryId).mapNotNull { l -> dao.label(l.labelId)?.toDomain() }
         dao.deleteLinksOfMemory(memoryId)
+        db.momentPeople().deleteOfMoment(memoryId)
         dao.deleteMemory(memoryId)
         m.copy(labels = links)
+    }
+
+    // ---------------------------------------------------------------- Gate 4: who a Moment involved (your choice only)
+
+    /** memoryId → the Core Person uids you linked. Never read by Tio, the Mirror or evidence. */
+    fun observePeopleLinks(): Flow<Map<Long, Set<String>>> =
+        db.momentPeople().observeAll().map { rows -> rows.groupBy({ it.memoryId }, { it.personUid }).mapValues { it.value.toSet() } }
+
+    suspend fun peopleOf(memoryId: Long): List<String> = db.momentPeople().peopleOf(memoryId)
+
+    /** You chose this person for this Moment. Riyo never links anyone by reading the Moment's words. */
+    suspend fun linkPerson(memoryId: Long, personUid: String) {
+        if (personUid.isNotBlank() && dao.memory(memoryId) != null) db.momentPeople().link(com.riyo.app.data.local.MomentPersonEntity(memoryId, personUid))
+    }
+
+    suspend fun unlinkPerson(memoryId: Long, personUid: String) = db.momentPeople().unlink(memoryId, personUid)
+
+    /** Undo of [forget]: the people you had linked, if they still exist (the person's purge may have run since). */
+    suspend fun relinkPeople(memoryId: Long, personUids: List<String>) = db.withTransaction {
+        val alive = db.people().people().map { it.uid }.toSet()
+        personUids.filter { it in alive }.forEach { db.momentPeople().link(com.riyo.app.data.local.MomentPersonEntity(memoryId, it)) }
+    }
+
+    /**
+     * Deleting a person with "Also delete the Moments only they were part of" (locked §5): Moments whose ONLY linked person
+     * is them are forgotten now; Moments shared with others are kept (they just lose this person at the purge). Moment
+     * text is never edited. Returns how many were forgotten.
+     */
+    suspend fun forgetMomentsOnlyWith(personUid: String): Int = db.withTransaction {
+        val only = db.momentPeople().momentsOf(personUid).filter { db.momentPeople().count(it) == 1 }
+        only.forEach { id -> dao.deleteLinksOfMemory(id); db.momentPeople().deleteOfMoment(id); dao.deleteMemory(id) }
+        only.size
     }
     suspend fun restore(m: LioMemory) = db.withTransaction {
         val id = dao.insertMemory(m.toEntity())
@@ -266,7 +299,7 @@ class LioRepository(
      * deleted memory's 2A evidence follows through the delete trigger (deletion contract).
      */
     suspend fun forgetAll() {
-        db.withTransaction { dao.clearMomentLabels(); dao.clearLabels(); dao.clearMemories(); dao.clearCandidates() }
+        db.withTransaction { dao.clearMomentLabels(); db.momentPeople().clear(); dao.clearLabels(); dao.clearMemories(); dao.clearCandidates() }
         settings.clearNoticed("lio:place:")
     }
 

@@ -36,6 +36,10 @@ data class PeopleUi(
     val today: LocalDate = LocalDate.now(),
     /** RIO: relationship context by Person uid (user-authored only). */
     val context: Map<String, RelationshipContext> = emptyMap(),
+    /** RIO: your Relationship Intentions (literal text), each about one or more people. */
+    val intentions: List<com.riyo.app.domain.rio.RelationshipIntention> = emptyList(),
+    /** Lio: the Moments you linked to each person (by uid), newest first. Displayed literally; never counted. */
+    val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>> = emptyMap(),
 ) {
     /** The People Directory: alphabetical by name only, hidden people apart. */
     val visible: List<Person> get() = PeopleList.visible(people)
@@ -53,15 +57,21 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
 
     val ui: StateFlow<PeopleUi> = combine(
         // RIO contract v2.0: People reads no Dio data (no notification senders, no "heard from").
-        c.people.observePeople(), c.people.observeMoments(), c.settings.settings, c.relationships.observe(),
+        c.people.observePeople(), c.people.observeMoments(), c.settings.settings,
+        combine(c.relationships.observe(), c.relationships.observeIntentions(), c.lio.observeMemories(), c.lio.observePeopleLinks()) { ctx, ints, mems, links ->
+            val byId = mems.associateBy { it.id }
+            val with = links.entries.flatMap { (mid, uids) -> uids.mapNotNull { u -> byId[mid]?.let { u to it } } }
+                .groupBy({ it.first }, { it.second }).mapValues { (_, ms) -> ms.sortedByDescending { it.start } }
+            Triple(ctx, ints, with)
+        },
         combine(found, permitted, salt) { f, p, s -> Triple(f, p, s) },
-    ) { people, moments, prefs, context, (events, ok, s) ->
+    ) { people, moments, prefs, (context, intentions, with), (events, ok, s) ->
         val today = LocalDate.now(zone)
         PeopleUi(
             loaded = true, people = people, moments = moments,
             upcoming = LifeMoments.upcoming(people, moments, today),
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
-            contactsPermitted = ok, today = today, context = context,
+            contactsPermitted = ok, today = today, context = context, intentions = intentions, momentsWith = with,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 
@@ -102,7 +112,11 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     fun setHidden(p: Person, hidden: Boolean) = viewModelScope.launch { c.people.setHidden(p.id, hidden) }
 
     /** Sealed at once, cleaned up 7 days later. No undo (RIO contract v2.0 #40). */
-    fun delete(p: Person) = viewModelScope.launch { c.people.deletePerson(p.id) }
+    fun delete(p: Person, alsoMoments: Boolean = false) = viewModelScope.launch {
+        // Locked §5: Moments only they were part of are forgotten now, when you ask; shared Moments are never deleted.
+        if (alsoMoments && p.uid.isNotBlank()) c.lio.forgetMomentsOnlyWith(p.uid)
+        c.people.deletePerson(p.id)
+    }
 
     // ---------------------------------------------------------------- RIO: relationship context (user actions only)
 
@@ -111,6 +125,15 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     fun setSeason(p: Person, season: Season?) = rio(p) { c.relationships.setSeason(it, season) }
     fun setSuggestions(p: Person, setting: SuggestionSetting, until: LocalDate? = null) = rio(p) { c.relationships.setSuggestions(it, setting, until) }
     fun removeContext(p: Person) = rio(p) { c.relationships.removeContext(it) }
+
+    // RIO: Relationship Intentions (your words, literally; never tasks, streaks or progress)
+    fun addIntention(p: Person, text: String) = rio(p) { c.relationships.addIntention(text, setOf(it)) }
+    fun editIntention(id: Long, text: String) = viewModelScope.launch { c.relationships.editIntention(id, text) }
+    fun setArchived(id: Long, archived: Boolean) = viewModelScope.launch { c.relationships.setArchived(id, archived) }
+    fun deleteIntention(id: Long) = viewModelScope.launch { c.relationships.deleteIntention(id) }
+    fun shareIntention(id: Long, with: Person, on: Boolean) = viewModelScope.launch {
+        if (on) c.relationships.linkIntention(id, with.uid) else c.relationships.unlinkIntention(id, with.uid)
+    }
 
     private fun rio(p: Person, write: suspend (String) -> Unit) = viewModelScope.launch { if (p.uid.isNotBlank()) write(p.uid) }
 

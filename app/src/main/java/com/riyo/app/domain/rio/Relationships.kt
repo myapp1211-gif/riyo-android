@@ -54,3 +54,21 @@ object Boundaries {
         else -> s
     }
 }
+
+/**
+ * A8: a Relationship Intention, in your own words, about one or more people. Not a task, goal, deadline, reminder, streak,
+ * completion or score: Riyo never analyses the text or infers whether it happened. Shown literally.
+ */
+data class RelationshipIntention(
+    val id: Long,
+    val text: String,
+    val archived: Boolean,
+    val personUids: Set<String>,
+    val createdAt: Long,
+    val editedAt: Long,
+) {
+    companion object {
+        const val MAX = 500
+        fun clean(text: String?): String? = text?.trim()?.take(MAX)?.ifBlank { null }
+    }
+}

@@ -30,8 +30,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // M1 (docs/M1_CLOUD_READY_SEMANTICS.md): purpose-bound consent foundation (empty).
         PurposeConsentEntity::class,
         // Gate 3 (docs/GATE3_RIO_REWORK_DESIGN.md): RIO relationship context, keyed by the Core Person uid.
-        RelationshipContextEntity::class],
-    version = 24,
+        RelationshipContextEntity::class,
+        // Gate 4 (docs/GATE4_MOMENT_PEOPLE_INTENTIONS.md): Lio Moment→Person links; RIO Relationship Intentions.
+        MomentPersonEntity::class, RelationshipIntentionEntity::class, IntentionPersonEntity::class],
+    version = 25,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -49,6 +51,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun life(): LifeDao
     abstract fun people(): PeopleDao
     abstract fun relationships(): RelationshipDao
+    abstract fun momentPeople(): MomentPeopleDao
     abstract fun lio(): LioDao
     abstract fun visibility(): VisibilityDao
     abstract fun evidence(): EvidenceDao
@@ -499,7 +502,24 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+        /**
+         * Gate 4 (docs/GATE4_MOMENT_PEOPLE_INTENTIONS.md), additive only: three empty tables. Lio's Moment→Person links, and
+         * RIO's Relationship Intentions (with an M1 identity) and their people. Nothing is converted or linked by Riyo.
+         */
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `moment_people` (`memoryId` INTEGER NOT NULL, `personUid` TEXT NOT NULL, PRIMARY KEY(`memoryId`, `personUid`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_moment_people_personUid` ON `moment_people` (`personUid`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `relationship_intentions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, " +
+                    "`status` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `editedAt` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '')")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_relationship_intentions_uid` ON `relationship_intentions` (`uid`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `intention_people` (`intentionId` INTEGER NOT NULL, `personUid` TEXT NOT NULL, PRIMARY KEY(`intentionId`, `personUid`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_intention_people_personUid` ON `intention_people` (`personUid`)")
+                IdentityTriggers.install(db)
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
 
         const val NAME = "riyo.db"
 

@@ -393,6 +393,21 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             // ---- RIO: what this relationship is to you (yours alone; Riyo never sets or reads meaning into it)
             RelationshipSection(p, ctx, vm, ui.today)
             Spacer(Modifier.height(14.dp))
+            IntentionsSection(p, ui, vm)
+            Spacer(Modifier.height(14.dp))
+            // ---- Lio: Moments you linked them to (your Moments, shown as you kept them; never counted)
+            val with = ui.momentsWith[p.uid].orEmpty()
+            if (with.isNotEmpty()) {
+                Text("MOMENTS WITH THEM", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
+                with.forEach { m ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(m.heading, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text(java.time.Instant.ofEpochMilli(m.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(dayMonth),
+                            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
             // ---- Lio: the dates you remember for them
             Text("DAYS YOU REMEMBER", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
             theirs.sortedBy { MomentCalendar.daysUntil(it, ui.today) ?: Long.MAX_VALUE }.forEach { m ->
@@ -446,11 +461,21 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             RiyoTertiaryButton("Remove ${p.name} from People", { confirmDelete = true })
         }
     }
+    var alsoMoments by remember(p.id) { mutableStateOf(false) }
+    val onlyTheirs = ui.momentsWith[p.uid].orEmpty().isNotEmpty()
     if (confirmDelete) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Remove ${p.name}?") },
-        text = { Text("${p.name} leaves Riyo now, with the days you remember for them and what you wrote about your relationship. Riyo finishes clearing it within 7 days. This can't be undone.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false; vm.delete(p); onRemoved() }) { Text("Remove") } },
+        text = {
+            Column {
+                Text("${p.name} leaves Riyo now, with the days you remember for them and what you wrote about your relationship. Riyo finishes clearing it within 7 days. This can't be undone.")
+                if (onlyTheirs) {
+                    // Locked §5: off by default; Moments shared with others are never deleted, and no Moment's words change.
+                    ToggleLine("Also delete the Moments only they were part of", "Moments with other people stay.", alsoMoments) { alsoMoments = it }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false; vm.delete(p, alsoMoments); onRemoved() }) { Text("Remove") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Keep") } },
     )
 }
@@ -500,6 +525,51 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
         RiyoChip("Off", eff == com.riyo.app.domain.rio.SuggestionSetting.OFF, onClick = { vm.setSuggestions(p, com.riyo.app.domain.rio.SuggestionSetting.OFF) })
     }
     if (ctx != null) RiyoTertiaryButton("Remove relationship context", { vm.removeContext(p) })
+}
+
+/**
+ * RIO (contract A8): Relationship Intentions, in your words. Not tasks, goals, reminders, streaks or progress: Riyo shows
+ * them as you wrote them and never judges whether they happened. ACTIVE or ARCHIVED, by you only; one can be about several people.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IntentionsSection(p: Person, ui: PeopleUi, vm: PeopleViewModel) {
+    val c = RiyoTheme.colors
+    val mine = ui.intentions.filter { p.uid in it.personUids }
+    var draft by rememberSaveable(p.id) { mutableStateOf("") }
+    var editing by remember(p.id) { mutableStateOf<Long?>(null) }
+    var showArchived by remember(p.id) { mutableStateOf(false) }
+    Text("INTENTIONS", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
+    Text("What you'd like this relationship to have, in your words. Not a task: Riyo never checks or reminds.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    val (archived, active) = mine.partition { it.archived }
+    (active + if (showArchived) archived else emptyList()).forEach { i ->
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            if (editing == i.id) {
+                var t by rememberSaveable(i.id) { mutableStateOf(i.text) }
+                OutlinedTextField(t, { t = it.take(com.riyo.app.domain.rio.RelationshipIntention.MAX) }, Modifier.fillMaxWidth(), minLines = 1)
+                Row { RiyoTertiaryButton("Save", { vm.editIntention(i.id, t); editing = null }); RiyoTertiaryButton("Cancel", { editing = null }) }
+            } else {
+                Text(i.text, style = MaterialTheme.typography.bodyLarge, color = if (i.archived) c.textMuted else c.textPrimary)
+                val others = ui.people.filter { it.uid in i.personUids && it.uid != p.uid }.map { it.name }
+                if (others.isNotEmpty()) Text("Also about " + others.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RiyoChip("Edit", false, onClick = { editing = i.id })
+                    RiyoChip(if (i.archived) "Bring back" else "Archive", false, onClick = { vm.setArchived(i.id, !i.archived) })
+                    RiyoChip("Delete", false, onClick = { vm.deleteIntention(i.id) })
+                }
+                // Share it with others in your directory (an Intention is always about at least one person).
+                val sharable = ui.visible.filter { it.uid != p.uid }
+                if (sharable.isNotEmpty() && !i.archived) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sharable.forEach { o -> RiyoChip("+ ${o.name}".takeIf { o.uid !in i.personUids } ?: o.name, o.uid in i.personUids,
+                        onClick = { vm.shareIntention(i.id, o, o.uid !in i.personUids) }) }
+                }
+            }
+        }
+    }
+    if (archived.isNotEmpty()) RiyoTertiaryButton(if (showArchived) "Hide archived" else "Show archived", { showArchived = !showArchived })
+    OutlinedTextField(draft, { draft = it.take(com.riyo.app.domain.rio.RelationshipIntention.MAX) }, Modifier.fillMaxWidth(), minLines = 1,
+        placeholder = { Text("More Sunday calls") })
+    if (draft.isNotBlank()) RiyoTertiaryButton("Add intention", { vm.addIntention(p, draft); draft = "" })
 }
 
 @Composable

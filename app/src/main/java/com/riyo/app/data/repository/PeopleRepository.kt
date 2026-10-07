@@ -134,8 +134,8 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
 
     // ---------------------------------------------------------------- privacy
 
-    /** Forget all People: immediate, with their dates (Lio) and relationship context (RIO). */
-    suspend fun clearAll() = db.withTransaction { dao.clearMoments(); db.relationships().clear(); dao.clearPeople() }
+    /** Forget all People: immediate, with their dates and Moment links (Lio) and relationship context and Intentions (RIO). */
+    suspend fun clearAll() = db.withTransaction { dao.clearMoments(); db.momentPeople().clear(); RelationshipRepository(db).clearAll(); dao.clearPeople() }
 
     /** Diagnostics: counts only (no names, dates or notes). */
     suspend fun counts(): Pair<Int, Int> = dao.people().size to dao.moments().size

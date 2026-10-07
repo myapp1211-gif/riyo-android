@@ -630,3 +630,30 @@ data class BlindPeriodEntity(
     val noticeDismissed: Boolean = false,
     val suppressed: Boolean = false,
 )
+
+/**
+ * Gate 4, Lio (RIO contract v2.0 A14): "this Moment involved this person", chosen by the user only (never by reading the
+ * Moment's words). Lio owns the link; the person is the Core Person by uid. Never in evidence, Tio or the Mirror.
+ */
+@Entity(tableName = "moment_people", primaryKeys = ["memoryId", "personUid"], indices = [Index("personUid")])
+data class MomentPersonEntity(val memoryId: Long, val personUid: String)
+
+/**
+ * Gate 4, RIO (contract A8): a Relationship Intention in your own words ("More Sunday calls"). Not a task, goal, reminder,
+ * streak or score: Riyo never analyses it or infers whether it happened.
+ */
+@Entity(tableName = "relationship_intentions", indices = [Index(value = ["uid"], unique = true)])
+data class RelationshipIntentionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    /** ACTIVE / ARCHIVED, changed by you only. */
+    val status: String,
+    val createdAt: Long,
+    val editedAt: Long,
+    /** M1: a random, content-free global ID (UUID v4), never changed (IdentityTriggers). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
+)
+
+/** Gate 4, RIO: which people an Intention is about (one or more). */
+@Entity(tableName = "intention_people", primaryKeys = ["intentionId", "personUid"], indices = [Index("personUid")])
+data class IntentionPersonEntity(val intentionId: Long, val personUid: String)

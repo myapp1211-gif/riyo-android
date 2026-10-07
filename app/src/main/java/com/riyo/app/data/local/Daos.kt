@@ -641,8 +641,40 @@ interface PeopleDao {
 
     /** Rows that still name this person (by id or uid); must be zero after a purge. */
     @Query("SELECT (SELECT COUNT(*) FROM people WHERE id = :id) + (SELECT COUNT(*) FROM life_moments WHERE personId = :id) + " +
-        "(SELECT COUNT(*) FROM relationship_context WHERE personUid = :uid)")
+        "(SELECT COUNT(*) FROM relationship_context WHERE personUid = :uid) + (SELECT COUNT(*) FROM moment_people WHERE personUid = :uid) + " +
+        "(SELECT COUNT(*) FROM intention_people WHERE personUid = :uid)")
     suspend fun referencesTo(id: Long, uid: String): Int
+}
+
+/** Gate 4, Lio: which people a Moment involved. Set only by the user's choice on the Moment. */
+@Dao
+interface MomentPeopleDao {
+    @Query("SELECT * FROM moment_people")
+    fun observeAll(): Flow<List<MomentPersonEntity>>
+
+    @Query("SELECT personUid FROM moment_people WHERE memoryId = :memoryId")
+    suspend fun peopleOf(memoryId: Long): List<String>
+
+    @Query("SELECT memoryId FROM moment_people WHERE personUid = :uid")
+    suspend fun momentsOf(uid: String): List<Long>
+
+    @Query("SELECT COUNT(*) FROM moment_people WHERE memoryId = :memoryId")
+    suspend fun count(memoryId: Long): Int
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun link(row: MomentPersonEntity)
+
+    @Query("DELETE FROM moment_people WHERE memoryId = :memoryId AND personUid = :uid")
+    suspend fun unlink(memoryId: Long, uid: String)
+
+    @Query("DELETE FROM moment_people WHERE memoryId = :memoryId")
+    suspend fun deleteOfMoment(memoryId: Long)
+
+    @Query("DELETE FROM moment_people WHERE personUid = :uid")
+    suspend fun deleteOfPerson(uid: String)
+
+    @Query("DELETE FROM moment_people")
+    suspend fun clear()
 }
 
 /** Gate 3, RIO: relationship context. Written only by explicit user actions (and removed by Core's purge). */
@@ -662,6 +694,50 @@ interface RelationshipDao {
 
     @Query("DELETE FROM relationship_context")
     suspend fun clear()
+
+    // ---------------------------------------------------------------- Gate 4: Relationship Intentions
+
+    @Query("SELECT * FROM relationship_intentions ORDER BY createdAt")
+    fun observeIntentions(): Flow<List<RelationshipIntentionEntity>>
+
+    @Query("SELECT * FROM intention_people")
+    fun observeIntentionPeople(): Flow<List<IntentionPersonEntity>>
+
+    @Query("SELECT * FROM relationship_intentions WHERE id = :id")
+    suspend fun intention(id: Long): RelationshipIntentionEntity?
+
+    @Insert
+    suspend fun insertIntention(i: RelationshipIntentionEntity): Long
+
+    @Query("UPDATE relationship_intentions SET text = :text, editedAt = :now WHERE id = :id")
+    suspend fun setIntentionText(id: Long, text: String, now: Long)
+
+    @Query("UPDATE relationship_intentions SET status = :status, editedAt = :now WHERE id = :id")
+    suspend fun setIntentionStatus(id: Long, status: String, now: Long)
+
+    @Query("DELETE FROM relationship_intentions WHERE id = :id")
+    suspend fun deleteIntention(id: Long)
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun linkIntention(row: IntentionPersonEntity)
+
+    @Query("DELETE FROM intention_people WHERE intentionId = :id AND personUid = :uid")
+    suspend fun unlinkIntention(id: Long, uid: String)
+
+    @Query("DELETE FROM intention_people WHERE intentionId = :id")
+    suspend fun deleteIntentionLinks(id: Long)
+
+    @Query("SELECT intentionId FROM intention_people WHERE personUid = :uid")
+    suspend fun intentionsOf(uid: String): List<Long>
+
+    @Query("SELECT COUNT(*) FROM intention_people WHERE intentionId = :id")
+    suspend fun intentionPeopleCount(id: Long): Int
+
+    @Query("DELETE FROM intention_people")
+    suspend fun clearIntentionLinks()
+
+    @Query("DELETE FROM relationship_intentions")
+    suspend fun clearIntentions()
 }
 
 /** Lio: candidates and memories. */

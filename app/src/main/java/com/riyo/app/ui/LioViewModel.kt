@@ -76,9 +76,20 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     /** Log a moment: USER_CONFIRMED, timed now, kept on this phone. Trio picks it up on its next look. */
     fun log(m: com.riyo.app.domain.lio.MomentMeaning, words: String?, again: RepeatIntent?) = viewModelScope.launch { c.lio.log(m, words, again) }
     fun forget(m: LioMemory, onDone: (undo: () -> Unit) -> Unit) = viewModelScope.launch {
-        c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { c.lio.restore(gone) } } }
+        val people = c.lio.peopleOf(m.id)
+        c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { val id = c.lio.restore(gone); c.lio.relinkPeople(id, people) } } }
     }
     fun forgetAll() = viewModelScope.launch { c.lio.forgetAll() }
+
+    /**
+     * Gate 4 (Lio, RIO contract v2.0 A14): who a Moment involved. Only people you can see in your directory are offered or
+     * shown (hidden and deleted people never appear on a Moment). Chosen by you only; Riyo never links anyone itself.
+     */
+    data class MomentPeople(val choosable: List<com.riyo.app.domain.people.Person> = emptyList(), val links: Map<Long, Set<String>> = emptyMap())
+    val momentPeople: StateFlow<MomentPeople> = combine(c.people.observePeople(), c.lio.observePeopleLinks()) { p, l ->
+        MomentPeople(com.riyo.app.domain.people.PeopleList.visible(p), l)
+    }.catch { emit(MomentPeople()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MomentPeople())
+    fun linkPerson(memoryId: Long, uid: String, on: Boolean) = viewModelScope.launch { if (on) c.lio.linkPerson(memoryId, uid) else c.lio.unlinkPerson(memoryId, uid) }
 
     // 2B-lite: all optional (B6); your text is stored and shown in Lio, never analysed (B7).
     fun setTitle(memoryId: Long, title: String?) = viewModelScope.launch { c.lio.setTitle(memoryId, title) }

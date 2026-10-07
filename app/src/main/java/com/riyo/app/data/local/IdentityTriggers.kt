@@ -9,7 +9,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * full-row update from code that does not know the ID cannot wipe it. Evidence and link IDs are untouched (G-01–G-04).
  */
 object IdentityTriggers {
+    /** The M1 set: exactly the tables migration 21 → 22 gave an ID. Never change it (that migration loops over it). */
     val TABLES = listOf("lio_memories", "user_labels", "people", "life_moments", "behaviour_goals", "behaviour_experiments", "rules", "reminders")
+
+    /** Tables created later with their own ID from the start (Gate 4: Relationship Intentions). */
+    val LATER = listOf("relationship_intentions")
+
+    private fun exists(db: SupportSQLiteDatabase, t: String) =
+        db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(t)).use { it.moveToFirst() }
 
     /** A random UUID v4 in SQL (lower-case hex, version 4, variant 8–b). */
     const val UUID_V4 = "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || " +
@@ -22,7 +29,7 @@ object IdentityTriggers {
 
     /** Idempotent: run on every open (fresh installs, upgrades, tests). Dropped first, so a changed definition always applies. */
     fun install(db: SupportSQLiteDatabase) {
-        TABLES.forEach { t ->
+        (TABLES + LATER).filter { exists(db, it) }.forEach { t ->
             db.execSQL("DROP TRIGGER IF EXISTS uid_${t}_ai"); db.execSQL("DROP TRIGGER IF EXISTS uid_${t}_keep")
             statements(t).forEach(db::execSQL)
         }

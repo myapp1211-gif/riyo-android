@@ -1,5 +1,18 @@
 # Rio: Relationship Intelligence (canonical contract)
 
+> **Partly superseded (2026-10-07).** The governing contract is now **docs/RIO_DOMAIN_CONTRACT.md**, master contract
+> v2.0 #36–46.
+>
+> **Superseded by #46, or moved to "future, not authorised":**
+> - the multi-signal list in §6;
+> - the silence-derived wording in §4 and §8;
+> - the relationship growth / Connection Garden in §3;
+> - "relationship importance" in §8;
+> - the interpretive Tio example in §9.
+>
+> **Still standing:** §1–3, §5, §7 and §10–11. The "locked" status below is historical: Rio is now the People Directory
+> (Gate 3).
+
 **Status (2026-10-06):** contract text only. Rio is **locked** in the app ("under construction", contract v1.6 #22): no
 relationship data is collected, inferred or shown. Nothing here authorises building Rio; each capability needs its own
 approved plan. Source: owner amendment "Rio — Relationship Intelligence + Real-life Engagement" (master contract v1.7).

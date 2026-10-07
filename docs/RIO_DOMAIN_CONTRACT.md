@@ -14,8 +14,10 @@ for RIO.
 | — | Relationship Gestures / Flowers remain **future, not authorised** |
 | — | D-18 is fixed in Gate 3 |
 
-**Master contract:** the amendment text in section E is not yet appended to docs/RIYO_MASTER_CONTRACT.md. That edit
-waits for an explicit "apply the amendment" from the owner.
+**Master contract:** the amendment in section E was **applied** to docs/RIYO_MASTER_CONTRACT.md as AMENDMENT v2.0 (items
+36–46) on 2026-10-07, at the owner's instruction "apply the amendment".
+- The owner decisions F1, F2 and F4 are written into items 41 and 45.
+- v1.8 #29 and #30 are marked superseded.
 
 **Implemented:**
 - Gate 2: c5dd942;

@@ -143,10 +143,11 @@ AMENDMENT v1.8 (2026-10-06, owner: Phase 2 extension, Lio / Relationship
 Intelligence, LOCKED)
 ------------------------------------------------------------
 
-29. Rio is NOT a domain and NOT a tab. It is the relationship lens inside Lio.
+29. [SUPERSEDED by v2.0 #36] Rio is NOT a domain and NOT a tab. It is the relationship lens inside Lio.
    The canonical systems are Dio, Fio, Lio, Mio, Tio (supersedes v1.6 #20–22
    for Rio). Navigation: DIO · FIO · LIO · HOME · MIO · TIO.
-30. Lio owns People, Moments, relationship facets (label, Season, context
+30. [Ownership SUPERSEDED by v2.0 #38–41; the Tio / Home rules are restated in #43]
+   Lio owns People, Moments, relationship facets (label, Season, context
    note), Boundaries, Intentions, Gratitude tags and flower gesture records.
    Tio and the Shared Life Event Layer receive no person data, ids, names,
    counts or time-together values. No relationship content on Home, Relay,
@@ -175,6 +176,118 @@ AMENDMENT v1.9 (2026-10-06, owner: your profile)
    THE DAY, on the "Moments you remembered" channel, plain wording, lock screen
    without personal details, switchable off. Riyo never shows the user's age.
 35. Spec: docs/PROFILE_SPEC.md.
+
+------------------------------------------------------------
+AMENDMENT v2.0 (2026-10-07, owner ADR "RIO is a domain"; RIO Domain
+Contract v2.0 APPROVED and applied 2026-10-07; full text:
+docs/RIO_DOMAIN_CONTRACT.md)
+------------------------------------------------------------
+
+36. SIX DOMAINS. Riyo has six canonical intelligence domains: DIO (digital
+   life), FIO (attention), LIO (real life), MIO (money), RIO (relationship
+   intelligence) and TIO (total life / synthesis). RIYO CORE above them owns
+   identity, consent, privacy, security, policy, lifecycle, retention,
+   deletion, access control and the People Directory. Supersedes v1.8 #29
+   ("Rio is NOT a domain") and restores v1.6 #20–22 for Rio. Body, emotion,
+   social, learning and values remain a conceptual taxonomy only.
+
+37. RIO PURPOSE. RIO helps people notice, understand, remember and gently
+   nurture the relationships that matter to them. "RIO should make time
+   spent in Riyo meaningful — and help turn that meaning into real-life
+   connection." RIO is not a social network, CRM, contact manager,
+   messaging app, score, popularity or gamification system, or
+   surveillance. Full contract: docs/RIO_DOMAIN_CONTRACT.md.
+
+38. RIO OWNERSHIP. RIO owns user-authored relationship context: relationship
+   facets (label, context note), Seasons, Relationship Intentions,
+   relationship Boundaries (suggestions, pause, future quiet windows),
+   Anchors/Rituals, gestures, relationship settings, and future
+   relationship intelligence a RIO contract authorises. RIO owns no person
+   identity, Moment, life event, remembered date, notification, call, SMS,
+   email, calendar event, location, transaction or attention observation.
+
+39. LIO / RIO BOUNDARY. Lio owns Moments, real-life events, user-confirmed
+   meaning, Place and Activity labels, Moment descriptions and times,
+   Gratitude tags, Moment-to-Person references and REMEMBERED DATES
+   (birthdays, anniversaries, days to remember). RIO may reference a Lio
+   record to show the user their own records; it never copies, changes or
+   computes from it. Neither domain writes the other's primary record.
+
+40. CORE PEOPLE DIRECTORY AND PERSON LIFECYCLE. Riyo Core owns the one
+   Person identity: opaque ID and portable uid, display name, hidden/
+   visible state, lifecycle (ACTIVE / PENDING_DELETION / PURGED) and
+   identity-level privacy. No Lio, RIO or Tio People store may exist. A
+   Person never holds a phone number, email, contact ID or notification
+   sender identifier. Person deletion is Core-orchestrated: sealed at once,
+   each domain purges its own Person-linked records after 7 days in Core's
+   order, zero references verified, bounded retry, no undo, no tombstone
+   (restates the locked v1.8 deletion rules at Core level).
+
+41. RELATIONSHIP CONTEXT, INTENTIONS, SEASONS AND BOUNDARIES. All are
+   user-authored only; Riyo never sets, changes, analyses, counts or
+   evaluates them. Seasons are a closed vocabulary (owner F1: Close,
+   Becoming closer, Quiet, Distant but not broken, Reconnecting), current value and set
+   time only, no history, never a score, never a trigger; a distant Season
+   never implies a broken relationship. Relationship Intentions are text,
+   ACTIVE/ARCHIVED, never tasks, goals, reminders, streaks or completion,
+   and are distinct from any other "Intentions" concept (Phase 2C-2a life
+   intentions may never apply evidence criteria or counts to them).
+   Boundaries: suggestions ON/PAUSED/OFF/UNSET (UNSET = OFF), the global
+   relationship-suggestions switch OFF by default, visibility and lifecycle
+   held by Core; the axes stay independent; RIO never pressures the user
+   about a boundary. Supersedes v1.8 #30's assignment of People,
+   relationship facets, Boundaries and Intentions to Lio (Gratitude stays
+   with Lio).
+
+42. RIO CONSENT AND SENSITIVITY. The collection vocabulary includes
+   COLLECT:RIO; its existence grants nothing, no RIO consent is granted and
+   no RIO collection exists. User-authored RIO records need no collection
+   consent. Every future purpose (sync, backup, analytics, AI processing,
+   support diagnostics) needs its own purpose-bound consent per data class
+   and scope; one purpose never implies another; analytics never includes
+   RIO data. Relationship context, Seasons, Intentions, Anchors and
+   gestures are T4; per-Person suggestion settings T3; all LOCAL_ONLY.
+
+43. TIO AND THE SHARED LIFE EVENT LAYER. Tio and the Life Mirror receive no
+   person data (IDs, names, counts, Seasons, Intentions, time together)
+   until a Tio-relationship contract authorises specific, factual,
+   user-sourced statements ("Three Moments you recorded this month included
+   Dad"). Never: relationship scores, health, emotional conclusions, causal
+   claims or trend judgments. The Shared Life Event Layer receives no
+   person-specific evidence without an explicit contract. No RIO content on
+   Home, Relay, lock screen or notifications; remembered birthdays remain
+   the user's own Lio reminders (v1.1 #9–10). Restates v1.8 #30.
+
+44. FUTURE RIO DATA SOURCES. Calls, SMS, email, calendar, communication
+   patterns, meaningful-interaction detection, notification intelligence,
+   in-person, shared and group Moments, proximity, icebreakers and
+   context-aware suggestions are NOT authorised by roadmap mention. Each
+   requires an explicit contract with consent scope, sensitivity, retention,
+   deletion, provenance, evidence ownership and a privacy review.
+   Communication is not connection; silence is not a problem; location is
+   not companionship; a payment is not a shared experience. v1.8 #31
+   stands until such a contract.
+
+45. GATE 1 WORK. The Lio Gate 1 implementation (branch lio-gate1-v1.8,
+   built under v1.8) is not merged and not part of the product. Its
+   features are reviewed one by one (KEEP / REWORK / MOVE TO RIO / MOVE TO
+   CORE / MOVE TO LIO / DEFER / DELETE) and any reuse is re-implemented on
+   main under a new gate and a new migration on top of M1. The Rio tab stays
+   (owner, 2026-10-07); owner decision F2 defines it: the Rio tab is the Core
+   People Directory, and Person Detail combines Core identity, Lio references
+   and RIO relationship context (built in Gate 3). Owner decision F4: legacy
+   Person fields (relationship, important, note, privacy, source, confidence)
+   are not migrated or reinterpreted until decided. Relationship gestures
+   (flowers) remain future and not authorised.
+
+46. SUPERSEDED TEXT. In docs/RIO_CONTRACT.md (v1.7), the following are
+   superseded or moved to "future, not authorised": the multi-signal list
+   (recency, frequency, duration, interaction type) in §6; silence-derived
+   wording ("A little quiet with Dad lately") in §4 and §8; relationship
+   growth / Connection Garden in §3; "relationship importance" as a
+   Gentleness Engine input in §8; and the interpretive Tio example in §9.
+   Its principles (§1–3, §5, §7, §10–11) stand.
+
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

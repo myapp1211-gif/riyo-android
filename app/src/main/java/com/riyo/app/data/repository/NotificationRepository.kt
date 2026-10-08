@@ -191,7 +191,7 @@ class NotificationRepository(
         }
 
         val recent = dao.countByPackageSince(raw.packageName, raw.postedAt - HOUR)
-        val context = contextFor(raw, rules, recent)
+        val context = contextFor(raw, rules, recent, prefs.userName)
         val processed = processor.process(raw, context)
 
         val id = dao.insert(
@@ -256,7 +256,10 @@ class NotificationRepository(
         val prev = thread.maxByOrNull { it.postedAt }
         fun openMembers(of: Long) = thread.filter { com.riyo.app.domain.engine.Instances.idOf(it) == of && !it.isPinned &&
             com.riyo.app.domain.engine.AttentionLifecycle.endReason(it, now) == null }.map { it.id }
-        when (com.riyo.app.domain.engine.Instances.decide(prev, n, now)) {
+        // DIO V1 (DD-1): does this message make its Communication Thread PERSISTENT? A Decision 4 (f) transition.
+        val persistent = com.riyo.app.domain.engine.CommunicationThreads.becomesPersistent(
+            conversationRows(n, recent), n, known(n, ruleDao.getAll().map { it.toDomain() }))
+        when (com.riyo.app.domain.engine.Instances.decide(prev, n, now, persistent)) {
             com.riyo.app.domain.engine.Transition.NONE -> Unit                                       // a promotion: no instance
             com.riyo.app.domain.engine.Transition.SETTLES -> {
                 val open = thread.filter { !it.isPinned && com.riyo.app.domain.engine.AttentionLifecycle.endReason(it, now) == null }.map { it.id }
@@ -458,19 +461,28 @@ class NotificationRepository(
         // Cancelling a notification takes every message showing under it: never when one of them is protected.
         val shares = covered && dao.inShadeByKey(e.sbnKey).any { it.id != id &&
             com.riyo.app.domain.behaviour.HoldProtection.isProtected(it.toDomain(), it.androidCategory) }
+        val rules = if (covered) ruleDao.getAll().map { it.toDomain() } else emptyList()
+        val recentRows = if (covered) dao.getSince(n.postedAt - 2 * DAY) else emptyList()
+        // DIO V1 (DD-1..DD-3): KNOWN sender, PERSISTENT thread and reach eligibility, computed here, never stored.
+        val senderKnown = covered && known(n, rules)
+        val persistent = senderKnown && n.id in com.riyo.app.domain.engine.CommunicationThreads.persistentIds(
+            conversationRows(n, recentRows.map { it.toDomain() }), { senderKnown })
+        val reach = com.riyo.app.domain.engine.AttentionPlanner.reachEligible(n, senderKnown, persistent)
         // ALERT only for what Riyo itself surfaces as NOW: the planner's NOW, open, and not held by the current mode.
-        val surfacedNow = com.riyo.app.domain.engine.AttentionPlanner.isOpen(n, now) && com.riyo.app.domain.engine.AttentionPlanner.bucket(n, now) == com.riyo.app.domain.engine.AttentionBucket.NOW &&
+        val surfacedNow = com.riyo.app.domain.engine.AttentionPlanner.isOpen(n, now, reach) &&
+            com.riyo.app.domain.engine.AttentionPlanner.bucket(n, now, reach = reach) == com.riyo.app.domain.engine.AttentionBucket.NOW &&
             com.riyo.app.domain.engine.ModePolicy.decide(n, s.mode, now).treatment == com.riyo.app.domain.engine.ModeTreatment.SURFACE
         val (alerts, lastForChat) = limits(n)
         val c = com.riyo.app.domain.engine.RelayContext(
             apps = s.riyoOnlyApps, missedCalls = s.relayMissedCalls, canNotify = canNotify,
-            mode = s.mode.mode, rules = if (covered) ruleDao.getAll().map { it.toDomain() } else emptyList(),
+            mode = s.mode.mode, rules = rules,
             androidCategory = androidCategory, ongoing = ongoing, sharesWithProtected = shares,
             // Decision 1 + 4: an in-place update of an instance a relay is still presenting is never presented again.
-            surfacedNow = surfacedNow, alreadyRelayed = e.relayState != RELAY_NONE || (covered && dao.getSince(n.postedAt - 2 * DAY).any {
-                it.id != id && (it.instanceId ?: it.id) == com.riyo.app.domain.engine.Instances.idOf(n) && (it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT) }),
+            surfacedNow = surfacedNow, alreadyRelayed = e.relayState != RELAY_NONE || recentRows.any {
+                it.id != id && (it.instanceId ?: it.id) == com.riyo.app.domain.engine.Instances.idOf(n) && (it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT) },
             alertsThisHour = alerts, lastAlertForChatAt = lastForChat, now = now,
             pullMode = s.pullMode, pullExceptions = s.pullExceptions,
+            senderKnown = senderKnown,
         )
         return n to com.riyo.app.domain.engine.RelayPolicy.decide(n, c)
     }
@@ -1087,6 +1099,13 @@ class NotificationRepository(
         rescoreAll()
     }
 
+    /** DIO V1: remove one kind of rule for a sender (e.g. "Not a person") without touching the sender's other rules. */
+    suspend fun removeRulesFor(scope: RuleScope, action: RuleAction, packageName: String, sender: String): Unit = logged {
+        ruleDao.getAll().filter { it.scope == scope.name && it.action == action.name && it.packageName == packageName && it.sender.equals(sender, ignoreCase = true) }
+            .forEach { ruleDao.delete(it.id) }
+        rescoreAll()
+    }
+
     suspend fun removeRule(id: Long): Unit = logged {
         ruleDao.delete(id)
         rescoreAll()
@@ -1168,6 +1187,7 @@ class NotificationRepository(
         val rules = ruleDao.getAll().map { it.toDomain() }
         val behavior = behaviorDao.getAll().associateBy { it.packageName to it.sender }
         val catalog = spaceCatalog()
+        val profileName = settings.current().userName
         // Each app's recent history, for noise fingerprinting (in memory only).
         val since = (entities.minOf { it.postedAt }) - NoiseFingerprint.WINDOW_MS
         val history = entities.map { it.packageName }.distinct().associateWith { pkg -> dao.getByPackageSince(pkg, since).map { it.toDomain() } }
@@ -1182,8 +1202,9 @@ class NotificationRepository(
                 hourOfDay = hourOf(original.postedAt),
                 activeCustomSpaces = catalog.activeCustomIds,
                 dayOfWeek = dayOf(original.postedAt),
+                profileName = profileName,
             ).withPattern(original.title, original.text, original.postedAt, history.getValue(original.packageName), original.id)
-                .withContact(original.sender, original.isGroupConversation)
+                .withContact(original.sender)
             // Personal Space layer, derived every time: the user's per-item choice (kept in
             // overrideSpace), then Space rules, then the classifier. Invalid targets are skipped.
             val system = Category.fromName(original.systemCategory.ifEmpty { original.scoringCategory().name })
@@ -1203,7 +1224,7 @@ class NotificationRepository(
         if (changed.isNotEmpty()) dao.updateAll(changed)
     }
 
-    private suspend fun contextFor(raw: RawNotification, rules: List<Rule>, recent: Int) = ScoringContext(
+    private suspend fun contextFor(raw: RawNotification, rules: List<Rule>, recent: Int, profileName: String? = null) = ScoringContext(
         rules = rules,
         appBehavior = behaviorDao.get(raw.packageName, "")?.toSnapshot(),
         senderBehavior = raw.sender?.let { behaviorDao.get(raw.packageName, it)?.toSnapshot() },
@@ -1212,17 +1233,32 @@ class NotificationRepository(
         hourOfDay = hourOf(raw.postedAt),
         activeCustomSpaces = activeCustom(),
         dayOfWeek = dayOf(raw.postedAt),
+        profileName = profileName,
     ).withPattern(raw.title, raw.text, raw.postedAt,
         dao.getByPackageSince(raw.packageName, raw.postedAt - NoiseFingerprint.WINDOW_MS).map { it.toDomain() })
-        .withContact(raw.sender, raw.isGroupConversation)
+        .withContact(raw.sender)
 
     private fun ScoringContext.withPattern(title: String, text: String, postedAt: Long, history: List<RiyoNotification>, selfId: Long = -1): ScoringContext {
         val (repeats, engaged) = NoiseFingerprint.repeatsOf(title, text, postedAt, history, selfId)
         return copy(templateRepeats = repeats, templateEngaged = engaged)
     }
 
-    private fun ScoringContext.withContact(sender: String?, group: Boolean): ScoringContext =
-        if (sender.isNullOrBlank() || group) this else copy(senderIsContact = runCatching { contacts.isContact(sender) }.getOrNull())
+    /**
+     * The optional contacts check (null when recognition is off). DIO V1 (DD-3): also for the member who wrote in a group,
+     * so a mention can be KNOWN; the engine still gives the +8 to direct messages only.
+     */
+    private fun ScoringContext.withContact(sender: String?): ScoringContext =
+        if (sender.isNullOrBlank()) this else copy(senderIsContact = runCatching { contacts.isContact(sender) }.getOrNull())
+
+    /** DIO V1 (DD-3): KNOWN sender, from the stored contact code and the user's rules. Computed, never stored. */
+    private fun known(n: RiyoNotification, rules: List<Rule>): Boolean = com.riyo.app.domain.engine.Known.of(n, rules)
+
+    /** DIO V1 (DD-1): the rows of [n]'s own conversation among [rows], oldest first. */
+    private fun conversationRows(n: RiyoNotification, rows: List<RiyoNotification>): List<RiyoNotification> {
+        val tid = com.riyo.app.domain.engine.ThreadResolver.threadId(n)
+        if (!com.riyo.app.domain.engine.ThreadResolver.isConversation(tid)) return emptyList()
+        return rows.filter { com.riyo.app.domain.engine.ThreadResolver.threadId(it) == tid }.sortedWith(compareBy<RiyoNotification> { it.postedAt }.thenBy { it.id })
+    }
 
     private fun dayOf(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).dayOfWeek.value
 

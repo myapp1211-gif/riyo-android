@@ -156,7 +156,8 @@ object HomeUiModel {
             val t = plan.attentionThread(n)
             val event = plan.threads[n.id]
             val score = AttentionValue.score(n, now, model, moment, event)
-            val summary = ThreadSummary.of(t, now, time, plan.threadOf(n))
+            // DIO V1: an item the plan placed by reach eligibility is surfaced even when its level alone would not say so.
+            val summary = ThreadSummary.of(t, now, time, plan.threadOf(n), surfaced = n.needsAttention || n.id in plan.reached, persistent = n.id in plan.persistent)
             HomeThread(n, t, summary.copy(why = com.riyo.app.domain.engine.PrivacyPresentationPolicy.reason(score.reason)), b, score)
         }
         // Now keeps what the planner put there, except sources the user reliably lets wait (learned,

@@ -53,6 +53,11 @@ data class RelayContext(
     /** Contract V4 Decision 1-A: Pull mode relays every app except [pullExceptions], and counts kept-quiet items too. */
     val pullMode: Boolean = false,
     val pullExceptions: Set<String> = emptySet(),
+    /**
+     * DIO V1 (DD-3): the sender is KNOWN (a saved contact with recognition on, or an explicit rule; `Known.of`). Computed,
+     * never stored. False = unknown or undefined, which only narrows what may alert (U-a).
+     */
+    val senderKnown: Boolean = false,
 ) {
     fun covers(pkg: String): Boolean = if (pullMode) pkg !in pullExceptions else pkg in apps
 }
@@ -66,6 +71,10 @@ object RelayPolicy {
     private val MISSED = Regex("""(?i)\bmissed (voice |video )?call""")
     /** Belt and braces for codes the extractor missed: keeping something on the phone is always safe. */
     private val CODE = Regex("""(?i)\b(otp|one[- ]time|verification|security|login|sign[- ]?in|passcode|code)\b.{0,40}?\b\d{3}[- ]?\d{3,4}\b|\b\d{3}[- ]?\d{3,4}\b.{0,30}?\b(otp|code)\b""")
+
+    /** DIO V1, E3: the title is the call wording itself ("Missed voice call", "Incoming call"), not a person's name. */
+    fun isCallWording(title: String): Boolean = MISSED.containsMatchIn(title) || CALL_WORDS.containsMatchIn(title)
+    private val CALL_WORDS = Regex("""(?i)\b(incoming|outgoing|ongoing|missed|declined|rejected|unanswered)\b.*\bcall\b|\bcall (ended|missed|declined)\b""")
 
     fun isMissedCall(n: RiyoNotification, androidCategory: String?): Boolean =
         androidCategory == "missed_call" || (androidCategory == "call" && MISSED.containsMatchIn(n.title + " " + n.text)) ||
@@ -113,6 +122,12 @@ object RelayPolicy {
 
         // ALERT only for what Riyo surfaces as NOW, or at the safety floor.
         if (c.surfacedNow || atSafetyFloor(n)) {
+            // DIO V1 narrow ceiling (DD-3, U-a): a human sender Riyo does not know never reaches an alert on urgent wording,
+            // a reach-out, a mention or persistence alone. Safety-floor items and your priority rules were decided above.
+            if (c.surfacedNow && !atSafetyFloor(n) && !c.senderKnown && Senders.kind(n).isPeople) {
+                if (urgencyWasDecisive(n)) return RelayDecision(RelayKind.BUNDLE, "urgent wording from someone Riyo doesn't know: counted, not alerted")
+                if (!n.needsAttention) return RelayDecision(RelayKind.BUNDLE, "a reach-out or mention from someone Riyo doesn't know: counted, not alerted")
+            }
             if (c.now - n.postedAt > STALE_ALERT_MS) return RelayDecision(RelayKind.BUNDLE, "arrived a while ago")
             val recentForChat = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
             if (recentForChat) return RelayDecision(RelayKind.BUNDLE, "already alerted for this chat a moment ago")
@@ -121,6 +136,15 @@ object RelayPolicy {
         }
         return RelayDecision(RelayKind.BUNDLE, if (n.conversation?.isGroup == true) "a group chat" else "bundled with this app")
     }
+
+    /**
+     * U-a: the item is CRITICAL (the only level that is Now by itself) only because of its urgent wording: without those
+     * points it would not have reached the CRITICAL band. Event-driven Now reasons (obligations, plan changes, rides, UPI
+     * requests) are not "urgency alone" and are untouched.
+     */
+    fun urgencyWasDecisive(n: RiyoNotification): Boolean =
+        Reason.URGENT_WORDING in n.reasonCodes && n.level == PriorityLevel.CRITICAL &&
+            PriorityLevel.fromScore(n.score - RuleBasedPriorityEngine.URGENT_POINTS) != PriorityLevel.CRITICAL
 
     private fun keep(why: String) = RelayDecision(RelayKind.KEEP_ON_PHONE, why)
 }

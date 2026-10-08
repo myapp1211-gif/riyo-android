@@ -35,10 +35,26 @@ object AttentionPlanner {
      * In Attention right now: Riyo rates it as needing attention, and its lifecycle state is OPEN
      * (not handled, not dismissed, not expired). See [AttentionLifecycle] for the time windows.
      */
-    fun isOpen(n: RiyoNotification, now: Long): Boolean =
-        n.needsAttention && AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN && !AttentionLifecycle.leavesHomeFlow(n)
+    fun isOpen(n: RiyoNotification, now: Long, reach: Boolean = false): Boolean =
+        (n.needsAttention || reach) && AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN && !AttentionLifecycle.leavesHomeFlow(n)
 
-    fun bucket(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): AttentionBucket {
+    /**
+     * DIO V1 (owner decisions DD-1, DD-2, DD-3, 2026-10-08): NOW-eligible without a level change. A reach-out ask in a
+     * direct chat, a mention in a group, or a PERSISTENT thread, from a KNOWN sender. Business, app, system and unknown
+     * senders never qualify, whatever the wording or the volume (the narrow ceiling). The score, the level and the safety
+     * floor are untouched, and the mode is applied by the caller exactly as for every other item.
+     */
+    fun reachEligible(n: RiyoNotification, known: Boolean, persistent: Boolean = false): Boolean {
+        if (!known) return false
+        val conv = n.conversation ?: return false
+        return when (Senders.kind(n)) {
+            EntityKind.HUMAN -> !conv.isGroup && (com.riyo.app.domain.model.Reason.REACH_OUT_ASK in n.reasonCodes || persistent)
+            EntityKind.HUMAN_GROUP -> conv.isGroup && com.riyo.app.domain.model.Reason.MENTIONED_YOU in n.reasonCodes
+            else -> false
+        }
+    }
+
+    fun bucket(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault(), reach: Boolean = false): AttentionBucket {
         val age = now - n.postedAt
         val type = n.event?.type
         val due = n.event?.dueAt
@@ -48,6 +64,9 @@ object AttentionPlanner {
 
         return when {
             type in ALWAYS_NOW && age <= DAY -> AttentionBucket.NOW
+            // DIO V1 (DD-1, DD-2): a KNOWN person trying to reach you is Now while the item is open. No window of its own;
+            // the relay's existing rules (once per instance, nothing older than 15 min pings) bound the alert.
+            reach -> AttentionBucket.NOW
             // OD-1 (approved 2026-10-04): a dated payment obligation follows the user's calendar day of its due date: T-0 and
             // overdue are NOW, T-3…T-1 are TODAY (eligible once per day), earlier is LATER. See [Obligations].
             due != null && Obligations.key(n) != null -> when (Obligations.window(due, now, zone)) {
@@ -90,10 +109,15 @@ object AttentionPlanner {
         reminders: Map<Long, Reminder> = emptyMap(),
         /** The user's "Same bill?" answers by pair key (true = one bill); see [Obligations.Index]. */
         billLinks: (String) -> Boolean? = { null },
+        /** DIO V1 (DD-3): whether a sender is KNOWN (`Known.of`); the default knows nobody, so nothing new qualifies. */
+        known: (RiyoNotification) -> Boolean = { false },
     ): AttentionPlan {
         // Context layer (after priority, before planning): SURFACE / DEFER → LATER / QUIET → held
         // back / BRING_FORWARD → TODAY. Normal mode decides SURFACE for everything, exactly as before.
         val held = mutableListOf<RiyoNotification>()
+        // DIO V1: Communication Threads that are PERSISTENT right now (DD-1), and what is NOW-eligible by reach (DD-2).
+        val persistent = CommunicationThreads.persistentIds(items, known)
+        fun reach(n: RiyoNotification) = reachEligible(n, known(n), n.id in persistent)
         // Event layer: several notifications about one real-world event (a ride, a parcel, a trip)
         // are one attention object. The newest update speaks for it; older ones stay in History.
         val threads = EventThreads.link(items)
@@ -126,10 +150,10 @@ object AttentionPlanner {
             when {
                 n.id in due -> n to AttentionBucket.NOW
                 treatment == ModeTreatment.BRING_FORWARD -> n to AttentionBucket.TODAY
-                !n.needsAttention -> null
+                !n.needsAttention && !reach(n) -> null
                 treatment == ModeTreatment.QUIET -> { held += n; null }
                 treatment == ModeTreatment.DEFER -> n to AttentionBucket.LATER
-                else -> n to bucket(n, now, zone)
+                else -> n to bucket(n, now, zone, reach(n))
             }
         }
         // Thread layer: notifications from one person or one conversation are ONE attention object.
@@ -165,7 +189,8 @@ object AttentionPlanner {
         return AttentionPlan(
             buckets, movedToToday = moved.size, heldBack = held, mode = mode.mode, threads = threads, superseded = superseded,
             reminded = keptNow.filter { hasDue(it) }.map { it.id }.toSet(), snoozed = snoozed.size,
-            attentionThreads = threadOfLead, completed = completed,
+            attentionThreads = threadOfLead, completed = completed, persistent = persistent,
+            reached = qualified.filter { reach(it.first) }.map { it.first.id }.toSet(),
         )
     }
 
@@ -230,6 +255,10 @@ data class AttentionPlan(
     val snoozed: Int = 0,
     /** The thread each attention item leads (by the lead notification's id). */
     val attentionThreads: Map<Long, AttentionThread> = emptyMap(),
+    /** DIO V1 (DD-1): members of Communication Threads that are PERSISTENT right now (derived, never stored). */
+    val persistent: Set<Long> = emptySet(),
+    /** DIO V1 (DD-2): items in Attention by reach eligibility (a KNOWN person's reach-out, mention or persistence). */
+    val reached: Set<Long> = emptySet(),
 ) {
     /** The thread [n] leads in Attention (a single notification is a thread of one). */
     fun attentionThread(n: RiyoNotification): AttentionThread =
@@ -370,12 +399,14 @@ object Dashboard {
         mode: ModeContext = ModeContext.NORMAL,
         reminders: Map<Long, Reminder> = emptyMap(),
         billLinks: (String) -> Boolean? = { null },
+        /** DIO V1 (DD-3): whether a sender is KNOWN; the default knows nobody. */
+        known: (RiyoNotification) -> Boolean = { false },
     ): DashboardSnapshot {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         // Handled items still happened today: counts describe what arrived, not what is open.
         val todays = items.filter { it.postedAt >= start }
-        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, reminders, billLinks)
+        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, reminders, billLinks, known)
         // Waiting quietly = held back right now (would need attention), plus anything the mode held
         // when it arrived since this mode started, as long as it is still open.
         val waiting = if (mode.mode == AttentionMode.NORMAL) 0 else (plan.heldBack.map { it.id } + items.filter {

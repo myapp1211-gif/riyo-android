@@ -17,7 +17,7 @@ object Mentions {
     /** "@" is not a word character, so the boundary before it is spelled out: start of text or a non-name character. */
     private val GENERIC = Regex("""(\bmentioned you\b|(^|[^\p{L}\p{Nd}_])@you\b)""", RegexOption.IGNORE_CASE)
     /** Bidi isolates and zero-width characters chat apps put around a mention. */
-    private val INVISIBLE = Regex("""[⁦-⁩​-‍﻿]""")
+    private val INVISIBLE = Regex("[\u2066-\u2069\u200B-\u200D\uFEFF]")
     private val SPACES = Regex("""\s+""")
 
     fun matches(text: String, profileName: String?): Boolean {

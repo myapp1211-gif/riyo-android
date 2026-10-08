@@ -58,3 +58,45 @@ AutoPay due Sat 10 Oct appears as three NEXT rows.
 1. **9 Oct:** the card bill has left NOW and does not resurface; the Amazon AutoPay (due 10 Oct) is at T-1.
 2. **10 Oct:** that AutoPay is in NOW on its due day.
 3. **11 Oct:** the card bill's overdue display has ended.
+
+## 6. Interim read on 8 Oct (T+1), 16:27–16:34 IST, build 0.51.1 / 87
+
+The phone now runs **0.51.1 / 87** (`6d3eb51`), installed 8 Oct 09:02. This is an extra data point for T+1. It does not
+replace the scheduled checks in §5.
+
+**Method:** read-only, with one session driving the phone (no other adb input). The only taps were navigation: Home
+tab, Riyo Centre, Settings, Diagnostics. Each tap was made only after two identical screen reads, and each was logged.
+No row was opened, no alert button or suggestion was touched, and nothing was changed.
+
+At 16:27:05 the screen was briefly in landscape. The Home-tab tap used that read's landscape position, and the script
+stopped on the unexpected screen that followed. The run was restarted in portrait at 16:28:07.
+
+Context: PD-4 device validation on the same phone earlier that day included accidental input, recorded in
+`PD4_AUTOPAY_ADDENDUM_2026-10-08.md` §6. As far as observed, none of it touched this card item.
+
+| Item (Home, 16:28:30) | Observed |
+|---|---|
+| Header | "2 things need you · Now 3, next 51, later 4" |
+| NOW | **"PhonePe, Card payment due, Important"** and "WhatsApp Business, Bill due, Critical" (the third NOW item was not in view) |
+| "Card payment due" rows across NOW + NEXT | **1** |
+| The word "Overdue" anywhere on Home | **0** |
+
+**Diagnostics → Events by type (16:31–16:34):**
+
+| Type | 8 Oct 00:56 | 8 Oct 16:3x |
+|---|---|---|
+| Scheduled auto-debit | 6 | **8** |
+| Bill due | 5 | **4** |
+| Card payment due | 4 | **4** |
+| EMI due | 0 | 0 |
+
+**Reading:** on T+1 the card bill is in NOW **once**: not duplicated, and no "Overdue" shown. This is consistent with
+OD-1, which allows a bill to stay OPEN until the due date + 1 day.
+
+Not established:
+- the card item's due date (its row still has not been opened);
+- the reason for the NOW / NEXT count changes during the day;
+- the reason for the "Bill due" count falling from 5 to 4 (probably an event ageing out of the 7-day window, not
+  verified).
+
+Status stays **HOLD**. The decisive next read is still **9 Oct** (§5.1).

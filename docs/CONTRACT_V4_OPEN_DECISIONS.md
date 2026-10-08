@@ -349,3 +349,60 @@ sent; no account or verification). Birthday reminders the night before and on th
 Riyo-exclusive birthday cards: an image with an obfuscated Riyo code (name + day + month), shared via the share sheet,
 readable only by Riyo, invitation for non-users; no server, internet, account or new permission. Gate C after Gate P.
 A server may come in a future phase with its own contract. Spec: `PROFILE_SPEC.md` §8.
+
+## DIO V1 decisions (owner, 2026-10-08; authorization "DIO V1 — IMPLEMENTATION AUTHORIZATION")
+
+Baseline `main` = `6d3eb51` (0.51.1, build 87, DB v28). Architecture: `docs/ATTENTION_POLICY.md`,
+`docs/DIO_COMMUNICATION_THREAD.md`. No new permission, table, migration, content store or attention engine.
+
+### DD-1 — E2 thread persistence (Decision 4, new category (f))
+
+**N = 3** distinct messages, **W = 15-minute** sliding window by `postedAt`, direct chat, same conversation, KNOWN HUMAN
+sender (DD-3), no observed disposition (V4 Decision 2 set: tapped, swiped, cleared in bulk, cleared by the app, seen in
+the app, Riyo's relay swiped; plus Handled / Not important). A disposition resets the count. Duplicates and re-posts of
+one message never count twice. Excluded: unknown senders, business, app and system senders, groups. Becoming
+PERSISTENT is a **meaningful transition, category (f) "thread persistence"**, never (d). N and W are contract values and
+are not derived from the 5-minute relay gap, the 15-minute stale rule, the 6-hour dedupe, the 48-hour expiry or the
+per-app burst window; those have different semantics.
+
+### DD-2 — E1 reach-out ask and E4 group mention (Decision 4 (d) interpretation)
+
+- **E1:** a reach-out ask (`ReachOutLexicon` v1, a strict subset of `AskDetector`) is a distinct ask:
+  `isReachOut(next) && !isReachOut(prev)` starts a new instance; repeated or reworded reach-outs in the same instance
+  stay IN_PLACE and never alert again. No E1 time window; the existing instance and relay protections apply.
+- **E4:** a mention ("mentioned you", "@you", or `@` + whole-word full profile name, at least 3 characters, never
+  another person's name, no fuzzy matching) from a KNOWN participant is a distinct ask addressed to the user.
+- Both make the item **NOW-eligible** from KNOWN senders without changing its level, remain governed by `ModePolicy`
+  (no Focus or Sleep bypass), produce at most one alert per attention instance, add no learning weight and create no
+  second engine. "jaldi" is urgency, not a reach-out ask.
+- Lexicon v1 additions: are you there, where are you, pick up, call back, kahan ho, phone utha. `DUE` additions:
+  renewal, renew by, expires on.
+
+### DD-3 — KNOWN sender and the narrow unknown-sender ceiling (U-a)
+
+**KNOWN** = the sender is a saved contact while "Recognise saved contacts" is on, **or** the sender or conversation is
+covered by an explicit user rule. Prior history never makes a sender KNOWN. With recognition off and no rule, KNOWN is
+undefined and E1, E2 and E4 never create REACH. For a group mention, KNOWN is established from the mentioning member
+(contact match) or the group or member (rule). No new stored field: computed from the stored `KNOWN_CONTACT` reason
+code and the rules table at decision time.
+
+**U-a:** for a human sender who is not KNOWN, URGENT_WORDING, REACH_OUT_ASK, MENTIONED_YOU and THREAD_PERSISTENT never
+by themselves create ALERT eligibility. The safety floor and explicit priority rules remain authoritative and are
+decided first. Unknown senders are not globally barred from alerting.
+
+### DD-4 — Safety floor (OD-F3 answer)
+
+The floor is the existing one: `HoldProtection` (codes, money, security, alarms, reminders, calendar, pinned, hidden
+content), calls (R1c), and protected-content handling (PD-2). It is kept narrow; nothing is added because it sounds
+urgent. Any change to the list is a separate owner decision.
+
+### Also recorded
+
+- Attention Policy = PriorityEngine + ModePolicy + RelayPolicy + AttentionPlanner, documentation only; no façade.
+- E3 missed calls: notification evidence only; a missed-call notification whose title is the person joins that
+  person's thread in the same app. No call-log, SMS or DND access.
+- "Not a person" (`RuleAction.NOT_A_PERSON`, sender scope): the user's correction that a chat is a business or
+  service, not someone waiting on them.
+- `com.android.shell` is no longer a production contextual package (test seam only).
+- Unknown-sender security wording: deferred, unchanged.
+- Relay §2 "@mentioned → ALERT" prose corrected to the DD-2 path (`RIYO_RELAY_ALGORITHM.md`).

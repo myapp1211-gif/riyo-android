@@ -406,6 +406,11 @@ class RiyoNotificationListener : NotificationListenerService() {
             if (isGroup) style.conversationTitle?.toString()?.let { title = it }
         }
         if (sender == null && n.category == Notification.CATEGORY_MESSAGE && title.isNotBlank()) sender = title
+        // DIO V1, E3 (owner, 2026-10-08): a call notification whose title is the person ("Dad · Missed voice call") joins that
+        // person's thread in the same app. Notification evidence only: no call log, no new permission. When the title is the
+        // call wording itself ("Missed voice call"), nothing is a sender and the row stays on its own.
+        if (sender == null && (n.category == Notification.CATEGORY_CALL || n.category == "missed_call") &&
+            title.isNotBlank() && !com.riyo.app.domain.engine.RelayPolicy.isCallWording(title)) sender = title
         if (title.isBlank() && text.isBlank()) return null
 
         val appInfo: ApplicationInfo? = runCatching { packageManager.getApplicationInfo(sbn.packageName, 0) }.getOrNull()

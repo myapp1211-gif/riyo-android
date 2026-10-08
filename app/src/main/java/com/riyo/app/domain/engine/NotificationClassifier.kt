@@ -44,14 +44,20 @@ object AndroidNotificationCategory {
     const val TRANSPORT = "transport" // media playback controls
 }
 
-class RuleBasedClassifier : NotificationClassifier {
+class RuleBasedClassifier(
+    /**
+     * DIO V1: packages read by content in addition to [CONTEXTUAL_PACKAGES]. Production passes none; tests pass
+     * [TEST_PACKAGES] so `adb shell cmd notification post` fixtures keep classifying by content.
+     */
+    private val extraContextual: Set<String> = emptySet(),
+) : NotificationClassifier {
 
     override fun classify(notification: RawNotification, signals: TextSignals): Classification {
         val pkg = notification.packageName
 
         // 1. Apps whose meaning depends on content (SMS, email, dialers). In India most bank
         //    alerts arrive by SMS, so the SMS app must be read by content, not by package.
-        if (pkg in CONTEXTUAL_PACKAGES) return classifyByContent(notification, signals, fromContextualApp = true)
+        if (pkg in CONTEXTUAL_PACKAGES || pkg in extraContextual) return classifyByContent(notification, signals, fromContextualApp = true)
 
         // 2. Curated package map: highest confidence.
         PACKAGE_MAP[pkg]?.let { return Classification(it, 0.95f, "Known app: ${notification.appName}") }
@@ -137,8 +143,10 @@ class RuleBasedClassifier : NotificationClassifier {
             "com.samsung.android.messaging",
             "com.android.mms",
             "com.truecaller",
-            "com.android.shell",                   // `adb shell cmd notification post` for testing
         )
+
+        /** Test-only contextual packages (`adb shell cmd notification post`). Never part of production classification (DIO V1). */
+        val TEST_PACKAGES: Set<String> = setOf("com.android.shell")
 
         /**
          * Best-effort map of popular apps (India-first). Package names can change; unknown

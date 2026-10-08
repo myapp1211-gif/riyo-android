@@ -6,7 +6,7 @@ package com.riyo.app.domain.engine
  * Conservative by contract: "mentioned you", "@you", or "@" followed by the whole-word **full** local profile name
  * (Gate P, sealed on the phone), at least [MIN_NAME_LENGTH] characters. "@Raj" never matches the profile "Rajat" and
  * "@Rajat" never matches the profile "Raj"; no first-name, partial or fuzzy matching. Chat apps wrap mentions in
- * invisible isolate marks ("@⁨Riyaz⁩"); those are stripped before matching, nothing else is normalised.
+ * invisible isolate marks (U+2068 and U+2069 around the name); those are stripped before matching, nothing else is normalised.
  *
  * A match is a signal only. Reaching the user needs a KNOWN participant (DD-3), the current mode, the planner and the
  * relay, once per attention instance.

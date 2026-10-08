@@ -23,7 +23,7 @@ class MentionTest {
     @Test fun fullProfileNameAfterAtMatches_wholeWordOnly() {
         assertTrue(Mentions.matches("@Riyaz Khan are you coming tonight?", me))
         assertTrue(Mentions.matches("Reminder @riyaz khan: bring the cake", me))
-        assertTrue(Mentions.matches("@⁨Riyaz Khan⁩ see this", me))        // WhatsApp wraps mentions in bidi isolates
+        assertTrue(Mentions.matches("@\u2068Riyaz Khan\u2069 see this", me))        // WhatsApp wraps mentions in bidi isolates
         assertFalse("first name alone is not the full name", Mentions.matches("@Riyaz are you coming?", me))
         assertFalse("a longer name is another person", Mentions.matches("@Riyaz Khanna where are you", me))
         assertFalse("part of an address is not a mention", Mentions.matches("mail me at x@riyaz khan.com", me))

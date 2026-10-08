@@ -126,7 +126,7 @@ object RelayPolicy {
             // a reach-out, a mention or persistence alone. Safety-floor items and your priority rules were decided above.
             if (c.surfacedNow && !atSafetyFloor(n) && !c.senderKnown && Senders.kind(n).isPeople) {
                 if (urgencyWasDecisive(n)) return RelayDecision(RelayKind.BUNDLE, "urgent wording from someone Riyo doesn't know: counted, not alerted")
-                if (!n.needsAttention) return RelayDecision(RelayKind.BUNDLE, "a reach-out or mention from someone Riyo doesn't know: counted, not alerted")
+                if (!n.needsAttention && REACH_CODES.any { it in n.reasonCodes }) return RelayDecision(RelayKind.BUNDLE, "a reach-out or mention from someone Riyo doesn't know: counted, not alerted")
             }
             if (c.now - n.postedAt > STALE_ALERT_MS) return RelayDecision(RelayKind.BUNDLE, "arrived a while ago")
             val recentForChat = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
@@ -136,6 +136,9 @@ object RelayPolicy {
         }
         return RelayDecision(RelayKind.BUNDLE, if (n.conversation?.isGroup == true) "a group chat" else "bundled with this app")
     }
+
+    /** DIO V1 reach signals (DD-1, DD-2); THREAD_PERSISTENT is reserved and never stored, listed for completeness. */
+    private val REACH_CODES = setOf(Reason.REACH_OUT_ASK, Reason.MENTIONED_YOU, Reason.THREAD_PERSISTENT)
 
     /**
      * U-a: the item is CRITICAL (the only level that is Now by itself) only because of its urgent wording: without those

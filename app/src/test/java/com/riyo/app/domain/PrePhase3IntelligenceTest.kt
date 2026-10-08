@@ -149,6 +149,12 @@ class PrePhase3IntelligenceTest {
         val dm = whatsapp("Priya", "Are you free this evening?")
         assertTrue(Reason.KNOWN_CONTACT in run(dm, contact = true).reasonCodes)
         assertFalse(Reason.KNOWN_CONTACT in run(dm, contact = null).reasonCodes)
-        assertFalse(Reason.KNOWN_CONTACT in run(group("Family", "Dinner at 8", from = "Priya"), contact = true).reasonCodes)
+        // DIO V1 (DD-3, 2026-10-08): in a group the member who wrote may be a saved contact. The code is recorded so a
+        // mention can be KNOWN, but it carries no points: the +8 stays for direct messages only.
+        val fromContact = run(group("Family", "Dinner at 8", from = "Priya"), contact = true)
+        val unknown = run(group("Family", "Dinner at 8", from = "Priya"), contact = null)
+        assertTrue(Reason.KNOWN_CONTACT in fromContact.reasonCodes)
+        assertFalse(Reason.KNOWN_CONTACT in unknown.reasonCodes)
+        assertEquals(unknown.score, fromContact.score)
     }
 }

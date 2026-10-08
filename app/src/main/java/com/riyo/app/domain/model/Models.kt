@@ -249,7 +249,12 @@ enum class RuleAction {
      */
     QUIET,
     /** 2C V2, neutral: "treat as usual". Lets a narrower scope cancel a broader rule. */
-    NORMAL;
+    NORMAL,
+    /**
+     * DIO V1 (owner, 2026-10-08): the user's correction that this sender is a business or service, not a person.
+     * Sender scope only. It changes the entity kind (`Senders.kind`), never the score or the Space.
+     */
+    NOT_A_PERSON;
 
     /** Rules that change ranking, as opposed to where things live or whether they are stored. */
     val affectsPriority: Boolean get() = this == PRIORITIZE || this == MUTE || this == QUIET || this == NORMAL

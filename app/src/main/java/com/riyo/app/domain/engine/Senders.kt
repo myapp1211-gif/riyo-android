@@ -82,6 +82,8 @@ object Senders {
         return when {
             c.isGroup -> EntityKind.HUMAN_GROUP
             !isNameFor(n, c.name) -> EntityKind.APP                                    // the app's own title, not a sender
+            // DIO V1: the user said this chat is not a person (RuleAction.NOT_A_PERSON, recorded as a code at scoring).
+            Reason.NOT_A_PERSON in n.reasonCodes -> EntityKind.BUSINESS
             isBusiness(n) -> EntityKind.BUSINESS
             else -> EntityKind.HUMAN
         }
@@ -97,6 +99,24 @@ object Senders {
      */
     fun labelCanBePerson(label: String, appName: String, pkg: String): Boolean =
         looksLikeName(label) && titleCanBeSender(pkg) && !label.trim().equals(appName.trim(), ignoreCase = true) && !organisationName(label)
+}
+
+/**
+ * DIO V1, KNOWN sender (owner decision DD-3, 2026-10-08). KNOWN = the sender is a saved contact while "Recognise saved
+ * contacts" is on (the stored [Reason.KNOWN_CONTACT] code), OR the sender or conversation is covered by an explicit user
+ * rule (sender or conversation scope; any action but EXCLUDE, which never reaches here). History never makes a sender
+ * KNOWN. With recognition off and no rule, KNOWN is undefined and reads false. Computed at decision time, never stored.
+ */
+object Known {
+    fun of(n: RiyoNotification, rules: List<com.riyo.app.domain.model.Rule>): Boolean {
+        if (Reason.KNOWN_CONTACT in n.reasonCodes) return true
+        val conv = n.conversation ?: return false
+        return rules.any { r ->
+            r.action != com.riyo.app.domain.model.RuleAction.EXCLUDE &&
+                (r.scope == com.riyo.app.domain.model.RuleScope.SENDER || r.scope == com.riyo.app.domain.model.RuleScope.CONVERSATION) &&
+                r.matches(n.packageName, n.sender, n.category, n.spaceId, conv.name)
+        }
+    }
 }
 
 /** The entity boundary for "who" (product decision 2026-10-04). */

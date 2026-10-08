@@ -33,11 +33,20 @@ object Explainer {
      * @param thread the real-world event this item belongs to (when it has several updates): the
      *   explanation then starts from the event ("Active ride", "Driver assigned → Driver arriving").
      */
-    fun explain(n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault(), thread: EventThread? = null): Explanation {
+    fun explain(
+        n: RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault(), thread: EventThread? = null,
+        /**
+         * DIO V1: an item can be in Now without a level change (a reach-out ask, a mention or a persistent thread from a
+         * KNOWN sender, DD-1/DD-2). The caller that placed it says so; the default is the level alone.
+         */
+        surfaced: Boolean = n.needsAttention,
+        /** DIO V1 (DD-1): the item's Communication Thread is PERSISTENT right now (derived, never stored). */
+        persistent: Boolean = false,
+    ): Explanation {
         // "Surfaced" = Riyo judged it attention-worthy, whatever its lifecycle state is now.
         val event = thread?.takeIf { it.updates > 1 }?.let { listOfNotNull(it.context, it.progress) }.orEmpty()
-        val lines = event + if (n.needsAttention) whyImportant(n, now, zone) else whyQuiet(n)
-        return Explanation(title(n, now, zone), surfaced = n.needsAttention, because = lines.distinct().take(MAX_REASONS))
+        val lines = event + if (surfaced) whyImportant(n, now, zone, persistent) else whyQuiet(n)
+        return Explanation(title(n, now, zone), surfaced = surfaced, because = lines.distinct().take(MAX_REASONS))
     }
 
     /** What it is, in a few words, preferring Riyo's reading of the event. */
@@ -58,12 +67,16 @@ object Explainer {
         }
     }
 
-    private fun whyImportant(n: RiyoNotification, now: Long, zone: ZoneId): List<String> = buildList {
+    private fun whyImportant(n: RiyoNotification, now: Long, zone: ZoneId, persistent: Boolean = false): List<String> = buildList {
         val e = n.event
         val codes = n.reasonCodes
 
         // 0. Where it came from, when that is what makes it matter.
         if (Reason.WORK_CONVERSATION in codes) add("Work conversation")
+        // DIO V1 (DD-1, DD-2): what the conversation is doing. Policy reasons, never "Riyo thinks".
+        if (Reason.REACH_OUT_ASK in codes) add("They're trying to reach you")
+        if (Reason.MENTIONED_YOU in codes) add("You were mentioned")
+        if (persistent) add("Several messages from them in a short time")
 
         // 1. What kind of thing it is (the event first, then the strongest signal).
         when (e?.type) {
@@ -150,6 +163,9 @@ object Explainer {
         if (Reason.BURST in codes) add("This app is sending a lot right now")
         if (Reason.GROUP_CHAT in codes) add("Group chat")
         if (Reason.LATE_NIGHT in codes) add("Low-value and late at night")
+        // DIO V1 (DD-3): the signal was seen; the policy, not a judgement, kept it in the count.
+        if (Reason.REACH_OUT_ASK in codes) add("They're trying to reach you. Riyo alerts for this only from saved contacts or people you set a rule for")
+        if (Reason.MENTIONED_YOU in codes) add("You were mentioned. Riyo alerts for mentions only from saved contacts or people you set a rule for")
         if (isEmpty()) add("Nothing here needs you to act")
     }
 

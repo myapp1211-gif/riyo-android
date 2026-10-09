@@ -122,6 +122,8 @@ All of these checks are read-only.
     `ADM_ENGINE_MAP_PHASE2_2026-10-09.md`), submitted to Master for a landing decision;
   - two DIO Phase docs (`ADM_DIO_FEASIBILITY_2026-10-09.md`, `NMF_DIO_INVENTORY_2026-10-08.md`), owned by DIO Phase.
 - Scratch, untracked: `Pd4Repro1ScratchTest.kt` in the `riyo-pd4-wt` worktree. It is not for main.
+- Usage-prune bug (Lio candidate-source contract, FABLE-LIO-CSC-FIO-PASS): Phase 2 item for the next authorised code
+  gate; Lio implementation only under an owner-opened gate (OWNER-SIGNOFF-LIO-CSC).
 
 ## Next dated actions
 
@@ -129,6 +131,7 @@ All of these checks are read-only.
 |---|---|
 | Sat 10 Oct | OD-1 read (read-only): the AutoPay is in NOW on its due day |
 | Sun 11 Oct | OD-1 read (read-only): the overdue display has ended. The expiry defect is not fixed, so this records current behaviour |
+| Sun 11 Oct, after 23:00 IST | Mirror pilot pre-capture S1–S5 under Tio’s protocol (`docs/tio/PILOT_MIRROR_PROTOCOL_2026-10-12.md`, ledger `FABLE-B31`); approximately five minutes of phone time, with the slot assigned by Master. |
 | Mon 12 Oct 06:00 IST | The first real Life Mirror (Q8 pilot) |
 
 The 9 Oct read is done (OD-1 §7, §7.1 above). The OD-1 expiry fix has no date: it waits for the next authorised code

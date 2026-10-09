@@ -1,4 +1,4 @@
-# Phase 2 status and dependency graph (updated 2026-10-08 16:50 IST; first issued 2026-10-05)
+# Phase 2 status and dependency graph (updated 2026-10-09; first issued 2026-10-05)
 
 Status words:
 - **BUILT**: code exists.
@@ -11,9 +11,15 @@ Status words:
 - **HOLD**: consistent so far; dated checks remain.
 - **INCOMPLETE**: a validation run did not observe every required behaviour.
 
-**Code baseline:** `main` = `6d3eb51`, 0.51.1 / build 87 (landed 8 Oct by Master Fable). The owner phone (OnePlus
-CPH2691) runs this build; it was installed 8 Oct at 09:02 IST from the audited APK. There is no remote and nothing is
-pushed.
+**Code baseline:** `main` = `573023d`. Its code is unchanged since `6d3eb51`, 0.51.1 / build 87 (landed 8 Oct by Master
+Fable); every later commit on `main` is docs only. There is no remote and nothing is pushed.
+
+**Phone build (from records, not a device read):** the owner phone (OnePlus CPH2691) does **not** run `main`. The audited
+PD-4 APK (`6d3eb51`, installed 8 Oct 09:02 IST) was replaced at **8 Oct 16:22:23 IST** by the DIO V1 build, `dio-v1` @
+`640f5ca`, owner-instructed (ledger DIO-INSTALL-1, FABLE-DIO-NOTE). That build carries the same label, 0.51.1 / 87; the
+shared label does not make the two builds identical. The build-number collision is still open with the owner
+(DIO-VER); Master asked for 0.52.0 / 88 on any later install. No later install is recorded in the ledger or in
+`DIO_V1_DEVICE_VALIDATION_2026-10-09.md` (on `dio-v1`).
 
 ## Dependency graph
 
@@ -21,17 +27,29 @@ pushed.
 Phase 1 (CLOSED 2026-10-04)
   └─ 2A Trustworthy Evidence ............ VALIDATED (closed 2026-10-05, PHASE2A_EXIT_AUDIT.md)
        └─ 2B-lite Human Context ......... VALIDATED (device PASS 2026-10-05, PHASE2B_LITE_PLAN §13)
-            └─ 2C-1 Life Mirror ......... BUILT · INTERNAL TESTED · VALIDATION READY (on device since 0.40.0; now 0.51.1)
-                 │   needs: first complete week (pilot Mirror Mon 12 Oct 06:00) + Q8 product test
+            └─ 2C-1 Life Mirror ......... BUILT · INTERNAL TESTED · VALIDATION READY (on device since 0.40.0; now the DIO V1 build, 0.51.1 / 87)
+                 │   needs: first complete week (pilot Mirror Mon 12 Oct 06:00 IST) + Q8 product test
                  │   risk: phone coverage below the 80%/day rule (see side tracks)
                  └─ 2C-2 Deeper Understanding .. SPEC DRAFT · BLOCKED (2C-1 product gate; owner decisions)
                       └─ Mio ..................... SPEC DRAFT · BLOCKED (2C-1/2C-2; K1–K4 decided 6 Oct, after Phase 2)
                            └─ 2D Protecting ...... SPEC DRAFT · BLOCKED (2C-1 gate; safety floor; §24 gate)
 Side tracks
   Q8 validation design ............. DECIDED 6 Oct (8 testers × 2 weeks; owner's 12 Oct Mirror = pilot; Q8_MODERATOR_KIT.md)
-  OD-1 real bill observation ....... HOLD (OD1_OBSERVATION_2026-10-08.md §1–§6); dated checks 9, 10, 11 Oct
+  OD-1 real bill observation ....... HOLD (OD1_OBSERVATION_2026-10-08.md §1–§7.1); dated checks 10, 11 Oct;
+                                     expiry DEFECT ruled 9 Oct (OWNER-OD1-EXPIRY), queued for the next code gate
   PD-4 one bill, many apps ......... AutoPay correction BUILT (0.51.1/87, landed) · device validation INCOMPLETE
                                      (PD4_AUTOPAY_ADDENDUM_2026-10-08.md §6–§6.3); clean run waits for precondition P3
+  DIO V1 ........................... BUILT on `dio-v1` (`640f5ca`; docs `7fbb429`, `21273ff`) · on the phone · NOT MERGED
+                                     device Cases (DIO_V1_DEVICE_VALIDATION_2026-10-09.md on `dio-v1`): 1, 5, 6 PASS;
+                                     2 E2 PASS, presentation INCOMPLETE, consolidation FAIL (pre-existing, B29);
+                                     3 NOT TESTABLE; 4 FAIL with root cause found, fix P6 on HOLD (OWNER-P6-HOLD);
+                                     7 INCOMPLETE (no genuine renewal SMS). Landing decision is the owner's, after P6
+                                     lands on `dio-v1` and Phase 2's delta review
+  ADM migration .................... M-a stage map ROUTING COMPLETE, committed (`76860aa`, `e7cd04e`); docs only.
+                                     No code stage opened. M-e CLOSED until the DIO V1 landing decision, single-driver
+                                     validation of that build, and Master's explicit opening
+  Attention OS V1.1 ................ committed `e7cd04e`; owner rulings OD-A1…A8 all decided; register Open = C-9 only;
+                                     no implementation authorised by any OD-A ruling
   Phone reliability ................ RE-MEASURED 6 Oct: 41% → 65% coverage after owner settings; 80%/day rule NOT YET met
   iOS reference pack ............... Sections 1–5 done and accepted; handoff IOS_HANDOFF_2026-10-06.md; fixtures BLOCKED
 ```
@@ -40,12 +58,15 @@ Side tracks
 
 Observed:
 - The 7 Oct card bill appeared **once** in NOW on T-0 (7 Oct) and on T+1 (8 Oct: 00:05–00:54 on 0.51.0, and 16:28 on
-  0.51.1).
-- It was never duplicated, and "Overdue" was never shown.
+  the DIO V1 build, also labelled 0.51.1 / 87). It was never duplicated, and "Overdue" was not shown on T-0 or T+1.
+- **9 Oct (T+2), DIO Phase, read-only (§7):** at 10:13 "PhonePe, Card payment, Overdue" is **still in NOW**, once
+  (seen after expanding "+ 1 more"; the 01:21 read did not expand it, so it establishes nothing about the card). The
+  Amazon AutoPay is in Coming up as "Tomorrow" (T-1) at 01:22 and 10:13: **OBSERVED**.
+- **9 Oct 14:40 Diagnostics (§7.1):** "Card payment due" = 4, unchanged from 8 Oct, so no fresh alert explains the T+2
+  presence. The off-phone trace (FABLE-OD1-T2-TRACE) found the cause in the expiry rule; ruled a defect below.
 
 Not yet established:
 - The card item's due date (its row has not been opened).
-- **9 Oct:** the card bill has left NOW and does not resurface; the Amazon AutoPay shows at T-1.
 - **10 Oct:** the AutoPay is in NOW on its due day.
 - **11 Oct:** the overdue display has ended.
 
@@ -92,21 +113,26 @@ All of these checks are read-only.
 - `valley-living` (Home living motion, 0.50.1/85) is built and gated but not merged. When it lands it must be numbered
   above build 87.
 - The Dio/Tio redraw needs a new approach. The settle fix was rejected (tag `rejected/dio-tio-settle`).
-- DIO V1 is not started.
-- Uncommitted docs in the main checkout:
-  - `OD1_OBSERVATION_2026-10-08.md` §6;
-  - `PD4_AUTOPAY_ADDENDUM_2026-10-08.md` §6–§6.3;
-  - this file.
+- DIO V1: see the dependency graph (built on `dio-v1`, on the phone, not merged; P6 on HOLD).
+- The OD-1 observation, the PD-4 addendum and this file are committed on `main` (`0f01d62`, `69e0c52`, `30abfad`,
+  `573023d`).
+- Untracked docs in the main checkout:
+  - five Phase 2 review docs (`DIO_V1_REVIEW_PHASE2_2026-10-08.md`, `HUMAN_COMM_ATTENTION_AUDIT_2026-10-08.md`,
+    `NMF_CORE_INVENTORY_2026-10-08.md`, `INTEL_ANDROID_EVIDENCE_MATRIX_2026-10-08.md`,
+    `ADM_ENGINE_MAP_PHASE2_2026-10-09.md`), submitted to Master for a landing decision;
+  - two DIO Phase docs (`ADM_DIO_FEASIBILITY_2026-10-09.md`, `NMF_DIO_INVENTORY_2026-10-08.md`), owned by DIO Phase.
 - Scratch, untracked: `Pd4Repro1ScratchTest.kt` in the `riyo-pd4-wt` worktree. It is not for main.
 
 ## Next dated actions
 
 | When | What |
 |---|---|
-| Fri 9 Oct | OD-1 read: the card bill leaves NOW; the AutoPay at T-1 |
-| Sat 10 Oct | OD-1 read: the AutoPay is in NOW on its due day |
-| Sun 11 Oct | OD-1 read: the overdue display has ended |
-| Mon 12 Oct 06:00 | The first real Life Mirror (Q8 pilot) |
+| Sat 10 Oct | OD-1 read (read-only): the AutoPay is in NOW on its due day |
+| Sun 11 Oct | OD-1 read (read-only): the overdue display has ended. The expiry defect is not fixed, so this records current behaviour |
+| Mon 12 Oct 06:00 IST | The first real Life Mirror (Q8 pilot) |
+
+The 9 Oct read is done (OD-1 §7, §7.1 above). The OD-1 expiry fix has no date: it waits for the next authorised code
+gate, which is not open.
 
 ## Rules in force
 

@@ -152,3 +152,20 @@ Other figures at 14:40: Events detected 312; grouped re-posts 1003; Message 262;
 Delivery update 3; Coverage · DIO 2026-10-09: COVERED 867 min, NOT_OBSERVED 12 min. The remaining per-type counts are not
 quoted (their pairing in the scrolled accessibility dump is ambiguous). Capture: DIO Phase scratchpad
 `dio-v1-device/68-diagnostics-144008.txt`.
+
+### 7.2 Home check after 16:00, 9 Oct (DIO Phase, read-only; ledger FABLE-OD1-T2-TRACE)
+
+Purpose: test Phase 2's trace, which predicts the card bill leaves NOW at max(latest postedAt + 48 h, 8 Oct 23:59), i.e.
+after ~15:55 today if the latest row is 7 Oct 15:55, or after ~00:0x on 10 Oct if it is ~8 Oct 00:0x.
+
+Read 16:47:15–16:48:24 IST (the phone was off adb at 16:01 and back at 16:41; the shade and lock screen delayed the read).
+Home by swipes, one tap to expand the NOW group's "+ 1 more" (as on the 10:13 read), no row opened, no setting touched.
+
+- **"PhonePe · Card payment · Overdue" is still in NOW at 16:48**, in the "9 waiting on you · Longest 45h 48m" group next to
+  "WhatsApp Business · Bill · Overdue". Headline "1 thing needs you · Now 4, next 56, later 2".
+- AutoPay unchanged: "Messages · Auto-debit · Tomorrow" and "Amazon · Auto-debit · Also in Messages · you said it's the
+  same bill · Tomorrow".
+
+Reading: the first branch of the trace (gone after ~15:55 today) is NOT OBSERVED. The observation is consistent with the
+second branch (latest card row ~8 Oct 00:0x, leaving NOW after ~00:0x on 10 Oct); the Sat 10 Oct 10:00 read decides it.
+Evidence: DIO Phase scratchpad `dio-v1-device/69-od1-t2-home-164724.txt` (+ .png), `70-od1-t2-now-expanded.txt` (+ .png).

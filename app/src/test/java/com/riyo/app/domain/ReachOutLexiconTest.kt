@@ -1,8 +1,10 @@
 package com.riyo.app.domain
 
 import com.riyo.app.domain.engine.AskDetector
+import com.riyo.app.domain.engine.Obligations
 import com.riyo.app.domain.engine.ReachOutLexicon
 import com.riyo.app.domain.engine.TextSignals
+import com.riyo.app.domain.model.Reason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,5 +48,17 @@ class ReachOutLexiconTest {
         assertTrue(TextSignals.extract("Insurer", "Your motor policy expires on 14 Oct 2026").isBillOrDue)
         // Unchanged: a plain statement is routine, not due.
         assertFalse(TextSignals.extract("ICICI", "Your monthly statement is ready").isBillOrDue)
+    }
+
+    /** P3 promotion guard (OWNER-DIO-PACKAGE P3): a promotion that mentions a renewal is never an obligation. */
+    @Test fun renewalPromotionIsNeverAnObligation() {
+        listOf(
+            Msg.app("com.netflix.mediaclient", "Netflix", "Netflix", "Renew your membership today and get 20% off. Offer ends soon!"),
+            Msg.app("com.google.android.apps.messaging", "Messages", "AD-HDFCBK", "HDFC Bank: Renew your card protection plan and get flat Rs 500 cashback. Offer valid till 31 Oct."),
+        ).forEach { raw ->
+            val n = Msg.run(raw)
+            assertFalse("${raw.title}: no bill-due reason", Reason.BILL_DUE in n.reasonCodes)
+            assertFalse("${raw.title}: no obligation event", n.event?.type in Obligations.KINDS)
+        }
     }
 }

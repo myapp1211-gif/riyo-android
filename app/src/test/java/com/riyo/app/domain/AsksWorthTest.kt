@@ -29,6 +29,13 @@ class AsksWorthTest {
         listOf("Good morning!", "Happy birthday 🎉", "Reached home", "The meeting was great").forEach { assertFalse(it, AskDetector.isAsk(it)) }
     }
 
+    /** Stage 4 P3 (OWNER-STAGE4-SCOPE): "pick up" is an ask only as the whole request, as in ReachOutLexicon. */
+    @Test fun pickUpIsAnAskOnlyAsTheWholeRequest() {
+        listOf("Pick up", "pick up the phone", "Pick up your call", "pick up!", "Pick up ur phone").forEach { assertTrue(it, AskDetector.isAsk(it)) }
+        listOf("pick up the groceries", "Pick up the groceries on your way", "I'll pick up the kids at 5").forEach { assertFalse(it, AskDetector.isAsk(it)) }
+        assertTrue("still an ask through \"can you\"", AskDetector.isAsk("Can you pick up the groceries?"))
+    }
+
     @Test fun openAsksAreDirectOpenAndContentFree() {
         val ravi = wa("Ravi", "Can you send the invoice? Rs 4,500 to 9876543210", minutesAgo = 26 * 60)
         val raviAgain = wa("Ravi", "please check", minutesAgo = 10)

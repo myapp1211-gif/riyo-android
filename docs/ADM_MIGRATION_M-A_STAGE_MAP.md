@@ -84,15 +84,15 @@
 
 ### 2.1 Attention actions (AD-1, spec §13)
 
-| Canonical term | Exact meaning (spec §13) | Code symbol today | Allowed surfaces | Superseded terms | Source |
-|---|---|---|---|---|---|
-| NOT_SURFACE | not surfaced as attention (QUIET) | `PriorityLevel.NOISE`; `RelayPolicy.isQuiet` → `RelayKind.KEEP_ON_PHONE` "kept quiet"; `RuleAction.MUTE` | Internal | "kept quiet", "Filtered", `keptQuiet`, `isQuiet` | AD-1 |
-| COUNT | counted in the bundle / dashboard (1-A) | `RelayKind.BUNDLE`; Pull dashboard | Internal | BUNDLE (in part) | AD-1; V4 D1-A |
-| HOLD | held | `ModeTreatment.DEFER` / `QUIET` (mode hold; `ModeTreatment.QUIET` maps here only); `heldBack`; `heldByMode`; `AttentionDecision.HOLD` | Internal | DEFER, "held", "Held quietly" | AD-1 |
-| NEXT | surfaced in Riyo at the next attention opportunity, no alert (TODAY / LATER buckets; Home zone NEXT) | `AttentionBucket.TODAY` / `LATER`; `FlowZone.NEXT`; `AttentionDecision.NEXT_BREAK`; `ModeTreatment.BRING_FORWARD` | Internal; Home zone NEXT | TODAY, LATER (bucket), NEXT_BREAK, BRING_FORWARD | AD-1 |
-| NOW | in NOW on Home now; REACH only where the relay is on for that app | `AttentionBucket.NOW` (guarded); `FlowZone.NOW`; `AttentionDecision.NOW`; delivery `RelayKind.ALERT` | Internal; Home zone NOW | `surfacedNow`, `reach` / `reached` [dio], ALERT (as an action) | AD-1, AD-16 |
-| PROTECTED | stays on the phone exactly as posted, never relayed; may appear in NOW on Home | `HoldProtection.isProtected` → `RelayKind.KEEP_ON_PHONE` "protected" | Internal | "protected", "at the safety floor" | AD-1, AD-2; DD-4; PM-7 |
-| *(no PHONE)* | no escalation beyond a heads-up exists | — (confirmed: no full-screen intent, insistent flag, DND bypass) | — | PHONE | AD-1 |
+| Canonical term | Exact meaning (spec §13) | Code symbol today | Allowed surfaces | Superseded terms | Source | Alias (product writing; OWNER-OD-A1) |
+|---|---|---|---|---|---|---|
+| NOT_SURFACE | not surfaced as attention (QUIET) | `PriorityLevel.NOISE`; `RelayPolicy.isQuiet` → `RelayKind.KEEP_ON_PHONE` "kept quiet"; `RuleAction.MUTE` | Internal | "kept quiet", "Filtered", `keptQuiet`, `isQuiet` | AD-1 | Attention Need (one value) |
+| COUNT | counted in the bundle / dashboard (1-A) | `RelayKind.BUNDLE`; Pull dashboard | Internal | BUNDLE (in part) | AD-1; V4 D1-A | Attention Need (one value) |
+| HOLD | held | `ModeTreatment.DEFER` / `QUIET` (mode hold; `ModeTreatment.QUIET` maps here only); `heldBack`; `heldByMode`; `AttentionDecision.HOLD` | Internal | DEFER, "held", "Held quietly" | AD-1 | Attention Need (one value) |
+| NEXT | surfaced in Riyo at the next attention opportunity, no alert (TODAY / LATER buckets; Home zone NEXT) | `AttentionBucket.TODAY` / `LATER`; `FlowZone.NEXT`; `AttentionDecision.NEXT_BREAK`; `ModeTreatment.BRING_FORWARD` | Internal; Home zone NEXT | TODAY, LATER (bucket), NEXT_BREAK, BRING_FORWARD | AD-1 | Attention Need (one value) |
+| NOW | in NOW on Home now; REACH only where the relay is on for that app | `AttentionBucket.NOW` (guarded); `FlowZone.NOW`; `AttentionDecision.NOW`; delivery `RelayKind.ALERT` | Internal; Home zone NOW | `surfacedNow`, `reach` / `reached` [dio], ALERT (as an action) | AD-1, AD-16 | Attention Need (one value) |
+| PROTECTED | stays on the phone exactly as posted, never relayed; may appear in NOW on Home | `HoldProtection.isProtected` → `RelayKind.KEEP_ON_PHONE` "protected" | Internal | "protected", "at the safety floor" | AD-1, AD-2; DD-4; PM-7 | Attention Need (one value) |
+| *(no PHONE)* | no escalation beyond a heads-up exists | — (confirmed: no full-screen intent, insistent flag, DND bypass) | — | PHONE | AD-1 | — |
 
 **Relay mechanism outcomes, not attention vocabulary** (spec §13; the AD-1 row: "mapping to REACH/COUNT/HOLD/QUIET/
 LEAVE"): REACH, COUNT, HOLD, QUIET, LEAVE.
@@ -194,13 +194,13 @@ SOURCE_CLEARED_BY_APP, APP_VISITED, RELAY_DISMISSED. A disposition never resolve
 
 ### 2.6 Surface terms
 
-| Canonical term | Meaning | Code symbol | Allowed surfaces | Superseded | Source |
-|---|---|---|---|---|---|
-| Home zone NOW | Home's NOW band | `FlowZone.NOW` ("Now" / "Needs you now") | User | — | spec §13 |
-| Home zone NEXT | Home's next-opportunity band | `FlowZone.NEXT` ("Coming up") | User | — | spec §13 |
-| Attention type and type line | why, carried from the decision; 12 types with fixed lines and precedence | NEW symbol (derived in stage 5); inputs per NMF §5 | User (type lines, hedged) | counter-only cards; "{Level} · from {app}" (allowed only as the INFORMATIONAL line) | spec §13 / §18; NMF §5 |
-| One object per CI | one evolving card per CI ("Rahul appears to be trying to reach you · 3 messages · 1 missed call · last 2 min ago", spec §18 as corrected) | NEW (today: `AttentionThread` / `ThreadSummary` per conversation) | User | "1 new message" counter cards | spec §18 |
-| Banned on user surfaces | score, weight, threshold, band, engine, policy, ceiling, floor, instance, E1–E4, PERSISTENT, rule numbers, "Riyo thinks this is important"; the stem *interrupt-* (M6); the Freeze §18/§20 list (as extended by AD-13) | — | never | — | spec §1, §17; AD-13; Freeze §18/§20 |
+| Canonical term | Meaning | Code symbol | Allowed surfaces | Superseded | Source | Alias (product writing; OWNER-OD-A1) |
+|---|---|---|---|---|---|---|
+| Home zone NOW | Home's NOW band | `FlowZone.NOW` ("Now" / "Needs you now") | User | — | spec §13 | — |
+| Home zone NEXT | Home's next-opportunity band | `FlowZone.NEXT` ("Coming up") | User | — | spec §13 | — |
+| Attention type and type line | why, carried from the decision; 12 types with fixed lines and precedence | NEW symbol (derived in stage 5); inputs per NMF §5 | User (type lines, hedged) | counter-only cards; "{Level} · from {app}" (allowed only as the INFORMATIONAL line) | spec §13 / §18; NMF §5 | Situation type |
+| One object per CI | one evolving card per CI ("Rahul appears to be trying to reach you · 3 messages · 1 missed call · last 2 min ago", spec §18 as corrected) | NEW (today: `AttentionThread` / `ThreadSummary` per conversation) | User | "1 new message" counter cards | spec §18 | Attention Object (a reading of #48 §6 / §18; not a stored object, contract, class or schema) |
+| Banned on user surfaces | score, weight, threshold, band, engine, policy, ceiling, floor, instance, E1–E4, PERSISTENT, rule numbers, "Riyo thinks this is important"; the stem *interrupt-* (M6); the Freeze §18/§20 list (as extended by AD-13) | — | never | — | spec §1, §17; AD-13; Freeze §18/§20 | — |
 
 **The 12 attention types** (NMF §5): SECURITY · PRIORITY_PERSON · HUMAN_REACH_OUT · MISSED_CALL · PERSISTENT_REACH_OUT ·
 MENTION · GROUP_ACTIVITY · PAYMENT_DUE · DELIVERY_UPDATE · RENEWAL · APPOINTMENT / REMINDER · INFORMATIONAL.
@@ -210,19 +210,19 @@ RENEWAL > DELIVERY_UPDATE > APPOINTMENT > GROUP_ACTIVITY > INFORMATIONAL. See C-
 
 ### 2.7 Communication and instance terms (spec §1, §4–§6, §8)
 
-| Canonical term | Exact meaning | Code symbol today | Superseded |
-|---|---|---|---|
-| Signal | one raw input with provenance | `RawNotification` | "notification" (as the unit) |
-| Observation | what is observable, never importance | `TextSignals`, `EventType`, `EntityKind` | — |
-| Identity state | §2.5 | [dio] `Known` | "known contact" |
-| Intent (18 primitives) | INFORMATIONAL · QUESTION · REQUEST · REACH_OUT · FOLLOW_UP · INVITATION · COMMITMENT · CANCELLATION · RESCHEDULE · COMPLETION · MENTION · GROUP_DISCUSSION · CALL · PAYMENT · SECURITY · DELIVERY · RENEWAL · APPOINTMENT / REMINDER (code mapping in §3.1) | `AskDetector`, [dio] `ReachOutLexicon`, `Mentions`, `EventType` | "E1", "E4", "ask", "reach-out ask" (as names) |
-| Communication Instance (CI) | the evolving interaction between an actor and the user on one channel / conversation | [dio] `CommunicationThread` (key `ThreadResolver.threadId`) | "Communication Thread", "thread" (as identity) |
-| Attention episode | the attention state inside a CI | `Instances` / `instanceId` / `InstanceEnd` | "attention instance" |
-| Attention candidate | a CI or event instance the decision evaluates | NEW (today: open rows) | — |
-| Persistence | NONE · ACTIVE · PERSISTENT | [dio] `CommunicationThreads` | "E2", "THREAD_PERSISTENT" (as a user term) |
-| Confidence (per dimension) | HIGH · MEDIUM · LOW · UNKNOWN (DP-9); for signals DETECTED · WEAK · NONE (spec §5 / §8; see C-8) | `evidence.Confidence` HIGH / MEDIUM / LOW (UNKNOWN NEW) | Lio `Strength` (not confidence, X-13 (4)) |
-| Factor / constraint | an input to the decision / a rule bounding the action | PriorityEngine factors / constraint code spread (Part 1, stage 6) | "points" for constraints |
-| Priority level | internal normalisation; never shown as a number | `PriorityLevel` | "score", "band" (on surfaces) |
+| Canonical term | Exact meaning | Code symbol today | Superseded | Alias (product writing; OWNER-OD-A1) |
+|---|---|---|---|---|
+| Signal | one raw input with provenance | `RawNotification` | "notification" (as the unit) | — |
+| Observation | what is observable, never importance | `TextSignals`, `EventType`, `EntityKind` | — | — |
+| Identity state | §2.5 | [dio] `Known` | "known contact" | — |
+| Intent (18 primitives) | INFORMATIONAL · QUESTION · REQUEST · REACH_OUT · FOLLOW_UP · INVITATION · COMMITMENT · CANCELLATION · RESCHEDULE · COMPLETION · MENTION · GROUP_DISCUSSION · CALL · PAYMENT · SECURITY · DELIVERY · RENEWAL · APPOINTMENT / REMINDER (code mapping in §3.1) | `AskDetector`, [dio] `ReachOutLexicon`, `Mentions`, `EventType` | "E1", "E4", "ask", "reach-out ask" (as names) | — |
+| Communication Instance (CI) | the evolving interaction between an actor and the user on one channel / conversation | [dio] `CommunicationThread` (key `ThreadResolver.threadId`) | "Communication Thread", "thread" (as identity) | Situation |
+| Attention episode | the attention state inside a CI | `Instances` / `instanceId` / `InstanceEnd` | "attention instance" | Re-push (re-evaluation that UPDATEs / CREATEs the episode; change-driven only, no independent trigger, no cooldown) |
+| Attention candidate | a CI or event instance the decision evaluates | NEW (today: open rows) | — | — |
+| Persistence | NONE · ACTIVE · PERSISTENT | [dio] `CommunicationThreads` | "E2", "THREAD_PERSISTENT" (as a user term) | — |
+| Confidence (per dimension) | HIGH · MEDIUM · LOW · UNKNOWN (DP-9); for signals DETECTED · WEAK · NONE (spec §5 / §8; see C-8) | `evidence.Confidence` HIGH / MEDIUM / LOW (UNKNOWN NEW) | Lio `Strength` (not confidence, X-13 (4)) | — |
+| Factor / constraint | an input to the decision / a rule bounding the action | PriorityEngine factors / constraint code spread (Part 1, stage 6) | "points" for constraints | — |
+| Priority level | internal normalisation; never shown as a number | `PriorityLevel` | "score", "band" (on surfaces) | Significance (with the comparator position, §2.10) |
 
 Sources: spec §1, §2, §4–§8; AD-4, AD-5, AD-6, AD-9.
 
@@ -334,6 +334,7 @@ Sources: spec §1, §2, §4–§8; AD-4, AD-5, AD-6, AD-9.
 | Lio `Evidence.USER_CONFIRMED` as a provenance value | `domain/lio/Lio.kt:184` | provenance spelling | CONFIRMED + source_kind USER_CONFIRMED | Freeze §9; X-13 (4) | 14 |
 | Lio `returnAfterDays` / `returnNote` | `LioEngine.kt` (candidate) | off every surface (X-13 (3)) | — | X-13 (3) | 14 |
 | `EventType` DEBIT / CREDIT / REFUND / STATEMENT / PAYMENT_FAILED | `domain/model/Event.kt:10` | no intent primitive | observation kinds (C-16) | spec §2, §5 | 10 |
+| "Plan change ≤ 12 h → NOW" (`PLAN_CHANGES` = TRAVEL_CHANGE / MEETING_CHANGE) | `domain/engine/Attention.kt:59` (`AttentionPlanner.bucket`: `type in PLAN_CHANGES && age <= 12 * HOUR -> NOW`); `domain/engine/ModePolicy.kt:86` (`isTimeSensitive`) | uncited threshold: no signed source; not a product rule or owner parameter | owner decision required (AD-7 parameter route) or removal | OWNER-OD-A4 | 6 |
 
 **Intent mapping** (from Part 2; DETECTED / WEAK / NONE per spec §28 item 3):
 
@@ -391,7 +392,7 @@ later stage's work, with wording approved by Phase 3.
 | "Noted. Riyo will rank {who} a little lower. Want it gone for good?" | `ui/screens/NotificationDetailScreen.kt:402` | "Not useful" re-ranks and dismisses | Learned line "Riyo keeps this quieter because you marked three of these Not useful" / "Show as before" | spec §14; AD-10 | 8 |
 | "Kept visible because it may affect your money or account"; "Came through your Quiet setting because it needs you" | `Explainer.kt:101, :104` | causal *because* | no spec text (C-4) | Freeze §18/§20 + AD-13 | 5 |
 | "Moved to {Space} because you asked Riyo to always move {app} here." | `SpaceLearning.kt:94-96` | causal *because* | no spec text (C-4) | same | — (outside attention) |
-| "A calm summary instead of checking?" (`HomeLive.kt:133, :142`); "Calm summary" (`SettingsScreen.kt:225`; `service/Outside.kt:133`); "Calm summary on…" (`NotificationCentreScreen.kt:197`; `SettingsScreen.kt:228`); "keep the shade calm…" (`SettingsScreen.kt:232`; `SrioLive.kt:211`); "Your calm stretch is starting" / "Plan Focus for my calm stretch." (`Outside.kt:242, :269`); "Calmest stretch" (`SrioLive.kt:182`) | as listed | stem *calm-* (OD-F10, "to confirm") | no spec text | Freeze OD-F10 | — (Master) |
+| "A calm summary instead of checking?" (`HomeLive.kt:133, :142`); "Calm summary" (`SettingsScreen.kt:225`; `service/Outside.kt:133`); "Calm summary on…" (`NotificationCentreScreen.kt:197`; `SettingsScreen.kt:228`); "keep the shade calm…" (`SettingsScreen.kt:232`; `SrioLive.kt:211`); "Your calm stretch is starting" / "Plan Focus for my calm stretch." (`Outside.kt:242, :269`); "Calmest stretch" (`SrioLive.kt:182`) | as listed | stem *calm-* (OD-F10, "to confirm") | summary (OWNER-OD-A8; Phase 3 wording at M-b) | Freeze OD-F10 | 5 |
 | "Fewer interruptions…" (`SrioChange.kt:323-329`); "~{n} interruptions" (`SrioLive.kt:175`); "…turned off or interrupted" (`service/TrustNotice.kt:36`) | as listed | stem *interrupt-* (M6) | no spec text | spec §17 (M6); OD-F10 | — (Master) |
 | "Already interrupted for this", "Not worth an interruption", "{mode}: only safety interrupts" | `Foundations.kt:161-173` | stem *interrupt-*; unused in production | none (C-14) | M6 | — |
 | "Productivity app" | `NotificationClassifier.kt:88` | stem *product-* | no spec text | OD-F10 | — |

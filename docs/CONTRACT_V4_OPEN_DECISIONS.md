@@ -365,6 +365,25 @@ PERSISTENT is a **meaningful transition, category (f) "thread persistence"**, ne
 are not derived from the 5-minute relay gap, the 15-minute stale rule, the 6-hour dedupe, the 48-hour expiry or the
 per-app burst window; those have different semantics.
 
+### DD-1a — Persistence routes and what persistence may do (AD-7 / AD-7a, owner, 2026-10-09)
+
+Persistence is a property of the Communication Instance, not a message count. There are two routes to PERSISTENT:
+
+- **(a) Ask route:** 2 unresolved ask-family signals (QUESTION, REQUEST, REACH_OUT, FOLLOW_UP, CALL) within W, or
+  1 ask + 1 missed call within W.
+- **(b) Plain-message route:** DD-1 unchanged (N = 3 distinct messages, W = 15 minutes, direct chat, KNOWN human,
+  no disposition).
+
+**Clarification of DD-1 (AD-7a):** route (b) yields the PERSISTENT *state* only. Attention from volume alone is COUNT.
+NOW from persistence requires an ask in the sequence or an applicable explicit policy (MC #48; policy-model contract).
+
+Unchanged:
+- Becoming PERSISTENT remains Decision 4 category (f), **never (d)**.
+- Persistence resets on observable engagement (V4 Decision 2 dispositions).
+- Unknown, business, app, system and group senders are never persistent.
+- Duplicates are never counted twice.
+- All values are owner parameters.
+
 ### DD-2 — E1 reach-out ask and E4 group mention (Decision 4 (d) interpretation)
 
 - **E1:** a reach-out ask (`ReachOutLexicon` v1, a strict subset of `AskDetector`) is a distinct ask:

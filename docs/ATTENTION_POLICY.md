@@ -41,7 +41,8 @@ sender and app entities). Dio does not decide delivery. RIO, Fio, Lio, Mio and T
    counted, not alerted (PM-13).
 4. **Mode treatment** (`ModePolicy`): safety → pin → time-sensitive → Prioritize → the mode's Space treatment.
 5. **Planner**: NOW / TODAY / LATER. NOW-eligible without a level change (DD-2): a reach-out ask or a group mention
-   from a KNOWN sender, and a PERSISTENT thread (DD-1). Eligibility never raises the WHAT level.
+   from a KNOWN sender, and a PERSISTENT thread (DD-1) with an ask in the sequence or an explicit policy (DD-1a;
+   volume alone is COUNT). Eligibility never raises the WHAT level.
 6. **Relay**: ALERT only for what the planner surfaces as NOW in a SURFACE mode treatment, or at the safety floor;
    once per attention instance; 5-minute silent update per chat; 12 alerts an hour; items older than 15 minutes never
    ping. **Narrow unknown-sender ceiling (DD-3, U-a)**: for a human sender who is not KNOWN, urgent wording alone, a

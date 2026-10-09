@@ -52,7 +52,9 @@ PERSISTENT. N and W are DD-1 contract values and are unrelated to the 5-minute c
 6-hour dedupe, the 48-hour expiry and the per-app burst window.
 
 Becoming PERSISTENT is a meaningful transition, V4 Decision 4 category (f): the row that completes the window starts
-a new attention instance; the existing relay rules then allow at most one alert for it.
+a new attention instance; the existing relay rules then allow at most one alert for it. Under DD-1a (AD-7a), the
+plain-message route sets the PERSISTENT state; NOW requires an ask in the sequence or an explicit policy; volume alone
+is COUNT. The ask route (2 asks, or 1 ask + 1 missed call, within W) also reaches PERSISTENT.
 
 ## 5. What it must not become
 

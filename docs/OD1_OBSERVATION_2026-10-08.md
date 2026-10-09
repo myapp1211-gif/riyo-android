@@ -100,3 +100,43 @@ Not established:
   verified).
 
 Status stays **HOLD**. The decisive next read is still **9 Oct** (§5.1).
+
+## 7. Dated check, 9 Oct (T+2 for the card bill), read-only, build 0.51.1 / 87 = `dio-v1` `640f5ca`
+
+**Driver:** DIO Phase session under the single-driver slot. **Method:** foreground-package check before every tap; Riyo
+brought to front by launch intent; Home read by accessibility dumps; the only taps were in-app navigation (Back from the
+Rules screen, where the previous session had left Riyo, through the Centre to Home), the Home tab, and the display-only
+expanders "+ 45 more" (NEXT) and "+ 1 more" (NOW). No row opened, no suggestion answered, no PD-4 state touched, no
+setting changed. The phone's notification shade came down in front of Riyo several times (01:23, 01:25, 10:13); each
+time the sequence stopped and was resumed later. Digits masked (none shown on Home).
+
+**Note on the build:** the phone has run the DIO V1 build (`640f5ca`, labelled 0.51.1 / 87) since 8 Oct 16:22, not the
+PD-4 build `6d3eb51`. OD-1, PD-4 and `Obligations.kt` are unchanged on that branch.
+
+| Time (IST) | Fact | Observed |
+|---|---|---|
+| 01:21:40 | Header | "3 things need you · Now 4, next 48, later 2" |
+| 01:21–01:24 | NOW, visible cards | "WhatsApp Business, Bill due, Critical"; "WhatsApp Business, Dad, 3 new messages, Important"; "YOU · 8 waiting on you"; "WhatsApp Business, Bill, Overdue"; "+ 1 more" (not expanded at that time: the shade interrupted) |
+| 01:22–01:24 | NEXT ("Coming up"), expanded (45 more rows scanned) | **"Messages, Auto-debit, Tomorrow"** and **"Amazon, Auto-debit, Also in Messages · you said it's the same bill, Tomorrow"**; no "Card payment" row anywhere in NEXT |
+| 10:12:50 | Header | "1 thing needs you · Now 4, next 46, later 2" |
+| 10:13:05 | NOW, "+ 1 more" expanded | "WhatsApp Business, Dad, 3 new messages, Important"; "YOU · 8 waiting on you · Longest 47h 16m"; "WhatsApp Business, Bill, Overdue"; **"PhonePe, Card payment, Overdue"** |
+| 10:13:10 | NEXT | the two Auto-debit rows above, both labelled **"Tomorrow"** (T-1 for Sat 10 Oct) |
+| 10:13 | "Card payment" occurrences on Home | **1** (NOW, labelled "Overdue") |
+| 10:13 | "Overdue" occurrences on Home | 2 (the PhonePe card payment and a WhatsApp Business "Bill") |
+
+**§5 check 1 (card bill left NOW, no resurfacing): NOT OBSERVED.** At T+2 the PhonePe card payment is still in NOW,
+labelled "Overdue", behind the NOW limit's "+ 1 more". What is consistent with the rule: a single entry (no
+duplicate instance), the "Overdue" label, and NOW placement while the item is OPEN (OD-1 §8: NOW while overdue and
+OPEN). What is not established: whether the item is kept OPEN because PhonePe posted a fresh alert on 8 Oct (the
+lifecycle keeps an obligation OPEN until the later of 48 h after its latest alert and due date + 1 day; "the latest update
+speaks for the obligation"). Establishing that needs the row's latest alert time (opening it) or the Diagnostics
+"Card payment due" count against the 8 Oct value of 4; the Diagnostics read was attempted at 10:13 and stopped because
+the notification shade took the foreground. Not a DIO V1 behaviour: `Obligations.kt`, `AttentionLifecycle` windows and
+the planner's obligation buckets are unchanged on `dio-v1`.
+
+**§5 check 2 (Amazon AutoPay at T-1): OBSERVED.** Both grouped rows ("Messages" and "Amazon … you said it's the same
+bill") sit in Coming up with the label "Tomorrow" at 01:22 and again at 10:13.
+
+Evidence: DIO Phase scratchpad `dio-v1-device/40-od1-9oct-*.png`, `41-od1-9oct-now-expanded.png`,
+`42-od1-9oct-now-expanded2.png`, `41-od1-9oct-home-texts.txt`. Next reads: 10 Oct (AutoPay in NOW on its due day;
+card payment still present or gone) and 11 Oct (overdue display ended).

@@ -140,3 +140,15 @@ bill") sit in Coming up with the label "Tomorrow" at 01:22 and again at 10:13.
 Evidence: DIO Phase scratchpad `dio-v1-device/40-od1-9oct-*.png`, `41-od1-9oct-now-expanded.png`,
 `42-od1-9oct-now-expanded2.png`, `41-od1-9oct-home-texts.txt`. Next reads: 10 Oct (AutoPay in NOW on its due day;
 card payment still present or gone) and 11 Oct (overdue display ended).
+
+### 7.1 Diagnostics retry, 9 Oct 14:40 IST (DIO Phase, read-only; ledger FABLE-OD1-DIAG-10-09)
+
+Riyo Centre → Settings → Diagnostics, foreground-verified taps, no row opened, backed out to Home. **"Card payment due" =
+4, unchanged from the 8 Oct 00:56 read (4).** No PhonePe card-payment alert was classified between the two reads, so the
+card bill's presence in NOW at T+2 (§7 check 1) is not explained by a fresh alert; the question is the obligation
+lifecycle (why the row is still OPEN at T+2) and goes to Phase 2 as an off-phone analysis item (Master).
+
+Other figures at 14:40: Events detected 312; grouped re-posts 1003; Message 262; Money debited 12; Scheduled auto-debit 8;
+Delivery update 3; Coverage · DIO 2026-10-09: COVERED 867 min, NOT_OBSERVED 12 min. The remaining per-type counts are not
+quoted (their pairing in the scrolled accessibility dump is ambiguous). Capture: DIO Phase scratchpad
+`dio-v1-device/68-diagnostics-144008.txt`.

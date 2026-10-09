@@ -5,7 +5,7 @@ import com.riyo.app.domain.model.BehaviorSnapshot
 import com.riyo.app.domain.model.RawNotification
 import com.riyo.app.domain.model.RuleOrigin
 import com.riyo.app.domain.model.RuleScope
-import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainRules
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -55,7 +55,7 @@ class PrioritySuggestionTest {
         actOnThree()
         val conv = f.repo.observePrioritySuggestions().first().single { it.isConversation }
         f.repo.acceptPrioritySuggestion(conv)
-        val rule = f.rules().map { it.toDomain() }.single()
+        val rule = f.rules().toDomainRules().single()
         assertEquals(RuleScope.CONVERSATION, rule.scope)
         assertEquals("Sales Team", rule.conversation)
         assertEquals(RuleOrigin.LEARNED, rule.origin)

@@ -128,7 +128,7 @@ class NotificationRepository(
 
     fun observeNotification(id: Long): Flow<RiyoNotification?> = dao.observeById(id).map { it?.toDomain() }
 
-    fun observeRules(): Flow<List<Rule>> = ruleDao.observeAll().map { list -> list.map { it.toDomain() } }
+    fun observeRules(): Flow<List<Rule>> = ruleDao.observeAll().map { list -> list.toDomainRules() }
 
     fun observeStoredCount(): Flow<Int> = dao.observeCount()
 
@@ -167,7 +167,7 @@ class NotificationRepository(
     private suspend fun ingestLocked(raw: RawNotification, live: Boolean): IngestResult? {
         val prefs = settings.current()
         if (!captureAllowed()) return null
-        val rules = ruleDao.getAll().map { it.toDomain() }
+        val rules = ruleDao.getAll().toDomainRules()
         // Privacy gate first: nothing is written unless the policy says STORE.
         when (IngestPolicy.decide(raw.packageName, prefs.processingEnabled && !prefs.captureLocked, rules)) {
             IngestPolicy.Decision.STORE -> Unit
@@ -258,7 +258,7 @@ class NotificationRepository(
             com.riyo.app.domain.engine.AttentionLifecycle.endReason(it, now) == null }.map { it.id }
         // DIO V1 (DD-1): does this message make its Communication Thread PERSISTENT? A Decision 4 (f) transition.
         val persistent = com.riyo.app.domain.engine.CommunicationThreads.becomesPersistent(
-            conversationRows(n, recent), n, known(n, ruleDao.getAll().map { it.toDomain() }))
+            conversationRows(n, recent), n, known(n, ruleDao.getAll().toDomainRules()))
         when (com.riyo.app.domain.engine.Instances.decide(prev, n, now, persistent)) {
             com.riyo.app.domain.engine.Transition.NONE -> Unit                                       // a promotion: no instance
             com.riyo.app.domain.engine.Transition.SETTLES -> {
@@ -461,7 +461,7 @@ class NotificationRepository(
         // Cancelling a notification takes every message showing under it: never when one of them is protected.
         val shares = covered && dao.inShadeByKey(e.sbnKey).any { it.id != id &&
             com.riyo.app.domain.behaviour.HoldProtection.isProtected(it.toDomain(), it.androidCategory) }
-        val rules = if (covered) ruleDao.getAll().map { it.toDomain() } else emptyList()
+        val rules = if (covered) ruleDao.getAll().toDomainRules() else emptyList()
         val recentRows = if (covered) dao.getSince(n.postedAt - 2 * DAY) else emptyList()
         // DIO V1 (DD-1..DD-3): KNOWN sender, PERSISTENT thread and reach eligibility, computed here, never stored.
         val senderKnown = covered && known(n, rules)
@@ -580,7 +580,7 @@ class NotificationRepository(
      * already exists: the rules ARE the list.
      */
     suspend fun priorityCandidates(now: Long = System.currentTimeMillis()): List<PriorityCandidate> {
-        val rules = ruleDao.getAll().map { it.toDomain() }
+        val rules = ruleDao.getAll().toDomainRules()
         return dao.getSince(now - 30 * DAY).map { it.toDomain() }.filter { !it.isDemo && it.conversation != null }
             .groupBy { Triple(it.packageName, it.conversation!!.name, it.conversation!!.isGroup) }
             .map { (k, items) ->
@@ -797,7 +797,7 @@ class NotificationRepository(
 
     // ---------------------------------------------------------------- rule history & undo (pre-Phase-3)
 
-    fun observeRuleChanges(): Flow<List<RuleChange>> = ruleLogDao.observeRecent().map { list -> list.map { it.toChange() } }
+    fun observeRuleChanges(): Flow<List<RuleChange>> = ruleLogDao.observeRecent().map { list -> list.mapNotNull { it.toChange() } }
 
     /**
      * Undo one change: remove a rule that was added, or put back a rule that was removed. "Don't
@@ -855,10 +855,10 @@ class NotificationRepository(
         category = category, label = label, targetSpace = targetSpace, origin = origin,
     )
 
-    private fun RuleLogEntity.toChange() = RuleChange(
-        id = id, at = at, added = change == CHANGE_ADDED, undone = undone,
-        rule = RuleEntity(ruleId, scope, action, packageName, sender, category, label, at, targetSpace, origin).toDomain(),
-    )
+    private fun RuleLogEntity.toChange(): RuleChange? {
+        val rule = RuleEntity(ruleId, scope, action, packageName, sender, category, label, at, targetSpace, origin).toDomainOrNull() ?: return null
+        return RuleChange(id = id, at = at, added = change == CHANGE_ADDED, undone = undone, rule = rule)
+    }
 
     /**
      * Move to Space. Stores a personal override for this notification (the global classifier is
@@ -1006,7 +1006,7 @@ class NotificationRepository(
      * "Don't collect" also erases what was stored (same privacy promise as before).
      */
     suspend fun applyAppRule(packageName: String, appName: String, spaceId: String?, attention: AppAttention, collect: Boolean): Unit = logged {
-        val before = AppRules.stateFor(packageName, ruleDao.getAll().map { it.toDomain() })
+        val before = AppRules.stateFor(packageName, ruleDao.getAll().toDomainRules())
         if (spaceId != before.spaceId) {
             if (spaceId == null) clearSpaceRule(packageName, null) else setSpaceRule(packageName, appName, null, spaceId)
         }
@@ -1067,7 +1067,7 @@ class NotificationRepository(
      */
     fun observePrioritySuggestions(): Flow<List<PrioritySuggestion>> =
         combine(behaviorDao.observeAll(), ruleDao.observeAll()) { rows, rules ->
-            PriorityLearning.suggestions(rows.map { it.toLearningRow() }, rules.map { it.toDomain() })
+            PriorityLearning.suggestions(rows.map { it.toLearningRow() }, rules.toDomainRules())
         }
 
     /** Every learning row with its answer, for Diagnostics counts. */
@@ -1184,7 +1184,7 @@ class NotificationRepository(
 
     private suspend fun rescore(entities: List<NotificationEntity>) {
         if (entities.isEmpty()) return
-        val rules = ruleDao.getAll().map { it.toDomain() }
+        val rules = ruleDao.getAll().toDomainRules()
         val behavior = behaviorDao.getAll().associateBy { it.packageName to it.sender }
         val catalog = spaceCatalog()
         val profileName = settings.current().userName
@@ -1374,17 +1374,28 @@ fun NotificationEntity.toDomain() = RiyoNotification(
 )
 
 /** Default Spaces are stored by name; custom Spaces by "custom:<uuid>" in the same TEXT columns. */
-fun RuleEntity.toDomain() = Rule(
-    id = id,
-    scope = runCatching { RuleScope.valueOf(scope) }.getOrDefault(RuleScope.APP),
-    action = runCatching { RuleAction.valueOf(action) }.getOrDefault(RuleAction.MUTE),
-    packageName = packageName, sender = sender,
-    category = category?.takeUnless { SpaceIds.isCustom(it) }?.let { Category.fromName(it) },
-    label = label, createdAt = createdAt,
-    targetSpace = targetSpace?.takeUnless { SpaceIds.isCustom(it) }?.let { Category.fromName(it) },
-    origin = RuleOrigin.fromName(origin),
-    customSpaceId = targetSpace?.takeIf { SpaceIds.isCustom(it) } ?: category?.takeIf { SpaceIds.isCustom(it) },
-)
+/**
+ * DIO V1 P2, rollback safety (owner OWNER-P2-P5-AUTH, 2026-10-09; M-a hazard H1). A stored action this build does not know
+ * (written by a newer build, read after a rollback) has no effect: the row is skipped on read and left in storage as it is.
+ * It is never read as MUTE, which would silently mute a sender the user never muted.
+ */
+fun RuleEntity.toDomainOrNull(): Rule? {
+    val known = runCatching { RuleAction.valueOf(action) }.getOrNull() ?: return null
+    return Rule(
+        id = id,
+        scope = runCatching { RuleScope.valueOf(scope) }.getOrDefault(RuleScope.APP),
+        action = known,
+        packageName = packageName, sender = sender,
+        category = category?.takeUnless { SpaceIds.isCustom(it) }?.let { Category.fromName(it) },
+        label = label, createdAt = createdAt,
+        targetSpace = targetSpace?.takeUnless { SpaceIds.isCustom(it) }?.let { Category.fromName(it) },
+        origin = RuleOrigin.fromName(origin),
+        customSpaceId = targetSpace?.takeIf { SpaceIds.isCustom(it) } ?: category?.takeIf { SpaceIds.isCustom(it) },
+    )
+}
+
+/** The rules this build can apply; rows with an unknown action are skipped (P2). */
+fun List<RuleEntity>.toDomainRules(): List<Rule> = mapNotNull { it.toDomainOrNull() }
 
 private fun ReminderEntity.toDomain() = Reminder(id, notificationId, threadKey, remindAt, ReminderKind.fromName(kind))
 

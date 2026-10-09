@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.riyo.app.data.MigrationTest.Companion.count
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainRules
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
@@ -101,7 +102,7 @@ class ModeMigrationTest {
             assertEquals(AttentionState.DISMISSED, rows.getValue(4).state)
             assertEquals(AttentionState.HANDLED, rows.getValue(5).state)
             assertEquals(listOf("Deals"), room.spaces().observeAll().first().map { it.name })
-            val rules = room.rules().getAll().map { it.toDomain() }.associateBy { it.id }
+            val rules = room.rules().getAll().toDomainRules().associateBy { it.id }
             assertEquals(deals, rules.getValue(1).customSpaceId)
             assertEquals(2, room.corrections().get("naukriApp.appModules.login", "", deals)?.count)
             assertEquals(1, room.behavior().get("com.instagram.android", "")?.handled)

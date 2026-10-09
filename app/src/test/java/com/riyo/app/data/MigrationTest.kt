@@ -3,6 +3,7 @@ package com.riyo.app.data
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainRules
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CategorySource
@@ -105,7 +106,7 @@ class MigrationTest {
             assertEquals(ShadeReaction.DISMISSED, rows.getValue(3).reaction)
             assertEquals(Category.WORK, rows.getValue(4).systemCategory)
             assertEquals(CategorySource.SYSTEM, rows.getValue(4).categorySource)
-            val rules = room.rules().getAll().map { it.toDomain() }
+            val rules = room.rules().getAll().toDomainRules()
             assertEquals(setOf(RuleAction.MUTE, RuleAction.PRIORITIZE), rules.map { it.action }.toSet())
             assertEquals(9, room.behavior().get("com.whatsapp", "Amma")?.opened)
         } finally {

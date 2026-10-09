@@ -16,7 +16,7 @@ import java.time.temporal.ChronoUnit
  *   - T-3, T-2, T-1: eligible for attention, once per calendar day ([Window.FINAL_DAYS]).
  *   - T-0: eligible for NOW attention until it is resolved ([Window.DUE_DAY]).
  *   - After T-0: the existing overdue handling ([Window.OVERDUE]): still NOW while the lifecycle keeps it OPEN
- *     (due date + 1 day, then EXPIRED); there is no daily "final days" loop after the due date.
+ *     (due date + 1 day, or 48 h for an alert posted after the due date, OWNER-OD1-FIX-O1; then EXPIRED); there is no daily "final days" loop after the due date.
  *   - Earlier: not in the deadline window ([Window.BEFORE]).
  *
  * The daily attention opportunity is a pure function of (obligation, local date), so recomposition, restarts,

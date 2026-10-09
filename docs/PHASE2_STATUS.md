@@ -51,6 +51,18 @@ Not yet established:
 
 All of these checks are read-only.
 
+**Next code gate item (owner ruling 2026-10-09, ledger OWNER-OD1-EXPIRY; recorded, not patched):**
+- 9 Oct (T+2) the card bill was still in NOW, labelled "Overdue" (`OD1_OBSERVATION_2026-10-08.md` §7, §7.1). Ruled a
+  **DEFECT** (option 2, late-alert floor).
+- Contract rule: received before or on the due date → expires at due date + 1 day. First received on or after the due
+  date → at least 48 h from its latest alert. An alert on the due date never extends the ordinary overdue period.
+- Defect: `AttentionLifecycle.expiresAt` (`domain/engine/AttentionLifecycle.kt:61-66`) applies the later-of rule
+  `maxOf(posted + 48 h, due + DEADLINE_GRACE)` to every obligation; that general rule is not accepted.
+- Fix at the next authorised code gate, inside the OD-1 seam (`expiresAt` / `DEADLINE_GRACE`) only. Tests: an alert
+  received on the due date expires at due + 1 day; an alert received the day after due stays visible 48 h.
+- Verify at that gate: the Coming-up "Overdue" display stays bounded to at most three days (OD-1 item 8).
+- Unchanged: T-3…T-0 windows, PD-4, the installed build, DIO V1 and `dio-v1`. No code now; no gate opened.
+
 ## PD-4, one bill across apps (AutoPay): INCOMPLETE
 
 - **Failure:** on 8 Oct, build 0.51.0 showed one Jio AutoPay (Amazon app, IDFC SMS, RBL SMS) as three rows and asked

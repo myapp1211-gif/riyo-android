@@ -425,6 +425,10 @@ fun NotificationDetailScreen(nav: Nav) {
                 if (note.sender != null) {
                     FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${note.sender}") })
                     FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Ignore ${note.sender}") })
+                    // DIO V1: the user's correction that this chat is a business or service, not someone waiting on them.
+                    if (note.conversation?.isGroup != true) {
+                        FilterChip(rules.senderNotAPerson, { vm.toggleSender(RuleAction.NOT_A_PERSON) }, { Text("${note.sender}: not a person") })
+                    }
                 }
                 note.conversation?.takeIf { it.isGroup }?.let { conv ->
                     FilterChip(rules.conversationMuted, { vm.toggleConversation(RuleAction.MUTE) }, { Text("Ignore ${conv.name}") })

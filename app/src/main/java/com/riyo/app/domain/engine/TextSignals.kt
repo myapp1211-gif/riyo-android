@@ -44,6 +44,11 @@ data class TextSignals(
     val rideStage: RideStage = RideStage.NONE,
     /** 2C V2: names a meeting or an occasion that matters when it moves (exam, interview, doctor…). */
     val occasion: Boolean = false,
+    /**
+     * DIO V1, E1 (DD-2): the message is a reach-out ask ("call me", "are you there?", "kahan ho"; [ReachOutLexicon] v1).
+     * A signal only: the Attention Policy decides whether it may reach the user (KNOWN sender, mode, once per instance).
+     */
+    val reachOutAsk: Boolean = false,
 ) {
     val hasMoney: Boolean get() = amount != null
     val amountValue: Double? get() = amount?.replace(",", "")?.toDoubleOrNull()
@@ -64,7 +69,8 @@ data class TextSignals(
         // Includes Hinglish: "paise kat gaye" (debited), "refund aa gaya" (credited).
         private val DEBIT = Regex("""\b(debited|spent|withdrawn|deducted|paid|sent to|purchase of|txn of|transaction of|kat (gaye|gaya|gya|gye|gayi|gyi)|kaat liya)\b""", opts)
         private val CREDIT = Regex("""\b(credited|received|refund(ed)?|deposited|(paise|paisa|payment|refund|salary|amount) aa (gaye|gaya|gya|gye|gayi|gyi))\b""", opts)
-        private val DUE = Regex("""\b(due|overdue|pay by|last date|bill (is )?(generated|ready)|emi|minimum amount|outstanding)\b""", opts)
+        // DIO V1 lexicon v1 (owner, 2026-10-08): "renewal", "renew by", "expires on" are obligations, not promotions.
+        private val DUE = Regex("""\b(due|overdue|pay by|last date|bill (is )?(generated|ready)|emi|minimum amount|outstanding|renewal|renew by|expires on)\b""", opts)
         private val DEADLINE = Regex("""\b(today|tonight|tomorrow|eod|end of day|within \d+ ?(hours?|hrs?|mins?|minutes?)|expir(es|ing|y)|ends? (soon|today|tonight)|by \d{1,2}(:\d{2})? ?(am|pm)?|in \d+ ?(mins?|minutes|hours?))\b""", opts)
         private val URGENT = Regex("""\b(urgent|asap|immediately|action required|important|critical|final (notice|reminder)|declined|failed|fail ho (gaya|gayi|gya|gyi)|blocked|overdrawn|insufficient)\b""", opts)
         private val SECURITY = Regex("""\b(suspicious|unauthori[sz]ed (transaction|access|login|activity)|fraudulent|fraud (alert|detected|warning)|new (device|login|sign[- ]?in)|sign[- ]?in attempt|login attempt|password (changed|reset)|security alert|account (locked|compromised))\b""", opts)
@@ -164,6 +170,8 @@ data class TextSignals(
                 disputePrompt = DISPUTE.containsMatchIn(all),
                 occasion = OCCASION.containsMatchIn(all),
                 rideStage = rideStage(all),
+                // The message body decides; for chats the title is just a name.
+                reachOutAsk = ReachOutLexicon.isReachOut(text),
             )
             val actionable = base.urgent || base.securityAlert || base.isOtp || base.scheduleChange || base.hasMoney ||
                 base.isBillOrDue || base.workAction

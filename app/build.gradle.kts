@@ -13,8 +13,8 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 87
-        versionName = "0.51.1"
+        versionCode = 88
+        versionName = "0.52.0"
         // On-device storage tests start a bare Application, never the app's own storage (see StorageTestRunner).
         testInstrumentationRunner = "com.riyo.app.StorageTestRunner"
     }

@@ -35,6 +35,8 @@ data class ScoringContext(
     val templateEngaged: Boolean = false,
     /** The sender is a saved contact; null = unknown (contacts setting off, or no sender). */
     val senderIsContact: Boolean? = null,
+    /** DIO V1 (E4): the user's local profile name, for "@<name>" mentions in groups; null or blank = no name match. */
+    val profileName: String? = null,
 )
 
 /** One notification, fully understood, ready to be ranked. */
@@ -169,6 +171,11 @@ class RuleBasedPriorityEngine(
             }
             else -> Unit   // NORMAL (or none): Riyo's own reading stands
         }
+        // DIO V1: the user's "Not a person" correction (sender scope) is recorded as a code and read by Senders.kind.
+        // It never moves the score.
+        if (input.context.rules.any { it.action == RuleAction.NOT_A_PERSON && it.scope == RuleScope.SENDER && it.matches(n.packageName, n.sender, input.space, input.spaceId, n.conversation?.name) }) {
+            codes += Reason.NOT_A_PERSON
+        }
 
         // Safety floor: learning, modes, app mutes and Space mutes must never bury a possible fraud,
         // a failed payment or an account-security alert. Only muting that exact sender can.
@@ -230,9 +237,12 @@ class RuleBasedPriorityEngine(
 
         // ------------------------------------------------------------ factors
 
+        /** Points for urgent wording; `RelayPolicy.urgencyWasDecisive` (DIO V1, U-a) reads the same constant. */
+        const val URGENT_POINTS = 15
+
         val Safety = ScoringFactor { i, s ->
             if (i.signals.securityAlert) s.add(40, "Possible security or account alert", Reason.SECURITY_ALERT)
-            if (i.signals.urgent && !i.signals.isPromotional) s.add(15, "Urgent wording", Reason.URGENT_WORDING)
+            if (i.signals.urgent && !i.signals.isPromotional) s.add(URGENT_POINTS, "Urgent wording", Reason.URGENT_WORDING)
         }
 
         val Financial = ScoringFactor { i, s ->
@@ -310,6 +320,11 @@ class RuleBasedPriorityEngine(
             // Recorded for the explanation only (no points): the rule step reads the signals.
             if (i.signals.smallTalk) s.codes += Reason.SMALL_TALK
             if (i.signals.routineInfo) s.codes += Reason.ROUTINE_INFO
+            // DIO V1 (DD-2): E1 reach-out ask in a direct chat, E4 mention in a group. Signals only, no points: whether they
+            // may reach the user is decided by the planner and the relay (KNOWN sender, mode, once per instance).
+            val conv = i.notification.conversation
+            if (conv != null && !conv.isGroup && i.signals.reachOutAsk) s.codes += Reason.REACH_OUT_ASK
+            if (conv != null && conv.isGroup && Mentions.matches(i.notification.text, i.context.profileName)) s.codes += Reason.MENTIONED_YOU
         }
 
         val Noise = ScoringFactor { i, s ->
@@ -372,8 +387,10 @@ class RuleBasedPriorityEngine(
 
         /** Optional (contacts setting on): a direct message from a saved contact matters a little more. */
         val Contacts = ScoringFactor { i, s ->
-            if (i.context.senderIsContact == true && i.notification.conversation?.isGroup != true) {
-                s.add(8, "From a saved contact", Reason.KNOWN_CONTACT)
+            if (i.context.senderIsContact == true) {
+                if (i.notification.conversation?.isGroup != true) s.add(8, "From a saved contact", Reason.KNOWN_CONTACT)
+                // DIO V1 (DD-3): in a group, the member who wrote is a saved contact. Recorded for KNOWN, no points.
+                else s.codes += Reason.KNOWN_CONTACT
             }
         }
 

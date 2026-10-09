@@ -135,6 +135,7 @@ private fun personalLine(rule: Rule): String {
         RuleAction.PRIORITIZE -> "Priority"
         RuleAction.QUIET -> "Quiet"
         RuleAction.MUTE -> "Ignore"
+        RuleAction.NOT_A_PERSON -> "Not a person"
         else -> "Normal"
     }
     return "$kind · $treatment"

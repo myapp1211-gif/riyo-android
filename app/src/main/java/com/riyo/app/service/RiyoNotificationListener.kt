@@ -405,7 +405,14 @@ class RiyoNotificationListener : NotificationListenerService() {
             last?.text?.toString()?.takeIf { it.isNotBlank() }?.let { text = it }
             if (isGroup) style.conversationTitle?.toString()?.let { title = it }
         }
+        // DIO V1 P6: a listed pseudo-person (WhatsApp "Mentioned you") with a "<name>: " prefix stands for that member.
+        PseudoSenders.resolve(sbn.packageName, sender, text).let { sender = it.sender; text = it.text }
         if (sender == null && n.category == Notification.CATEGORY_MESSAGE && title.isNotBlank()) sender = title
+        // DIO V1, E3 (owner, 2026-10-08): a call notification whose title is the person ("Dad · Missed voice call") joins that
+        // person's thread in the same app. Notification evidence only: no call log, no new permission. When the title is the
+        // call wording itself ("Missed voice call"), nothing is a sender and the row stays on its own.
+        if (sender == null && (n.category == Notification.CATEGORY_CALL || n.category == "missed_call") &&
+            title.isNotBlank() && !com.riyo.app.domain.engine.RelayPolicy.isCallWording(title)) sender = title
         if (title.isBlank() && text.isBlank()) return null
 
         val appInfo: ApplicationInfo? = runCatching { packageManager.getApplicationInfo(sbn.packageName, 0) }.getOrNull()
@@ -497,5 +504,32 @@ internal class CatchUpTidy(private val repository: com.riyo.app.data.repository.
         val w = window
         if (w != null && !changed && w.covers(id, Long.MAX_VALUE)) return w
         return repository.tidyWindow(oldestPostedAt).also { window = it; loads++; rows = it.rows.size }
+    }
+}
+
+/**
+ * DIO V1 P6 (owner OWNER-DIO-CASE4-FIX, OWNER-P6-AUTH, 2026-10-09; device Case 4). Some chat apps post a group mention with a
+ * pseudo-person as the MessagingStyle sender and the real member as a "<name>: " prefix of the message text. Only when the
+ * person name is on the closed list for that app AND the text starts with "<name>: ", the member becomes the sender and
+ * the prefix is removed from the stored text. Nothing else is inferred; identity (KNOWN) is still decided later from this
+ * sender by the contact lookup and the user's rules. Additions to [LABELS] only with device evidence (app, locale, date).
+ */
+internal object PseudoSenders {
+    /** Closed list, per app. "\uD83D\uDCE3 Mentioned you": WhatsApp Business, Android 16, en-IN, observed 2026-10-09. */
+    val LABELS: Map<String, Set<String>> = mapOf(
+        "com.whatsapp" to setOf("\uD83D\uDCE3 Mentioned you"),
+        "com.whatsapp.w4b" to setOf("\uD83D\uDCE3 Mentioned you"),
+    )
+    /** "<name>: <message>": a name without a colon or line break, one colon, one space, a non-empty message. */
+    private val PREFIX = Regex("^([^:\n]+): (.+)$", RegexOption.DOT_MATCHES_ALL)
+
+    data class Resolved(val sender: String?, val text: String)
+
+    fun resolve(packageName: String, sender: String?, text: String): Resolved {
+        if (sender == null || sender !in LABELS[packageName].orEmpty()) return Resolved(sender, text)
+        val m = PREFIX.matchEntire(text) ?: return Resolved(sender, text)
+        val name = m.groupValues[1]
+        if (name.isBlank() || name != name.trim()) return Resolved(sender, text)
+        return Resolved(name, m.groupValues[2])
     }
 }

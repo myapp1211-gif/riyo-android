@@ -24,11 +24,14 @@ object AskDetector {
     private val opts = setOf(RegexOption.IGNORE_CASE)
     private val EN = Regex(
         """\b((can|could|would|will) (you|u)\b|please (send|share|review|check|call|confirm|reply|update|approve|sign|pay|look|tell|forward|let me know)|""" +
-            """(send|share|forward) (me|it|the)\b|call me\b|let me know|get back to me|when can (you|u)|are (you|u) (free|coming|available|around)|need (you|u) to|pls (send|call|check))""",
+            """(send|share|forward) (me|it|the)\b|call me\b|let me know|get back to me|when can (you|u)|are (you|u) (free|coming|available|around)|need (you|u) to|pls (send|call|check)|""" +
+            // DIO V1 lexicon v1 (owner, 2026-10-08): the reach-out phrases are asks too, so ReachOutLexicon stays a strict subset.
+            """are (you|u) there\b|where are (you|u)\b|pick up\b|call back\b)""",
         opts,
     )
     private val HI = Regex(
-        """\b(bhej (do|dena|dijiye)|bhejo|call kar(o|na|dena)?|bata (do|dena|dijiye)|batao|check kar (lo|lena|na|do)|dekh (lo|lena)|reply kar(o|na)|kar (dena|do|dijiye)|bol (do|dena)|yaad dila)\b""",
+        """\b(bhej (do|dena|dijiye)|bhejo|call kar(o|na|dena|lo)?|bata (do|dena|dijiye)|batao|check kar (lo|lena|na|do)|dekh (lo|lena)|reply kar(o|na)|kar (dena|do|dijiye)|bol (do|dena)|yaad dila|""" +
+            """kahan ho|phone utha(o|na)?)\b""",
         opts,
     )
     private val YOU_QUESTION = Regex("""\b(you|u|tum|aap|tu)\b""", opts)
@@ -37,6 +40,34 @@ object AskDetector {
         val t = text.trim()
         if (t.isEmpty()) return false
         return EN.containsMatchIn(t) || HI.containsMatchIn(t) || (t.endsWith("?") && YOU_QUESTION.containsMatchIn(t))
+    }
+}
+
+/**
+ * DIO V1, E1 (owner decision DD-2, 2026-10-08): a REACH-OUT ASK is the narrow kind of ask that says "get in touch with
+ * me now": "call me", "please call", "are you there?", "where are you?", "pick up", "call back", "call karo", "kahan ho",
+ * "phone utha". It is a strict subset of [AskDetector.isAsk] (pinned by test), deterministic, versioned and
+ * human-readable. No model, no fuzzy matching. "jaldi" is urgency ([TextSignals.urgent]), never a reach-out by itself.
+ *
+ * Detection is a signal only. Whether it may reach the user is decided later by the Attention Policy: KNOWN sender
+ * (DD-3), the current mode, the planner and the relay, once per attention instance.
+ */
+object ReachOutLexicon {
+    /** Bump when the word lists change; tests pin the version with the lists. */
+    const val VERSION = 1
+
+    private val opts = setOf(RegexOption.IGNORE_CASE)
+    /** "Pick up" counts only as the whole request ("pick up", "pick up the phone"), not "pick up the groceries". */
+    val EN = Regex(
+        """\b(call me\b|please call\b|pls call\b|call back\b|are (you|u) there\b|where are (you|u)\b|pick up( (the|your|ur) (phone|call))?[\s.!?]*$)""",
+        opts,
+    )
+    val HI = Regex("""\b(call kar(o|na|dena|lo)?\b|kahan ho\b|phone utha(o|na)?\b)""", opts)
+
+    fun isReachOut(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        return EN.containsMatchIn(t) || HI.containsMatchIn(t)
     }
 }
 

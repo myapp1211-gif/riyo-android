@@ -288,6 +288,24 @@ docs/RIO_DOMAIN_CONTRACT.md)
    Gentleness Engine input in §8; and the interpretive Tio example in §9.
    Its principles (§1–3, §5, §7, §10–11) stand.
 
+------------------------------------------------------------
+AMENDMENT v2.1 (2026-10-08, owner: DIO V1 authorization)
+------------------------------------------------------------
+
+47. RIYO CORE ATTENTION POLICY. The attention decision (deserving now,
+   mode treatment, delivery state, budgets, escalation, safety-floor
+   treatment) is owned by Riyo Core and implemented by exactly one layer:
+   PriorityEngine + ModePolicy + RelayPolicy + AttentionPlanner
+   (docs/ATTENTION_POLICY.md). No second engine, scorer, planner,
+   delivery engine or state machine. Dio owns capture, understanding,
+   Digital Events, Event Threads, Obligations, sender/app entities and the
+   derived Communication Thread (docs/DIO_COMMUNICATION_THREAD.md). RIO,
+   Fio, Lio, Mio and Tio are not attention inputs. Contract V4 Decision 4
+   gains category (f) thread persistence and the (d) interpretations
+   recorded as DD-1..DD-4 in docs/CONTRACT_V4_OPEN_DECISIONS.md. Delivery
+   vocabulary LEAVE / REACH / HOLD / COUNT / QUIET maps onto the existing
+   mechanisms; there is no SUPPRESS.
+
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

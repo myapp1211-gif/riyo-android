@@ -5,7 +5,7 @@ import com.riyo.app.domain.engine.AppRules
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RuleAction
-import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainRules
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,7 +25,7 @@ class AppRuleTest {
 
     private val amazon = "in.amazon.mShop.android.shopping"
     private val youtube = "com.google.android.youtube"
-    private suspend fun state(pkg: String) = AppRules.stateFor(pkg, f.rules().map { it.toDomain() })
+    private suspend fun state(pkg: String) = AppRules.stateFor(pkg, f.rules().toDomainRules())
 
     @Test fun noRuleMeansRiyoDecides() = runBlocking {
         val s = state(amazon)

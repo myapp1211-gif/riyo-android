@@ -1,7 +1,8 @@
 package com.riyo.app.data
 
 import com.riyo.app.data.repository.SetupBackup
-import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainOrNull
+import com.riyo.app.data.repository.toDomainRules
 import com.riyo.app.domain.engine.AppAttention
 import com.riyo.app.domain.model.AttentionLabel
 import com.riyo.app.domain.model.ReminderKind
@@ -79,7 +80,7 @@ class PrePhase3RepositoryTest {
         val removed = f.repo.observeRuleChanges().first().first { !it.added }
         assertEquals(RuleAction.QUIET, removed.rule.action)
         f.repo.undoRuleChange(removed.id)
-        assertEquals(RuleAction.QUIET, f.rules().single().toDomain().action)
+        assertEquals(RuleAction.QUIET, f.rules().single().toDomainOrNull()!!.action)
     }
 
     @Test fun replacingARuleLogsBothSidesOnce() = runBlocking {
@@ -107,7 +108,7 @@ class PrePhase3RepositoryTest {
             assertEquals(2, fresh.repo.importSetup(backup))
             assertEquals(0, fresh.repo.importSetup(backup))                       // nothing twice
             assertEquals(listOf("Deals"), fresh.repo.observeCustomSpaces().first().map { it.name })
-            assertEquals(setOf(RuleScope.CONVERSATION, RuleScope.APP), fresh.rules().map { it.toDomain().scope }.toSet())
+            assertEquals(setOf(RuleScope.CONVERSATION, RuleScope.APP), fresh.rules().toDomainRules().map { it.scope }.toSet())
         } finally {
             fresh.close()
         }

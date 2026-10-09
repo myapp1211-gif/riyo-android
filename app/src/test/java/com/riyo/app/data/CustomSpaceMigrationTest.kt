@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.riyo.app.data.MigrationTest.Companion.count
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainRules
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CategorySource
@@ -89,7 +90,7 @@ class CustomSpaceMigrationTest {
             assertEquals(AttentionState.HANDLED, rows.getValue(3).state)
             assertEquals(AttentionState.DISMISSED, rows.getValue(4).state)
             assertEquals(ShadeReaction.DISMISSED, rows.getValue(4).reaction)
-            val rules = room.rules().getAll().map { it.toDomain() }.associateBy { it.id }
+            val rules = room.rules().getAll().toDomainRules().associateBy { it.id }
             assertEquals(Category.FINANCE, rules.getValue(1).targetSpace)
             assertEquals(RuleOrigin.LEARNED, rules.getValue(1).origin)
             assertNull(rules.getValue(1).customSpaceId)

@@ -60,8 +60,9 @@ KEEP_ON_PHONE when ANY of:
       cancelling would take it too
 already in Riyo (relayed, seen or tidied before) and the app re-posts it → QUIET: taken away again, no ping
 otherwise RELAY, as one of:
-  ALERT   the person or chat is a priority (Prioritize rule), OR the item needs attention now
-          (CRITICAL; an IMPORTANT direct message; a live event in motion), OR you were @mentioned
+  ALERT   the person or chat is a priority (Prioritize rule), OR the item is in Now
+          (CRITICAL; an IMPORTANT direct message; a live event in motion; a reach-out ask, a group
+          mention of you or a persistent thread from a KNOWN sender, DIO V1 DD-1..DD-3)
   BUNDLE  everything else that isn't noise (group chats, routine updates, other messages)
   QUIET   noise and promotions: no Riyo notification at all; they wait in Riyo (held quietly) and in
           the evening summary
@@ -153,7 +154,7 @@ Exceptions:
   - If you open a person or chat quickly almost every time (relevance ≥ 0.72 with enough evidence, last 14 days), or act on them repeatedly (✓ or 👍 at least 3 times), Riyo **offers** "Always let them through?" (`Noticing` / `PriorityLearning`, asked once). See `RIYO_ALGORITHM.md` §15.
   - If you rarely open an app (≥ 6 in 14 days, relevance ≤ 0.22), Riyo offers "Hold them quietly?" (Quiet rule; real events still come through).
   - It **never** changes priorities by itself.
-- **Groups are BUNDLE by default.** A group ALERTs only if prioritised, or if you were @mentioned.
+- **Groups are BUNDLE by default.** A group ALERTs only if prioritised, or if a KNOWN participant mentioned you ("mentioned you", "@you", or @ + your full profile name) and the current mode surfaces the group (DIO V1 DD-2, DD-3). Until 2026-10-08 this document claimed a plain @mention alert; the code had no such branch, and the drift is corrected here.
 
 ## 9. Worst cases and what happens
 

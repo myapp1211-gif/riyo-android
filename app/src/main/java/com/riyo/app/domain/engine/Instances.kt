@@ -44,8 +44,11 @@ object Instances {
     fun ended(prev: RiyoNotification, now: Long): Boolean =
         AttentionLifecycle.endReason(prev, now) != null || AttentionLifecycle.disposition(prev) != SourceDisposition.NONE
 
-    /** Rule 2: (a)–(d). (e) never starts an instance (OD-1): see [Obligations]. */
-    fun meaningful(prev: RiyoNotification, next: RiyoNotification): Boolean {
+    /**
+     * Rule 2: (a)–(d), and (f). (e) never starts an instance (OD-1): see [Obligations].
+     * @param persistent DIO V1 (DD-1): storing [next] makes its Communication Thread PERSISTENT (category (f)).
+     */
+    fun meaningful(prev: RiyoNotification, next: RiyoNotification, persistent: Boolean = false): Boolean {
         val ps = EventThreads.stageOf(prev); val ns = EventThreads.stageOf(next)
         if (ns != null && ns != ps) {
             if (ns.phase in TIME_CRITICAL) return true                                                     // (a)
@@ -56,19 +59,27 @@ object Instances {
         // (d) a new, distinct ask: the chat was not already asking. A repeated or reworded ask ("call me… please call me")
         // is the same request and updates in place.
         if (next.conversation != null && AskDetector.isAsk(next.text) && !AskDetector.isAsk(prev.text)) return true
+        // (d) DIO V1 DD-2 (owner, 2026-10-08): a reach-out ask ("call me", "are you there?") is a distinct kind of ask, even
+        // after an ordinary one ("can you send the file"). A repeated or reworded reach-out stays in place.
+        if (next.conversation != null && ReachOutLexicon.isReachOut(next.text) && !ReachOutLexicon.isReachOut(prev.text)) return true
+        // (d) DD-2: a group message that mentions the user is a distinct ask addressed to the user.
+        if (next.conversation?.isGroup == true && Reason.MENTIONED_YOU in next.reasonCodes && Reason.MENTIONED_YOU !in prev.reasonCodes) return true
         // (e) OD-1 (approved 2026-10-04): an amount or deadline change, or one appearing for the first time, is never
         // meaningful by itself; it updates in place, and the due date drives attention through [Obligations].
+        // (f) DD-1: the thread became PERSISTENT with this message (N = 3 distinct messages within W = 15 min, KNOWN HUMAN,
+        // direct chat, no disposition). Never (d): persistence is its own category.
+        if (persistent) return true
         return false
     }
 
     /** What [next] does to the thread whose latest earlier signal is [prev] (null = none). */
-    fun decide(prev: RiyoNotification?, next: RiyoNotification, now: Long): Transition = when {
+    fun decide(prev: RiyoNotification?, next: RiyoNotification, now: Long, persistent: Boolean = false): Transition = when {
         isPromotional(next) -> Transition.NONE
         settles(next) -> Transition.SETTLES
         prev == null -> Transition.NEW
         AttentionLifecycle.isOtp(next) && AttentionLifecycle.isOtp(prev) -> Transition.MEANINGFUL          // a newer code supersedes
         ended(prev, now) -> Transition.NEW
-        meaningful(prev, next) -> Transition.MEANINGFUL
+        meaningful(prev, next, persistent) -> Transition.MEANINGFUL
         else -> Transition.IN_PLACE
     }
 

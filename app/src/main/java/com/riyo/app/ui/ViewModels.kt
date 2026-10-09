@@ -169,7 +169,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             greeting = greeting(),
             userName = prefs.userName,
             snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders,
-                billLinks = { raw -> prefs.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }),
+                billLinks = { raw -> prefs.billLinks[com.riyo.app.data.local.IdHash.of(raw)] },
+                // DIO V1 (DD-3): KNOWN = saved contact (recognition on) or an explicit rule; computed, never stored.
+                known = { n -> com.riyo.app.domain.engine.Known.of(n, rules) }),
             processingEnabled = prefs.processingEnabled,
             captureLocked = prefs.captureLocked,
             now = now,
@@ -748,6 +750,8 @@ data class RuleState(
     val appMuted: Boolean = false,
     val senderPrioritized: Boolean = false,
     val senderMuted: Boolean = false,
+    /** DIO V1: the user marked this sender "not a person" (a business or service). */
+    val senderNotAPerson: Boolean = false,
     val typeIgnored: Boolean = false,
     val conversationPrioritized: Boolean = false,
     val conversationMuted: Boolean = false,
@@ -777,6 +781,9 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
                 it.packageName == n.packageName && it.sender.equals(n.sender, true)
             },
             senderMuted = n.sender != null && has(RuleScope.SENDER, RuleAction.MUTE) {
+                it.packageName == n.packageName && it.sender.equals(n.sender, true)
+            },
+            senderNotAPerson = n.sender != null && has(RuleScope.SENDER, RuleAction.NOT_A_PERSON) {
                 it.packageName == n.packageName && it.sender.equals(n.sender, true)
             },
             typeIgnored = has(RuleScope.APP_CATEGORY, RuleAction.MUTE) {
@@ -892,6 +899,12 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     fun toggleSender(action: RuleAction) = viewModelScope.launch {
         val n = notification.value ?: return@launch
         val sender = n.sender ?: return@launch
+        // DIO V1: "Not a person" is orthogonal to attention rules; it is added or removed on its own (undo in Rules as usual).
+        if (action == RuleAction.NOT_A_PERSON) {
+            if (rules.value.senderNotAPerson) c.repository.removeRulesFor(RuleScope.SENDER, RuleAction.NOT_A_PERSON, n.packageName, sender)
+            else c.repository.addRule(RuleScope.SENDER, action, label = "$sender (${n.appName})", packageName = n.packageName, sender = sender)
+            return@launch
+        }
         val active = if (action == RuleAction.MUTE) rules.value.senderMuted else rules.value.senderPrioritized
         if (active) c.repository.clearRulesFor(RuleScope.SENDER, packageName = n.packageName, sender = sender)
         else c.repository.addRule(RuleScope.SENDER, action, label = "$sender (${n.appName})", packageName = n.packageName, sender = sender)

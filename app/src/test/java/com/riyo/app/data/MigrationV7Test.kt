@@ -7,6 +7,7 @@ import com.riyo.app.data.MigrationTest.Companion.count
 import com.riyo.app.data.ModeMigrationTest.Companion.deals
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.repository.toDomain
+import com.riyo.app.data.repository.toDomainRules
 import com.riyo.app.domain.model.AttentionMode
 import com.riyo.app.domain.model.AttentionState
 import kotlinx.coroutines.flow.first
@@ -69,7 +70,7 @@ class MigrationV7Test {
             assertEquals(AttentionMode.WORK, rows.getValue(4).modeAtArrival)
             assertEquals(AttentionState.HANDLED, rows.getValue(5).state)
             rows.values.forEach { assertNull(it.expectedLabel) }
-            assertEquals("Sales Team", room.rules().getAll().map { it.toDomain() }.single { it.id == 3L }.conversation)
+            assertEquals("Sales Team", room.rules().getAll().toDomainRules().single { it.id == 3L }.conversation)
             assertEquals(1, room.behavior().get("com.whatsapp", "conv:Sales Team")?.suggestion)
             assertTrue(room.reminders().observeActive().first().isEmpty())
         } finally {

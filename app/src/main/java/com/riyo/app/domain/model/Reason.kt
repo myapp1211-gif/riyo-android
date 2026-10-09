@@ -63,7 +63,20 @@ enum class Reason {
     /** The same kind of notification keeps repeating and you never act on it. */
     REPEATED_TEMPLATE,
     /** The sender is a saved contact (only with the optional contacts setting). */
-    KNOWN_CONTACT;
+    KNOWN_CONTACT,
+
+    // DIO V1 (owner, 2026-10-08; docs/CONTRACT_V4_OPEN_DECISIONS.md DD-1..DD-3). Signals, never points.
+    /** The user's "Not a person" correction applies to this sender: a business or service, not someone waiting. */
+    NOT_A_PERSON,
+    /** E1: a reach-out ask ("call me", "are you there?", "kahan ho"…; ReachOutLexicon) in a direct chat. */
+    REACH_OUT_ASK,
+    /** E4: a group message mentioned the user ("mentioned you", "@you", "@" + full profile name). */
+    MENTIONED_YOU,
+    /**
+     * E2: the thread became PERSISTENT (DD-1). Reserved for explanations built at read time from the derived
+     * Communication Thread; never stored on a row.
+     */
+    THREAD_PERSISTENT;
 
     companion object {
         fun parse(stored: String?): Set<Reason> =

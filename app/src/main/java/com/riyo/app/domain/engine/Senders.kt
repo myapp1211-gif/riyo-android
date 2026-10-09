@@ -102,17 +102,22 @@ object Senders {
 }
 
 /**
- * DIO V1, KNOWN sender (owner decision DD-3, 2026-10-08). KNOWN = the sender is a saved contact while "Recognise saved
- * contacts" is on (the stored [Reason.KNOWN_CONTACT] code), OR the sender or conversation is covered by an explicit user
- * rule (sender or conversation scope; any action but EXCLUDE, which never reaches here). History never makes a sender
- * KNOWN. With recognition off and no rule, KNOWN is undefined and reads false. Computed at decision time, never stored.
+ * DIO V1, KNOWN sender (owner decision DD-3, 2026-10-08; corrected by Stage 4 P1, OWNER-STAGE4-SCOPE, 2026-10-09).
+ * KNOWN = the sender is a saved contact while "Recognise saved contacts" is on (the stored [Reason.KNOWN_CONTACT] code),
+ * OR the sender or conversation carries an explicit PRIORITIZE rule (sender or conversation scope only; an app-wide
+ * rule is not about a sender). No other rule action establishes KNOWN: NORMAL, QUIET, MUTE, EXCLUDE, NOT_A_PERSON and
+ * MOVE_TO_SPACE never do. A saved contact stays KNOWN when muted; MUTE still silences it. History never makes a sender
+ * KNOWN. With recognition off and no PRIORITIZE rule, KNOWN reads false. Computed at decision time, never stored.
  */
 object Known {
+    /** The rule actions that establish KNOWN. */
+    val POSITIVE_ACTIONS: Set<com.riyo.app.domain.model.RuleAction> = setOf(com.riyo.app.domain.model.RuleAction.PRIORITIZE)
+
     fun of(n: RiyoNotification, rules: List<com.riyo.app.domain.model.Rule>): Boolean {
         if (Reason.KNOWN_CONTACT in n.reasonCodes) return true
         val conv = n.conversation ?: return false
         return rules.any { r ->
-            r.action != com.riyo.app.domain.model.RuleAction.EXCLUDE &&
+            r.action in POSITIVE_ACTIONS &&
                 (r.scope == com.riyo.app.domain.model.RuleScope.SENDER || r.scope == com.riyo.app.domain.model.RuleScope.CONVERSATION) &&
                 r.matches(n.packageName, n.sender, n.category, n.spaceId, conv.name)
         }

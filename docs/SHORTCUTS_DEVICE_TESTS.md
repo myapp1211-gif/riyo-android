@@ -29,11 +29,11 @@ own owner authorisation, phone slot and consent, as for B13. Record observations
 | 3 | Same, but cancel the launcher prompt | status says the phone should have shown where to place it, manual steps shown; no "placed" claim; no second prompt |
 | 4 | Launcher without pin support (or pinning disabled) | no button; manual steps |
 | 5 | Home screen layout locked (seen on the Motorola) | the launcher may refuse placement; manual steps mention unlocking the layout |
-| 6 | Android 13+: tap "Add to Quick Settings", accept | status "Android confirmed the tile was added"; no button |
+| 6 | Android 13+: tap "Add to Quick Settings", accept | status "Android last reported the tile as added. Riyo can’t see Quick Settings itself, so it goes by what Android tells it."; no button |
 | 7 | Same, tile already in the panel | ALREADY_ADDED → confirmed; no button |
-| 8 | Same, refuse | "You chose not to add it", manual steps, "Ask Android again" link only; Riyo never re-prompts by itself |
-| 9 | Refuse several times, then "Ask Android again" | Android may silently stop showing the prompt; result arrives as not-added; manual steps stay |
-| 10 | Remove the tile in the Quick Settings editor | `onTileRemoved` → status "Android reported that the tile was removed", button back |
+| 8 | Same, refuse | "You chose not to add it", manual steps, "Ask again" link only; Riyo never re-prompts by itself |
+| 9 | Refuse several times, then "Ask again" | Android may silently stop showing the prompt; result arrives as not-added; manual steps stay |
+| 10 | Remove the tile in the Quick Settings editor | `onTileRemoved` → status "Android last reported the tile as removed.", button back |
 | 11 | Android 8–12 device or emulator | no tile button; manual steps |
 | 12 | Tap the tile **in the editor** | no mode change (expected); tap from the normal panel moves to the next mode |
 | 13 | Work profile present (as on the Motorola, user 10) | widget or tile added inside the work profile does not count for Riyo in the personal profile: status stays not placed / unknown |

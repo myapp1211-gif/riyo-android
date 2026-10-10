@@ -12,7 +12,10 @@ enum class TileKnown {
     CONFIRMED,
     /** Android reported the tile was removed (onTileRemoved). */
     REMOVED,
-    /** The user said no to Android's add prompt. Riyo never asks again on its own. */
+    /**
+     * Android reported "not added": the user refused its prompt, or Android stopped showing the prompt after repeated
+     * refusals (the tile may even be present). Never shown as the user's choice. Riyo never asks again on its own.
+     */
     DECLINED;
 
     companion object {

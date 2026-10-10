@@ -1,5 +1,6 @@
 package com.riyo.app.ui
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -66,11 +67,44 @@ class ShortcutsCardTest {
 
     @Test fun afterRefusalManualStepsShowAndOnlyAnExplicitTapAsksAgain() {
         show(known = TileKnown.DECLINED)
+        compose.onNodeWithText("Android hasn’t confirmed that the tile was added. You can add it yourself using the steps below.").assertExists()
+        compose.onAllNodesWithText("You chose", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Add to Quick Settings").assertCountEquals(0)
         compose.onNodeWithText("drag Riyo’s", substring = true).assertExists()
         assertEquals(0, tileAsks)
         compose.onNodeWithText("Ask again").performClick()
         assertEquals(1, tileAsks)
+    }
+
+    // Android can report "not added" after silently suppressing its prompt, even with the tile present: no tile state may
+    // claim the user decided anything, and the not-added state keeps its manual steps and "Ask again".
+    @Test fun noTileStateClaimsAUserDecision() {
+        val known = mutableStateOf(TileKnown.UNKNOWN)
+        val outcome = mutableStateOf<TileRequestOutcome?>(null)
+        compose.setContent {
+            RiyoTheme {
+                ShortcutsCard(
+                    widget = Shortcuts.widgetView(0, true, false),
+                    tile = Shortcuts.tileView(34, known.value, outcome.value),
+                    onAddWidget = {}, onAddTile = {},
+                )
+            }
+        }
+        val states = TileKnown.entries.map { it to null } + listOf(TileKnown.UNKNOWN to TileRequestOutcome.ERROR)
+        states.forEach { (k, o) ->
+            known.value = k
+            outcome.value = o
+            compose.waitForIdle()
+            listOf("You chose", "you refused", "You declined", "you said no", "your choice").forEach { claim ->
+                compose.onAllNodesWithText(claim, substring = true, ignoreCase = true).assertCountEquals(0)
+            }
+        }
+        known.value = TileKnown.DECLINED
+        outcome.value = null
+        compose.waitForIdle()
+        compose.onNodeWithText("Android hasn’t confirmed that the tile was added. You can add it yourself using the steps below.").assertExists()
+        compose.onNodeWithText("drag Riyo’s", substring = true).assertExists()
+        compose.onNodeWithText("Ask again").assertExists()
     }
 
     @Test fun beforeAndroid13TheTileHasManualStepsOnly() {

@@ -100,7 +100,7 @@ fun ShortcutsCard(widget: WidgetView, tile: TileView, onAddWidget: () -> Unit, o
                 TileStatus.CONFIRMED -> "Android last reported the tile as added. Riyo can’t see Quick Settings itself, " +
                     "so it goes by what Android tells it."
                 TileStatus.REMOVED -> "Android last reported the tile as removed."
-                TileStatus.DECLINED -> "You chose not to add it. You can still add it yourself."
+                TileStatus.DECLINED -> "Android hasn’t confirmed that the tile was added. You can add it yourself using the steps below."
                 TileStatus.ERROR -> "Android couldn't show its prompt just now. You can add it yourself."
                 TileStatus.UNKNOWN -> "Riyo can’t see Quick Settings, so it doesn’t know whether the tile is there."
             },

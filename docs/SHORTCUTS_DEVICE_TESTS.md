@@ -31,7 +31,7 @@ own owner authorisation, phone slot and consent, as for B13. Record observations
 | 5 | Home screen layout locked (seen on the Motorola) | the launcher may refuse placement; manual steps mention unlocking the layout |
 | 6 | Android 13+: tap "Add to Quick Settings", accept | status "Android last reported the tile as added. Riyo can’t see Quick Settings itself, so it goes by what Android tells it."; no button |
 | 7 | Same, tile already in the panel | ALREADY_ADDED → confirmed; no button |
-| 8 | Same, refuse | "You chose not to add it", manual steps, "Ask again" link only; Riyo never re-prompts by itself |
+| 8 | Same, refuse | "Android hasn’t confirmed that the tile was added. You can add it yourself using the steps below.", manual steps, "Ask again" link only; Riyo never re-prompts by itself |
 | 9 | Refuse several times, then "Ask again" | Android may silently stop showing the prompt; result arrives as not-added; manual steps stay |
 | 10 | Remove the tile in the Quick Settings editor | `onTileRemoved` → status "Android last reported the tile as removed.", button back |
 | 11 | Android 8–12 device or emulator | no tile button; manual steps |

@@ -169,3 +169,21 @@ Home by swipes, one tap to expand the NOW group's "+ 1 more" (as on the 10:13 re
 Reading: the first branch of the trace (gone after ~15:55 today) is NOT OBSERVED. The observation is consistent with the
 second branch (latest card row ~8 Oct 00:0x, leaving NOW after ~00:0x on 10 Oct); the Sat 10 Oct 10:00 read decides it.
 Evidence: DIO Phase scratchpad `dio-v1-device/69-od1-t2-home-164724.txt` (+ .png), `70-od1-t2-now-expanded.txt` (+ .png).
+
+### 7.3 Read 10 Oct 10:13–10:14 IST (DIO Phase, read-only; slot per FABLE-SLOT-PLAN-10-09)
+
+adb showed exactly one device; installed build 0.51.1 / 87 (unchanged). Home read by swipes plus one tap to expand the NOW
+group's "+ 2 more" (as on 9 Oct); no row opened, no setting, rule or row changed. Phone released 10:14:37.
+
+- **§5 check (AutoPay in NOW on its due day): OBSERVED.** NOW card "Messages · Scheduled auto-debit · Critical", first in
+  NOW; headline "2 things need you · Now 5, next 62, later 4". The 9 Oct grouped "Amazon · … you said it's the same bill"
+  row is not shown separately today; INFERRED that the PD-4 group now shows under the Messages row (card not opened).
+- **Card bill: still in NOW.** "PhonePe · Card payment · Overdue" in the YOU group ("10 waiting on you · Longest 47h 58m")
+  next to "WhatsApp Business · Bill · Overdue". Both exit times predicted by Phase 2's trace (FABLE-OD1-T2-TRACE: after
+  ~15:55 on 9 Oct, or after ~00:0x on 10 Oct) have passed with the card still in NOW; the lifecycle question stays open
+  (Phase 2, off-phone).
+- New since 9 Oct: NEXT shows "PhonePe · Scheduled auto-debit · 6:42 am" (a PhonePe auto-debit notification this
+  morning; not opened; any relation to the card bill is unverified).
+
+Evidence: DIO Phase scratchpad `dio-v1-device/71-od1-10oct-home-101329.txt` (+ .png), `72-od1-10oct-now-expanded.txt`
+(+ .png). Next read: 11 Oct 10:00–10:20.

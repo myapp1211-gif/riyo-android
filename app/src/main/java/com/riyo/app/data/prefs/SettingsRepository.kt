@@ -197,6 +197,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val modeSettings = stringSetPreferencesKey("attention_mode_spaces")
         val useContacts = booleanPreferencesKey("use_contacts")
         val profilePromptDone = booleanPreferencesKey("profile_prompt_done")
+        val ingestFailedDay = stringPreferencesKey("ingest_failed_day")
+        val ingestFailedCount = intPreferencesKey("ingest_failed_count")
         val behaviourEnabled = booleanPreferencesKey("behaviour_enabled")
         val behaviourPerApp = booleanPreferencesKey("behaviour_per_app")
         val behaviourHistory = booleanPreferencesKey("behaviour_history")
@@ -372,6 +374,22 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     suspend fun setUseContacts(enabled: Boolean) = write { it[Keys.useContacts] = enabled }
     suspend fun setProfilePromptDone() = write { it[Keys.profilePromptDone] = true }
+
+    /**
+     * Notification completeness (F2): one failed attempt to save a notification today. Kept here, outside the encrypted
+     * database, because a save usually fails when that database does. Only a date and a number: no content, no app,
+     * no key. It counts attempts, not notifications (the shade catch-up can try the same one again). A new day starts at 0.
+     */
+    suspend fun recordIngestFailure(today: java.time.LocalDate = java.time.LocalDate.now()) = write { p ->
+        val day = today.toString()
+        val before = if (p[Keys.ingestFailedDay] == day) p[Keys.ingestFailedCount] ?: 0 else 0
+        p[Keys.ingestFailedDay] = day
+        p[Keys.ingestFailedCount] = before + 1
+    }
+
+    /** Failed save attempts on [today] (0 on another day or when nothing failed). */
+    fun observeFailedSaveAttempts(today: () -> java.time.LocalDate = { java.time.LocalDate.now() }): Flow<Int> =
+        store.data.map { p -> if (p[Keys.ingestFailedDay] == today().toString()) p[Keys.ingestFailedCount] ?: 0 else 0 }
     suspend fun setDigest(enabled: Boolean, hours: List<Int>) = write { it[Keys.digestEnabled] = enabled; it[Keys.digestHours] = hours.joinToString(",") }
     suspend fun setFlowGuard(on: Boolean) = write { it[Keys.flowGuard] = on }
     /** Rounded to 0.1° (about 10 km): enough for sunrise, never a trail. Null clears it. */

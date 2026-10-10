@@ -33,6 +33,7 @@ fun DiagnosticsScreen(nav: Nav) {
     val people by vm.people.collectAsStateWithLifecycle()
     val lio by vm.lio.collectAsStateWithLifecycle()
     val ev by vm.evidence.collectAsStateWithLifecycle()
+    val failedSaves by vm.failedSaveAttempts.collectAsStateWithLifecycle()
 
     RiyoScaffold(title = "Diagnostics", onBack = nav::back) {
         val report = r ?: return@RiyoScaffold
@@ -43,6 +44,7 @@ fun DiagnosticsScreen(nav: Nav) {
                 "Ignored by policy (Don't collect)" to report.ignoredByPolicy,
                 "Skipped by the listener (ongoing, summaries…)" to report.filteredAtSource,
                 "Grouped re-posts" to report.grouped,
+                "Failed save attempts today" to failedSaves,
                 "Events detected" to report.eventsDetected,
             )
         }

@@ -17,8 +17,14 @@ data class CentreGroup(val pkg: String, val appName: String, val items: List<Riy
     val latestAt: Long get() = items.maxOf { it.postedAt }
 }
 
-data class CentreView(val inRiyo: List<CentreGroup>, val today: List<RiyoNotification>) {
+/**
+ * @param today the newest [NotificationCentre.TODAY_MAX] of the last 24 hours (what the screen lists).
+ * @param todayTotal everything stored in the last 24 hours, counted before that cap, so the screen never understates it.
+ */
+data class CentreView(val inRiyo: List<CentreGroup>, val today: List<RiyoNotification>, val todayTotal: Int = today.size) {
     val inRiyoCount: Int get() = inRiyo.sumOf { it.items.size }
+    /** More arrived in the last 24 hours than the list shows. */
+    val todayCapped: Boolean get() = todayTotal > today.size
 }
 
 object NotificationCentre {
@@ -34,8 +40,9 @@ object NotificationCentre {
         val inRiyo = items.filter { waitingInRiyo(it, now) }.groupBy { it.packageName }
             .map { (pkg, list) -> CentreGroup(pkg, list.first().appName, list.sortedByDescending { it.postedAt }) }
             .sortedByDescending { it.latestAt }
-        val today = items.filter { now - it.postedAt in 0..DAY }.sortedByDescending { it.postedAt }.take(TODAY_MAX)
-        return CentreView(inRiyo, today)
+        val lastDay = items.filter { now - it.postedAt in 0..DAY }
+        val today = lastDay.sortedByDescending { it.postedAt }.take(TODAY_MAX)
+        return CentreView(inRiyo, today, todayTotal = lastDay.size)
     }
 
     /** Search everything stored: who, app, title or text (the same matching as History). */

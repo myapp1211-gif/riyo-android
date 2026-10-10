@@ -7,6 +7,7 @@ import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.ShadeReaction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,5 +44,34 @@ class NotificationCentreTest {
         assertEquals(listOf(2L), NotificationCentre.search(items, "order", now).map { it.id })
         assertEquals(listOf(3L, 1L), NotificationCentre.search(items, "whatsapp", now).map { it.id })
         assertTrue(NotificationCentre.search(items, "   ", now).isEmpty())
+    }
+
+    // F1: the count is everything stored in the last 24 hours, taken before the 60-item display cap.
+    @Test fun c3_moreThanTheCap_listsTheNewest60_andCountsThemAll() {
+        val items = (1L..75L).map { n(it, "app.$it", "App", "Who", "Text", minsAgo = it) }
+        val v = NotificationCentre.of(items, now)
+        assertEquals(NotificationCentre.TODAY_MAX, v.today.size)
+        assertEquals(75, v.todayTotal)
+        assertTrue(v.todayCapped)
+        assertEquals("the newest are the ones listed", (1L..60L).toList(), v.today.map { it.id })
+    }
+
+    @Test fun c4_underTheCap_countAndListAgree() {
+        val items = (1L..10L).map { n(it, "app.$it", "App", "Who", "Text", minsAgo = it) }
+        val v = NotificationCentre.of(items, now)
+        assertEquals(10, v.today.size)
+        assertEquals(10, v.todayTotal)
+        assertFalse(v.todayCapped)
+        val exactly = NotificationCentre.of((1L..60L).map { n(it, "app.$it", "App", "Who", "Text", minsAgo = it) }, now)
+        assertEquals(60, exactly.todayTotal)
+        assertFalse("exactly the cap is not capped", exactly.todayCapped)
+    }
+
+    @Test fun c5_olderThan24Hours_isNeitherListedNorCounted() {
+        val recent = (1L..65L).map { n(it, "app.$it", "App", "Who", "Text", minsAgo = it) }
+        val old = (100L..120L).map { n(it, "app.$it", "App", "Who", "Text", minsAgo = 25 * 60 + it) }
+        val v = NotificationCentre.of(recent + old, now)
+        assertEquals(65, v.todayTotal)
+        assertTrue(v.today.none { it.id >= 100L })
     }
 }

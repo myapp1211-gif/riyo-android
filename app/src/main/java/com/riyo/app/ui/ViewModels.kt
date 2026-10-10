@@ -475,6 +475,9 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 // ============================================================== Diagnostics (developer)
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
+    /** Completeness (F2): failed attempts to save a notification today (attempts, not notifications). */
+    val failedSaveAttempts: StateFlow<Int> = c.settings.observeFailedSaveAttempts().catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
+
     /** Lio: candidates by state and memories, counts only. */
     val lio: StateFlow<Map<String, Int>> = kotlinx.coroutines.flow.flow { emit(c.lio.counts()) }.catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
 

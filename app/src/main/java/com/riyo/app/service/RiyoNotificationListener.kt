@@ -300,7 +300,15 @@ class RiyoNotificationListener : NotificationListenerService() {
         }
 
         val result = runCatching { container.repository.ingest(raw, live) }
-            .onFailure { Log.w(TAG, "Ingest failed for ${sbn.packageName}", it) }
+            .onFailure { e ->
+                Log.w(TAG, "Ingest failed for ${sbn.packageName}", e)
+                // Completeness (F2): count the failed attempt outside the encrypted database (often what failed) and
+                // log only the error's type: no content, app or key. A cancelled catch-up is not a failure.
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    runCatching { container.settings.recordIngestFailure() }
+                    PilotLog.event("ingest_failed", e.javaClass.simpleName)
+                }
+            }
             .getOrNull() ?: return
         lap(1)
         val relayed = runCatching { relay(sbn, result.id) }.onFailure { Log.w(TAG, "Relay failed", it) }.getOrDefault(false)

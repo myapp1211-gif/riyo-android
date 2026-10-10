@@ -200,13 +200,17 @@ fun NotificationCentreScreen(nav: Nav) {
         }
 
         // TODAY: what arrived in the last 24 hours (newest first).
-        item(key = "today-label") { SrioLabel("Today", if (view.today.isNotEmpty()) "${view.today.size}" else null) }
+        item(key = "today-label") { SrioLabel("Today", if (view.today.isNotEmpty()) "${view.todayTotal}" else null) }
         val today = if (todayAll) view.today else view.today.take(5)
         if (view.today.isEmpty()) item(key = "today-none") {
             Text("Nothing has arrived in the last 24 hours.", style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp))
         } else today.forEach { n -> item(key = "t${n.id}") { CentreRow(n) { nav.notification(n.id) } } }
         if (!todayAll && view.today.size > 5) item(key = "today-more") {
             TextButton(onClick = { todayAll = true }) { Text("Show all ${view.today.size}", color = c.teal) }
+        }
+        // The cap note belongs to the full list: shown only once "Show all" is open (owner decision).
+        if (view.todayCapped && todayAll) item(key = "today-cap") {
+            TodayCapNote(total = view.todayTotal, shown = view.today.size, expanded = todayAll) { nav.to(Routes.HISTORY) }
         }
 
         // Decision 9: when Riyo couldn't see (30 min or more). The interval only, never what was missed.
@@ -268,4 +272,23 @@ private fun CentreRow(n: RiyoNotification, onOpen: () -> Unit) {
             Text(latestTime(n.postedAt), style = MaterialTheme.typography.labelSmall, color = c.textMuted)
         }
     }
+}
+
+/**
+ * Riyo Centre lists at most [com.riyo.app.domain.engine.NotificationCentre.TODAY_MAX] of the last 24 hours. When more
+ * arrived, say so and lead to History, which keeps them all. Shown only when the list is actually capped and the user
+ * has opened the full list with "Show all" ([expanded]); the true total stays in the Today count either way.
+ */
+@Composable
+internal fun TodayCapNote(total: Int, shown: Int, expanded: Boolean, onHistory: () -> Unit) {
+    if (!expanded || total <= shown) return
+    Text(
+        "Showing the newest $shown of $total from the last 24 hours. History has them all.",
+        style = MaterialTheme.typography.bodySmall,
+        color = com.riyo.app.ui.theme.RiyoTheme.colors.textMuted,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onHistory)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    )
 }

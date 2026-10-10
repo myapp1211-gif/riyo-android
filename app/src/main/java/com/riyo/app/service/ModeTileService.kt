@@ -20,6 +20,18 @@ class ModeTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val container get() = (application as RiyoApplication).container
 
+    // Android calls these only when the user adds or removes the tile (not after a reboot), so they record what Android
+    // last reported; Settings never treats them as a live view of the panel.
+    override fun onTileAdded() {
+        super.onTileAdded()
+        container.appScope.launch { container.settings.setTileKnown(com.riyo.app.domain.shortcuts.TileKnown.CONFIRMED) }
+    }
+
+    override fun onTileRemoved() {
+        super.onTileRemoved()
+        container.appScope.launch { container.settings.setTileKnown(com.riyo.app.domain.shortcuts.TileKnown.REMOVED) }
+    }
+
     override fun onStartListening() {
         super.onStartListening()
         scope.launch { render(container.settings.current().mode.mode) }

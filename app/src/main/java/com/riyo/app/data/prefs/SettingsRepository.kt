@@ -43,6 +43,8 @@ data class RiyoSettings(
     val useContacts: Boolean = false,
     /** The "tell Riyo who matters" prompt on Home was dismissed or completed. */
     val profilePromptDone: Boolean = false,
+    /** What Android last told Riyo about its Quick Settings tile (Android has no query for the panel). */
+    val tileKnown: com.riyo.app.domain.shortcuts.TileKnown = com.riyo.app.domain.shortcuts.TileKnown.UNKNOWN,
     /** Phase 3A: Behaviour measurement (Srio). Off until the user sets it up. */
     val behaviour: BehaviourSettings = BehaviourSettings(),
     /** Phase 3D: SYSTEM (follow the phone), LIGHT or DARK. */
@@ -199,6 +201,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val profilePromptDone = booleanPreferencesKey("profile_prompt_done")
         val ingestFailedDay = stringPreferencesKey("ingest_failed_day")
         val ingestFailedCount = intPreferencesKey("ingest_failed_count")
+        val qsTileState = stringPreferencesKey("qs_tile_state")
         val behaviourEnabled = booleanPreferencesKey("behaviour_enabled")
         val behaviourPerApp = booleanPreferencesKey("behaviour_per_app")
         val behaviourHistory = booleanPreferencesKey("behaviour_history")
@@ -271,6 +274,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             ),
             useContacts = p[Keys.useContacts] ?: false,
             profilePromptDone = p[Keys.profilePromptDone] ?: false,
+            tileKnown = com.riyo.app.domain.shortcuts.TileKnown.fromName(p[Keys.qsTileState]),
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             noticedDeclined = values(sealedSet(p[Keys.eDeclined])),
@@ -374,6 +378,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     suspend fun setUseContacts(enabled: Boolean) = write { it[Keys.useContacts] = enabled }
     suspend fun setProfilePromptDone() = write { it[Keys.profilePromptDone] = true }
+    suspend fun setTileKnown(known: com.riyo.app.domain.shortcuts.TileKnown) = write { it[Keys.qsTileState] = known.name }
 
     /**
      * Notification completeness (F2): one failed attempt to save a notification today. Kept here, outside the encrypted

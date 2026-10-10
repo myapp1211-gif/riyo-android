@@ -1035,6 +1035,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun replayOnboarding() = viewModelScope.launch { c.settings.setOnboardingDone(false) }
     fun setUserName(name: String) = viewModelScope.launch { c.settings.setUserName(name) }
+    /** Records the outcome of an add-tile request the user started (an error keeps what was known). */
+    fun recordTileRequest(outcome: com.riyo.app.domain.shortcuts.TileRequestOutcome) = viewModelScope.launch {
+        val known = com.riyo.app.domain.shortcuts.Shortcuts.afterRequest(c.settings.current().tileKnown, outcome)
+        c.settings.setTileKnown(known)
+    }
     fun setFlowGuard(on: Boolean) = viewModelScope.launch { c.settings.setFlowGuard(on) }
     /** Phase 4F: the calm summary, at the times inferred from the user's own unlocks. */
     fun setDigest(on: Boolean) = viewModelScope.launch {

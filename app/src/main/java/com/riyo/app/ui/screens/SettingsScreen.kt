@@ -373,10 +373,15 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                 if (!unrestricted) {
                     TextButton(onClick = { nav.to(Routes.ACCESS) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Review access") }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("Tip: add Riyo's \"Attention mode\" tile to Quick Settings to switch modes from anywhere.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+
+        item { SectionLabel("Shortcuts", Modifier.padding(start = 4.dp)) }
+        item {
+            ShortcutsSection(
+                tileKnown = s.tileKnown,
+                onTileOutcome = { vm.recordTileRequest(it) },
+            )
         }
 
         item { SectionLabel("Your setup", Modifier.padding(start = 4.dp)) }

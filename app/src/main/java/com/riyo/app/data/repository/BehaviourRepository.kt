@@ -58,6 +58,12 @@ class BehaviourRepository(
     private val dao = db.usage()
     private val lock = Mutex()
     @Volatile private var lastRun = 0L
+    /**
+     * The zone this process last cut days in. Kept in memory only: Riyo stores no time zone (it would say roughly where
+     * you are). Unknown after a restart, so the first collection of a process re-cuts the kept days; in the same zone that
+     * gives the same days, and after a change (travel, or the zone setting) no hour is counted in two days.
+     */
+    @Volatile private var cutZone: ZoneId? = null
 
     companion object {
         const val DAY_MS = 24 * 60 * 60 * 1000L
@@ -111,6 +117,9 @@ class BehaviourRepository(
         val now = clock()
         lastRun = now
         val zone = zone()
+        // The stored days may have been cut at another zone's midnights: re-cut every day whose sessions are all still
+        // kept, so no hour is counted in two days and none is lost. Older days keep only their totals.
+        val recut = cutZone != zone
         val from = settings.cursor ?: (now - BACKFILL_MS)
         val events = source.events(from, now)
         val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
@@ -136,11 +145,13 @@ class BehaviourRepository(
             val today = DailyAggregator.dayOf(now, zone)
             var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
             if (before in 2 until MEASUREMENT_VERSION) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
+            if (recut) day = minOf(day, firstFullyKeptDay(now, zone))
             while (!day.isAfter(today)) {
                 saveDay(day, zone, firstMeasured, now, build.open, settings, modes)
                 day = day.plusDays(1)
             }
         }
+        cutZone = zone
         prune(now, zone, settings.keepHistory, settings.perAppDetail)
         CollectResult.COLLECTED
     }
@@ -175,6 +186,13 @@ class BehaviourRepository(
         dao.deleteAppDays(key)
         if (s.perAppDetail) dao.upsertAppDays(d.apps.map { UsageAppDayEntity(key, it.packageName, it.foregroundMs, it.sessions) })
         saveRollup(day, zone, open, s, modes)
+    }
+
+    /** The first day (in [zone]) that starts after the oldest kept session, so re-cutting it never drops measured time. */
+    private fun firstFullyKeptDay(now: Long, zone: ZoneId): LocalDate {
+        val keptFrom = now - SESSIONS_KEPT_DAYS * DAY_MS
+        val d = DailyAggregator.dayOf(keptFrom, zone)
+        return if (DailyAggregator.dayStart(d, zone) >= keptFrom) d else d.plusDays(1)
     }
 
     /** Phase 3B: the day's behaviour, rolled up once so Srio never re-scans raw data. */

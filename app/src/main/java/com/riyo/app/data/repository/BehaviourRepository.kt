@@ -3,6 +3,7 @@ package com.riyo.app.data.repository
 import com.riyo.app.data.local.BehaviourDayEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.UsageAppDayEntity
+import com.riyo.app.data.local.UsageDao
 import com.riyo.app.data.local.UsageDayEntity
 import com.riyo.app.data.local.UsageSessionEntity
 import com.riyo.app.data.prefs.BehaviourPrefs
@@ -79,6 +80,22 @@ class BehaviourRepository(
         const val KIND_APP = "APP"
         const val KIND_UNLOCK = "UNLOCK"
         const val KIND_SCREEN = "SCREEN"
+
+        /**
+         * Contract v4 Decision 5, usage rows by time: sessions [SESSIONS_KEPT_DAYS] days; days, app-days and behaviour
+         * days [DAYS_KEPT] days ([DAYS_KEPT_WITHOUT_HISTORY] with history off); no app-days with per-app detail off.
+         * The one rule, used after every collection and by the app-wide [Retention.run], so old rows go even while
+         * measurement is off or Usage access is revoked.
+         */
+        suspend fun pruneByTime(dao: UsageDao, now: Long, zone: ZoneId, keepHistory: Boolean, perApp: Boolean) {
+            dao.deleteSessionsBefore(now - SESSIONS_KEPT_DAYS * DAY_MS)
+            val keep = if (keepHistory) DAYS_KEPT else DAYS_KEPT_WITHOUT_HISTORY
+            val oldest = DailyAggregator.dayOf(now, zone).minusDays(keep - 1).toString()
+            dao.deleteDaysBefore(oldest)
+            dao.deleteAppDaysBefore(oldest)
+            dao.deleteBehaviourDaysBefore(oldest)
+            if (!perApp) dao.deleteAllAppDays()
+        }
     }
 
     fun hasAccess(): Boolean = runCatching { source.hasAccess() }.getOrDefault(false)
@@ -201,15 +218,8 @@ class BehaviourRepository(
         dao.upsertBehaviourDay(r.toEntity(clock()))
     }
 
-    private suspend fun prune(now: Long, zone: ZoneId, keepHistory: Boolean, perApp: Boolean) {
-        dao.deleteSessionsBefore(now - SESSIONS_KEPT_DAYS * DAY_MS)
-        val keep = if (keepHistory) DAYS_KEPT else DAYS_KEPT_WITHOUT_HISTORY
-        val oldest = DailyAggregator.dayOf(now, zone).minusDays(keep - 1).toString()
-        dao.deleteDaysBefore(oldest)
-        dao.deleteAppDaysBefore(oldest)
-        dao.deleteBehaviourDaysBefore(oldest)
-        if (!perApp) dao.deleteAllAppDays()
-    }
+    private suspend fun prune(now: Long, zone: ZoneId, keepHistory: Boolean, perApp: Boolean) =
+        pruneByTime(dao, now, zone, keepHistory, perApp)
 
     /** Clear Behaviour history: every measured session, day and rollup, and where measurement had got to. */
     suspend fun clearHistory() = lock.withLock {

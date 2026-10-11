@@ -251,8 +251,11 @@ class RiyoUiTest {
 
     @Test fun permissionIsExplainedBeforeItIsRequested() {
         start(demo = false, access = false)
+        // RiyoApp shows a blank screen until settings and the profile load, and start() has nothing to wait for here
+        // (no demo data, not paused): wait, bounded, for Home as the other no-access tests do. Missing copy still fails.
+        runCatching { compose.waitUntil(10_000) { allText().contains("Notification access") } }
         val t = allText()
-        assertTrue(t.contains("Notification access"))
+        assertTrue(t.joinToString(" | "), t.contains("Notification access"))
         assertTrue(t.any { it.startsWith("Riyo needs to see incoming notifications") })
         assertTrue(t.contains("Continue"))
     }

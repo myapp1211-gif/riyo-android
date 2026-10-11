@@ -105,14 +105,15 @@ class EncryptedConversionDeviceTest {
         // A wrong key opens nothing.
         try { SqlCipherConverter.verify(db, "0".repeat(64)); fail("a wrong key must not open it") } catch (_: Exception) { }
 
-        // As the app opens it: SQLCipher + Room + every migration (16 → 17 runs here).
+        // As the app opens it: SQLCipher + Room + every migration (16 → the current version runs here).
         val room = Room.databaseBuilder(context, RiyoDatabase::class.java, NAME)
             .openHelperFactory(net.zetetic.database.sqlcipher.SupportOpenHelperFactory(pass))
             .addMigrations(*RiyoDatabase.ALL_MIGRATIONS).allowMainThreadQueries().build()
         try {
             val sql = room.openHelper.readableDatabase
             fun count(t: String) = sql.query("SELECT COUNT(*) FROM $t").use { it.moveToFirst(); it.getLong(0) }
-            assertEquals(17, sql.version)
+            // The current schema version (the last migration's end), not a hard-coded one that goes stale with each new version.
+            assertEquals(RiyoDatabase.ALL_MIGRATIONS.last().endVersion, sql.version)
             assertEquals(behavior, count("behavior")); assertEquals(days, count("source_days"))
             assertEquals(0L, count("blind_periods"))                       // a v17 table exists
         } finally { room.close() }

@@ -124,6 +124,8 @@ object DataInventory {
         table("spaces", Owner.DIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Your Spaces"),
         table("rules", Owner.DIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "Your rules; a rule can name a sender (personal)"),
         table("daily_stats", Owner.DIO, A, Sensitivity.PERSONAL_DERIVED, days(90), false),
+        table("capture_class_days", Owner.DIO, A, Sensitivity.PERSONAL_DERIVED, days(90, "pruned with daily_stats"), false,
+            "Capture S4: per-day counts by capture class; integers and the day only, no package, key, title or text"),
         table("corrections", Owner.DIO, A, Sensitivity.PERSONAL_DERIVED, days(180, "untouched"), false),
         table("behavior", Owner.DIO, A, Sensitivity.PERSONAL_DERIVED, days(180, "untouched"), false),
         table("event_ledger", Owner.DIO, A, Sensitivity.PERSONAL_DERIVED, days(90), false),
@@ -270,7 +272,7 @@ object DataInventory {
      */
     private val TIERS: Map<String, Tier> = mapOf(
         "notifications" to Tier.T4_HIGHEST, "reminders" to Tier.T3_PERSONAL_CONTENT, "rule_log" to Tier.T2_BEHAVIOURAL,
-        "spaces" to Tier.T3_PERSONAL_CONTENT, "rules" to Tier.T4_HIGHEST, "daily_stats" to Tier.T2_BEHAVIOURAL,
+        "spaces" to Tier.T3_PERSONAL_CONTENT, "rules" to Tier.T4_HIGHEST, "daily_stats" to Tier.T2_BEHAVIOURAL, "capture_class_days" to Tier.T2_BEHAVIOURAL,
         "corrections" to Tier.T4_HIGHEST, "behavior" to Tier.T4_HIGHEST, "event_ledger" to Tier.T2_BEHAVIOURAL, "source_days" to Tier.T4_HIGHEST,
         "usage_sessions" to Tier.T2_BEHAVIOURAL, "usage_days" to Tier.T2_BEHAVIOURAL, "usage_app_days" to Tier.T2_BEHAVIOURAL,
         "behaviour_days" to Tier.T2_BEHAVIOURAL, "behaviour_goals" to Tier.T3_PERSONAL_CONTENT, "behaviour_experiments" to Tier.T3_PERSONAL_CONTENT,

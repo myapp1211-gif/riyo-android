@@ -189,6 +189,30 @@ data class DailyStatsEntity(
 )
 
 /**
+ * v29, capture S4 (owner rulings OWNER-CAPTURE-RULINGS-2 (6), OWNER-CAPTURE-S1S4-ANSWERS): per-day counts of the
+ * notifications the listener did not store, by class. Numbers and the day only: no package, key, title or text. Contract
+ * V4 class B, 90 days like [DailyStatsEntity] and pruned with it. Every post is counted. By design there is no column for
+ * Riyo's own notifications (never counted), for capture pause (counts nothing) or for "Don't collect" (that stays
+ * `daily_stats.ignoredByPolicy`).
+ */
+@Entity(tableName = "capture_class_days")
+data class CaptureClassDayEntity(
+    /** yyyy-MM-dd, local time. */
+    @PrimaryKey val day: String,
+    /** An ongoing item the event extractor recognised as an order, trip, ride or delivery (counted only, never stored). */
+    @ColumnInfo(defaultValue = "0") val keepLive: Int = 0,
+    /** Any other ongoing item. */
+    @ColumnInfo(defaultValue = "0") val ongoingUnclassified: Int = 0,
+    @ColumnInfo(defaultValue = "0") val groupSummary: Int = 0,
+    @ColumnInfo(defaultValue = "0") val media: Int = 0,
+    @ColumnInfo(defaultValue = "0") val progress: Int = 0,
+    /** Foreground-service and system items. */
+    @ColumnInfo(defaultValue = "0") val serviceSystem: Int = 0,
+    /** No title and no text. */
+    @ColumnInfo(defaultValue = "0") val empty: Int = 0,
+)
+
+/**
  * v3: how often the user moved an app's (or sender's) notifications to a Space by hand.
  * After a few consistent moves Riyo *asks* whether to make it a rule; it never does so silently.
  */

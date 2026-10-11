@@ -239,6 +239,47 @@ interface StatsDao {
     suspend fun deleteAll()
 }
 
+/** v29, capture S4: per-day, per-class counts ([CaptureClassDayEntity]). One fixed query per column (no built SQL). */
+@Dao
+interface CaptureClassDao {
+    @Query("INSERT OR IGNORE INTO capture_class_days (day) VALUES (:day)")
+    suspend fun ensure(day: String)
+
+    @Query("UPDATE capture_class_days SET keepLive = keepLive + 1 WHERE day = :day")
+    suspend fun incKeepLive(day: String)
+
+    @Query("UPDATE capture_class_days SET ongoingUnclassified = ongoingUnclassified + 1 WHERE day = :day")
+    suspend fun incOngoingUnclassified(day: String)
+
+    @Query("UPDATE capture_class_days SET groupSummary = groupSummary + 1 WHERE day = :day")
+    suspend fun incGroupSummary(day: String)
+
+    @Query("UPDATE capture_class_days SET media = media + 1 WHERE day = :day")
+    suspend fun incMedia(day: String)
+
+    @Query("UPDATE capture_class_days SET progress = progress + 1 WHERE day = :day")
+    suspend fun incProgress(day: String)
+
+    @Query("UPDATE capture_class_days SET serviceSystem = serviceSystem + 1 WHERE day = :day")
+    suspend fun incServiceSystem(day: String)
+
+    @Query("UPDATE capture_class_days SET empty = empty + 1 WHERE day = :day")
+    suspend fun incEmpty(day: String)
+
+    @Query("SELECT * FROM capture_class_days WHERE day = :day")
+    suspend fun forDay(day: String): CaptureClassDayEntity?
+
+    /** Inclusive range of yyyy-MM-dd days, oldest first. */
+    @Query("SELECT * FROM capture_class_days WHERE day >= :from AND day <= :to ORDER BY day")
+    suspend fun between(from: String, to: String): List<CaptureClassDayEntity>
+
+    @Query("DELETE FROM capture_class_days WHERE day < :before")
+    suspend fun deleteBefore(before: String)
+
+    @Query("DELETE FROM capture_class_days")
+    suspend fun deleteAll()
+}
+
 @Dao
 interface CorrectionDao {
     /** Decision 5: learned state expires after 180 days untouched. */

@@ -290,9 +290,10 @@ class NotificationRepository(
         statsDao.incOverridesAfterMode(day)
     }
 
-    /** The listener skipped a notification before it reached Riyo (ongoing, summary, media…). */
+    /** The listener skipped a notification before it reached Riyo (ongoing, summary, media…). Paused (as at ingest): nothing. */
     suspend fun countFilteredAtSource(postedAt: Long) {
-        if (!settings.current().processingEnabled) return
+        val prefs = settings.current()
+        if (!prefs.processingEnabled || prefs.captureLocked) return
         val day = dayKey(postedAt)
         statsDao.ensure(day)
         statsDao.incFilteredAtSource(day)

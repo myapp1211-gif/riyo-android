@@ -393,6 +393,9 @@ class RiyoNotificationListener : NotificationListenerService() {
         return true
     }
 
+    /** Tests only (S1 equivalence): whether today's listener hands [sbn] to ingest. Reads; changes nothing. */
+    internal fun capturedTodayForTests(sbn: StatusBarNotification): Boolean = shouldCapture(sbn) && toRaw(sbn) != null
+
     private fun toRaw(sbn: StatusBarNotification): RawNotification? {
         val n = sbn.notification
         val extras = n.extras

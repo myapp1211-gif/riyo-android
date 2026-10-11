@@ -187,3 +187,45 @@ group's "+ 2 more" (as on 9 Oct); no row opened, no setting, rule or row changed
 
 Evidence: DIO Phase scratchpad `dio-v1-device/71-od1-10oct-home-101329.txt` (+ .png), `72-od1-10oct-now-expanded.txt`
 (+ .png). Next read: 11 Oct 10:00–10:20.
+
+### 7.4 Read 11 Oct 01:25:09–01:26:48 IST (DIO Phase, read-only; owner-authorised slot 01:25–01:45, evidence E-SUN)
+
+adb showed exactly one device, serial a5bce632. Riyo version label 0.51.1 / 87; this is a label only, not a
+build-identity hash. Riyo was brought to the front with `am start`; Home was read with one swipe down and one back.
+No tap was performed: the only "+ N more" on screen belonged to NEXT ("+ 71 more"), not NOW. No row was opened; no
+setting, rule or row changed. Phone released 01:26:48.
+
+Evidence: 11 files in the DIO Phase scratchpad `od1-11oct/`. The hash manifest SHA256SUMS.txt was created after capture
+(file time 01:27:05, after the last capture at 01:26:48); a later verification at 01:32:51 confirmed all 11 listed file
+hashes.
+
+This read is evidence E-SUN: it serves G0-2 (Sunday OD-1 read) and G0-3 (the required DIO read) as one read, counted
+once. G0-1 (Mon 12 Oct 06:00 Mirror pilot) and G0-4 (Mon 12 Oct 05:55 installed-build hash check against
+830f96d7…4c7f) are separate and not covered here.
+
+Observed (Home, 01:25–01:26):
+- Headline "1 thing needs you · Now 2, next 74, later 4".
+- NOW showed exactly two cards: "Messages · Scheduled auto-debit · Critical" and the collapsed "YOU · 7 waiting on you ·
+  Longest 39h 9m" card. The YOU card had a collapse chevron and was not expanded. NOW showed no "+ N more" indicator.
+- The words "Card payment", "Overdue", "Bill" and "PhonePe" did not appear on Home.
+- The auto-debit card remained labelled Critical; it was not opened.
+- A pause/catch-up banner was visible and left undismissed: "Your phone paused Riyo between 9:38 am and 9:50 am. Riyo
+  caught up with what Android kept for it."
+- The launcher's Riyo widget showed "3 things need you" at 01:25:28; Home showed "1 thing needs you" at 01:25:50.
+
+Comparison with §7.3:
+- 10 Oct, 10:14:37: the PhonePe card payment (and the WhatsApp Business bill) appeared as Overdue in NOW, as separate
+  NOW cards behind NOW's "+ 2 more", below the collapsed YOU card.
+- 11 Oct, 01:25:50: neither overdue card appeared in NOW.
+
+Interpretation (not observed):
+- **§5 check 3 (card bill's overdue display ended):** the overdue display was absent from NOW during this observation.
+  Assuming both records are accurate, the transition occurred sometime between 10 Oct 10:14:37 and 11 Oct 01:25:50 IST;
+  the exact transition time is unknown.
+- Nothing here shows that the bill was paid, resolved or removed from every internal group. Whether the collapsed YOU
+  card's count still includes the bill is not established by Home (the card was not expanded).
+- The widget/Home count discrepancy is observed; its cause is unknown.
+
+Limitations: the 10 Oct baseline files have no capture-time hash manifest; their hashes were computed later (11 Oct) and
+do not verify them as of capture. The manifest times above are filesystem modification times, which are not
+independently attested.

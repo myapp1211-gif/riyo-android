@@ -17,7 +17,11 @@ import kotlinx.coroutines.withContext
  * Riyo treats attention, never the phone's sound or Do Not Disturb.
  */
 class ModeTileService : TileService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failed tap or render (storage unavailable, for example) is logged and contained, never an uncaught failure:
+    // the same policy as the app scope. Without it, a failing database write escaped the scope.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        android.util.Log.w("Riyo", "Quick Settings tile task failed", e)
+    })
     private val container get() = (application as RiyoApplication).container
 
     // Android calls these only when the user adds or removes the tile (not after a reboot), so they record what Android

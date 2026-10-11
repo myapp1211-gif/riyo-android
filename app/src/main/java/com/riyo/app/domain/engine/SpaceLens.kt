@@ -72,12 +72,14 @@ object SpaceLenses {
         zone: ZoneId = ZoneId.systemDefault(),
         declined: Set<String> = emptySet(),
         isActive: (String) -> Boolean = { true },
+        /** Home's inputs, so a Space's coming-up items are Home's (snoozes, "Same bill?"). [AttentionInputs.NONE] = none known. */
+        inputs: AttentionInputs,
     ): List<SpaceLens> {
         val week = all.filter { now - it.postedAt in 0..7 * DAY }
         val byWeek = week.groupBy { spaceOf(it, isActive) }
         val live = LiveEvents.of(all, now, max = 20)
         val liveSpace = live.associateWith { e -> all.firstOrNull { it.id == e.leadId }?.let { spaceOf(it, isActive) } }
-        val upcoming = ComingUp.of(all, now, zone, max = 20)
+        val upcoming = inputs.comingUp(all, now, zone, max = 20)
         val upSpace = upcoming.associateWith { u -> all.firstOrNull { it.id == u.leadId }?.let { spaceOf(it, isActive) } }
 
         return summaries.map { s ->

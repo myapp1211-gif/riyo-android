@@ -125,6 +125,12 @@ internal fun catalogOf(c: AppContainer): Flow<SpaceCatalog> = c.repository.obser
 /** Emits on each minute, and when a screen comes back, so time-based views (NOW/TODAY, "due tomorrow") stay correct. */
 private val minuteTicker = UiClock.ticks()
 
+/** Home's inputs for a Space's coming-up items (snoozes, "Same bill?", KNOWN); Spaces learn nothing, so no model. */
+private fun spaceInputs(prefs: com.riyo.app.data.prefs.RiyoSettings, reminders: Map<Long, com.riyo.app.domain.model.Reminder>,
+                        rules: List<com.riyo.app.domain.model.Rule>) =
+    com.riyo.app.domain.engine.AttentionInputs(reminders, com.riyo.app.domain.engine.AttentionInputs.billLinks(prefs),
+        com.riyo.app.domain.engine.AttentionInputs.known(rules))
+
 data class HomeState(
     val loaded: Boolean = false,
     val greeting: String = "",
@@ -200,7 +206,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             model = com.riyo.app.domain.engine.AttentionInputs.model(all, s.now, prefs),
             moment = com.riyo.app.domain.engine.Moment(s.mode),
             lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone,
-            snoozed = s.reminders.filterValues { it.kind == com.riyo.app.domain.model.ReminderKind.SNOOZE && !it.isDue(s.now) }.keys,
+            snoozed = com.riyo.app.domain.engine.AttentionInputs.activeSnoozes(s.reminders, s.now),
             billLinks = com.riyo.app.domain.engine.AttentionInputs.billLinks(prefs)).let { u ->
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
                 val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
@@ -433,11 +439,13 @@ class SpioViewModel(private val c: AppContainer) : ViewModel() {
     /** Today or the last 7 days (notifications are kept a week by default, so no 30 days). */
     val period = MutableStateFlow(com.riyo.app.domain.engine.SpioPeriod.TODAY)
 
-    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.repository.observeRules(), combine(c.settings.settings, period) { p, x -> p to x }) { all, catalog, now, rules, (prefs, per) ->
+    val state: StateFlow<State> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker, c.repository.observeRules(),
+        combine(c.settings.settings, period, c.repository.observeReminders()) { p, x, r -> Triple(p, x, r) }) { all, catalog, now, rules, (prefs, per, reminders) ->
         // Today: the same window as Home. 7 days: the week Riyo keeps. History has everything older.
         val live = all.filter { now - it.postedAt <= DAY * per.days }
         val summaries = Dashboard.summarizeSpaces(live, now, catalog = catalog)
-        val lenses = com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive)
+        val lenses = com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive,
+            inputs = spaceInputs(prefs, reminders, rules))
         State(
             spaces = summaries, lenses = lenses, overview = com.riyo.app.domain.engine.SpaceLenses.overview(lenses), loaded = true,
             period = per, nodes = com.riyo.app.domain.engine.SpioMap.nodes(lenses, live, per, now, isActive = catalog::isActive),
@@ -661,11 +669,13 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
      * split into those needing attention and the rest. Messages appear only when a thread is opened.
      */
     /** Phase 4D: this Space's lens (headline, pulse, volume, quiet suggestion). */
-    val lens: StateFlow<com.riyo.app.domain.engine.SpaceLens?> = combine(c.repository.observeAll(), catalogOf(c), c.repository.observeRules(), c.settings.settings) { all, catalog, rules, prefs ->
+    val lens: StateFlow<com.riyo.app.domain.engine.SpaceLens?> = combine(c.repository.observeAll(), catalogOf(c), c.repository.observeRules(), c.settings.settings,
+        c.repository.observeReminders()) { all, catalog, rules, prefs, reminders ->
         if (!isSpace) return@combine null
         val now = System.currentTimeMillis()
         val summaries = Dashboard.summarizeSpaces(all.filter { now - it.postedAt <= 24 * 3_600_000L }, now, catalog = catalog)
-        com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive).firstOrNull { it.id == key }
+        com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive,
+            inputs = spaceInputs(prefs, reminders, rules)).firstOrNull { it.id == key }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     fun setVolume(v: com.riyo.app.domain.engine.SpaceVolume) = viewModelScope.launch { setSpaceVolume(c, key, title.value, v) }

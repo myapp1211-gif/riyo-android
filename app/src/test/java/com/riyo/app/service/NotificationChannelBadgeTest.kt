@@ -99,8 +99,14 @@ class NotificationChannelBadgeTest {
 
     @Test fun reminderAlerts_fire_reminderChannel_badgeOff() = runBlocking {
         val now = System.currentTimeMillis()
+        // The reminder belongs to a real stored notification: the app-start retention (running on appScope while this test
+        // runs) deletes reminders whose notification does not exist, which made this test depend on that timing.
+        val item = app.container.repository.ingest(
+            com.riyo.app.domain.model.RawNotification("badge-rem", "com.synthetic.shop", "Synthetic Shop", "Order update", "Synthetic text", postedAt = now - 120_000L))
+        assertNotNull("the reminder's notification is stored", item)
         val id = app.container.database.reminders().insert(
-            ReminderEntity(notificationId = 987_654_321L, threadKey = null, remindAt = now - 60_000L, createdAt = now - 120_000L, kind = "REMIND"))
+            ReminderEntity(notificationId = item!!.id, threadKey = null, remindAt = now - 60_000L, createdAt = now - 120_000L, kind = "REMIND"))
+        app.container.settings.clearNoticed("rem:$id")       // the settings store outlives each test: start without an old mark
         cleanup += { app.container.settings.clearNoticed("rem:$id") }
         ReminderAlerts.fire(context)
         assertCreatedWithoutBadge(ReminderAlerts.CHANNEL)

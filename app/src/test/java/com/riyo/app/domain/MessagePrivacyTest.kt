@@ -26,7 +26,7 @@ class MessagePrivacyTest {
     )
 
     @Test fun diagnosticsContainNoMessageText() {
-        val report = ValidationMetrics.compute(items, emptyList(), now, zone).toString()
+        val report = ValidationMetrics.compute(items, emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE).toString()
         secrets.forEach { assertFalse(it, report.contains(it)) }
     }
 

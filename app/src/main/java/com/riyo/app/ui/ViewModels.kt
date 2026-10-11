@@ -502,9 +502,13 @@ class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
     val report: StateFlow<ValidationReport?> =
         combine(
             c.repository.observeAll(), c.repository.observeStats(), c.settings.settings, minuteTicker,
-            combine(c.repository.observeRules(), c.repository.observeLearningRows()) { rules, rows -> LearningCounts.of(rules, rows) },
-        ) { all, stats, prefs, now, learning ->
-            ValidationMetrics.compute(all, stats, now, mode = prefs.mode, learning = learning)
+            combine(c.repository.observeRules(), c.repository.observeLearningRows(), c.repository.observeReminders()) { rules, rows, reminders ->
+                Triple(LearningCounts.of(rules, rows), rules, reminders)
+            },
+        ) { all, stats, prefs, now, (learning, rules, reminders) ->
+            // Home's inputs, so NOW / TODAY / LATER here are the counts Home plans.
+            ValidationMetrics.compute(all, stats, now, mode = prefs.mode, learning = learning,
+                inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, reminders, rules))
         }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 }
 
@@ -816,8 +820,15 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     /** "Why was / wasn't this shown?": the decision chain and which rule won (developer Details). */
-    val trace: StateFlow<DecisionTrace?> = combine(notification, c.repository.observeAll(), c.repository.observeRules(), c.settings.settings) { n, all, rules, prefs ->
-        n?.let { DecisionTracer.trace(it, if (all.any { a -> a.id == it.id }) all else all + it, rules, System.currentTimeMillis(), mode = prefs.mode) }
+    val trace: StateFlow<DecisionTrace?> = combine(notification, c.repository.observeAll(), c.repository.observeRules(), c.settings.settings,
+        c.repository.observeReminders()) { n, all, rules, prefs, reminders ->
+        n?.let {
+            val items = if (all.any { a -> a.id == it.id }) all else all + it
+            val now = System.currentTimeMillis()
+            // The same inputs as Home, so "why" explains where Home actually put it.
+            DecisionTracer.trace(it, items, rules, now, mode = prefs.mode,
+                inputs = com.riyo.app.domain.engine.AttentionInputs.of(items, now, prefs, reminders, rules))
+        }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Your reminder or snooze on this item, if any. */

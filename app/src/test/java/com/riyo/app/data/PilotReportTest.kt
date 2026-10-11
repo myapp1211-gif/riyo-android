@@ -37,7 +37,7 @@ class PilotReportTest {
             meta = PilotReport.Meta("0.19.0", 23, "11111111-2222-3333-4444-555555555555", "Arjun", "Google", "Pixel 8", 34, now - 5 * 86_400_000L, now, zone),
             permissions = mapOf("notificationAccess" to true, "contacts" to false),
             settings = mapOf("mode" to "NORMAL"),
-            attention = ValidationMetrics.compute(items, emptyList(), now, zone),
+            attention = ValidationMetrics.compute(items, emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE),
             rules = emptyList(),
             sourceDays = sources,
             usage = listOf(DayUsage(today, 95 * 60_000L, 40, 52, emptyList(), 0, true)),

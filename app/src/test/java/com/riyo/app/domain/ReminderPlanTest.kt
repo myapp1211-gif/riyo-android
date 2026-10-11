@@ -107,7 +107,7 @@ class ReminderPlanTest {
         val agreed = note(level = PriorityLevel.CRITICAL, minutesAgo = 5).copy(expectedLabel = AttentionLabel.NOW)
         val missed = note(level = PriorityLevel.LOW).copy(expectedLabel = AttentionLabel.TODAY)
         val quietOk = note(level = PriorityLevel.NOISE).copy(expectedLabel = AttentionLabel.QUIET)
-        val r = ValidationMetrics.compute(listOf(agreed, missed, quietOk, note()), emptyList(), now, zone)
+        val r = ValidationMetrics.compute(listOf(agreed, missed, quietOk, note()), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(3, r.labelled)
         assertEquals(2, r.labelAgreed)
         assertEquals(mapOf("Today → Quiet" to 1), r.labelMisses)
@@ -116,7 +116,7 @@ class ReminderPlanTest {
     @Test fun noiseIsCountedByKind() {
         val promo = run(Msg.app("com.myntra.android", "Myntra", "Sale", "Flat 50% off today. Shop now!"))
         val social = run(Msg.app("com.instagram.android", "Instagram", "Instagram", "priya and 12 others liked your photo"))
-        val r = ValidationMetrics.compute(listOf(promo, social), emptyList(), now, zone)
+        val r = ValidationMetrics.compute(listOf(promo, social), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(1, r.noiseByKind[NoiseKind.MARKETING])
         assertEquals(1, r.noiseByKind[NoiseKind.SOCIAL])
         assertTrue(AttentionFilter.ALL.matches(promo))

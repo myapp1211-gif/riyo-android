@@ -56,7 +56,9 @@ class PilotReporter(private val context: Context, private val c: AppContainer) {
                 "flowGuard" to s.flowGuard, "momentReminders" to s.momentAlerts, "steps" to s.stepsEnabled, "lio" to s.lioEnabled, "lioCalendar" to s.lioCalendar,
                 "placeSet" to (s.lifeLat != null), "encrypted" to (c.storageProblem == null), "storageState" to (c.storageProblem?.kind?.name ?: "OK"), "theme" to s.themeMode,
             ),
-            attention = ValidationMetrics.compute(all, stats, now, zone, s.mode, learning),
+            // Home's inputs (reminders and snoozes, "Same bill?" answers, KNOWN), so the report counts what Home plans.
+            attention = ValidationMetrics.compute(all, stats, now, zone, s.mode, learning,
+                inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, s, c.repository.observeReminders().first(), rules)),
             rules = rules,
             sourceDays = c.ledger.observeSourceDays(31).first(),
             usage = c.behaviour.observeDays(31).first(),

@@ -88,6 +88,25 @@ object AttentionPlanner {
         }
     }
 
+    /**
+     * The instants at which [bucket] can move [n] in or out of NOW by time alone: the windows above, each the last instant
+     * the old answer holds. Keep in step with [bucket]; calendar days (OD-1, "due tomorrow") are [AttentionClock]'s midnight.
+     */
+    fun nowWindowEnds(n: RiyoNotification): List<Long> {
+        val type = n.event?.type
+        val due = n.event?.dueAt
+        val phase = EventThreads.stageOf(n)?.phase
+        return listOfNotNull(
+            if (type in ALWAYS_NOW) n.postedAt + DAY else null,
+            if (due != null) due - 6 * HOUR - 1 else null,
+            if (type in PLAN_CHANGES) n.postedAt + 12 * HOUR else null,
+            if (com.riyo.app.domain.model.Reason.RIDE_ARRIVING in n.reasonCodes) n.postedAt + 30 * 60_000L else null,
+            if (phase?.needsAction == true) n.postedAt + DAY else null,
+            if (phase == EventPhase.ARRIVING || phase == EventPhase.BOARDING) n.postedAt + 45 * 60_000L else null,
+            if (n.level == PriorityLevel.CRITICAL) n.postedAt + 6 * HOUR else null,
+        )
+    }
+
     /** Open items grouped NOW → TODAY → LATER, most urgent first inside each group. */
     fun plan(items: List<RiyoNotification>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Map<AttentionBucket, List<RiyoNotification>> =
         planWithGuard(items, now, zone).buckets

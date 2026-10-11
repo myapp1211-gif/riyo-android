@@ -87,6 +87,16 @@ object ModePolicy {
             (e.type == EventType.UPI_REQUEST && age <= 24 * HOUR)
     }
 
+    /** The last instants at which [isTimeSensitive] keeps its answer for [n]. Keep in step with it. */
+    fun timeSensitiveEnds(n: RiyoNotification): List<Long> {
+        val e = n.event ?: return emptyList()
+        return listOfNotNull(
+            e.dueAt?.let { it - 6 * HOUR - 1 },
+            if (e.type in PLAN_CHANGES) n.postedAt + 12 * HOUR else null,
+            if (e.type == EventType.UPI_REQUEST) n.postedAt + 24 * HOUR else null,
+        )
+    }
+
     /** A "useful" (not yet important) work item worth bringing forward in Work mode. */
     private fun isWorkForward(n: RiyoNotification): Boolean =
         n.level == PriorityLevel.NORMAL &&

@@ -156,6 +156,10 @@
         <receiver
             android:name=".service.DigestReceiver"
             android:exported="false" />
+        <!-- The widget's clock: refresh when Attention changes by time alone (no notification arrived). -->
+        <receiver
+            android:name=".service.WidgetClockReceiver"
+            android:exported="false" />
         <receiver
             android:name=".service.ReminderReceiver"
             android:exported="false" />

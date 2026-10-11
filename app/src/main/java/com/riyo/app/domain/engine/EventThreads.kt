@@ -576,4 +576,7 @@ object EventFreshness {
         now - lastEvidenceAt > freshFor(stage) -> EventStatus.STALE
         else -> EventStatus.ACTIVE
     }
+
+    /** The last instant [t] is still current before it goes STALE, or null when it never goes stale by time. */
+    fun freshUntil(t: EventThread): Long? = freshFor(t.stage).takeIf { it > 0 }?.let { t.latest.postedAt + it }
 }

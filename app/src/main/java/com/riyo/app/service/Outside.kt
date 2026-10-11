@@ -60,19 +60,23 @@ class RiyoWidget : AppWidgetProvider() {
         val pending = goAsync()
         val app = context.applicationContext as RiyoApplication
         app.container.appScope.launch {
-            try { render(context, manager, ids, summary(context)) } finally { pending.finish() }
+            try {
+                render(context, manager, ids, summary(context))
+                WidgetClock.scheduleNext(context)
+            } finally { pending.finish() }
         }
     }
 
     companion object {
-        private fun ids(context: Context): IntArray =
+        internal fun ids(context: Context): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, RiyoWidget::class.java))
 
-        /** Re-render every Riyo widget (cheap no-op when there are none). */
+        /** Re-render every Riyo widget (cheap no-op when there are none), then wait for the next time-only change. */
         suspend fun refresh(context: Context) {
             val ids = ids(context)
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) { WidgetClock.cancel(context); return }
             render(context, AppWidgetManager.getInstance(context), ids, summary(context))
+            WidgetClock.scheduleNext(context)
         }
 
         fun render(context: Context, manager: AppWidgetManager, ids: IntArray, s: GlanceSummary) {
@@ -98,6 +102,47 @@ class RiyoWidget : AppWidgetProvider() {
                 }
                 manager.updateAppWidget(id, v)
             }
+        }
+    }
+}
+
+/**
+ * The widget's clock: one inexact alarm at the next instant Attention can change by time alone ([AttentionClock]), so
+ * the widget does not keep showing what Home has already moved on from. Not a wake-up (a widget is only seen on an awake
+ * phone), one fixed request so a new schedule replaces the old one, and none at all without a widget. Alarms do not
+ * survive a reboot; Android's first widget update after boot schedules it again. The periodic update stays the fallback.
+ */
+object WidgetClock {
+    private const val REQUEST = 4408
+    private const val WINDOW = 5 * 60_000L
+
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, WidgetClockReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun cancel(context: Context) { context.getSystemService(AlarmManager::class.java)?.cancel(intent(context)) }
+
+    /** Replace the schedule with one alarm at [at], or none when [at] is null or there is no widget. */
+    fun schedule(context: Context, at: Long?) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(intent(context))
+        if (at == null || RiyoWidget.ids(context).isEmpty()) return
+        am.setWindow(AlarmManager.RTC, at, WINDOW, intent(context))
+    }
+
+    suspend fun scheduleNext(context: Context, now: Long = System.currentTimeMillis()) {
+        val c = (context.applicationContext as RiyoApplication).container
+        val next = com.riyo.app.domain.engine.AttentionClock.nextChange(c.repository.observeAll().first(),
+            c.repository.observeReminders().first().values, now, ZoneId.systemDefault())
+        schedule(context, next)
+    }
+}
+
+class WidgetClockReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext as RiyoApplication
+        app.container.appScope.launch {
+            try { RiyoWidget.refresh(context) } finally { pending.finish() }
         }
     }
 }

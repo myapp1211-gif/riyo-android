@@ -1,9 +1,12 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.data.prefs.RiyoSettings
 import com.riyo.app.domain.behaviour.DayRollup
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.ModeContext
+import com.riyo.app.domain.model.Reminder
 import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.Rule
 import java.time.ZoneId
 
 /*
@@ -26,6 +29,39 @@ data class GlanceHealth(val allClear: Boolean, val title: String? = null, val li
             else -> Visibility.recovered(unresolvedGap).let { (t, l) -> GlanceHealth(false, t, l) }
         }
     }
+}
+
+/**
+ * What Home gives the planner and the demotion rule: the user's reminders and snoozes, "Same bill?" answers, who is KNOWN
+ * (DIO V1 DD-3) and what Riyo learned. Home, the widget and the calm summary build them the same way, so the same state
+ * gives the same count everywhere. The defaults know nothing (no reminders, no links, nobody known, nothing learned).
+ */
+data class AttentionInputs(
+    val reminders: Map<Long, Reminder> = emptyMap(),
+    val billLinks: (String) -> Boolean? = { null },
+    val known: (RiyoNotification) -> Boolean = { false },
+    val model: AttentionModel = AttentionModel.EMPTY,
+) {
+    companion object {
+        fun billLinks(settings: RiyoSettings): (String) -> Boolean? = { raw -> settings.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }
+        /** KNOWN = saved contact (recognition on) or an explicit rule; computed, never stored. */
+        fun known(rules: List<Rule>): (RiyoNotification) -> Boolean = { n -> Known.of(n, rules) }
+        fun model(all: List<RiyoNotification>, now: Long, settings: RiyoSettings) = AttentionModel.learn(all, now, settings.learningResetAt)
+        fun of(all: List<RiyoNotification>, now: Long, settings: RiyoSettings, reminders: Map<Long, Reminder>, rules: List<Rule>) =
+            AttentionInputs(reminders, billLinks(settings), known(rules), model(all, now, settings))
+    }
+}
+
+/**
+ * Home's "N things need you": the NOW items the planner placed, except sources the user reliably lets wait (learned,
+ * confident). Never safety, never a reminder the user set. One rule for Home's headline, the widget and the calm summary.
+ */
+object NeedsYou {
+    fun staysNow(n: RiyoNotification, score: AttentionScore, plan: AttentionPlan): Boolean =
+        score.safety || n.id in plan.reminded || !score.relevance.low
+
+    fun count(plan: AttentionPlan, now: Long, model: AttentionModel): Int =
+        plan[AttentionBucket.NOW].count { n -> staysNow(n, AttentionValue.score(n, now, model, event = plan.threads[n.id]), plan) }
 }
 
 data class GlanceSummary(
@@ -62,10 +98,11 @@ data class GlanceSummary(
 
     companion object {
         fun of(items: List<RiyoNotification>, now: Long, mode: ModeContext = ModeContext.NORMAL, zone: ZoneId = ZoneId.systemDefault(),
-               health: GlanceHealth = GlanceHealth.UNKNOWN): GlanceSummary {
-            val plan = AttentionPlanner.planWithGuard(items, now, zone, mode)
-            val needYou = plan[AttentionBucket.NOW].size
-            val waiting = plan[AttentionBucket.TODAY].size + plan[AttentionBucket.LATER].size
+               health: GlanceHealth = GlanceHealth.UNKNOWN, inputs: AttentionInputs = AttentionInputs()): GlanceSummary {
+            val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, inputs.reminders, inputs.billLinks, inputs.known)
+            val needYou = NeedsYou.count(plan, now, inputs.model)
+            // As on Home: what the user reliably lets wait leaves NOW and waits with TODAY and LATER.
+            val waiting = (plan[AttentionBucket.NOW].size - needYou) + plan[AttentionBucket.TODAY].size + plan[AttentionBucket.LATER].size
             val held = items.count {
                 !it.needsAttention && it.level.isFiltered && AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN
             } + plan.heldBack.size

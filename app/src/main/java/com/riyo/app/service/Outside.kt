@@ -29,7 +29,8 @@ import java.time.ZoneId
  * and a lock screen). Nothing here silences, blocks or changes the phone.
  */
 
-private suspend fun summary(context: Context): GlanceSummary {
+/** What the widget and the calm summary say. Internal for the Home / widget parity test. */
+internal suspend fun summary(context: Context): GlanceSummary {
     val c = (context.applicationContext as RiyoApplication).container
     val prefs = c.settings.current()
     val now = System.currentTimeMillis()
@@ -47,7 +48,10 @@ private suspend fun summary(context: Context): GlanceSummary {
         com.riyo.app.domain.profile.BirthdayReminders.countTomorrow(c.profile.current()?.birth,
             c.people.moments().filter { it.kind == com.riyo.app.domain.people.MomentKind.BIRTHDAY }.map { it.month to it.day }, today)
     }.getOrDefault(0)
-    return GlanceSummary.of(c.repository.observeAll().first(), now, prefs.mode, health = health).copy(birthdaysTomorrow = birthdays)
+    // The same inputs as Home (reminders, bill links, KNOWN, learning), so the widget and the calm summary say Home's count.
+    val all = c.repository.observeAll().first()
+    val inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, c.repository.observeReminders().first(), c.repository.observeRules().first())
+    return GlanceSummary.of(all, now, prefs.mode, health = health, inputs = inputs).copy(birthdaysTomorrow = birthdays)
 }
 
 /** The home-screen widget: the sky's colour for the time of day, and what needs you. */

@@ -169,9 +169,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             greeting = greeting(),
             userName = prefs.userName,
             snapshot = Dashboard.build(all, now, catalog = catalog, mode = prefs.mode, reminders = reminders,
-                billLinks = { raw -> prefs.billLinks[com.riyo.app.data.local.IdHash.of(raw)] },
+                billLinks = com.riyo.app.domain.engine.AttentionInputs.billLinks(prefs),
                 // DIO V1 (DD-3): KNOWN = saved contact (recognition on) or an explicit rule; computed, never stored.
-                known = { n -> com.riyo.app.domain.engine.Known.of(n, rules) }),
+                known = com.riyo.app.domain.engine.AttentionInputs.known(rules)),
             processingEnabled = prefs.processingEnabled,
             captureLocked = prefs.captureLocked,
             now = now,
@@ -197,11 +197,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             com.riyo.app.domain.behaviour.Baseline.byNowFromRollups(days, rollups.associateBy { it.day }, today, s.now, zone, usage.screenTimeMs)
         }
         HomeUiModel.build(snap, all, s.now, { t -> com.riyo.app.ui.components.formatTime(t) }, s.greeting, s.userName, s.mode, Protection.ON, vs,
-            model = com.riyo.app.domain.engine.AttentionModel.learn(all, s.now, prefs.learningResetAt),
+            model = com.riyo.app.domain.engine.AttentionInputs.model(all, s.now, prefs),
             moment = com.riyo.app.domain.engine.Moment(s.mode),
             lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone,
             snoozed = s.reminders.filterValues { it.kind == com.riyo.app.domain.model.ReminderKind.SNOOZE && !it.isDue(s.now) }.keys,
-            billLinks = { raw -> prefs.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }).let { u ->
+            billLinks = com.riyo.app.domain.engine.AttentionInputs.billLinks(prefs)).let { u ->
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
                 val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
                 if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u

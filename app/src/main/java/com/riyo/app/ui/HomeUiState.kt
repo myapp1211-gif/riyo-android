@@ -9,6 +9,7 @@ import com.riyo.app.domain.engine.AttentionModel
 import com.riyo.app.domain.engine.AttentionScore
 import com.riyo.app.domain.engine.AttentionValue
 import com.riyo.app.domain.engine.ComingUp
+import com.riyo.app.domain.engine.NeedsYou
 import com.riyo.app.domain.engine.LiveEvent
 import com.riyo.app.domain.engine.LiveEvents
 import com.riyo.app.domain.engine.Moment
@@ -162,10 +163,7 @@ object HomeUiModel {
         }
         // Now keeps what the planner put there, except sources the user reliably lets wait (learned,
         // confident); never safety, never a reminder the user set. Most valuable first.
-        val (keptNow, learnedWait) = threads(AttentionBucket.NOW).partition { h ->
-            val s = h.score!!
-            s.safety || h.lead.id in plan.reminded || !s.relevance.low
-        }
+        val (keptNow, learnedWait) = threads(AttentionBucket.NOW).partition { h -> NeedsYou.staysNow(h.lead, h.score!!, plan) }
         val urgent = keptNow.sortedByDescending { it.score!!.value }
         val waiting = (learnedWait + threads(AttentionBucket.TODAY) + threads(AttentionBucket.LATER)).sortedByDescending { it.score!!.value }
 

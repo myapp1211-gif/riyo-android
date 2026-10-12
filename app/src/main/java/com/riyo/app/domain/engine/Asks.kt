@@ -26,7 +26,7 @@ object AskDetector {
         """\b((can|could|would|will) (you|u)\b|please (send|share|review|check|call|confirm|reply|update|approve|sign|pay|look|tell|forward|let me know)|""" +
             """(send|share|forward) (me|it|the)\b|call me\b|let me know|get back to me|when can (you|u)|are (you|u) (free|coming|available|around)|need (you|u) to|pls (send|call|check)|""" +
             // DIO V1 lexicon v1 (owner, 2026-10-08): the reach-out phrases are asks too, so ReachOutLexicon stays a strict subset.
-            """are (you|u) there\b|where are (you|u)\b|pick up\b|call back\b)""",
+            """are (you|u) there\b|where are (you|u)\b|pick up( (the|your|ur) (phone|call))?[\s.!?]*$|call back\b)""",
         opts,
     )
     private val HI = Regex(

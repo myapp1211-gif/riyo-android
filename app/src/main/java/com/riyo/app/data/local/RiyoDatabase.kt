@@ -36,8 +36,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // Gate 5 (docs/RIO_RITUALS_CONTRACT.md): RIO Rituals (code name: anchors).
         AnchorEntity::class, AnchorPersonEntity::class,
         // P3-G1 (docs/phase3/RIO_RELATIONSHIP_SUGGESTIONS_CONTRACT.md): your "Not now" / "Not from this" choices only.
-        RelationshipSuggestionSuppressionEntity::class],
-    version = 28,
+        RelationshipSuggestionSuppressionEntity::class,
+        // Capture S4 (owner rulings OWNER-CAPTURE-RULINGS-2 (6)): content-free per-class daily counts.
+        CaptureClassDayEntity::class],
+    version = 29,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -61,6 +63,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun evidence(): EvidenceDao
     abstract fun mirror(): MirrorDao
     abstract fun profile(): ProfileDao
+    abstract fun captureClasses(): CaptureClassDao
 
     companion object {
         /**
@@ -581,7 +584,19 @@ abstract class RiyoDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_relationship_suggestion_suppressions_intentionUid` ON `relationship_suggestion_suppressions` (`intentionUid`)")
             }
         }
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28)
+        /**
+         * Capture S4 (owner rulings OWNER-CAPTURE-RULINGS-2 (6), OWNER-CAPTURE-S1S4-ANSWERS), additive only: one empty,
+         * content-free table of per-day counts by capture class (integers and the day; no package, key, title or text; no
+         * triggers). Nothing existing changes.
+         */
+        val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `capture_class_days` (`day` TEXT NOT NULL, `keepLive` INTEGER NOT NULL DEFAULT 0, " +
+                    "`ongoingUnclassified` INTEGER NOT NULL DEFAULT 0, `groupSummary` INTEGER NOT NULL DEFAULT 0, `media` INTEGER NOT NULL DEFAULT 0, " +
+                    "`progress` INTEGER NOT NULL DEFAULT 0, `serviceSystem` INTEGER NOT NULL DEFAULT 0, `empty` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`day`))")
+            }
+        }
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29)
 
         const val NAME = "riyo.db"
 

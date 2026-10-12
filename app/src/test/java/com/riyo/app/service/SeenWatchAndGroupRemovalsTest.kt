@@ -119,7 +119,10 @@ class SeenWatchAndGroupRemovalsTest {
         assertEquals("then the idle cadence, though the copy still waits", SeenWatch.IDLE_MS, w.step())
         val probes = w.probes
         repeat(10) { assertEquals(SeenWatch.IDLE_MS, w.step()) }
-        assertEquals("no usage read once the window is over", probes, w.probes)
+        // N1 re-review: after the window, one short read-only probe per idle step (as the old 90 s loop), no catch-up unless
+        // an app was left.
+        assertEquals("one probe per idle step", probes + 10, w.probes)
+        assertEquals(0, w.clears)
         assertEquals(SeenWatch.FAST_WINDOW_MS / SeenWatch.FAST_MS + 1, fast.toLong())
         w.copyAt = w.now                                                   // a new copy was posted
         assertEquals(SeenWatch.FAST_MS, w.step())

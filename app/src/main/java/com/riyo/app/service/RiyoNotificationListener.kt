@@ -169,7 +169,11 @@ class RiyoNotificationListener : NotificationListenerService() {
         val notification = sbn ?: return
         // Posted again under the same key: whatever Riyo removed before, this one is new and its removal is not Riyo's.
         // Riyo's own notifications are excluded: Riyo does not tidy or relay them.
-        if (notification.packageName != packageName) OwnRemovals.repostedAt(notification.key, notification.postTime)
+        // A summary is the exception (re-review, residual risk 3): an app re-posting it while Riyo is cancelling it must not
+        // erase Riyo's mark, or Riyo's own cancel would read as the app's clear and take its items off Home. A summary is never
+        // stored, so a stale mark can only make a later swipe of the group record nothing (the items stay visible).
+        if (notification.packageName != packageName && (notification.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0)
+            OwnRemovals.repostedAt(notification.key, notification.postTime)
         scope.launch {
             // A callback is evidence of life too (at most once a minute).
             if (System.currentTimeMillis() - (lastAliveAt ?: 0L) > EVIDENCE_EVERY_MS) runCatching { evidence() }

@@ -16,7 +16,7 @@ import java.time.ZoneId
  * | source_days per package (B)            | 90 days                                    | here              |
  * | source_days per sender (I, hashed)     | no longer than notification content         | here              |
  * | declined / forgotten keys (D, hashed)  | 180 days untouched                         | here (settings)   |
- * | usage sessions / days (B)              | 14 / 180 days (2 without history)          | BehaviourRepository |
+ * | usage sessions / days (B)              | 14 / 180 days (2 without history)          | here + collect (BehaviourRepository.pruneByTime) |
  * | behavior, corrections (D)              | 180 days untouched                         | here              |
  * | rule_log, daily_stats (B)              | 90 days                                    | NotificationRepository.pruneOld |
  * | Lio candidates + evidence              | expire, and never past content retention   | here              |
@@ -33,6 +33,8 @@ class Retention(private val db: RiyoDatabase, private val settings: SettingsRepo
         ledger.deleteEventsBefore(now - 90 * DAY)
         ledger.deleteAppDaysBefore(today.minusDays(89).toString())
         ledger.deletePersonDaysBefore(today.minusDays(s.retentionDays.coerceIn(1, 30).toLong() - 1).toString())
+        // Usage rows go by time whether or not measurement is on or Usage access is granted (same rule as collect()).
+        s.behaviour.let { BehaviourRepository.pruneByTime(db.usage(), now, zone, it.keepHistory, it.perAppDetail) }
         db.behavior().deleteUntouchedBefore(now - 180 * DAY)
         db.corrections().deleteUntouchedBefore(now - 180 * DAY)
         db.lio().deleteCandidatesBefore(now - s.retentionDays.coerceIn(1, 30) * DAY, now)

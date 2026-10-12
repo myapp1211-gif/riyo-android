@@ -67,6 +67,9 @@ class IngestFailureCountTest {
         awaitCount(c.settings, 1)
         listener.onNotificationPosted(sbn("com.example.shop", "Weekend sale", "Last hours"))
         awaitCount(c.settings, 2)
+        // The listener counts the failure before it logs it (RiyoNotificationListener.onFailure), on its own thread:
+        // the count can reach 2 a moment before the second line is written. Wait, bounded, for the log as well.
+        awaitLogged(2)
 
         val events = PilotLog.read().filter { it.kind == "ingest_failed" }
         assertEquals(2, events.size)
@@ -84,6 +87,15 @@ class IngestFailureCountTest {
             .setSmallIcon(android.R.drawable.ic_dialog_info).build()
         @Suppress("DEPRECATION")
         return StatusBarNotification(pkg, pkg, nextId++, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), System.currentTimeMillis())
+    }
+
+    private fun awaitLogged(expected: Int) = runBlocking {
+        withTimeout(10_000) {
+            while (PilotLog.read().count { it.kind == "ingest_failed" } < expected) {
+                shadowOf(Looper.getMainLooper()).idle()
+                kotlinx.coroutines.delay(25)
+            }
+        }
     }
 
     private fun awaitCount(settings: SettingsRepository, expected: Int) = runBlocking {

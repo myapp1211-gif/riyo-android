@@ -10,6 +10,7 @@ import com.riyo.app.ui.SettingsViewModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +31,26 @@ class ModeTileServiceTest {
         c.settings.setTileKnown(TileKnown.UNKNOWN)
         c.settings.setMode(AttentionMode.NORMAL)
         tile = Robolectric.buildService(ModeTileService::class.java).create().get()
+    }
+
+    /**
+     * Wait (bounded) until the tile's own background work has finished, so none of it outlives this test and runs
+     * against the next test's (or a torn-down) database. Its render step hops to the main thread, so keep that moving.
+     */
+    private fun joinTileWork() {
+        val field = ModeTileService::class.java.getDeclaredField("scope").apply { isAccessible = true }
+        val job = (field.get(tile) as kotlinx.coroutines.CoroutineScope).coroutineContext[kotlinx.coroutines.Job]!!
+        val deadline = System.currentTimeMillis() + 10_000
+        while (job.children.any { it.isActive } && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        check(job.children.none { it.isActive }) { "the tile's background work did not finish" }
+    }
+
+    @After fun tearDown() {
+        joinTileWork()
+        runBlocking { c.settings.setMode(AttentionMode.NORMAL) }      // the settings store is shared by every test
     }
 
     /** The callbacks write on background threads; wait (bounded) until the stored value is what's expected. */
@@ -53,6 +74,20 @@ class ModeTileServiceTest {
         awaitStored(TileKnown.CONFIRMED) { c.settings.current().tileKnown }
         tile.onTileRemoved()
         awaitStored(TileKnown.REMOVED) { c.settings.current().tileKnown }
+    }
+
+    /**
+     * Regression (intermittent UI-test failures, 11 Oct): a tap's work ran on the tile's own scope with no exception
+     * handler, so when its database write failed (here: the database is gone, as after a test's teardown) the exception
+     * escaped as an uncaught coroutine failure. kotlinx-coroutines-test then reported it to the next test scope
+     * (UncaughtExceptionsBeforeTest in an unrelated Compose UI test). A failure must be contained, like the app scope's.
+     */
+    @Test fun aFailedTapIsContained_neverEscapesToTheNextTest() {
+        kotlinx.coroutines.test.runTest { }      // as in a full run: an earlier test scope has enabled the coroutine-test collector
+        c.database.openHelper.writableDatabase.execSQL("DROP TABLE daily_stats")      // the tap's stats write will fail
+        tile.onClick()
+        joinTileWork()
+        kotlinx.coroutines.test.runTest { }      // throws UncaughtExceptionsBeforeTest if the failure escaped
     }
 
     @Test fun aTapStillMovesToTheNextModeAndWrapsAround() {

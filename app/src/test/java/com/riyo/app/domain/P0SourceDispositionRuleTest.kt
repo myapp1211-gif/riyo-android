@@ -44,9 +44,9 @@ class P0SourceDispositionRuleTest {
         assertFalse("learning unchanged: only a tap teaches", SourceRemoval.teaches(ShadeReaction.CLEARED_BY_APP))
     }
 
-    @Test fun a_unchanged_bulkAndAppVisitStayOnHome() {
+    @Test fun a_unchanged_bulkAndRiyosTidyStayOnHome_visitLeaves() {
         assertTrue("bulk clear: no change (pending the phone experiment)", onHome(note(space = Category.PERSONAL).removed(ShadeReaction.CLEARED_IN_BULK)))
-        assertTrue("app visit: no change", onHome(note(space = Category.PERSONAL).removed(ShadeReaction.SEEN_IN_APP)))
+        assertTrue("app visit: leaves the Home flow (fix 3)", !onHome(note(space = Category.PERSONAL).removed(ShadeReaction.SEEN_IN_APP)))
         assertTrue("Riyo's own tidy: no change", onHome(note(space = Category.PERSONAL).removed(ShadeReaction.CLEARED_BY_RIYO)))
     }
 
@@ -90,7 +90,8 @@ class P0SourceDispositionRuleTest {
         val old = note(level = PriorityLevel.CRITICAL, event = event(EventType.OTP), minutesAgo = 11)
         assertEquals("the 10-minute expiry still applies", AttentionState.EXPIRED, AttentionLifecycle.effectiveState(old, now))
         // Not the user's or the app's removal: unchanged.
-        listOf(ShadeReaction.SEEN_IN_APP, ShadeReaction.CLEARED_BY_RIYO, ShadeReaction.RELAYED_BY_RIYO).forEach { r ->
+        assertTrue("fix 3: a visit to its app takes a code out too", AttentionLifecycle.leavesHomeFlow(code.removed(ShadeReaction.SEEN_IN_APP)))
+        listOf(ShadeReaction.CLEARED_BY_RIYO, ShadeReaction.RELAYED_BY_RIYO).forEach { r ->
             assertFalse("$r", AttentionLifecycle.leavesHomeFlow(code.removed(r)))
         }
     }

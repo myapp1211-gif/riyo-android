@@ -106,6 +106,19 @@ class BehaviourRepository(
 
     fun hasAccess(): Boolean = runCatching { source.hasAccess() }.getOrDefault(false)
 
+    /**
+     * An app (not the home screen or System UI) went to the background in [from, to): the moment a visit can have ended.
+     * Read only, nothing stored, a window of seconds (the fast seen-check's probe). If Android can't say, true: the
+     * caller then does the full check rather than miss anything.
+     */
+    fun appLeftBetween(from: Long, to: Long): Boolean = runCatching {
+        val excluded = source.excludedPackages()
+        source.events(from, to).any {
+            (it.kind == com.riyo.app.domain.behaviour.UsageKind.PAUSED || it.kind == com.riyo.app.domain.behaviour.UsageKind.STOPPED) &&
+                it.packageName !in excluded
+        }
+    }.getOrDefault(true)
+
     /** Throttled collection for background callers (the notification listener). */
     suspend fun collectIfDue(minIntervalMs: Long = THROTTLE_MS): CollectResult =
         if (clock() - lastRun < minIntervalMs) CollectResult.SKIPPED else collect()

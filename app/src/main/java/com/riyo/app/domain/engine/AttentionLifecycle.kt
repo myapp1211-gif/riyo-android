@@ -122,15 +122,15 @@ object AttentionLifecycle {
      * Decision 2, as amended by the owner (OWNER-P0-ANSWERS-1012): tapped, swiped (on the original or Riyo's relay) or
      * cleared by its app leaves the Home flow but stays OPEN and findable in the Centre, unless it carries an unresolved
      * obligation: an open ask, a dated or due event, a safety-floor item, or an event still in motion. A one-time code
-     * leaves once its notification was removed by you or its app (unless you pinned it). Bulk clears and app visits
-     * change nothing.
+     * leaves once its notification was removed by you or its app, or you opened the app (unless you pinned it). An app
+     * visit after it arrived leaves too (fix 3). Bulk clears change nothing.
      */
     fun leavesHomeFlow(n: RiyoNotification): Boolean =
         codeRemoved(n) || disposition(n).leavesHome && !hasObligation(n)
 
-    /** Removals by you or the source app (never Riyo's own relay or tidy, never an app visit). */
+    /** Removals by you or the source app, or your visit to the app (never Riyo's own relay or tidy). */
     private val CODE_REMOVALS = setOf(ShadeReaction.OPENED, ShadeReaction.DISMISSED, ShadeReaction.CLEARED_BY_APP,
-        ShadeReaction.CLEARED_IN_BULK, ShadeReaction.RELAY_DISMISSED)
+        ShadeReaction.CLEARED_IN_BULK, ShadeReaction.RELAY_DISMISSED, ShadeReaction.SEEN_IN_APP)
 
     /** OWNER-P0-ANSWERS-1012 (b): a one-time code whose notification you or its app removed. Your pin still wins. */
     private fun codeRemoved(n: RiyoNotification): Boolean = isOtp(n) && !n.isPinned && n.reaction in CODE_REMOVALS
@@ -149,7 +149,9 @@ enum class SourceDisposition(val label: String?, val leavesHome: Boolean) {
     SOURCE_CLEARED_BULK("Cleared with your other notifications", false),
     // OWNER-P0-ANSWERS-1012 (a), amending Decision 2: the app clearing it (you dealt with it there) leaves Home like a tap.
     SOURCE_CLEARED_BY_APP("Removed by App", true),
-    APP_VISITED(null, false),
+    // OWNER-P0-ANSWERS-1012 / fix 3 (amends Decision 2's APP_VISITED row): you opened the app after it arrived (>= 3 s):
+    // it leaves Home like a tap (the obligation guard still wins). A fact only: never handled, seen or read; no learning.
+    APP_VISITED("Opened the app", true),
     RELAY_DISMISSED("Cleared in notification shade", true);
 
     companion object {
@@ -197,6 +199,16 @@ object SourceRemoval {
         APP_CANCEL, APP_CANCEL_ALL, LISTENER_CANCEL, LISTENER_CANCEL_ALL -> ShadeReaction.CLEARED_BY_APP
         else -> null
     }
+
+    /**
+     * OWNER-P0-ANSWERS-2-1012 (1). An item removed because its group's summary went (REASON_GROUP_SUMMARY_CANCELED) takes
+     * the reason of that summary's removal, which Android delivers in the same moment, just before ([summaryReason]; the
+     * OnePlus 13R on Android 16 sends a user swipe of a group, or of one auto-grouped notification, this way): a swipe is
+     * a swipe, the app's clear is "Removed by App", a tap on the group is opened. With no summary removal to go by, it
+     * stays a bulk clear. Learning is the caller's: only the item's own tap teaches.
+     */
+    fun observeGroupChild(summaryReason: Int?): ShadeReaction =
+        summaryReason?.takeIf { it != GROUP_SUMMARY_CANCELED }?.let { observe(it) } ?: ShadeReaction.CLEARED_IN_BULK
 
     /** Contract v4 Decision 2: only a tap on the original (or Riyo's relay) teaches: +0.5 relevance, opened +1. A swipe teaches nothing. */
     fun teaches(r: ShadeReaction): Boolean = r == ShadeReaction.OPENED

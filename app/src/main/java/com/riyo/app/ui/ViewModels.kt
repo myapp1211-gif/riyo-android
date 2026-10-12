@@ -353,7 +353,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             val access = s0.behaviour.enabled && c.behaviour.hasAccess()
             riyoOnlyOffer.value = if (access && !s0.pullMode) c.repository.conversationApps()
                 .firstOrNull { (pkg, _) -> pkg !in s0.riyoOnlyApps && "riyo_only:$pkg" !in s0.noticedDeclined } else null
-            if (!s0.relayActive || !access) return@runCatching
+            // Fix 3: an app visit takes that app's items out of the Home flow for every app, not only relayed ones.
+            if (!access) return@runCatching
             c.behaviour.collectIfDue(minIntervalMs = 20_000L)
             val now = System.currentTimeMillis()
             c.repository.reconcileSeenInApp(c.behaviour.sessions(now - 2 * 86_400_000L, now), now)

@@ -150,6 +150,10 @@ class RelayRepositoryTest {
         relayAll = false
         val id = msg("k1", "Asha", "Dinner at 8?")
         assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(id, "msg", false, canNotify = true)!!.second.kind)
-        assertEquals(0, repo.reconcileSeenInApp(listOf(UsageSession(wa, now - 30_000L, now - 10_000L)), now))
+        // Fix 3: the visit is still recorded (it takes the item out of Home for every app), but the relay does nothing.
+        assertEquals(1, repo.reconcileSeenInApp(listOf(UsageSession(wa, now - 30_000L, now - 10_000L)), now))
+        assertEquals(ShadeReaction.SEEN_IN_APP, repo.get(id)!!.reaction)
+        assertTrue("the relay is not touched", refreshed.isEmpty())
+        assertTrue(repo.relayWaiting(wa).isEmpty())
     }
 }

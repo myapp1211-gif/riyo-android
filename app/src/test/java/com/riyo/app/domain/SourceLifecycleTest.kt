@@ -41,7 +41,8 @@ class SourceLifecycleTest {
         assertTrue(!onHome(ShadeReaction.OPENED)); assertTrue(!onHome(ShadeReaction.DISMISSED)); assertTrue(!onHome(ShadeReaction.RELAY_DISMISSED))
         assertTrue("bulk clear: no change", onHome(ShadeReaction.CLEARED_IN_BULK))
         assertTrue("the app cleared it: leaves the Home flow (OWNER-P0-ANSWERS-1012)", !onHome(ShadeReaction.CLEARED_BY_APP))
-        assertTrue("regression 7: an app visit changes nothing", onHome(ShadeReaction.SEEN_IN_APP))
+        // Fix 3 (OWNER-P0-ANSWERS-1012) amends regression 7: opening the app after it arrived now leaves the Home flow.
+        assertTrue("an app visit leaves the Home flow (fix 3)", !onHome(ShadeReaction.SEEN_IN_APP))
         assertEquals("Opened in App", AttentionLifecycle.disposition(note().cleared(ShadeReaction.OPENED)).label)
         assertEquals("Cleared in notification shade", AttentionLifecycle.disposition(note().cleared(ShadeReaction.DISMISSED)).label)
         assertEquals("Removed by App", AttentionLifecycle.disposition(note().cleared(ShadeReaction.CLEARED_BY_APP)).label)

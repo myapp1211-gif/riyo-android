@@ -84,7 +84,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
-        seenWatch?.cancel(); seenWatch = watchSeenInApp()
+        seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()
         Log.i(TAG, "Listener connected")
         val connectedAt = System.currentTimeMillis()
         // Android can report the connection twice in a row (seen on the OnePlus 13R): one catch-up at a time, the latest
@@ -152,7 +152,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         super.onListenerDisconnected()
         connected = false
         live = null
-        seenWatch?.cancel(); seenWatch = null
+        seenWatch?.cancel(); seenWatch = null; unregisterScreenOn()
         heartbeat?.cancel(); heartbeat = null
         // Decision 9: an unobserved interval starts now (never inferred from silence). The 30-minute check is scheduled.
         val ctx = applicationContext
@@ -197,25 +197,44 @@ class RiyoNotificationListener : NotificationListenerService() {
             scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, com.riyo.app.domain.model.ShadeReaction.CLEARED_BY_RIYO) } }
             return
         }
+        // OWNER-P0-ANSWERS-2-1012 (1): a summary of another app left (by you, its app or another listener; never Riyo's own,
+        // returned above): its items follow in the same moment with REASON_GROUP_SUMMARY_CANCELED and take this reason.
+        if ((removed.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && reason != REASON_GROUP_SUMMARY_CANCELED &&
+            com.riyo.app.domain.engine.SourceRemoval.observe(reason) != null) GroupRemovals.summaryRemoved(removed.groupKey, removed.packageName, reason)
         // Tapped, swiped, cleared in bulk, or cleared by its app once you saw the chat there. Snoozed
         // (Riyo's own holds come back), timed out, uninstalled...: says nothing about you, ignored.
-        val seen = com.riyo.app.domain.engine.SourceRemoval.observe(reason) ?: return
-        scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, seen, removed.postTime) } }
+        val seen = if (reason == REASON_GROUP_SUMMARY_CANCELED)
+            com.riyo.app.domain.engine.SourceRemoval.observeGroupChild(GroupRemovals.reasonFor(removed.groupKey, removed.packageName))
+        else com.riyo.app.domain.engine.SourceRemoval.observe(reason) ?: return
+        // Only a tap on the item itself teaches (Decision 2); a tap on its group is recorded as opened but teaches nothing.
+        val teach = reason == REASON_CLICK
+        scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, seen, removed.postTime, teach) } }
     }
 
     override fun onDestroy() {
         if (live?.get() === this) live = null
+        unregisterScreenOn()
         scope.cancel()
         super.onDestroy()
     }
 
     /** Riyo's own dismissal: remembered so the removal callback is recorded as Riyo's. */
     private fun dismiss(keys: Collection<String>) {
-        keys.forEach { k -> OwnRemovals.mark(k, OwnRemovals.By.TIDY); runCatching { cancelNotification(k) }.onFailure { OwnRemovals.unmark(k) } }
+        val at = System.currentTimeMillis()
+        keys.forEach { k -> OwnRemovals.mark(k, OwnRemovals.By.TIDY); runCatching { cancelNotification(k) }.onFailure { OwnRemovals.unmark(k) }.onSuccess { tidied(k, at) } }
         // The app's summary ("N new messages") would stay behind on its own: take it too once no message is left under it.
         val orphans = summariesLeft(keys.toSet(), keys.mapNotNull { GroupSummaries.pkgOf(it) }.toSet())
         orphans.forEach { k -> OwnRemovals.mark(k, OwnRemovals.By.TIDY); runCatching { cancelNotification(k) }.onFailure { OwnRemovals.unmark(k) } }
         PilotLog.event("shade_tidied", (keys.size + orphans.size).toString())
+    }
+
+    /**
+     * NOTE 2 (Phase 2 review, 2026-10-12): Riyo's tidy is also recorded in storage, not only in [OwnRemovals] (in memory, 2
+     * minutes), so a removal callback that comes later, or after a restart, is never read as the app's clear. The relay's
+     * own mark is already stored before it cancels ([NotificationRepository.markRelayed]).
+     */
+    private fun tidied(key: String, at: Long) {
+        scope.launch { runCatching { container.repository.recordRiyoTidied(key, at) } }
     }
 
 
@@ -237,26 +256,53 @@ class RiyoNotificationListener : NotificationListenerService() {
         val posted = runCatching { poster.deliver(n, decision.kind) }.getOrDefault(false)
         PilotLog.event(if (posted) "relay_posted" else "relay_kept", decision.kind.name)          // outcome only, never content
         if (!posted) { repo.unmarkRelayed(marked); return false }
+        seenNudge.trySend(Unit)                                         // a copy now waits: the seen-check may speed up
         takeAway(listOf(sbn.key))
         return true
     }
 
+    /** Wakes the seen-check early: a relay copy was posted, or the screen came on (OWNER-P0-ANSWERS-2-1012 (2)). */
+    private val seenNudge = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val screenOn = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) { seenNudge.trySend(Unit) }
+    }
+    private var screenOnRegistered = false
+
     /**
-     * §5 S2 without waiting for the next notification: while the screen is on and something relayed still waits,
-     * catch up on usage every [SEEN_CHECK_MS] so opening the app clears it from Riyo's notifications within about a
-     * minute and a half. Nothing runs while the screen is off or nothing waits; nothing at all without usage access.
+     * §5 S2 without waiting for the next notification: while the screen is on, usage access is granted and something
+     * relayed still waits, Riyo checks every [SeenWatch.FAST_MS] whether you left an app, so leaving it clears its relay
+     * copy within seconds ([SeenWatch]). Otherwise no usage is read.
      */
     private fun watchSeenInApp() = scope.launch {
         val power = getSystemService(android.os.PowerManager::class.java)
-        while (true) {
-            kotlinx.coroutines.delay(SEEN_CHECK_MS)
-            runCatching {
-                if (power?.isInteractive != true || !container.behaviour.hasAccess() || !container.repository.hasRelayWaiting()) return@runCatching
-                container.behaviour.collectIfDue(SEEN_CHECK_MS - 5_000L)
+        val watch = SeenWatch(
+            interactive = { power?.isInteractive == true },
+            access = { container.behaviour.hasAccess() },
+            waiting = { container.repository.hasRelayWaiting() },
+            leftBetween = { from, to -> container.behaviour.appLeftBetween(from, to) },
+            clearSeen = {
+                container.behaviour.collectIfDue(SeenWatch.FAST_MS - 1_000L)
                 val now = System.currentTimeMillis()
                 container.repository.reconcileSeenInApp(container.behaviour.sessions(now - 2 * 86_400_000L, now), now)
-            }
+            },
+        )
+        while (true) {
+            val wait = runCatching { watch.step() }.getOrDefault(SeenWatch.IDLE_MS)
+            kotlinx.coroutines.withTimeoutOrNull(wait) { seenNudge.receive() }
         }
+    }
+
+    private fun registerScreenOn() {
+        if (screenOnRegistered) return
+        screenOnRegistered = runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(this, screenOn, android.content.IntentFilter(Intent.ACTION_SCREEN_ON),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.isSuccess
+    }
+
+    private fun unregisterScreenOn() {
+        if (screenOnRegistered) runCatching { unregisterReceiver(screenOn) }
+        screenOnRegistered = false
     }
 
     /** Take relayed originals out of the shade (already recorded as RELAYED_BY_RIYO), and any summary left empty. */
@@ -487,7 +533,6 @@ class RiyoNotificationListener : NotificationListenerService() {
         private const val TAG = "RiyoListener"
         /** Flow Guard holds for this long; Android shows the notification again then. */
         private const val FLOW_HOLD_MS = 25 * 60_000L
-        private const val SEEN_CHECK_MS = 90_000L
         private const val EVIDENCE_EVERY_MS = 60_000L
         /** Whether Android has this listener connected right now (null = not reported yet in this process). */
         @Volatile var connected: Boolean? = null

@@ -126,7 +126,7 @@ class NotificationRepository(
     private val captureCache = CaptureVerdictCache(CaptureClassifier(processor))
 
     /** A removal that arrived before its post was stored, by key ([recordSourceRemoved], applied in [ingest]). */
-    private class EarlyRemoval(val reaction: ShadeReaction, val postTime: Long, val at: Long)
+    private class EarlyRemoval(val reaction: ShadeReaction, val postTime: Long, val at: Long, val teach: Boolean = true)
     private val earlyRemovals = java.util.concurrent.ConcurrentHashMap<String, EarlyRemoval>()
 
     /** This key's newest stored row already left the shade (tapped, swiped, cleared): Riyo must not relay it. */
@@ -259,7 +259,7 @@ class NotificationRepository(
         count(raw) { incCaptured(it) }
         // The user already took this very post out of the shade before Riyo stored it: record that now.
         earlyRemovals.remove(raw.key)?.takeIf { it.postTime == raw.postedAt && System.currentTimeMillis() - it.at <= EARLY_REMOVAL_MS }
-            ?.let { recordSourceRemoved(raw.key, it.reaction, raw.postedAt) }
+            ?.let { recordSourceRemoved(raw.key, it.reaction, raw.postedAt, it.teach) }
         return IngestResult(id, processed.priority.level)
     }
 
@@ -430,9 +430,10 @@ class NotificationRepository(
     /**
      * The original notification left the shade, for the reason Android gave ([SourceRemoval.observe]).
      * Every row of it still in the shade gets the disposition (a chat's earlier messages share its key). Contract v4
-     * Decision 2: the stored state is never touched, and only a tap teaches (+0.5 relevance, opened +1).
+     * Decision 2: the stored state is never touched, and only a tap teaches (+0.5 relevance, opened +1). [teach] false: a
+     * tap on the item's group (OWNER-P0-ANSWERS-2-1012), recorded as opened but never counted as a tap on this item.
      */
-    suspend fun recordSourceRemoved(key: String, reaction: ShadeReaction, postTime: Long? = null) {
+    suspend fun recordSourceRemoved(key: String, reaction: ShadeReaction, postTime: Long? = null, teach: Boolean = true) {
         if (reaction == ShadeReaction.NONE) return
         // Session 24 on the OnePlus: an SMS swiped 1.4 s after it arrived reached Riyo before Riyo had stored it, so the
         // swipe was lost and the relay re-delivered it. Such a removal waits for that same post to be stored ([ingest]).
@@ -440,17 +441,25 @@ class NotificationRepository(
         fun current(e: NotificationEntity?) = e?.takeIf { postTime == null || it.postedAt >= postTime }
         val entity = current(dao.latestByKey(key)) ?: run {
             if (postTime == null) return
-            earlyRemovals[key] = EarlyRemoval(reaction, postTime, System.currentTimeMillis())
+            earlyRemovals[key] = EarlyRemoval(reaction, postTime, System.currentTimeMillis(), teach)
             val stored = current(dao.latestByKey(key)) ?: return           // stored meanwhile: apply it here instead
             earlyRemovals.remove(key)
             stored
         }
         val now = System.currentTimeMillis()
         val changed = if (postTime != null) dao.markShadeReactionUpTo(key, reaction.ordinal, now, postTime) else dao.markShadeReaction(key, reaction.ordinal, now)
-        if (changed == 0 || entity.isDemo || !SourceRemoval.teaches(reaction)) return
+        if (changed == 0 || entity.isDemo || !teach || !SourceRemoval.teaches(reaction)) return
         if (entity.learnable()) bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
             copy(opened = opened + 1)
         }
+    }
+
+    /**
+     * NOTE 2: Riyo tidied [key] out of the shade at [at]: its rows posted up to then are recorded as Riyo's (CLEARED_BY_RIYO),
+     * durably, so a later removal callback for them (after the in-memory mark expired, or a restart) changes nothing.
+     */
+    suspend fun recordRiyoTidied(key: String, at: Long) {
+        dao.markShadeReactionUpTo(key, ShadeReaction.CLEARED_BY_RIYO.ordinal, System.currentTimeMillis(), at)
     }
 
     /**
@@ -528,15 +537,20 @@ class NotificationRepository(
      * ALERTs stay until acted on, tapped, swiped, settled or expired. Returns how many.
      */
     suspend fun reconcileSeenInApp(sessions: List<com.riyo.app.domain.behaviour.UsageSession>, now: Long = System.currentTimeMillis()): Int {
+        if (sessions.isEmpty()) return 0
         val s = settings.current()
-        if (!s.relayActive || sessions.isEmpty()) return 0
         val recent = dao.getSince(now - 2 * DAY).map { it.toDomain() }
-        // Apps whose notifications no longer show on the phone: the ones you chose, and (relay all) any app Riyo relayed.
-        val apps = if (s.pullMode) recent.filter { it.reaction == ShadeReaction.RELAYED_BY_RIYO && s.relayCovers(it.packageName) }.map { it.packageName }.toSet() else s.riyoOnlyApps
-        val seen = com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, apps)
+        // Fix 3 (owner, OWNER-P0-ANSWERS-1012): every app. Opening an app after its item arrived records APP_VISITED, which
+        // takes the item out of the Home flow (obligations stay). Not only apps Riyo relays.
+        val seen = com.riyo.app.domain.engine.SeenInApp.matches(recent, sessions, recent.map { it.packageName }.toSet())
         val changed = seen.entries.sumOf { (id, at) -> dao.markSeenById(id, ShadeReaction.SEEN_IN_APP.ordinal, at) }
-        markRelayRemoved(seen.keys.mapNotNull { dao.getById(it) }.filter { it.relayState == RELAY_POSTED }.map { it.id })
-        if (changed > 0) relayChanged(seen.keys)
+        if (!s.relayActive) return changed
+        // The relay, unchanged: apps whose notifications no longer show on the phone (the ones you chose, and with relay all
+        // any app Riyo relayed) lose their BUNDLE entries; ALERTs stay.
+        val apps = if (s.pullMode) recent.filter { it.reaction == ShadeReaction.RELAYED_BY_RIYO && s.relayCovers(it.packageName) }.map { it.packageName }.toSet() else s.riyoOnlyApps
+        val relayed = recent.filter { it.id in seen.keys && it.packageName in apps }.map { it.id }
+        markRelayRemoved(relayed.mapNotNull { dao.getById(it) }.filter { it.relayState == RELAY_POSTED }.map { it.id })
+        if (changed > 0) relayChanged(relayed)
         return changed
     }
 

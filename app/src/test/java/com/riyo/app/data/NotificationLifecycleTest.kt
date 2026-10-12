@@ -312,10 +312,13 @@ class NotificationLifecycleTest {
         val app = { s: Long, e: Long -> com.riyo.app.domain.behaviour.UsageSession("com.whatsapp", s, e) }
         assertEquals(0, repo.reconcileSeenInApp(listOf(app(t0 - 30 * 60_000L, t0 - 20 * 60_000L), app(t0 - 2 * 60_000L, t0 - 2 * 60_000L + 1_000L)), t0))
         assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(repo.get(chat)!!, t0))
-        // Regression 7 (Contract v4 Decision 2): you opened WhatsApp after it arrived. APP_VISITED, a fact only: still OPEN,
-        // still on Home; its bundled relay entry goes. Telegram is not affected.
-        assertEquals(1, repo.reconcileSeenInApp(listOf(app(t0 - 60_000L, t0 - 20_000L)), t0))
+        // Regression 7 (Contract v4 Decision 2) as amended by fix 3 (OWNER-P0-ANSWERS-1012): you opened WhatsApp after it
+        // arrived. APP_VISITED, a fact: still OPEN, now out of the Home flow; its bundled relay entry goes. The WhatsApp code
+        // (posted before the visit) is marked too and leaves (a code leaves once you opened its app). Telegram is not affected.
+        assertEquals(2, repo.reconcileSeenInApp(listOf(app(t0 - 60_000L, t0 - 20_000L)), t0))
+        assertTrue(AttentionLifecycle.leavesHomeFlow(repo.get(code)!!))
         val seen = repo.get(chat)!!
+        assertTrue(AttentionLifecycle.leavesHomeFlow(seen))
         assertEquals(ShadeReaction.SEEN_IN_APP, seen.reaction)
         assertEquals(com.riyo.app.domain.model.AttentionState.OPEN, AttentionLifecycle.effectiveState(seen, t0))
         assertEquals(AttentionLifecycle.Basis.NONE, AttentionLifecycle.basis(seen, t0))

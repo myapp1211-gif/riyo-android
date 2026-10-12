@@ -52,7 +52,8 @@ class GroupSwipeRemovalTest {
         listener = Robolectric.buildService(RiyoNotificationListener::class.java).create().get()
     }
 
-    @After fun tearDown() { OwnRemovals.clearForTests(); GroupRemovals.clearForTests() }
+    // Settings (and the failed-save count) outlive a test: stop this listener's work so none of it runs on afterwards.
+    @After fun tearDown() { runCatching { listener.onDestroy() }; OwnRemovals.clearForTests(); GroupRemovals.clearForTests() }
 
     private fun sbn(pkg: String, title: String, text: String, group: String, summary: Boolean = false): StatusBarNotification {
         val b = NotificationCompat.Builder(app, "c").setSmallIcon(android.R.drawable.ic_dialog_info).setAutoCancel(true)
@@ -147,12 +148,31 @@ class GroupSwipeRemovalTest {
         assertFalse("an obligation stays on Home", AttentionLifecycle.leavesHomeFlow(row(child)))
     }
 
+    // F2 (Phase 2 review of 7ff367d): Riyo's own cancel of a summary it thought was empty can take a fresh item with it
+    // (phone E7: post .694, summary reason 10 at .725, item reason 12 at .729). That is not you clearing anything: nothing is
+    // recorded, so the item is not "left the shade" and the relay may still deliver it.
     @Test fun riyosOwnTidyOfASummary_neverTurnsItsChildrenIntoYourSwipe() {
         val (summary, child) = group()
         OwnRemovals.mark(summary.key, OwnRemovals.By.TIDY)
         listener.onNotificationRemoved(summary, null, REASON_LISTENER_CANCEL)
         listener.onNotificationRemoved(child, null, REASON_GROUP_SUMMARY_CANCELED)
-        awaitUntil("bulk, not a swipe") { row(child).reaction == ShadeReaction.CLEARED_IN_BULK }
+        settle()
+        assertEquals("never your bulk clear or swipe", ShadeReaction.NONE, row(child).reaction)
+        assertFalse("still relay-eligible", runBlocking { c.repository.leftShade(child.key) })
+    }
+
+    @Test fun aFreshItemTakenWithRiyosOwnSummaryCancel_beforeItIsStored_staysRelayEligible() {
+        val g = "g${nextId}"
+        val summary = sbn("com.synthetic.chat", "Chat", "2 new messages", g, summary = true)
+        val child = sbn("com.synthetic.chat", "Asha", "Are you there", g)
+        OwnRemovals.mark(summary.key, OwnRemovals.By.TIDY)
+        listener.onNotificationRemoved(summary, null, REASON_LISTENER_CANCEL)
+        listener.onNotificationRemoved(child, null, REASON_GROUP_SUMMARY_CANCELED)   // before Riyo stored it
+        listener.onNotificationPosted(child)
+        awaitUntil("stored") { rows().any { it.key == child.key } }
+        settle()
+        assertEquals(ShadeReaction.NONE, row(child).reaction)
+        assertFalse(runBlocking { c.repository.leftShade(child.key) })
     }
 
     @Test fun aRealTapOnTheItemStillTeaches() {
@@ -176,5 +196,44 @@ class GroupSwipeRemovalTest {
         val fresh = rows().first { it.key == child.key && it.postedAt == again.postTime }
         assertEquals(ShadeReaction.NONE, fresh.reaction)
         assertFalse(AttentionLifecycle.leavesHomeFlow(fresh))
+    }
+
+    // F2, owner's extra sequences.
+    /** Overlap: the item is stored and its relay not yet decided when Riyo's own summary cancel takes it. */
+    @Test fun overlappingCleanupAndRelay_theRelayDecisionIsUnchanged() {
+        runBlocking { c.settings.setRiyoOnly("com.synthetic.chat", true) }
+        try { overlapping() } finally { runBlocking { c.settings.setRiyoOnly("com.synthetic.chat", false) } }   // settings outlive a test
+    }
+
+    private fun overlapping() {
+        val (summary, child) = group()
+        val id = row(child).id
+        val before = runBlocking { c.repository.relayDecision(id, null, false, canNotify = true)?.second?.kind }
+        OwnRemovals.mark(summary.key, OwnRemovals.By.TIDY)
+        listener.onNotificationRemoved(summary, null, REASON_LISTENER_CANCEL)
+        listener.onNotificationRemoved(child, null, REASON_GROUP_SUMMARY_CANCELED)
+        settle()
+        assertFalse("the relay is not blocked", runBlocking { c.repository.leftShade(child.key) })
+        assertEquals("Riyo's own cancel changes nothing the relay decides on", before,
+            runBlocking { c.repository.relayDecision(id, null, false, canNotify = true)?.second?.kind })
+    }
+
+    /**
+     * Recovery: Riyo stopped between its summary cancel and the item's callback (the in-memory marker is gone). The item's
+     * reason 12 then reads as a bulk clear, which keeps it in Attention and in History: visible, never silently lost.
+     */
+    @Test fun interruptedBetweenCancelAndCallback_theItemStaysVisible() {
+        val (summary, child) = group()
+        OwnRemovals.mark(summary.key, OwnRemovals.By.TIDY)
+        listener.onNotificationRemoved(summary, null, REASON_LISTENER_CANCEL)
+        OwnRemovals.clearForTests(); GroupRemovals.clearForTests()          // process death
+        listener.onDestroy()
+        listener = Robolectric.buildService(RiyoNotificationListener::class.java).create().get()
+        listener.onNotificationRemoved(child, null, REASON_GROUP_SUMMARY_CANCELED)
+        awaitUntil("bulk") { row(child).reaction == ShadeReaction.CLEARED_IN_BULK }
+        val now = System.currentTimeMillis()
+        assertFalse("a bulk clear keeps it in the Home flow", AttentionLifecycle.leavesHomeFlow(row(child)))
+        assertEquals(AttentionState.OPEN, AttentionLifecycle.effectiveState(row(child), now))
+        assertTrue("findable in History", com.riyo.app.domain.engine.History.select(rows(), com.riyo.app.domain.engine.HistoryFilter.ALL, "", now).any { it.key == child.key })
     }
 }

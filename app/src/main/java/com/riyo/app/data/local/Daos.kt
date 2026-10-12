@@ -73,6 +73,17 @@ interface NotificationDao {
     @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = :reaction, reactedAt = :at WHERE sbnKey = :key AND removedFromShade = 0 AND postedAt <= :postTime")
     suspend fun markShadeReactionUpTo(key: String, reaction: Int, at: Long, postTime: Long): Int
 
+    /**
+     * F1: the same for a weak reaction (a bulk clear, Riyo's own tidy): rows whose reaction is [keep] (your app visit) only
+     * leave the shade and keep that reaction, so they never come back to Home. Rows posted up to [postTime].
+     */
+    @Query("UPDATE notifications SET removedFromShade = 1, shadeReaction = CASE WHEN shadeReaction = :keep THEN shadeReaction ELSE :reaction END, reactedAt = CASE WHEN shadeReaction = :keep THEN reactedAt ELSE :at END WHERE sbnKey = :key AND removedFromShade = 0 AND postedAt <= :postTime")
+    suspend fun markWeakShadeReactionUpTo(key: String, reaction: Int, at: Long, postTime: Long, keep: Int): Int
+
+    /** Riyo's relay copies still waiting: when the newest was made (the fast seen-check's window, N1). */
+    @Query("SELECT MAX(reactedAt) FROM notifications WHERE shadeReaction = :reaction AND attentionState = 'OPEN' AND isRead = 0 AND postedAt >= :since")
+    suspend fun newestWithReaction(reaction: Int, since: Long): Long?
+
     /** The newest row with this key and content since [since] (a re-post of something already stored). */
     @Query("SELECT * FROM notifications WHERE sbnKey = :key AND contentHash = :hash AND postedAt >= :since ORDER BY postedAt DESC LIMIT 1")
     suspend fun latestByKeyAndHash(key: String, hash: Int, since: Long): NotificationEntity?

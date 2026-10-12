@@ -51,7 +51,8 @@ class LateOwnRemovalAndAppVisitTest {
         listener = Robolectric.buildService(RiyoNotificationListener::class.java).create().get()
     }
 
-    @After fun tearDown() { OwnRemovals.clearForTests(); GroupRemovals.clearForTests(); RiyoNotificationListener.markObservedForTests(null, null) }
+    // Settings (and the failed-save count) outlive a test: stop this listener's work so none of it runs on afterwards.
+    @After fun tearDown() { runCatching { listener.onDestroy() }; OwnRemovals.clearForTests(); GroupRemovals.clearForTests(); RiyoNotificationListener.markObservedForTests(null, null) }
 
     private fun sbn(pkg: String, title: String, text: String, ago: Long = 10 * 60_000L, category: String? = null): StatusBarNotification {
         val b = NotificationCompat.Builder(app, "c").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
@@ -180,5 +181,79 @@ class LateOwnRemovalAndAppVisitTest {
             assertTrue("${r.reaction}: never listed as handled",
                 com.riyo.app.domain.engine.History.select(rows(), com.riyo.app.domain.engine.HistoryFilter.HANDLED, "", now).none { it.id == r.id })
         }
+    }
+
+    // F1 (Phase 2 review of 7ff367d): after an app visit, a later Clear all or Riyo's tidy must not bring it back to Home.
+    @Test fun visitThenClearAll_staysOffHome() {
+        val s = sbn("com.synthetic.shop", "Weekend sale", "Forty percent off everything", ago = 10 * 60_000L)
+        post(s)
+        visit(s.packageName, startAgo = 5 * 60_000L, endAgo = 4 * 60_000L)
+        assertTrue(AttentionLifecycle.leavesHomeFlow(row(s)))
+        listener.onNotificationRemoved(s, null, android.service.notification.NotificationListenerService.REASON_CANCEL_ALL)
+        settle()
+        assertEquals(ShadeReaction.SEEN_IN_APP, row(s).reaction)
+        assertTrue("still off Home", AttentionLifecycle.leavesHomeFlow(row(s)))
+        assertTrue("and it did leave the shade", runBlocking { c.repository.leftShade(s.key) })
+    }
+
+    @Test fun visitThenRiyosTidy_staysOffHome() {
+        val s = sbn("com.synthetic.shop", "Weekend sale", "Fifty percent off shoes", ago = 10 * 60_000L)
+        post(s)
+        visit(s.packageName, startAgo = 5 * 60_000L, endAgo = 4 * 60_000L)
+        runBlocking { c.repository.recordRiyoTidied(s.key, System.currentTimeMillis()) }
+        assertEquals(ShadeReaction.SEEN_IN_APP, row(s).reaction)
+        assertTrue("still off Home", AttentionLifecycle.leavesHomeFlow(row(s)))
+    }
+
+    @Test fun visitThenSwipe_isASwipe() {
+        val s = sbn("com.synthetic.shop", "Weekend sale", "Sixty percent off bags", ago = 10 * 60_000L)
+        post(s)
+        visit(s.packageName, startAgo = 5 * 60_000L, endAgo = 4 * 60_000L)
+        listener.onNotificationRemoved(s, null, android.service.notification.NotificationListenerService.REASON_CANCEL)
+        awaitUntil("swiped") { row(s).reaction == ShadeReaction.DISMISSED }
+        assertTrue(AttentionLifecycle.leavesHomeFlow(row(s)))
+    }
+
+    // F1, owner's extra sequences: a duplicate Clear all, a Clear all delayed behind a later tidy, and a restart.
+    private fun visited(text: String): StatusBarNotification {
+        val s = sbn("com.synthetic.shop", "Weekend sale", text, ago = 10 * 60_000L)
+        post(s)
+        visit(s.packageName, startAgo = 5 * 60_000L, endAgo = 4 * 60_000L)
+        assertTrue(AttentionLifecycle.leavesHomeFlow(row(s)))
+        return s
+    }
+
+    @Test fun visitThenClearAllReportedTwice_staysOffHome() {
+        val s = visited("Twenty percent off hats")
+        repeat(2) { listener.onNotificationRemoved(s, null, android.service.notification.NotificationListenerService.REASON_CANCEL_ALL) }
+        settle()
+        assertEquals(ShadeReaction.SEEN_IN_APP, row(s).reaction)
+        assertTrue(AttentionLifecycle.leavesHomeFlow(row(s)))
+    }
+
+    @Test fun visitThenTidyThenADelayedClearAll_staysOffHome() {
+        val s = visited("Thirty percent off socks")
+        runBlocking { c.repository.recordRiyoTidied(s.key, System.currentTimeMillis()) }
+        listener.onNotificationRemoved(s, null, android.service.notification.NotificationListenerService.REASON_CANCEL_ALL)
+        settle()
+        assertEquals(ShadeReaction.SEEN_IN_APP, row(s).reaction)
+        assertTrue(AttentionLifecycle.leavesHomeFlow(row(s)))
+    }
+
+    @Test fun visitThenClearAll_thenARestart_staysOffHome() {
+        val s = visited("Ten percent off belts")
+        listener.onNotificationRemoved(s, null, android.service.notification.NotificationListenerService.REASON_CANCEL_ALL)
+        settle()
+        // Simulated restart: in-memory state gone, a new listener instance, the row read back from storage.
+        OwnRemovals.clearForTests(); GroupRemovals.clearForTests()
+        listener.onDestroy()
+        listener = Robolectric.buildService(RiyoNotificationListener::class.java).create().get()
+        listener.onNotificationRemoved(s, null, android.service.notification.NotificationListenerService.REASON_CANCEL_ALL)
+        settle()
+        val now = System.currentTimeMillis()
+        assertEquals("reconciling again after the restart changes nothing", 0, visit(s.packageName, startAgo = 5 * 60_000L, endAgo = 4 * 60_000L))
+        assertEquals(ShadeReaction.SEEN_IN_APP, row(s).reaction)
+        assertTrue(AttentionLifecycle.leavesHomeFlow(row(s)))
+        assertFalse(com.riyo.app.domain.engine.AttentionPlanner.isOpen(row(s), now))
     }
 }

@@ -194,6 +194,9 @@ class RiyoNotificationListener : NotificationListenerService() {
         }
         // Riyo tidied it (switch on): recorded as Riyo's, never as you handling it, never an event finishing.
         if (own == OwnRemovals.By.TIDY) {
+            // F2: Riyo cancelled a summary it found empty. An item Android takes with it (posted in that same moment, phone E7)
+            // is not your clear: remembered so that item is recorded as nothing at all.
+            if ((removed.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) GroupRemovals.summaryRemoved(removed.groupKey, removed.packageName, GroupRemovals.BY_RIYO)
             scope.launch { runCatching { container.repository.recordSourceRemoved(removed.key, com.riyo.app.domain.model.ShadeReaction.CLEARED_BY_RIYO) } }
             return
         }
@@ -203,8 +206,12 @@ class RiyoNotificationListener : NotificationListenerService() {
             com.riyo.app.domain.engine.SourceRemoval.observe(reason) != null) GroupRemovals.summaryRemoved(removed.groupKey, removed.packageName, reason)
         // Tapped, swiped, cleared in bulk, or cleared by its app once you saw the chat there. Snoozed
         // (Riyo's own holds come back), timed out, uninstalled...: says nothing about you, ignored.
+        val summaryReason = if (reason == REASON_GROUP_SUMMARY_CANCELED) GroupRemovals.reasonFor(removed.groupKey, removed.packageName) else null
+        // F2: taken out with Riyo's own summary cancel. Nothing is recorded: it never "left the shade" by you, so the relay
+        // may still deliver it (it would otherwise be lost: no copy, no original). Counts only, never content.
+        if (summaryReason == GroupRemovals.BY_RIYO) { PilotLog.event("group_child_riyo"); return }
         val seen = if (reason == REASON_GROUP_SUMMARY_CANCELED)
-            com.riyo.app.domain.engine.SourceRemoval.observeGroupChild(GroupRemovals.reasonFor(removed.groupKey, removed.packageName))
+            com.riyo.app.domain.engine.SourceRemoval.observeGroupChild(summaryReason)
         else com.riyo.app.domain.engine.SourceRemoval.observe(reason) ?: return
         // Only a tap on the item itself teaches (Decision 2); a tap on its group is recorded as opened but teaches nothing.
         val teach = reason == REASON_CLICK
@@ -278,7 +285,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         val watch = SeenWatch(
             interactive = { power?.isInteractive == true },
             access = { container.behaviour.hasAccess() },
-            waiting = { container.repository.hasRelayWaiting() },
+            newestCopyAt = { container.repository.newestRelayWaitingAt() },
             leftBetween = { from, to -> container.behaviour.appLeftBetween(from, to) },
             clearSeen = {
                 container.behaviour.collectIfDue(SeenWatch.FAST_MS - 1_000L)

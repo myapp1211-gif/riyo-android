@@ -59,11 +59,13 @@ class SeenWatchAndGroupRemovalsTest {
     private class World {
         var interactive = true; var access = true; var waiting = true; var left = false
         var now = 10_000_000L
+        /** When the newest waiting relay copy was made (N1). */
+        var copyAt = now
         var probes = 0; var clears = 0; var waitingReads = 0
         val windows = mutableListOf<Pair<Long, Long>>()
         val watch = SeenWatch(
             interactive = { interactive }, access = { access },
-            waiting = { waitingReads++; waiting },
+            newestCopyAt = { waitingReads++; if (waiting) copyAt else null },
             leftBetween = { f, t -> probes++; windows += f to t; left },
             clearSeen = { clears++ },
             clock = { now },
@@ -106,5 +108,20 @@ class SeenWatchAndGroupRemovalsTest {
         assertEquals(SeenWatch.IDLE_MS + SeenWatch.OVERLAP_MS, t1 - f1)
         assertEquals(SeenWatch.FAST_MS + SeenWatch.OVERLAP_MS, t2 - f2)
         assertTrue(f2 < t1)
+    }
+
+    // N1 (Phase 2 review of 7ff367d): an ALERT copy can wait for days; the fast check is a short burst after a copy is made.
+    @Test fun fastOnlyForTenMinutesAfterTheNewestCopy_thenIdle_andAgainForANewCopy() {
+        val w = World()
+        val start = w.now
+        var fast = 0
+        while (w.now - start <= SeenWatch.FAST_WINDOW_MS) { assertEquals(SeenWatch.FAST_MS, w.step()); fast++ }
+        assertEquals("then the idle cadence, though the copy still waits", SeenWatch.IDLE_MS, w.step())
+        val probes = w.probes
+        repeat(10) { assertEquals(SeenWatch.IDLE_MS, w.step()) }
+        assertEquals("no usage read once the window is over", probes, w.probes)
+        assertEquals(SeenWatch.FAST_WINDOW_MS / SeenWatch.FAST_MS + 1, fast.toLong())
+        w.copyAt = w.now                                                   // a new copy was posted
+        assertEquals(SeenWatch.FAST_MS, w.step())
     }
 }

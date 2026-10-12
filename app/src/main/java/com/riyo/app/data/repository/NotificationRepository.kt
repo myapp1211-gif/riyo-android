@@ -447,7 +447,10 @@ class NotificationRepository(
             stored
         }
         val now = System.currentTimeMillis()
-        val changed = if (postTime != null) dao.markShadeReactionUpTo(key, reaction.ordinal, now, postTime) else dao.markShadeReaction(key, reaction.ordinal, now)
+        // F1: a bulk clear or Riyo's own tidy never overwrites your app visit (it would bring the item back to Home).
+        val changed = if (reaction == ShadeReaction.CLEARED_IN_BULK || reaction == ShadeReaction.CLEARED_BY_RIYO)
+            dao.markWeakShadeReactionUpTo(key, reaction.ordinal, now, postTime ?: Long.MAX_VALUE, ShadeReaction.SEEN_IN_APP.ordinal)
+        else if (postTime != null) dao.markShadeReactionUpTo(key, reaction.ordinal, now, postTime) else dao.markShadeReaction(key, reaction.ordinal, now)
         if (changed == 0 || entity.isDemo || !teach || !SourceRemoval.teaches(reaction)) return
         if (entity.learnable()) bumpBehavior(entity.packageName, entity.sender, entity.appName, entity.convKey()) {
             copy(opened = opened + 1)
@@ -459,7 +462,7 @@ class NotificationRepository(
      * durably, so a later removal callback for them (after the in-memory mark expired, or a restart) changes nothing.
      */
     suspend fun recordRiyoTidied(key: String, at: Long) {
-        dao.markShadeReactionUpTo(key, ShadeReaction.CLEARED_BY_RIYO.ordinal, System.currentTimeMillis(), at)
+        dao.markWeakShadeReactionUpTo(key, ShadeReaction.CLEARED_BY_RIYO.ordinal, System.currentTimeMillis(), at, ShadeReaction.SEEN_IN_APP.ordinal)
     }
 
     /**
@@ -643,6 +646,10 @@ class NotificationRepository(
     /** Something relayed still waits in Riyo's notifications (the seen-in-app watcher runs only then). */
     suspend fun hasRelayWaiting(now: Long = System.currentTimeMillis()): Boolean =
         dao.countWithReaction(ShadeReaction.RELAYED_BY_RIYO.ordinal, now - 2 * DAY) > 0
+
+    /** When the newest relay copy still waiting was made, or null when none waits (N1: the fast seen-check's window). */
+    suspend fun newestRelayWaitingAt(now: Long = System.currentTimeMillis()): Long? =
+        dao.newestWithReaction(ShadeReaction.RELAYED_BY_RIYO.ordinal, now - 2 * DAY)
 
     /** What to do after a restart with originals that were marked relayed: clear these keys; these rows were restored. */
     data class RelayRecovery(val clear: List<String>, val restored: List<Long>)

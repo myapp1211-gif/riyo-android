@@ -46,9 +46,22 @@ data class AttentionInputs(
     fun plan(items: List<RiyoNotification>, now: Long, zone: ZoneId, mode: ModeContext = ModeContext.NORMAL): AttentionPlan =
         AttentionPlanner.planWithGuard(items, now, zone, mode, reminders, billLinks, known)
 
+    /** The items you snoozed whose snooze has not ended (Home's rule). */
+    fun snoozed(now: Long): Set<Long> = activeSnoozes(reminders, now)
+
+    /**
+     * Home's "Coming up": one entry per real bill (your "Same bill?" answers, PD-4) with active snoozes honoured. The
+     * widget's and Spaces' "due today" read it too, so they say what Home says (owner, OWNER-DUETODAY-PARITY).
+     */
+    fun comingUp(items: List<RiyoNotification>, now: Long, zone: ZoneId, max: Int = 5): List<Upcoming> =
+        ComingUp.of(items, now, zone, max = max, snoozed = snoozed(now), obligations = Obligations.Index(items, zone, billLinks))
+
     companion object {
         /** Explicitly nothing known: no reminders, no "Same bill?" answers, nobody KNOWN, nothing learned. */
         val NONE = AttentionInputs()
+
+        fun activeSnoozes(reminders: Map<Long, Reminder>, now: Long): Set<Long> =
+            reminders.filterValues { it.kind == com.riyo.app.domain.model.ReminderKind.SNOOZE && !it.isDue(now) }.keys
 
         fun billLinks(settings: RiyoSettings): (String) -> Boolean? = { raw -> settings.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }
         /** KNOWN = saved contact (recognition on) or an explicit rule; computed, never stored. */
@@ -113,7 +126,7 @@ data class GlanceSummary(
             val held = items.count {
                 !it.needsAttention && it.level.isFiltered && AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN
             } + plan.heldBack.size
-            val up = ComingUp.of(items, now, zone)
+            val up = inputs.comingUp(items, now, zone)
             return GlanceSummary(needYou, waiting, up.count { it.overdue || it.whenLine == "Today" }, held,
                 LiveEvents.of(items, now).count { !it.done }, health)
         }

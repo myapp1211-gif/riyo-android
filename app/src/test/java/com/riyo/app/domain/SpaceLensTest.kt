@@ -25,7 +25,7 @@ import org.junit.Test
 /** Phase 4D: each Space answers its own question, with its week and its volume (synthetic data). */
 class SpaceLensTest {
     private fun lenses(items: List<RiyoNotification>, rules: List<Rule> = emptyList(), declined: Set<String> = emptySet()) =
-        SpaceLenses.build(Dashboard.summarizeSpaces(items.filter { now - it.postedAt <= DAY }, now, zone), items, rules, now, zone, declined)
+        SpaceLenses.build(Dashboard.summarizeSpaces(items.filter { now - it.postedAt <= DAY }, now, zone), items, rules, now, zone, declined, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
             .associateBy { it.id }
 
     @Test fun moneyLeadsWithWhatIsDue() {

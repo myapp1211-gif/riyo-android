@@ -72,7 +72,9 @@ Tests: `Od1ObligationTest` (A–P, Home placement, no row changes).
 - Before T-3 the obligation is still visible as information ("Further ahead" on Home, LATER in the plan); OD-1 does not
   hide it.
 - Appointments keep their previous placement; the rule covers payment obligations only.
-- Snooze is honoured on Home (plan and Coming up); the home-screen widget's "due today" count does not see snoozes.
+- ~~Snooze is honoured on Home (plan and Coming up); the home-screen widget's "due today" count does not see snoozes.~~
+  Superseded 2026-10-11 by the product owner (Master ledger OWNER-DUETODAY-PARITY): the home-screen widget's "due today"
+  and Spaces' coming-up items honour snoozes and "Same bill?" answers exactly as Home's Coming up does (one shared path).
 
 ---
 

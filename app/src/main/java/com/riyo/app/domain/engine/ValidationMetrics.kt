@@ -1,5 +1,6 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.domain.model.AttentionLabel
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CategorySource
@@ -136,7 +137,9 @@ object ValidationMetrics {
         val plan = inputs.plan(real, now, zone, mode)
         val states = real.groupingBy { AttentionLifecycle.effectiveState(it, now) }.eachCount()
         val events = real.mapNotNull { it.event?.type }
-        val labelled = real.mapNotNull { n -> n.expectedLabel?.let { it to AttentionAccuracy.actualOf(n, now, zone) } }
+        // Accuracy labels are scored against the same plan as NOW / TODAY / LATER above: where Home put the item.
+        val placed = AttentionAccuracy.placements(plan)
+        val labelled = real.mapNotNull { n -> n.expectedLabel?.let { it to AttentionAccuracy.actualIn(placed, n) } }
 
         fun candidate(n: RiyoNotification, why: String) = Candidate(n.id, n.appName, n.space, n.level, n.event?.type, why)
 
@@ -203,13 +206,41 @@ object ValidationMetrics {
     }
 }
 
-/** The accuracy check: where Riyo put an item, in the same terms as your label. */
+/**
+ * The accuracy check: where Riyo put an item, in the same terms as your label.
+ *
+ * "What Riyo did" means **where Home's plan put this item at report time**: the same [AttentionPlan] (and the same
+ * moment) as the report's NOW / TODAY / LATER counts. So everything Home applies applies here: lifecycle (expired,
+ * handled, dismissed), the NOW flood guard (moved to TODAY), the mode (held back = QUIET), KNOWN reach, obligation
+ * hide/supersede, event supersede/settle, reminders and snoozes.
+ *
+ * - A plan lead in NOW / TODAY / LATER → that label.
+ * - Any other member of a planned attention thread (Home shows it in that thread's card) → the thread's bucket.
+ * - Anything else (held back by the mode, not open, filtered, superseded or hidden, snoozed, not in the plan) → QUIET.
+ */
 object AttentionAccuracy {
-    fun actualOf(n: com.riyo.app.domain.model.RiyoNotification, now: Long, zone: ZoneId = ZoneId.systemDefault()): com.riyo.app.domain.model.AttentionLabel =
-        if (!n.level.needsAttention && !n.isPinned) com.riyo.app.domain.model.AttentionLabel.QUIET
-        else when (AttentionPlanner.bucket(n, now, zone)) {
-            AttentionBucket.NOW -> com.riyo.app.domain.model.AttentionLabel.NOW
-            AttentionBucket.TODAY -> com.riyo.app.domain.model.AttentionLabel.TODAY
-            AttentionBucket.LATER -> com.riyo.app.domain.model.AttentionLabel.LATER
+    /** Every notification Home's [plan] represents, by id, with the label of the bucket it is shown in. */
+    fun placements(plan: AttentionPlan): Map<Long, AttentionLabel> {
+        val out = HashMap<Long, AttentionLabel>()
+        // Leads first, in NOW → TODAY → LATER order, so a lead's own bucket always wins over any thread membership.
+        AttentionBucket.entries.forEach { b -> plan[b].forEach { lead -> out.putIfAbsent(lead.id, labelOf(b)) } }
+        AttentionBucket.entries.forEach { b ->
+            plan[b].forEach { lead -> plan.attentionThread(lead).members.forEach { m -> out.putIfAbsent(m.id, labelOf(b)) } }
         }
+        return out
+    }
+
+    /** Where Home's plan put [n] (see the class doc); QUIET when the plan does not show it. */
+    fun actualIn(plan: AttentionPlan, n: RiyoNotification): AttentionLabel =
+        actualIn(placements(plan), n)
+
+    /** [actualIn] against precomputed [placements], for scoring many labels against one plan. */
+    fun actualIn(placed: Map<Long, AttentionLabel>, n: RiyoNotification): AttentionLabel =
+        placed[n.id] ?: AttentionLabel.QUIET
+
+    private fun labelOf(b: AttentionBucket): AttentionLabel = when (b) {
+        AttentionBucket.NOW -> AttentionLabel.NOW
+        AttentionBucket.TODAY -> AttentionLabel.TODAY
+        AttentionBucket.LATER -> AttentionLabel.LATER
+    }
 }

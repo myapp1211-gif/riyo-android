@@ -199,7 +199,7 @@ data class DailyStatsEntity(
 data class CaptureClassDayEntity(
     /** yyyy-MM-dd, local time. */
     @PrimaryKey val day: String,
-    /** An ongoing item the event extractor recognised as an order, trip, ride or delivery (counted only, never stored). */
+    /** An item the event extractor recognised as an order, trip, ride or delivery: counted here; stored separately once S2 lands. */
     @ColumnInfo(defaultValue = "0") val keepLive: Int = 0,
     /** Any other ongoing item. */
     @ColumnInfo(defaultValue = "0") val ongoingUnclassified: Int = 0,

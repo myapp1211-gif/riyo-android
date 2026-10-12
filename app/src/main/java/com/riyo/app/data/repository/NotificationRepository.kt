@@ -34,6 +34,12 @@ import com.riyo.app.domain.engine.SpaceResolver
 import com.riyo.app.domain.model.CategorySource
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.engine.IngestPolicy
+import com.riyo.app.domain.engine.CaptureClass
+import com.riyo.app.domain.engine.CaptureClassifier
+import com.riyo.app.domain.engine.CaptureIgnoreReason
+import com.riyo.app.domain.engine.CaptureInput
+import com.riyo.app.domain.engine.CaptureVerdict
+import com.riyo.app.domain.engine.CaptureVerdictCache
 import com.riyo.app.domain.engine.RetentionPolicy
 import com.riyo.app.domain.engine.SourceRemoval
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
@@ -105,6 +111,8 @@ class NotificationRepository(
 ) {
     private val dao = db.notifications()
     private val ruleDao = db.rules()
+    /** S1: distinct skipped posts and their verdicts, in memory only (never persisted or logged). */
+    private val captureCache = CaptureVerdictCache(CaptureClassifier(processor))
 
     /** A removal that arrived before its post was stored, by key ([recordSourceRemoved], applied in [ingest]). */
     private class EarlyRemoval(val reaction: ShadeReaction, val postTime: Long, val at: Long)
@@ -297,6 +305,59 @@ class NotificationRepository(
         val day = dayKey(postedAt)
         statsDao.ensure(day)
         statsDao.incFilteredAtSource(day)
+    }
+
+    /**
+     * S1 (OWNER-S1-APPROVAL-1012, OWNER-S1-DISTINCT-POSTS-1012): one live post the listener skipped. Own and paused:
+     * nothing. "Don't collect" (by package, before [input] is read): "Ignored by policy" only. Otherwise "Skipped by the
+     * listener" as before (every callback) and, for a distinct post, its class ([CaptureVerdictCache]).
+     */
+    suspend fun recordSkippedPost(packageName: String, key: String, postedAt: Long, ownPackage: String, input: () -> CaptureInput): CaptureVerdict {
+        val prefs = settings.current()
+        val paused = CaptureClassifier.isPaused(prefs.processingEnabled, prefs.captureLocked)
+        // The rules table is read as ingest reads it (one small query); see the S1 report for a cache proposal.
+        val excluded = !paused && packageName != ownPackage &&
+            IngestPolicy.decide(packageName, true, ruleDao.getAll().toDomainRules(), ownPackage) == IngestPolicy.Decision.SKIP_EXCLUDED_APP
+        val day = dayKey(postedAt)
+        CaptureClassifier.gate(packageName, ownPackage, paused, excluded)?.let { v ->
+            if (v.ignoreReason == CaptureIgnoreReason.EXCLUDED) { statsDao.ensure(day); statsDao.incIgnoredByPolicy(day) }
+            return v
+        }
+        val out = captureCache.classify(key, input(), ownPackage, day)
+        val classes = db.captureClasses()
+        db.withTransaction {
+            statsDao.ensure(day)
+            statsDao.incFilteredAtSource(day)
+            when (val ch = out.change) {
+                CaptureVerdictCache.TallyChange.None -> Unit
+                is CaptureVerdictCache.TallyChange.Add -> { classes.ensure(day); classes.inc(ch.captureClass, day) }
+                is CaptureVerdictCache.TallyChange.Move -> { classes.ensure(ch.day); classes.dec(ch.from, ch.day); classes.inc(ch.to, ch.day) }
+            }
+        }
+        return out.verdict
+    }
+
+    /** Android removed this notification: its next post is a new post for the per-class tally. */
+    fun forgetCapturePost(key: String) = captureCache.forget(key)
+
+    private suspend fun com.riyo.app.data.local.CaptureClassDao.inc(c: CaptureClass, day: String) = when (c) {
+        CaptureClass.KEEP_LIVE -> incKeepLive(day)
+        CaptureClass.ONGOING_UNCLASSIFIED -> incOngoingUnclassified(day)
+        CaptureClass.GROUP_SUMMARY -> incGroupSummary(day)
+        CaptureClass.MEDIA -> incMedia(day)
+        CaptureClass.PROGRESS -> incProgress(day)
+        CaptureClass.SERVICE_SYSTEM -> incServiceSystem(day)
+        CaptureClass.EMPTY -> incEmpty(day)
+    }
+
+    private suspend fun com.riyo.app.data.local.CaptureClassDao.dec(c: CaptureClass, day: String) = when (c) {
+        CaptureClass.KEEP_LIVE -> decKeepLive(day)
+        CaptureClass.ONGOING_UNCLASSIFIED -> decOngoingUnclassified(day)
+        CaptureClass.GROUP_SUMMARY -> decGroupSummary(day)
+        CaptureClass.MEDIA -> decMedia(day)
+        CaptureClass.PROGRESS -> decProgress(day)
+        CaptureClass.SERVICE_SYSTEM -> decServiceSystem(day)
+        CaptureClass.EMPTY -> decEmpty(day)
     }
 
     private suspend fun count(raw: RawNotification, inc: suspend StatsDao.(String) -> Unit) {

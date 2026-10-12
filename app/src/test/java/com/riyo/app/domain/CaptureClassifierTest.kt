@@ -94,9 +94,82 @@ class CaptureClassifierTest {
         assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item(ongoing = true, flags = CaptureInput.FLAG_FOREGROUND_SERVICE, title = "Running", text = "Syncing")))
         assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item(category = CaptureInput.CATEGORY_SERVICE)))
         assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item(category = CaptureInput.CATEGORY_SYSTEM)))
-        // A foreground service is service/system even with live-card wording: the order is fixed.
+    }
+
+    // ---- S1-A (OWNER-S1-APPROVAL-1012): live-card recognition comes before the service/progress exclusions.
+
+    private val trip = "Trip started" to "Your driver is heading to the drop point"
+    private val parcel = "Your order is out for delivery" to "Package with order ID OD1234567890 arrives today"
+
+    private fun assertLive(v: CaptureVerdict) {
+        assertEquals(CaptureDisposition.KEEP_LIVE, v.disposition)
+        assertEquals(CaptureClass.KEEP_LIVE, v.captureClass)
+        assertNull(v.ignoreReason)
+    }
+
+    @Test fun aRecognisedForegroundServiceRideIsALiveCard() {
+        assertLive(verdict(item("com.ubercab", ongoing = true, flags = CaptureInput.FLAG_FOREGROUND_SERVICE, title = trip.first, text = trip.second)))
+    }
+
+    @Test fun aRecognisedProgressDeliveryIsALiveCard() {
+        assertLive(verdict(item("com.flipkart.android", ongoing = true, category = CaptureInput.CATEGORY_PROGRESS, title = parcel.first, text = parcel.second)))
+        assertLive(verdict(item("com.flipkart.android", ongoing = true, flags = CaptureInput.FLAG_FOREGROUND_SERVICE,
+            category = CaptureInput.CATEGORY_PROGRESS, title = parcel.first, text = parcel.second)))
+    }
+
+    @Test fun aRecognisedStatusCardMarkedServiceOrProgressIsLiveEvenWhenNotOngoing() {
+        // The ruling keys on the marking ("even when Android marks them foreground-service or progress"), not on ONGOING.
+        assertLive(verdict(item("com.ubercab", flags = CaptureInput.FLAG_FOREGROUND_SERVICE, title = trip.first, text = trip.second)))
+        assertLive(verdict(item("com.flipkart.android", category = CaptureInput.CATEGORY_PROGRESS, title = parcel.first, text = parcel.second)))
+    }
+
+    @Test fun theServiceAndSystemCategoriesAloneDoNotMakeALiveCard() {
+        // Not ongoing, not a foreground service, not progress: the ruling names only those markings.
+        assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item("com.ubercab", category = CaptureInput.CATEGORY_SERVICE, title = trip.first, text = trip.second)))
+        assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item("com.ubercab", category = CaptureInput.CATEGORY_SYSTEM, title = trip.first, text = trip.second)))
+        // Ongoing is a live-card candidate whatever its category (recognition comes before service/system).
+        assertLive(verdict(item("com.ubercab", ongoing = true, category = CaptureInput.CATEGORY_SERVICE, title = trip.first, text = trip.second)))
+    }
+
+    @Test fun unrecognisedServiceAndProgressKeepTheirClass() {
+        assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item(ongoing = true, flags = CaptureInput.FLAG_FOREGROUND_SERVICE, title = "Running", text = "Syncing")))
+        assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item(flags = CaptureInput.FLAG_FOREGROUND_SERVICE, title = "Backup", text = "Uploading photos")))
+        assertClass(CaptureClass.PROGRESS, verdict(item(ongoing = true, category = CaptureInput.CATEGORY_PROGRESS, title = "Downloading", text = "40%")))
+        assertClass(CaptureClass.PROGRESS, verdict(item(category = CaptureInput.CATEGORY_PROGRESS, title = "Big sale is live", text = "Flat 50% off, shop now")))
+        // Hidden content is never recognised, so never live.
         assertClass(CaptureClass.SERVICE_SYSTEM, verdict(item("com.ubercab", ongoing = true, flags = CaptureInput.FLAG_FOREGROUND_SERVICE,
-            title = "Trip started", text = "Your driver is heading to the drop point")))
+            title = "Uber", text = "Sensitive notification content hidden")))
+    }
+
+    @Test fun mediaAndSummariesStayExcludedEvenWithLiveWording() {
+        assertClass(CaptureClass.MEDIA, verdict(item("com.ubercab", ongoing = true, flags = CaptureInput.FLAG_FOREGROUND_SERVICE,
+            category = CaptureInput.CATEGORY_TRANSPORT, title = trip.first, text = trip.second)))
+        assertClass(CaptureClass.GROUP_SUMMARY, verdict(item("com.ubercab", ongoing = true, flags = CaptureInput.FLAG_GROUP_SUMMARY,
+            title = trip.first, text = trip.second)))
+    }
+
+    @Test fun aRecognisedPlainNotificationIsStillKeep() {
+        // Not ongoing, no service or progress marking: captured exactly as today.
+        assertEquals(CaptureVerdict.KEEP, verdict(item("com.ubercab", title = trip.first, text = trip.second)))
+    }
+
+    // ---- S1-B: "Don't collect" (by package, before any content is read).
+
+    @Test fun dontCollectIsIgnoredAsExcludedAfterOwnAndPause() {
+        val i = item(ongoing = true, title = trip.first, text = trip.second)
+        val v = c.classify(i, own, paused = false, excluded = true)
+        assertEquals(CaptureDisposition.IGNORE, v.disposition)
+        assertEquals(CaptureIgnoreReason.EXCLUDED, v.ignoreReason)
+        assertNull("no class: never in the per-class table", v.captureClass)
+        assertEquals("pause first: counts nothing", CaptureIgnoreReason.PAUSED, c.classify(i, own, paused = true, excluded = true).ignoreReason)
+        assertEquals(CaptureIgnoreReason.OWN, c.classify(i.copy(packageName = own), own, paused = false, excluded = true).ignoreReason)
+    }
+
+    @Test fun theGateNeedsOnlyThePackage() {
+        assertEquals(CaptureIgnoreReason.OWN, CaptureClassifier.gate(own, own, paused = true, excluded = true)?.ignoreReason)
+        assertEquals(CaptureIgnoreReason.PAUSED, CaptureClassifier.gate("com.example.app", own, paused = true, excluded = true)?.ignoreReason)
+        assertEquals(CaptureIgnoreReason.EXCLUDED, CaptureClassifier.gate("com.example.app", own, paused = false, excluded = true)?.ignoreReason)
+        assertNull("not ignored: content is classified next", CaptureClassifier.gate("com.example.app", own, paused = false, excluded = false))
     }
 
     @Test fun noClearOnlyStaysKeep() {

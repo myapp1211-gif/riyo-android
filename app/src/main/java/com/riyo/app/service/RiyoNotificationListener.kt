@@ -176,6 +176,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         val removed = sbn ?: return
         ActiveNotificationCache.remove(removed.key)
+        runCatching { container.repository.forgetCapturePost(removed.key) }   // S1: a later post under this key is a new post
         val own = OwnRemovals.of(removed.key)
         if (own == OwnRemovals.By.RELAY) return
         // Riyo's own relay was tapped (it opened the source directly): the items it carried were opened via relay (Decision 2).
@@ -280,7 +281,10 @@ class RiyoNotificationListener : NotificationListenerService() {
             // A summary re-posted by an app you send straight to Riyo, with no message left under it: it goes too.
             if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && runCatching { container.repository.relayCovers(sbn.packageName) }.getOrDefault(false))
                 summariesLeft(emptySet(), setOf(sbn.packageName)).takeIf { it.isNotEmpty() }?.let { dismiss(it) }
-            if (live && sbn.packageName != packageName) runCatching { container.repository.countFilteredAtSource(sbn.postTime) }
+            // S1: a live post skipped here is tallied by class (Don't collect: "Ignored by policy" only). Backfill: nothing.
+            if (live && sbn.packageName != packageName) runCatching {
+                container.repository.recordSkippedPost(sbn.packageName, sbn.key, sbn.postTime, packageName) { captureInput(sbn) }
+            }
             return
         }
 
@@ -393,10 +397,16 @@ class RiyoNotificationListener : NotificationListenerService() {
         return true
     }
 
+    /** Tests only: one post through [handle], awaited ([live] false = the reconnect backfill). */
+    internal suspend fun handleForTests(sbn: StatusBarNotification, live: Boolean) = handle(sbn, live)
+
     /** Tests only (S1 equivalence): whether today's listener hands [sbn] to ingest. Reads; changes nothing. */
     internal fun capturedTodayForTests(sbn: StatusBarNotification): Boolean = shouldCapture(sbn) && toRaw(sbn) != null
 
-    private fun toRaw(sbn: StatusBarNotification): RawNotification? {
+    /** What a notification says, read the same way for capture ([toRaw]) and for the S1 tally of skipped posts. */
+    private class ReadText(val title: String, val text: String, val subText: String?, val sender: String?, val isGroup: Boolean, val messageAt: Long?)
+
+    private fun readText(sbn: StatusBarNotification): ReadText {
         val n = sbn.notification
         val extras = n.extras
         var title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
@@ -424,6 +434,30 @@ class RiyoNotificationListener : NotificationListenerService() {
         // call wording itself ("Missed voice call"), nothing is a sender and the row stays on its own.
         if (sender == null && (n.category == Notification.CATEGORY_CALL || n.category == "missed_call") &&
             title.isNotBlank() && !com.riyo.app.domain.engine.RelayPolicy.isCallWording(title)) sender = title
+        return ReadText(title, text, subText, sender, isGroup, messageAt)
+    }
+
+    /** S1: the classified fields of a post the listener skipped (in memory only; nothing here is stored). */
+    private fun captureInput(sbn: StatusBarNotification): com.riyo.app.domain.engine.CaptureInput {
+        val n = sbn.notification
+        val r = readText(sbn)
+        val appInfo: ApplicationInfo? = runCatching { packageManager.getApplicationInfo(sbn.packageName, 0) }.getOrNull()
+        return com.riyo.app.domain.engine.CaptureInput(
+            packageName = sbn.packageName, isOngoing = sbn.isOngoing, flags = n.flags, category = n.category,
+            title = r.title, text = r.text, appName = AppIdentityResolver.label(this, sbn.packageName), sender = r.sender,
+            isGroupConversation = r.isGroup, appCategoryHint = appInfo?.category ?: -1, postedAt = sbn.postTime,
+        )
+    }
+
+    private fun toRaw(sbn: StatusBarNotification): RawNotification? {
+        val n = sbn.notification
+        val r = readText(sbn)
+        val title = r.title
+        val text = r.text
+        val subText = r.subText
+        val sender = r.sender
+        val isGroup = r.isGroup
+        val messageAt = r.messageAt
         if (title.isBlank() && text.isBlank()) return null
 
         val appInfo: ApplicationInfo? = runCatching { packageManager.getApplicationInfo(sbn.packageName, 0) }.getOrNull()

@@ -266,6 +266,28 @@ interface CaptureClassDao {
     @Query("UPDATE capture_class_days SET empty = empty + 1 WHERE day = :day")
     suspend fun incEmpty(day: String)
 
+    // S1 distinct posts (rule 5): a reclassified post moves its count. Never below zero.
+    @Query("UPDATE capture_class_days SET keepLive = keepLive - 1 WHERE day = :day AND keepLive > 0")
+    suspend fun decKeepLive(day: String)
+
+    @Query("UPDATE capture_class_days SET ongoingUnclassified = ongoingUnclassified - 1 WHERE day = :day AND ongoingUnclassified > 0")
+    suspend fun decOngoingUnclassified(day: String)
+
+    @Query("UPDATE capture_class_days SET groupSummary = groupSummary - 1 WHERE day = :day AND groupSummary > 0")
+    suspend fun decGroupSummary(day: String)
+
+    @Query("UPDATE capture_class_days SET media = media - 1 WHERE day = :day AND media > 0")
+    suspend fun decMedia(day: String)
+
+    @Query("UPDATE capture_class_days SET progress = progress - 1 WHERE day = :day AND progress > 0")
+    suspend fun decProgress(day: String)
+
+    @Query("UPDATE capture_class_days SET serviceSystem = serviceSystem - 1 WHERE day = :day AND serviceSystem > 0")
+    suspend fun decServiceSystem(day: String)
+
+    @Query("UPDATE capture_class_days SET empty = empty - 1 WHERE day = :day AND empty > 0")
+    suspend fun decEmpty(day: String)
+
     @Query("SELECT * FROM capture_class_days WHERE day = :day")
     suspend fun forDay(day: String): CaptureClassDayEntity?
 

@@ -129,9 +129,11 @@ object ValidationMetrics {
         zone: ZoneId = ZoneId.systemDefault(),
         mode: com.riyo.app.domain.model.ModeContext = com.riyo.app.domain.model.ModeContext.NORMAL,
         learning: LearningCounts = LearningCounts(),
+        /** What Home plans with, so NOW / TODAY / LATER are Home's counts. Required: [AttentionInputs.NONE] = none known. */
+        inputs: AttentionInputs,
     ): ValidationReport {
         val real = items.filter { !it.isDemo }
-        val plan = AttentionPlanner.planWithGuard(real, now, zone, mode)
+        val plan = inputs.plan(real, now, zone, mode)
         val states = real.groupingBy { AttentionLifecycle.effectiveState(it, now) }.eachCount()
         val events = real.mapNotNull { it.event?.type }
         val labelled = real.mapNotNull { n -> n.expectedLabel?.let { it to AttentionAccuracy.actualOf(n, now, zone) } }

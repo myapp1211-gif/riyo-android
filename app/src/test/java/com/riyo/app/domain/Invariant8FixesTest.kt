@@ -41,7 +41,7 @@ class Invariant8FixesTest {
     @Test fun decisionTrace_learnedSteps_areLabelledInferred() {
         for (code in listOf(Reason.LEARNED_UP, Reason.LEARNED_DOWN)) {
             val n = note().copy(reasonCodes = setOf(code))
-            val learning = DecisionTracer.trace(n, listOf(n), emptyList(), now).steps.filter { it.layer == TraceLayer.LEARNING }
+            val learning = DecisionTracer.trace(n, listOf(n), emptyList(), now, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE).steps.filter { it.layer == TraceLayer.LEARNING }
             assertTrue("$code: ${learning.map { it.text }}", learning.isNotEmpty() && learning.all { it.text.contains("(inferred") })
         }
     }

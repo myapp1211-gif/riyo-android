@@ -24,7 +24,7 @@ class ValidationMetricsTest {
     )
 
     @Test fun pipelineCountsComeFromCounters() {
-        val r = ValidationMetrics.compute(emptyList(), stats, now, zone)
+        val r = ValidationMetrics.compute(emptyList(), stats, now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(4, r.ignoredByPolicy)
         assertEquals(25, r.filteredAtSource)
         assertEquals(9, r.grouped)
@@ -39,7 +39,7 @@ class ValidationMetricsTest {
             note(level = PriorityLevel.NORMAL, feedback = 1),
             note(level = PriorityLevel.NORMAL).copy(categorySource = CategorySource.OVERRIDE),
         )
-        val r = ValidationMetrics.compute(items, emptyList(), now, zone)
+        val r = ValidationMetrics.compute(items, emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(6, r.stored)
         assertEquals(1, r.handled)
         assertEquals(1, r.dismissed)
@@ -54,7 +54,7 @@ class ValidationMetricsTest {
         val dismissed = note(state = AttentionState.DISMISSED, app = "Naukri")
         val swiped = note(app = "Meesho").copy(reaction = ShadeReaction.DISMISSED, reactedAt = now)
         val fine = note(app = "HDFC")
-        val r = ValidationMetrics.compute(listOf(dismissed, swiped, fine), emptyList(), now, zone)
+        val r = ValidationMetrics.compute(listOf(dismissed, swiped, fine), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(setOf(dismissed.id, swiped.id), r.falsePositives.map { it.id }.toSet())
     }
 
@@ -63,25 +63,25 @@ class ValidationMetricsTest {
         val pinned = note(level = PriorityLevel.NOISE, pinned = true)
         val quick = note(level = PriorityLevel.NORMAL, minutesAgo = 30).let { it.copy(reaction = ShadeReaction.OPENED, reactedAt = it.postedAt + 2 * MIN) }
         val slow = note(level = PriorityLevel.NORMAL, minutesAgo = 90).let { it.copy(reaction = ShadeReaction.OPENED, reactedAt = it.postedAt + 60 * MIN) }
-        val r = ValidationMetrics.compute(listOf(liked, pinned, quick, slow), emptyList(), now, zone)
+        val r = ValidationMetrics.compute(listOf(liked, pinned, quick, slow), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(setOf(liked.id, pinned.id, quick.id), r.falseNegatives.map { it.id }.toSet())
     }
 
     @Test fun moneyBelowImportantIsListedForReview() {
         val debit = note(level = PriorityLevel.NORMAL, event = event(EventType.DEBIT, amount = 500.0))
         val promo = note(level = PriorityLevel.NOISE, space = Category.FINANCE)
-        val r = ValidationMetrics.compute(listOf(debit, promo), emptyList(), now, zone)
+        val r = ValidationMetrics.compute(listOf(debit, promo), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE)
         assertEquals(listOf(debit.id), r.reviewBelowImportant.map { it.id })
     }
 
     @Test fun demoDataIsNeverMeasured() {
         val demo = note().copy(isDemo = true)
-        assertEquals(0, ValidationMetrics.compute(listOf(demo), emptyList(), now, zone).stored)
+        assertEquals(0, ValidationMetrics.compute(listOf(demo), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE).stored)
     }
 
     @Test fun candidatesCarryNoMessageText() {
         val n = note(title = "SECRET TITLE", text = "SECRET BODY 482913", state = AttentionState.DISMISSED)
-        val c = ValidationMetrics.compute(listOf(n), emptyList(), now, zone).falsePositives.single()
+        val c = ValidationMetrics.compute(listOf(n), emptyList(), now, zone, inputs = com.riyo.app.domain.engine.AttentionInputs.NONE).falsePositives.single()
         assertTrue(!c.toString().contains("SECRET") && !c.toString().contains("482913"))
     }
 }

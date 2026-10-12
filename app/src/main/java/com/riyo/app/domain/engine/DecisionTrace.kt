@@ -61,6 +61,8 @@ object DecisionTracer {
 
     /**
      * @param items everything Riyo has (for event threads and the NOW flood guard); must contain [n].
+     * @param inputs what Home plans with (reminders and snoozes, "Same bill?" answers, KNOWN), so the trace explains the
+     *   placement Home actually shows. Required: [AttentionInputs.NONE] says explicitly that none are known.
      */
     fun trace(
         n: RiyoNotification,
@@ -69,6 +71,7 @@ object DecisionTracer {
         now: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         mode: ModeContext = ModeContext.NORMAL,
+        inputs: AttentionInputs,
     ): DecisionTrace {
         val steps = mutableListOf<TraceStep>()
         val codes = n.reasonCodes
@@ -170,7 +173,7 @@ object DecisionTracer {
             step(TraceLayer.MODE, "${mode.mode.label}: ${modeDecision.treatment.name.lowercase()} (${modeDecision.why.name.lowercase().replace('_', ' ')})")
         }
 
-        val plan = AttentionPlanner.planWithGuard(items, now, zone, mode)
+        val plan = inputs.plan(items, now, zone, mode)
         val bucket = plan.buckets.entries.firstOrNull { n in it.value }?.key
         val result = when {
             bucket != null -> bucket.label.uppercase() + if (bucket == AttentionBucket.TODAY && n in plan[AttentionBucket.TODAY].take(plan.movedToToday)) " (moved from NOW to keep NOW short)" else ""

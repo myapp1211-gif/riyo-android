@@ -42,7 +42,14 @@ data class AttentionInputs(
     val known: (RiyoNotification) -> Boolean = { false },
     val model: AttentionModel = AttentionModel.EMPTY,
 ) {
+    /** Home's plan for [items]: the one planner, given these inputs. Every surface that shows or counts Attention uses it. */
+    fun plan(items: List<RiyoNotification>, now: Long, zone: ZoneId, mode: ModeContext = ModeContext.NORMAL): AttentionPlan =
+        AttentionPlanner.planWithGuard(items, now, zone, mode, reminders, billLinks, known)
+
     companion object {
+        /** Explicitly nothing known: no reminders, no "Same bill?" answers, nobody KNOWN, nothing learned. */
+        val NONE = AttentionInputs()
+
         fun billLinks(settings: RiyoSettings): (String) -> Boolean? = { raw -> settings.billLinks[com.riyo.app.data.local.IdHash.of(raw)] }
         /** KNOWN = saved contact (recognition on) or an explicit rule; computed, never stored. */
         fun known(rules: List<Rule>): (RiyoNotification) -> Boolean = { n -> Known.of(n, rules) }
@@ -99,7 +106,7 @@ data class GlanceSummary(
     companion object {
         fun of(items: List<RiyoNotification>, now: Long, mode: ModeContext = ModeContext.NORMAL, zone: ZoneId = ZoneId.systemDefault(),
                health: GlanceHealth = GlanceHealth.UNKNOWN, inputs: AttentionInputs = AttentionInputs()): GlanceSummary {
-            val plan = AttentionPlanner.planWithGuard(items, now, zone, mode, inputs.reminders, inputs.billLinks, inputs.known)
+            val plan = inputs.plan(items, now, zone, mode)
             val needYou = NeedsYou.count(plan, now, inputs.model)
             // As on Home: what the user reliably lets wait leaves NOW and waits with TODAY and LATER.
             val waiting = (plan[AttentionBucket.NOW].size - needYou) + plan[AttentionBucket.TODAY].size + plan[AttentionBucket.LATER].size

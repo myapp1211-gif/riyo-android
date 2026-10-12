@@ -56,7 +56,14 @@ class AccessUiTest {
         runBlocking { app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com") }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)
+        // RiyoApp shows a blank screen until settings and the profile load: a "not shown" check or a tap made before Home
+        // exists proves nothing or misses. Wait, bounded, for Home (its tab and Riyo's glyph); never rendering fails here.
+        compose.waitUntil(10_000) { homeShown() }
     }
+
+    private fun homeShown(): Boolean =
+        compose.onAllNodes(hasText("Home")).fetchSemanticsNodes().isNotEmpty() &&
+            compose.onAllNodes(hasContentDescription("Riyo Centre", substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     /** Home shows access is off: its access card (shown exactly when access is not granted) or the blind headline. The
      * headline sits lower in the list and is not always laid out when the test reads the screen, the card is first. */

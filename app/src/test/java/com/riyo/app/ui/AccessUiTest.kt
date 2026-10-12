@@ -89,6 +89,9 @@ class AccessUiTest {
 
     @Test fun trioNeverAsksForPermission() {
         start()
+        // RiyoApp shows a blank screen until settings and the profile load; start()'s fixed step does not wait for that.
+        // Wait, bounded, for the bottom navigation (its "Tio" tab) before tapping it.
+        runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasText("Tio")).fetchSemanticsNodes().isNotEmpty() } }
         compose.onAllNodes(hasText("Tio")).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
         runCatching { compose.waitUntil(10_000) { allText().contains("Grow your Tio") } }

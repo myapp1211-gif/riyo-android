@@ -34,6 +34,7 @@ import com.riyo.app.domain.engine.SpaceResolver
 import com.riyo.app.domain.model.CategorySource
 import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.engine.IngestPolicy
+import kotlinx.coroutines.launch
 import com.riyo.app.domain.engine.CaptureClass
 import com.riyo.app.domain.engine.CaptureClassifier
 import com.riyo.app.domain.engine.CaptureIgnoreReason
@@ -110,7 +111,17 @@ class NotificationRepository(
     private val captureAllowed: () -> Boolean = { true },
 ) {
     private val dao = db.notifications()
-    private val ruleDao = db.rules()
+    /** Every rules write through here also marks the in-memory "Don't collect" set stale ([rulesChanged]). */
+    private val ruleDao: com.riyo.app.data.local.RuleDao = db.rules().let { raw ->
+        object : com.riyo.app.data.local.RuleDao by raw {
+            override suspend fun insert(rule: RuleEntity): Long = raw.insert(rule).also { rulesChanged() }
+            override suspend fun delete(id: Long) { raw.delete(id); rulesChanged() }
+            override suspend fun deleteForTarget(scope: String, pkg: String?, sender: String?, category: String?) { raw.deleteForTarget(scope, pkg, sender, category); rulesChanged() }
+            override suspend fun deleteForSpace(spaceId: String) { raw.deleteForSpace(spaceId); rulesChanged() }
+            override suspend fun deleteSpaceRule(scope: String, pkg: String?, sender: String?) { raw.deleteSpaceRule(scope, pkg, sender); rulesChanged() }
+            override suspend fun deleteAll() { raw.deleteAll(); rulesChanged() }
+        }
+    }
     /** S1: distinct skipped posts and their verdicts, in memory only (never persisted or logged). */
     private val captureCache = CaptureVerdictCache(CaptureClassifier(processor))
 
@@ -317,8 +328,7 @@ class NotificationRepository(
         val prefs = settings.current()
         val paused = CaptureClassifier.isPaused(prefs.processingEnabled, prefs.captureLocked)
         // The rules table is read as ingest reads it (one small query); see the S1 report for a cache proposal.
-        val excluded = !paused && packageName != ownPackage &&
-            IngestPolicy.decide(packageName, true, ruleDao.getAll().toDomainRules(), ownPackage) == IngestPolicy.Decision.SKIP_EXCLUDED_APP
+        val excluded = !paused && packageName != ownPackage && isExcludedApp(packageName, ownPackage)
         val day = dayKey(postedAt)
         CaptureClassifier.gate(packageName, ownPackage, paused, excluded)?.let { v ->
             if (v.ignoreReason == CaptureIgnoreReason.EXCLUDED) { statsDao.ensure(day); statsDao.incIgnoredByPolicy(day) }
@@ -336,6 +346,40 @@ class NotificationRepository(
             }
         }
         return out.verdict
+    }
+
+    /**
+     * N1: the "Don't collect" packages, in memory, so a skipped post does not read the rules table. Filled from the rules
+     * Flow ([watchExclusions], started with the app). Null until the Flow has delivered, and again right after Riyo
+     * itself changes a rule: then the table is read directly ([isExcludedApp]), so a post at start-up or just after a
+     * rule change is never misclassified. Each Flow emission is refreshed with a read stamped by [exclusionGen]: a
+     * refresh that a rule write overtook is dropped, never stored stale. Same meaning as [IngestPolicy.decide].
+     */
+    @Volatile private var excludedPackages: Set<String>? = null
+    private var exclusionGen = 0L
+    private val exclusionLock = Any()
+    private val exclusionReads = java.util.concurrent.atomic.AtomicInteger()
+    /** Tests only: how many skipped posts read the rules table directly. */
+    internal val exclusionReadsForTests: Int get() = exclusionReads.get()
+    /** Tests only: the in-memory set is in use. */
+    internal val exclusionsReadyForTests: Boolean get() = excludedPackages != null
+
+    /** Keep [excludedPackages] current from the rules Flow, for as long as [scope] lives. */
+    fun watchExclusions(scope: kotlinx.coroutines.CoroutineScope): kotlinx.coroutines.Job = scope.launch {
+        ruleDao.observeAll().collect {
+            val gen = synchronized(exclusionLock) { exclusionGen }
+            val set = IngestPolicy.excludedPackages(ruleDao.getAll().toDomainRules())
+            synchronized(exclusionLock) { if (gen == exclusionGen) excludedPackages = set }
+        }
+    }
+
+    /** Riyo wrote the rules table: use direct reads until the Flow brings the new rules. */
+    private fun rulesChanged() = synchronized(exclusionLock) { exclusionGen++; excludedPackages = null }
+
+    private suspend fun isExcludedApp(packageName: String, ownPackage: String): Boolean {
+        excludedPackages?.let { return packageName in it }
+        exclusionReads.incrementAndGet()
+        return IngestPolicy.decide(packageName, true, ruleDao.getAll().toDomainRules(), ownPackage) == IngestPolicy.Decision.SKIP_EXCLUDED_APP
     }
 
     /** Android removed this notification: its next post is a new post for the per-class tally. */
@@ -1228,7 +1272,7 @@ class NotificationRepository(
     }
 
     suspend fun resetEverything() {
-        db.withTransaction {
+        try { db.withTransaction {
             dao.deleteAll()
             ruleDao.deleteAll()
             behaviorDao.deleteAll()
@@ -1243,7 +1287,7 @@ class NotificationRepository(
             db.life().clearDays(); db.life().clearSnapshots(); db.life().clearRecognitions(); db.life().clearSteps()
             db.people().clearMoments(); db.people().clearPeople()
             db.lio().clearMemories(); db.lio().clearCandidates()
-        }
+        } } finally { rulesChanged() }   // after the commit (N1)
     }
 
     suspend fun loadDemoData() {

@@ -21,6 +21,10 @@ object IngestPolicy {
         rules.any { it.action == RuleAction.EXCLUDE && it.packageName == packageName } -> Decision.SKIP_EXCLUDED_APP
         else -> Decision.STORE
     }
+
+    /** The packages [decide] calls SKIP_EXCLUDED_APP for (an EXCLUDE rule naming the package), as one set. */
+    fun excludedPackages(rules: List<Rule>): Set<String> =
+        rules.filter { it.action == RuleAction.EXCLUDE }.mapNotNullTo(HashSet()) { it.packageName }
 }
 
 object RetentionPolicy {

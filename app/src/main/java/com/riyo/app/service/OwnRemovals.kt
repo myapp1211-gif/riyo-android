@@ -26,6 +26,18 @@ object OwnRemovals {
     /** The app posted this key again after Riyo removed it (a second delivery of the same old post changes nothing). */
     fun repostedAt(key: String, postTime: Long) { marks.computeIfPresent(key) { _, v -> if (postTime > v.second) null else v } }
 
+    /**
+     * F-R3 (FABLE-P0B2-LANDED-1012): an app re-posted a group summary Riyo marked as its own tidy. A repost racing Riyo's
+     * cancel (risk 3) keeps the mark; one posted more than [SUMMARY_GRACE_MS] after the mark is a genuinely new message
+     * group, so the mark goes and a later swipe of that group is yours.
+     */
+    fun summaryRepostedAt(key: String, postTime: Long) {
+        marks.computeIfPresent(key) { _, v -> if (postTime - v.second > SUMMARY_GRACE_MS) null else v }
+    }
+
+    /** How long after Riyo's tidy mark a summary repost still counts as racing that cancel (F-R3). */
+    const val SUMMARY_GRACE_MS = 2_000L
+
     fun of(key: String, now: Long = System.currentTimeMillis()): By? = marks[key]?.takeIf { now - it.second <= TTL_MS }?.first
 
     internal fun clearForTests() = marks.clear()

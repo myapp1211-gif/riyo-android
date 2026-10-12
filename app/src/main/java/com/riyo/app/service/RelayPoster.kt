@@ -36,7 +36,22 @@ import java.util.concurrent.ConcurrentHashMap
  * launcher badges: channels have badges off and nothing sets a number. A relay is confirmed showing before the original
  * is cleared, and an instance whose relay was removed is never presented again.
  */
-class RelayPoster(private val context: Context, private val repository: NotificationRepository, private val scope: CoroutineScope) {
+class RelayPoster(
+    private val context: Context,
+    private val repository: NotificationRepository,
+    private val scope: CoroutineScope,
+    /**
+     * MC-1: the app's poster waits for the listener's start-up reconciliation ([startupReconciled]). Until then a refresh
+     * only shrinks Riyo's copies: it never presents a relayed row that no showing copy carries (an earlier run's mark
+     * without a confirmed copy is never re-posted, V4 D1). A poster made directly (tests) starts reconciled.
+     */
+    awaitsStartupReconciliation: Boolean = false,
+) {
+    @Volatile private var reconciled = !awaitsStartupReconciliation
+
+    /** The listener's start-up reconciliation ran: earlier marks without a copy are RELAY_REMOVED, refreshes may present. */
+    fun startupReconciled() { reconciled = true }
+
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     private val lock = Mutex()
     /** Rate limits, in memory: when each chat last alerted, and the alerts of the last hour. */
@@ -84,41 +99,80 @@ class RelayPoster(private val context: Context, private val repository: Notifica
     }
 
     /**
-     * Post (or refresh) the relay for [n], already marked as relayed, then confirm it is showing. True = the original may
-     * be cleared. ALREADY_RELAYED needs no new post (the instance was presented before). False = keep the original.
+     * MC-1 post first (Contract V4 Decision 1: "Riyo posts the relay and confirms it first, then clears the original"):
+     * the copy is built WITH [n] while nothing is marked yet, then it must be showing AND carry [n]'s id
+     * ([confirmedCarrying]); only then [commit] runs (the caller marks the row RELAYED_BY_RIYO), still under the lock so no
+     * refresh can drop [n] in between. True = the original may be cleared. False = nothing was committed, [n] is dropped
+     * from the copy again, the original stays. ALREADY_RELAYED posts nothing new: the copy that presents the instance
+     * catches up silently (Decision 4) and must carry it, unless that instance's relay was removed (it is never presented
+     * again, V4 D1, and the original goes as before).
+     *
+     * Death after the post and before [commit]: a copy carries an unmarked item while the original still shows. That is a
+     * duplicate, never a loss; the next catch-up relays the original again ([RiyoNotificationListener]).
      */
-    suspend fun deliver(n: RiyoNotification, kind: RelayKind): Boolean = lock.withLock {
+    suspend fun deliver(n: RiyoNotification, kind: RelayKind, commit: suspend () -> Boolean = { true }): Boolean = lock.withLock {
         if (kind == RelayKind.KEEP_ON_PHONE) return false
-        // The same instance, already presented: no new post; the relay that shows it catches up silently (Decision 4).
-        if (kind == RelayKind.ALREADY_RELAYED) { runCatching { refreshLocked(n.packageName) }; return true }
+        if (kind == RelayKind.ALREADY_RELAYED) return runCatching { alreadyRelayedLocked(n, commit) }.getOrDefault(false)
         if (!canNotify()) return false
         val pull = runCatching { repository.pullMode() }.getOrDefault(false)
         // Pull mode presents everything but ALERTs on the dashboard: never take an original away if it can't show.
         if (pull && kind != RelayKind.ALERT && !dashboardChannelOn()) return false
-        runCatching {
-            val tag = if (kind == RelayKind.ALERT) {
+        val pending = runCatching { repository.relayPending(n) }.getOrDefault(emptyList())
+        if (pending.none { it.id == n.id }) return false                     // nothing to present: the original stays
+        val ok = runCatching {
+            if (kind == RelayKind.ALERT) {
                 val source = RelayBundle.source(n)
-                val items = repository.relayWaiting(n.packageName).filter { RelayBundle.source(it) == source }.ifEmpty { listOf(n) }
+                val items = waitingLocked(n.packageName, pending).filter { RelayBundle.source(it) == source }
                 val silent = AppLoudness.of(n.packageName) == true                 // no double ping
-                val t = alertTag(n.packageName, source)
-                nm?.notify(t, ID, alert(n.packageName, source, items, silent, update = false))
+                nm?.notify(alertTag(n.packageName, source), ID, alert(n.packageName, source, items, silent, update = false))
                 val now = System.currentTimeMillis()
                 lastAlert[chatId(n.packageName, source)] = now
                 synchronized(alertTimes) { alertTimes.addLast(now) }
-                t
-            } else null
-            refreshLocked(n.packageName, justAlerted = if (kind == RelayKind.ALERT) RelayBundle.source(n) else null)
-            confirmed(tag ?: if (pull) DASHBOARD_TAG else bundleTag(n.packageName))
+            }
+            refreshLocked(n.packageName, justAlerted = if (kind == RelayKind.ALERT) RelayBundle.source(n) else null, pending = pending)
+            confirmedCarrying(setOf(n.id)) && commit()
         }.getOrDefault(false)
+        if (!ok) runCatching { refreshLocked(n.packageName) }                // [n] is not marked: no copy keeps it
+        ok
     }
 
-    /** Confirmation before the original is cleared: the relay is actually showing. */
-    private suspend fun confirmed(tag: String): Boolean {
+    private suspend fun alreadyRelayedLocked(n: RiyoNotification, commit: suspend () -> Boolean): Boolean {
+        val pending = repository.relayPending(n)
+        refreshLocked(n.packageName, pending = pending)
+        val (presented, removed) = repository.relayInstance(n.id)
+        val carried = presented + pending.map { it.id }
+        val ok = (carried.isNotEmpty() && confirmedCarrying(carried)) || (presented.isEmpty() && removed)
+        if (ok && commit()) return true
+        refreshLocked(n.packageName)
+        return false
+    }
+
+    /**
+     * Confirmation before the original is cleared: one of Riyo's relay copies (alert, bundle or dashboard) is showing AND
+     * carries one of [ids]. A visible copy that does not carry the item (stale, or for something else) never counts.
+     */
+    private suspend fun confirmedCarrying(ids: Set<Long>): Boolean {
         repeat(CONFIRM_TRIES) {
-            if (runCatching { nm?.activeNotifications?.any { it.tag == tag } == true }.getOrDefault(false)) return true
+            val shown = runCatching { presentedIds(nm?.activeNotifications?.toList().orEmpty(), context.packageName) }.getOrDefault(emptySet())
+            if (ids.any { it in shown }) return true
             delay(CONFIRM_STEP_MS)
         }
         return false
+    }
+
+    /**
+     * What a copy for [pkg] may present: what waits in Riyo plus [pending] (post first). Before the start-up
+     * reconciliation, only what a showing copy already carries, or [pending]: a refresh never re-presents a mark left
+     * without a confirmed copy.
+     */
+    private suspend fun waitingLocked(pkg: String, pending: List<RiyoNotification> = emptyList(),
+                                      active: List<android.service.notification.StatusBarNotification>? = null): List<RiyoNotification> {
+        val mine = pending.filter { it.packageName == pkg }
+        val all = (repository.relayWaiting(pkg) + mine).distinctBy { it.id }
+        val shown = if (reconciled) null
+            else presentedIds(active ?: runCatching { nm?.activeNotifications?.toList() }.getOrNull().orEmpty(), context.packageName)
+        val pendingIds = mine.map { it.id }.toSet()
+        return all.filter { shown == null || it.id in shown || it.id in pendingIds }.sortedByDescending { it.postedAt }
     }
 
     /** Something was seen or handled: the relays for [pkgs] show only what still waits. */
@@ -136,11 +190,11 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         pkgs.forEach { refreshLocked(it) }
     }
 
-    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null) {
+    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList()) {
         val m = nm ?: return
-        val waiting = repository.relayWaiting(pkg)
-        val bySource = waiting.groupBy(RelayBundle::source)
         val mine = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
+        val waiting = waitingLocked(pkg, pending, mine)
+        val bySource = waiting.groupBy(RelayBundle::source)
         val alerted = HashSet<String>().apply { justAlerted?.takeIf { bySource.containsKey(it) }?.let { add(it) } }
         mine.filter { it.tag?.startsWith("$ALERT_PREFIX$pkg:") == true }.forEach { sbn ->
             val source = sbn.notification.extras.getString(EXTRA_SOURCE)
@@ -151,7 +205,7 @@ class RelayPoster(private val context: Context, private val repository: Notifica
         if (repository.pullMode()) {
             // Decision 1-A: no per-app line; everything but ALERTs is counted on the one dashboard.
             m.cancel(bundleTag(pkg), ID)
-            refreshDashboardLocked()
+            refreshDashboardLocked(pending)
             return
         }
         m.cancel(DASHBOARD_TAG, ID)                                          // Pull mode off: no dashboard
@@ -165,15 +219,15 @@ class RelayPoster(private val context: Context, private val repository: Notifica
      * presentation per instance). It is removed when nothing waits. Swiping it away dismisses nothing; it returns on the
      * next update (PM-4).
      */
-    private suspend fun refreshDashboardLocked() {
+    private suspend fun refreshDashboardLocked(pending: List<RiyoNotification> = emptyList()) {
         val m = nm ?: return
         val active = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
         val alertsShowing = active.filter { it.tag?.startsWith(ALERT_PREFIX) == true }
         val alertedByPkg = alertsShowing.groupBy({ it.notification.extras.getString(EXTRA_PKG) }, { it.notification.extras.getString(EXTRA_SOURCE) })
         val ids = ArrayList<Long>()
-        val apps = repository.relayPostedPackages().mapNotNull { p ->
+        val apps = (repository.relayPostedPackages() + pending.map { it.packageName }).distinct().mapNotNull { p ->
             val alerted = alertedByPkg[p].orEmpty().toSet()
-            val rest = repository.relayWaiting(p).filter { RelayBundle.source(it) !in alerted }
+            val rest = waitingLocked(p, pending, active).filter { RelayBundle.source(it) !in alerted }
             if (rest.isEmpty()) return@mapNotNull null
             ids += rest.map { it.id }
             com.riyo.app.domain.engine.DashboardApp(p, rest.first().appName, rest.size)

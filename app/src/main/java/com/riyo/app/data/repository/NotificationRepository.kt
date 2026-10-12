@@ -635,12 +635,39 @@ class NotificationRepository(
     suspend fun relayWaiting(pkg: String, now: Long = System.currentTimeMillis()): List<RiyoNotification> {
         val pull = settings.current().pullMode
         val posted = dao.relayPosted(pkg).map { it.toDomain() }
-        val (keep, gone) = posted.partition {
-            !it.isDemo && !it.isRead && AttentionLifecycle.effectiveState(it, now) == AttentionState.OPEN &&
-                (pull || !com.riyo.app.domain.engine.RelayPolicy.isQuiet(it) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(it, null))
-        }
+        val (keep, gone) = posted.partition { presentable(it, pull, now) }
         markRelayRemoved(gone.map { it.id })
         return keep.sortedByDescending { it.postedAt }
+    }
+
+    /** What a relay may present: still OPEN, unread, not a sample, not kept quiet (Pull mode counts kept-quiet items). */
+    private fun presentable(n: RiyoNotification, pull: Boolean, now: Long): Boolean =
+        !n.isDemo && !n.isRead && AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN &&
+            (pull || !com.riyo.app.domain.engine.RelayPolicy.isQuiet(n) || com.riyo.app.domain.engine.RelayPolicy.isMissedCall(n, null))
+
+    /**
+     * MC-1 post-first: what Riyo's copy must carry for [n] before anything is marked. [n] and the other rows still showing
+     * under its Android notification (a chat's messages share one; [markRelayed] marks them all once the copy is
+     * confirmed), each only if it is presentable and its relay was never removed (V4 D1). Empty = nothing to present, so
+     * nothing may be cleared.
+     */
+    suspend fun relayPending(n: RiyoNotification, now: Long = System.currentTimeMillis()): List<RiyoNotification> {
+        val pull = settings.current().pullMode
+        val self = dao.getById(n.id)?.takeIf { it.relayState != RELAY_REMOVED }?.toDomain()?.takeIf { presentable(it, pull, now) } ?: return emptyList()
+        val siblings = dao.inShadeByKey(self.key).filter { it.id != self.id && it.relayState == RELAY_NONE }.map { it.toDomain() }.filter { presentable(it, pull, now) }
+        return listOf(self) + siblings
+    }
+
+    /**
+     * Contract v4 Decision 4, for an in-place update of an instance Riyo already relayed: the ids of that instance a relay
+     * presents now (POSTED or ALERT, [id] included), and whether the instance's relay was removed (it is never presented
+     * again, V4 D1).
+     */
+    suspend fun relayInstance(id: Long): Pair<Set<Long>, Boolean> {
+        val e = dao.getById(id) ?: return emptySet<Long>() to false
+        val instance = com.riyo.app.domain.engine.Instances.idOf(e.toDomain())
+        val rows = (dao.getSince(e.postedAt - 2 * DAY) + e).distinctBy { it.id }.filter { it.id == id || (it.instanceId ?: it.id) == instance }
+        return rows.filter { it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT }.map { it.id }.toSet() to rows.any { it.relayState == RELAY_REMOVED }
     }
 
     /** Something relayed still waits in Riyo's notifications (the seen-in-app watcher runs only then). */
@@ -651,8 +678,11 @@ class NotificationRepository(
     suspend fun newestRelayWaitingAt(now: Long = System.currentTimeMillis()): Long? =
         dao.newestWithReaction(ShadeReaction.RELAYED_BY_RIYO.ordinal, now - 2 * DAY)
 
-    /** What to do after a restart with originals that were marked relayed: clear these keys; these rows were restored. */
-    data class RelayRecovery(val clear: List<String>, val restored: List<Long>)
+    /**
+     * What to do after a restart with originals that were marked relayed: clear these keys (a copy carries them); these rows
+     * were restored (original still showing, no copy); these rows became RELAY_REMOVED (original gone, no copy; MC-1).
+     */
+    data class RelayRecovery(val clear: List<String>, val restored: List<Long>, val removed: List<Long> = emptyList())
 
     /**
      * Contract v4 Decision 1, after Riyo stopped between marking, posting and confirming a relay: an original Android
@@ -662,14 +692,26 @@ class NotificationRepository(
      * and is confirmed by its own path, so evidence read earlier must not judge it.
      */
     suspend fun relayRecovery(shadeKeys: Collection<String>, presentedIds: Set<Long>, markedBefore: Long = Long.MAX_VALUE): RelayRecovery {
-        val clear = ArrayList<String>(); val restored = ArrayList<Long>()
+        val clear = ArrayList<String>(); val restored = ArrayList<Long>(); val removed = ArrayList<Long>()
         for (k in shadeKeys) {
             val ids = dao.relayedByKey(k).filter { (it.reactedAt ?: 0L) < markedBefore }.map { it.id }
             if (ids.isEmpty()) continue
             if (ids.any { it in presentedIds }) clear += k
             else { unmarkRelayed(ids); restored += ids }
         }
-        return RelayRecovery(clear, restored)
+        // MC-1 start-up reconciliation (OWNER-INTEGRATE-2-1012 (5)): marked relayed by an earlier run, the original is gone
+        // and no copy carries it. Nothing presents it and nothing may: RELAY_REMOVED, never re-posted (V4 D1). The item
+        // itself stays in Riyo, as it was. Pull mode's dashboard is a count, not a per-item copy: swiping it dismisses
+        // nothing and it returns on the next update (PM-4), so the items it counts (POSTED, not ALERT) are left as they are.
+        val shade = shadeKeys.toSet()
+        val pull = settings.current().pullMode
+        for (p in dao.relayPostedPackages()) for (e in dao.relayPosted(p)) {
+            if (e.sbnKey in shade || e.id in presentedIds || (e.reactedAt ?: 0L) >= markedBefore) continue
+            if (pull && e.relayState == RELAY_POSTED) continue
+            removed += e.id
+        }
+        markRelayRemoved(removed)
+        return RelayRecovery(clear, restored, removed)
     }
 
     /** Keys Android still shows whose latest row is marked relayed (diagnostics; recovery uses [relayRecovery]). */

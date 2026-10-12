@@ -81,6 +81,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        ingestFailures.set(0)
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
@@ -127,12 +128,20 @@ class RiyoNotificationListener : NotificationListenerService() {
             // relay carrying that exact item is showing now; otherwise it is restored and stays. This runs before the
             // backfill, on a fresh read, and judges only marks left by the previous run (session 6: a relay the backfill
             // made was restored against an older read).
+            // MC-1 start-up reconciliation (OWNER-INTEGRATE-2-1012 (5)): a mark without a confirmed copy is undone while the
+            // original still shows, and becomes RELAY_REMOVED (never re-posted) once the original is gone. The recovery's
+            // cancel runs only while the health gate holds; otherwise the duplicate (copy + original) stays, never a loss.
             runCatching {
                 val shade = activeNotifications.orEmpty()
                 val r = container.repository.relayRecovery(shade.filter { it.packageName != packageName }.map { it.key },
                     RelayPoster.presentedIds(shade.toList(), packageName), markedBefore = connectedAt)
-                if (r.clear.isNotEmpty()) takeAway(r.clear)
+                container.relay.startupReconciled()
+                if (r.clear.isNotEmpty()) {
+                    val blocks = com.riyo.app.domain.engine.RelayHealth.blocks(relayHealth(rowReadBack = true, canNotify = container.relay.canNotify()))
+                    if (blocks.isEmpty()) takeAway(r.clear) else PilotLog.event("relay_recovery_held", blocks.first().name)
+                }
                 if (r.restored.isNotEmpty()) PilotLog.event("relay_restored", r.restored.size.toString())
+                if (r.removed.isNotEmpty()) PilotLog.event("relay_removed_at_start", r.removed.size.toString())
             }
             // Backfill whatever is currently in the shade (dedupe makes this idempotent).
             val active = runCatching { activeNotifications }.getOrNull().orEmpty()
@@ -172,8 +181,11 @@ class RiyoNotificationListener : NotificationListenerService() {
         // A summary is the exception (re-review, residual risk 3): an app re-posting it while Riyo is cancelling it must not
         // erase Riyo's mark, or Riyo's own cancel would read as the app's clear and take its items off Home. A summary is never
         // stored, so a stale mark can only make a later swipe of the group record nothing (the items stay visible).
-        if (notification.packageName != packageName && (notification.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0)
-            OwnRemovals.repostedAt(notification.key, notification.postTime)
+        // F-R3: a summary posted well after Riyo's mark (beyond the grace) is a new message group: the mark goes.
+        if (notification.packageName != packageName) {
+            if ((notification.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0) OwnRemovals.repostedAt(notification.key, notification.postTime)
+            else OwnRemovals.summaryRepostedAt(notification.key, notification.postTime)
+        }
         scope.launch {
             // A callback is evidence of life too (at most once a minute).
             if (System.currentTimeMillis() - (lastAliveAt ?: 0L) > EVIDENCE_EVERY_MS) runCatching { evidence() }
@@ -250,27 +262,56 @@ class RiyoNotificationListener : NotificationListenerService() {
 
 
     /**
-     * RIYO RELAY (docs/RIYO_RELAY_ALGORITHM.md §4): decide → mark → post Riyo's own notification → only then take
-     * the original away. If Riyo can't post, the original stays (never a loss). True = the original was relayed.
+     * RIYO RELAY (docs/RIYO_RELAY_ALGORITHM.md §4; MC-1, Contract V4 Decision 1): decide → health gate → post Riyo's own
+     * notification carrying this item → confirm the copy carries it → mark → only then take the original away. If any
+     * step fails, nothing is marked and the original stays (never a loss). True = the original was relayed.
      */
     private suspend fun relay(sbn: StatusBarNotification, id: Long): Boolean {
         val repo = container.repository
         if (!repo.relayCovers(sbn.packageName)) return false
         val poster = container.relay
-        val (n, decision) = repo.relayDecision(id, sbn.notification?.category, sbn.isOngoing, poster.canNotify(), poster::limits) ?: return false
+        val canNotify = poster.canNotify()
+        val (n, decision) = repo.relayDecision(id, sbn.notification?.category, sbn.isOngoing, canNotify, poster::limits) ?: return false
         PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
         if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) return false
         // You already tapped, swiped or cleared it (it can happen before Riyo got here): never deliver it again.
         if (repo.leftShade(sbn.key)) { PilotLog.event("relay_skipped", "left_shade"); return false }
+        // MC-1 health gate: an original is taken away only while Riyo can vouch for it. Otherwise it stays on the phone.
+        val blocks = com.riyo.app.domain.engine.RelayHealth.blocks(relayHealth(rowReadBack = repo.get(id)?.key == sbn.key, canNotify = canNotify))
+        if (blocks.isNotEmpty()) { PilotLog.event("relay_held", blocks.first().name); return false }
         sbn.notification.contentIntent?.let { ActiveNotificationCache.retain(sbn.key, it) }
-        val marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
-        val posted = runCatching { poster.deliver(n, decision.kind) }.getOrDefault(false)
+        // Post first: the copy is built with this item; the mark is made only once the copy is confirmed to carry it.
+        var marked = emptyList<Long>()
+        val alreadyRelayed = decision.kind == com.riyo.app.domain.engine.RelayKind.ALREADY_RELAYED
+        val posted = runCatching {
+            poster.deliver(n, decision.kind) {
+                marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
+                marked.isNotEmpty() || alreadyRelayed
+            }
+        }.getOrDefault(false)
         PilotLog.event(if (posted) "relay_posted" else "relay_kept", decision.kind.name)          // outcome only, never content
-        if (!posted) { repo.unmarkRelayed(marked); return false }
+        if (!posted) { if (marked.isNotEmpty()) repo.unmarkRelayed(marked); return false }
         seenNudge.trySend(Unit)                                         // a copy now waits: the seen-check may speed up
         takeAway(listOf(sbn.key))
         return true
     }
+
+    /** Failed saves since the listener last connected (MC-1 health gate). */
+    private val ingestFailures = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The facts the MC-1 health gate judges ([com.riyo.app.domain.engine.RelayHealth]). */
+    private suspend fun relayHealth(rowReadBack: Boolean, canNotify: Boolean): com.riyo.app.domain.engine.RelayHealth.Input {
+        val s = container.settings.current()
+        val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !s.processingEnabled || s.captureLocked,
+            accessGranted = NotificationAccess.isGranted(this), connected = connected, lastAliveAt = lastAliveAt,
+            now = System.currentTimeMillis(), reconciling = reconciling.value)
+        return com.riyo.app.domain.engine.RelayHealth.Input(listenerConnected = connected == true, visibility = visibility,
+            storageHealthy = container.storageProblem == null, ingestFailuresSinceConnect = ingestFailures.get(),
+            rowReadBack = rowReadBack, canNotify = canNotify)
+    }
+
+    /** Tests only: a failed save since the last connect (the health gate then keeps originals on the phone). */
+    internal fun ingestFailedForTests() { ingestFailures.incrementAndGet() }
 
     /** Wakes the seen-check early: a relay copy was posted, or the screen came on (OWNER-P0-ANSWERS-2-1012 (2)). */
     private val seenNudge = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -370,6 +411,7 @@ class RiyoNotificationListener : NotificationListenerService() {
                 // Completeness (F2): count the failed attempt outside the encrypted database (often what failed) and
                 // log only the error's type: no content, app or key. A cancelled catch-up is not a failure.
                 if (e !is kotlinx.coroutines.CancellationException) {
+                    ingestFailures.incrementAndGet()
                     runCatching { container.settings.recordIngestFailure() }
                     PilotLog.event("ingest_failed", e.javaClass.simpleName)
                 }

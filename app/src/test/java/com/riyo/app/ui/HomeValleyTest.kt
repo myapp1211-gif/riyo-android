@@ -84,7 +84,8 @@ class HomeValleyTest {
         val valley = main.resolve("ui/design/ValleyScene.kt").readText()
         listOf("com.riyo.app.domain", "com.riyo.app.data", "Repository", "settings", "AttentionMode").forEach { assertFalse("the Valley reads $it", valley.contains(it)) }
         val schemas = listOf(File("schemas"), File("app/schemas")).first { it.isDirectory }.resolve("com.riyo.app.data.local.RiyoDatabase")
-        // Gate 8 added no migration (it shipped on v27). P3-G1 (RIO Relationship Suggestions) later added v28.
-        assertEquals("no migration in Gate 8; v28 is P3-G1", 28, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
+        // Gate 8 added no migration (it shipped on v27). P3-G1 (RIO Relationship Suggestions) later added v28; capture S4
+        // (the content-free capture_class_days table) added v29.
+        assertEquals("no migration in Gate 8; v28 is P3-G1, v29 is capture S4", 29, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
     }
 }

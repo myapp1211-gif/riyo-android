@@ -19,6 +19,7 @@ import java.time.ZoneId
  * | usage sessions / days (B)              | 14 / 180 days (2 without history)          | BehaviourRepository |
  * | behavior, corrections (D)              | 180 days untouched                         | here              |
  * | rule_log, daily_stats (B)              | 90 days                                    | NotificationRepository.pruneOld |
+ * | capture_class_days (B, counts only)    | 90 days, with daily_stats                  | NotificationRepository.pruneOld |
  * | Lio candidates + evidence              | expire, and never past content retention   | here              |
  * | Trio days / snapshots / recognitions   | 365 days                                   | LifeRepository / here |
  * | step_hours (B)                         | 90 days                                    | LifeRepository    |

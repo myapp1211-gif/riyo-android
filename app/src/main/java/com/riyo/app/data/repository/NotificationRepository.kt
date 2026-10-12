@@ -1115,8 +1115,10 @@ class NotificationRepository(
     // ---------------------------------------------------------------- privacy & housekeeping
 
     suspend fun pruneOld(retentionDays: Int): Int {
-        // Counters hold no content; keep 90 days of them for validation trends.
-        statsDao.deleteBefore(dayKey(System.currentTimeMillis() - STATS_DAYS * DAY))
+        // Counters hold no content; keep 90 days of them for validation trends. Capture S4: the per-class counts go with them.
+        val statsCutoff = dayKey(System.currentTimeMillis() - STATS_DAYS * DAY)
+        statsDao.deleteBefore(statsCutoff)
+        db.captureClasses().deleteBefore(statsCutoff)
         val removed = dao.deleteOlderThan(RetentionPolicy.cutoff(System.currentTimeMillis(), retentionDays))
         reminderDao.deleteOrphans()
         ruleLogDao.deleteBefore(System.currentTimeMillis() - STATS_DAYS * DAY)
@@ -1161,6 +1163,7 @@ class NotificationRepository(
             behaviorDao.deleteAll()
             correctionDao.deleteAll()
             statsDao.deleteAll()
+            db.captureClasses().deleteAll()
             spaceDao.deleteAll()
             reminderDao.deleteAll()
             ruleLogDao.deleteAll()

@@ -119,11 +119,21 @@ object AttentionLifecycle {
     fun disposition(n: RiyoNotification): SourceDisposition = SourceDisposition.of(n.reaction)
 
     /**
-     * Decision 2: tapped or swiped (on the original or Riyo's relay) leaves the Home flow but stays OPEN and findable in
-     * the Centre, unless it carries an unresolved obligation: an open ask, a dated or due event, a safety-floor item,
-     * or an event still in motion. Bulk clears, app clears and app visits change nothing.
+     * Decision 2, as amended by the owner (OWNER-P0-ANSWERS-1012): tapped, swiped (on the original or Riyo's relay) or
+     * cleared by its app leaves the Home flow but stays OPEN and findable in the Centre, unless it carries an unresolved
+     * obligation: an open ask, a dated or due event, a safety-floor item, or an event still in motion. A one-time code
+     * leaves once its notification was removed by you or its app (unless you pinned it). Bulk clears and app visits
+     * change nothing.
      */
-    fun leavesHomeFlow(n: RiyoNotification): Boolean = disposition(n).leavesHome && !hasObligation(n)
+    fun leavesHomeFlow(n: RiyoNotification): Boolean =
+        codeRemoved(n) || disposition(n).leavesHome && !hasObligation(n)
+
+    /** Removals by you or the source app (never Riyo's own relay or tidy, never an app visit). */
+    private val CODE_REMOVALS = setOf(ShadeReaction.OPENED, ShadeReaction.DISMISSED, ShadeReaction.CLEARED_BY_APP,
+        ShadeReaction.CLEARED_IN_BULK, ShadeReaction.RELAY_DISMISSED)
+
+    /** OWNER-P0-ANSWERS-1012 (b): a one-time code whose notification you or its app removed. Your pin still wins. */
+    private fun codeRemoved(n: RiyoNotification): Boolean = isOtp(n) && !n.isPinned && n.reaction in CODE_REMOVALS
 
     fun hasObligation(n: RiyoNotification): Boolean =
         SourceRemoval.outlivesSource(n) || Reason.SAFETY_FLOOR in n.reasonCodes ||
@@ -137,7 +147,8 @@ enum class SourceDisposition(val label: String?, val leavesHome: Boolean) {
     SOURCE_OPENED("Opened in App", true),
     SOURCE_SWIPED("Cleared in notification shade", true),
     SOURCE_CLEARED_BULK("Cleared with your other notifications", false),
-    SOURCE_CLEARED_BY_APP("Removed by App", false),
+    // OWNER-P0-ANSWERS-1012 (a), amending Decision 2: the app clearing it (you dealt with it there) leaves Home like a tap.
+    SOURCE_CLEARED_BY_APP("Removed by App", true),
     APP_VISITED(null, false),
     RELAY_DISMISSED("Cleared in notification shade", true);
 

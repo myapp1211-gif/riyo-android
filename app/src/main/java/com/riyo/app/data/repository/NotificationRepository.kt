@@ -179,9 +179,10 @@ class NotificationRepository(
         // Apps re-post the same notification (updates, re-alerts, a resync after you've seen it).
         // Same key + same content = same item: no second row, and an item whose notification was
         // already cleared stays cleared. A chat message's own time is part of the content, so the
-        // same words sent again later are a new message.
+        // same words sent again later are a new message. One exception (F-A1): posted after you tapped or
+        // swiped the stored one away, it is a new arrival ([userRemovedBefore]).
         val hash = contentHash(raw)
-        dao.latestByKeyAndHash(raw.key, hash, raw.postedAt - REPOST_WINDOW)?.let {
+        dao.latestByKeyAndHash(raw.key, hash, raw.postedAt - REPOST_WINDOW)?.takeUnless { userRemovedBefore(it, raw.postedAt) }?.let {
             // Some apps re-alert by taking a notification down and putting it straight back:
             // that one never left the shade.
             if (it.removedFromShade && it.shadeReaction == ShadeReaction.CLEARED_BY_APP.ordinal &&
@@ -608,6 +609,15 @@ class NotificationRepository(
     /** Implicit feedback from the system shade: the user tapped (opened) or swiped away. */
     suspend fun recordShadeSignal(key: String, wasOpened: Boolean) =
         recordSourceRemoved(key, if (wasOpened) ShadeReaction.OPENED else ShadeReaction.DISMISSED)
+
+    /**
+     * F-A1 (owner, OWNER-P0-ANSWERS-1012): you tapped or swiped [stored] away, and this post came after that: the same
+     * words posted again are a new arrival, not the item you already dealt with. A bulk clear, the app's own clear and
+     * Riyo's relay or tidy are not your tap or swipe, so those re-posts stay merged (an app resync must not resurface).
+     */
+    private fun userRemovedBefore(stored: NotificationEntity, postedAt: Long): Boolean =
+        stored.removedFromShade && stored.reactedAt?.let { postedAt > it } == true &&
+            (stored.shadeReaction == ShadeReaction.OPENED.ordinal || stored.shadeReaction == ShadeReaction.DISMISSED.ordinal)
 
     private fun contentHash(raw: RawNotification): Int =
         (raw.title + "\u0000" + raw.text + (raw.messageAt?.let { "\u0000$it" } ?: "")).hashCode()

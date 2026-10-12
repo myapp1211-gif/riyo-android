@@ -106,7 +106,9 @@ class NotificationLifecycleTest {
         assertEquals(3, all().size)
     }
 
-    /** Contract v4 Decision 2: the app clearing its own notification changes nothing; it is only noted ("Removed by App"). */
+    /** Contract v4 Decision 2: the app clearing its own notification never changes the state; it is noted ("Removed by App").
+     *  Since OWNER-P0-ANSWERS-1012 an app clear leaves the Home flow like a tap, but these messages are asks (an obligation), so
+     *  they stay on Home. */
     @Test fun t04_t05_t06_sourceClearedByTheAppChangesNothing() = runBlocking {
         val ids = momSaysThree()
         removed(chatKey, APP_CANCEL)                                           // WhatsApp cleared it once the chat was opened

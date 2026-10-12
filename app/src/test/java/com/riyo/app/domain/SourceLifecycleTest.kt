@@ -35,11 +35,12 @@ class SourceLifecycleTest {
         }
     }
 
-    @Test fun tappedOrSwiped_leaveTheHomeFlow_bulkAndAppClearsDoNot() {
+    /** OWNER-P0-ANSWERS-1012 (a) amends Decision 2: the app clearing it now leaves the Home flow like a tap. */
+    @Test fun tappedOrSwiped_andAppCleared_leaveTheHomeFlow_bulkDoesNot() {
         fun onHome(r: ShadeReaction) = AttentionPlanner.plan(listOf(note(space = Category.PERSONAL).cleared(r)), now, Fixtures.zone).isNotEmpty()
         assertTrue(!onHome(ShadeReaction.OPENED)); assertTrue(!onHome(ShadeReaction.DISMISSED)); assertTrue(!onHome(ShadeReaction.RELAY_DISMISSED))
         assertTrue("bulk clear: no change", onHome(ShadeReaction.CLEARED_IN_BULK))
-        assertTrue("the app cleared it: no change", onHome(ShadeReaction.CLEARED_BY_APP))
+        assertTrue("the app cleared it: leaves the Home flow (OWNER-P0-ANSWERS-1012)", !onHome(ShadeReaction.CLEARED_BY_APP))
         assertTrue("regression 7: an app visit changes nothing", onHome(ShadeReaction.SEEN_IN_APP))
         assertEquals("Opened in App", AttentionLifecycle.disposition(note().cleared(ShadeReaction.OPENED)).label)
         assertEquals("Cleared in notification shade", AttentionLifecycle.disposition(note().cleared(ShadeReaction.DISMISSED)).label)

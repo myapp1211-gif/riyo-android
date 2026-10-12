@@ -39,7 +39,11 @@ import java.util.Collections
  */
 class RiyoNotificationListener : NotificationListenerService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failed catch-up or capture step (storage unavailable, for example) is logged and contained, never an uncaught
+    // failure: the same policy as the app scope. Without it, a failing database write (the catch-up's retention) escaped.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        android.util.Log.w("Riyo", "Notification listener task failed", e)
+    })
     private val container get() = (application as RiyoApplication).container
 
     // Keys Riyo itself removed (tidied or relayed) live in [OwnRemovals], shared and time-limited, so a removal Android

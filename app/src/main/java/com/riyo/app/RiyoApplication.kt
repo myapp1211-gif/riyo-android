@@ -141,6 +141,8 @@ open class RiyoApplication : Application() {
         container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
+        // S1 (N1): the "Don't collect" packages for skipped posts, kept in memory from the rules Flow.
+        container.repository.watchExclusions(container.appScope)
         // Gate 3, Riyo Core: finish removing people deleted 7+ days ago (also on every foreground, MainActivity).
         container.appScope.launch { runCatching { container.personPurge.run() } }
         // RIO contract v2.0 (Gate 2): the removed sender suggestions leave no declined keys (salted hashes of sender names) behind.

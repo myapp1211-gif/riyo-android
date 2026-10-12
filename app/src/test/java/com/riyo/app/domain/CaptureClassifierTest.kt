@@ -290,4 +290,18 @@ class CaptureClassifierTest {
         // ...but capture classification reads only the system Space: it takes no rules at all.
         assertEquals(CaptureDisposition.KEEP_LIVE, verdict(ride).disposition)
     }
+
+    @Test fun theExcludedSetMeansExactlyWhatIngestPolicyDecides() {
+        val rules = listOf(
+            Rule(scope = RuleScope.APP, action = RuleAction.EXCLUDE, packageName = "com.a"),
+            Rule(scope = RuleScope.SENDER, action = RuleAction.EXCLUDE, packageName = "com.b", sender = "X"),
+            Rule(scope = RuleScope.APP, action = RuleAction.MUTE, packageName = "com.c"),
+            Rule(scope = RuleScope.APP, action = RuleAction.MOVE_TO_SPACE, packageName = "com.d", targetSpace = Category.WORK),
+            Rule(scope = RuleScope.CATEGORY, action = RuleAction.EXCLUDE, category = Category.NEWS),
+        )
+        val set = com.riyo.app.domain.engine.IngestPolicy.excludedPackages(rules)
+        listOf("com.a", "com.b", "com.c", "com.d", "com.e").forEach { p ->
+            assertEquals(p, com.riyo.app.domain.engine.IngestPolicy.decide(p, true, rules, own) == com.riyo.app.domain.engine.IngestPolicy.Decision.SKIP_EXCLUDED_APP, p in set)
+        }
+    }
 }

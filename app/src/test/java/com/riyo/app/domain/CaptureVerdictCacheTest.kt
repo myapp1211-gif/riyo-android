@@ -194,5 +194,22 @@ class CaptureVerdictCacheTest {
         assertTrue("changed words: classified again (and still not counted)", x.calls > n)
     }
 
+    @Test fun concurrentIdenticalPostsForOneKeyCountOnce() {
+        // N3: the verdict reuse and the Add/Move/None decision are one atomic step per key.
+        repeat(20) { round ->
+            val cache = CaptureVerdictCache(CaptureClassifier())
+            val threads = 32
+            val start = java.util.concurrent.CountDownLatch(1)
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+            try {
+                val results = (1..threads).map { pool.submit<CaptureVerdictCache.TallyChange> { start.await(); change(cache, "k", ride()) } }
+                start.countDown()
+                val changes = results.map { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+                assertEquals("round $round: one count for $threads identical callbacks", 1, changes.count { it is CaptureVerdictCache.TallyChange.Add })
+                assertEquals(threads - 1, changes.count { it == none })
+            } finally { pool.shutdownNow() }
+        }
+    }
+
     private companion object { const val D1 = "2026-10-12"; const val D2 = "2026-10-13" }
 }

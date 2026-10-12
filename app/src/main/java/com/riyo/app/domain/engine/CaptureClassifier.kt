@@ -191,10 +191,20 @@ class CaptureVerdictCache(private val classifier: CaptureClassifier, private val
     /** Classify one skipped live post (after the package-only gate) and say what it changes in the tally for [day]. */
     fun classify(key: String, input: CaptureInput, ownPackage: String, day: String): Outcome {
         val hash = fieldsHash(input)
-        val cached = synchronized(entries) { entries[key]?.takeIf { it.fieldsHash == hash }?.verdict }
-        val verdict = cached ?: classifier.classify(input, ownPackage, paused = false)
-        val reused = cached != null
+        // N3: reuse and the count decision are one step under one lock. Same fields as the entry: reuse and decide now.
+        synchronized(entries) { entries[key]?.takeIf { it.fieldsHash == hash }?.let { return commit(key, hash, it.verdict, true, day) } }
+        // Otherwise run the extractor outside the lock, then commit with a re-check: if another callback classified the
+        // same fields meanwhile, its verdict is reused (identical by determinism) and the decision sees its count.
+        val computed = classifier.classify(input, ownPackage, paused = false)
         synchronized(entries) {
+            val again = entries[key]?.takeIf { it.fieldsHash == hash }?.verdict
+            return commit(key, hash, again ?: computed, again != null, day)
+        }
+    }
+
+    /** Called with the lock held: record [verdict] for [key] and decide Add / Move / None. */
+    private fun commit(key: String, hash: Long, verdict: CaptureVerdict, reused: Boolean, day: String): Outcome {
+        run {
             val e = entries[key]
             val cls = verdict.captureClass
             if (cls == null) {

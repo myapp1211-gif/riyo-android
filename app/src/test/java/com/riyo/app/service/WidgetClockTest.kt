@@ -69,12 +69,16 @@ class WidgetClockTest {
         val posted = System.currentTimeMillis() - 60_000
         assertNotNull(app.container.repository.ingest(RawNotification("clock-1", "com.example.app", "Example", "Server down",
             "Production is down, please look now", postedAt = posted)))
-        app.sendBroadcast(Intent(app, WidgetClockReceiver::class.java))
-        val deadline = System.currentTimeMillis() + 10_000
-        while (riyoAlarms().isEmpty() && System.currentTimeMillis() < deadline) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(25) }
         val all = app.container.repository.observeAll().first()
         val expected = AttentionClock.nextChange(all, emptyList(), System.currentTimeMillis(), ZoneId.systemDefault())
         assertNotNull("the stored item can change by time", expected)
+        app.sendBroadcast(Intent(app, WidgetClockReceiver::class.java))
+        // Wait for the boundary itself: if the data is slower than the broadcast bound, the receiver first schedules its
+        // one-minute follow-up (OWNER-WIDGET-FIX-1015), which the real schedule then replaces.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (riyoAlarms().singleOrNull()?.triggerAtMs?.let { it in (expected!! - 120_000)..expected } != true && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(25)
+        }
         assertEquals("the receiver scheduled one alarm", 1, riyoAlarms().size)
         assertTrue("at the next boundary", riyoAlarms().single().triggerAtMs in (expected!! - 120_000)..expected)
     }

@@ -80,3 +80,14 @@ headers; polite live regions on empty lines; meaning never by colour alone (comp
 
 No screenshot pass (no emulator in this stream). FLIGHT is never produced by the model (F1-11), so the Travel chip shows
 trips and rides. Sources are app names from stored rows; `rememberAppLabel` resolves labels where they are packages.
+
+## Resolved in the wave 3 integration (dio-freeze)
+
+The integration commit applied the stream REQUESTS: `DioSituation.sourcePackages` (parallel to `sources`; packages for
+icons and opening apps, labels for text, `packageOf` / `packageFor`), `DioAppProvenance.Item.packageName` / `pkg`,
+`DioWorld.changes` (every retained change; `changesSince` is its `at > lastLooked` filter), the public
+`DioWorldModel.windowCoverage` / `gapsIn` / `coverageGaps`, `WhileAwayCard(compact, headline)`, a `footer` slot on
+`SituationCard` and the three grammar sections, `UnknownCard(onOpen)`, public `DioPrimaryButton` / `DioIconButton`,
+`SituationLifecycle(orientation = VERTICAL)`, public `ChangeSign`, `AppProvenanceRow(line)`. The private wrappers here
+were replaced by those components; the Dio tab shows `DioWorldHome` on devices/emulator (Robolectric keeps the previous
+landing for RiyoUiTest). Tests: `domain/dio/world/DioWorldModelIntegrationTest.kt`.

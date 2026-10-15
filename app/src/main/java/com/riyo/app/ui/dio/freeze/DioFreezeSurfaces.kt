@@ -186,9 +186,9 @@ fun FilterChips(options: List<DioFilter>, selected: String, onSelect: (String) -
 
 /** One app as provenance (mockup "Apps"): icon, name, and how many situations Riyo built from it. */
 @Composable
-fun AppProvenanceRow(item: DioAppProvenance.Item, label: String, onOpen: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun AppProvenanceRow(item: DioAppProvenance.Item, label: String, onOpen: (() -> Unit)?, modifier: Modifier = Modifier, line: String? = null) {
     val c = DioFreezeTheme.colors
-    val line = DioAppProvenance.line(item)
+    val line = line ?: DioAppProvenance.line(item)
     Row(
         modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch + 8.dp).clip(DioFreezeShape.row)
             .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onOpen) else Modifier)
@@ -196,7 +196,7 @@ fun AppProvenanceRow(item: DioAppProvenance.Item, label: String, onOpen: (() -> 
             .padding(horizontal = DioFreezeSpace.hair, vertical = DioFreezeSpace.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(item.source, label, size = 32.dp)
+        AppIcon(item.pkg, label, size = 32.dp)
         Spacer(Modifier.width(DioFreezeSpace.gap))
         Text(label, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(DioFreezeSpace.tight))
@@ -218,4 +218,29 @@ internal fun Chevron(tint: Color = DioFreezeTheme.colors.inkFaint) {
 @Composable
 internal fun GlassDivider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(DioFreezeTheme.colors.hairline))
+}
+
+/** The one primary action of a page: a cyan energy pill, 52dp tall, labelled by its text. */
+@Composable
+fun DioPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = DioFreezeTheme.colors
+    Box(
+        modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(DioFreezeShape.pill).background(c.energyContainer)
+            .border(1.dp, c.energy, DioFreezeShape.pill).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = DioFreezeSpace.inset),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = DioFreezeType.rowTitle, color = c.energyInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+}
+
+/** A round glass icon button, 48dp, spoken as [label] (back, search, settings). */
+@Composable
+fun DioIconButton(glyph: com.riyo.app.ui.design.RiyoGlyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, strong: Boolean = false) {
+    val c = DioFreezeTheme.colors
+    Box(
+        modifier.size(DioFreezeSpace.touch).clip(DioFreezeShape.pill).background(if (strong) c.glassStrong else c.glass)
+            .border(1.dp, c.hairline, DioFreezeShape.pill)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(glyph.vector, contentDescription = null, tint = if (strong) c.ink else c.inkSoft, modifier = Modifier.size(22.dp)) }
 }

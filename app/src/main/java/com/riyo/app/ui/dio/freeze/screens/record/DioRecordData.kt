@@ -35,7 +35,7 @@ import java.time.ZoneId
 data class DioRecordWorld(
     val loaded: Boolean = false,
     val world: DioWorld? = null,
-    /** The real moment the user last left the Dio landing (null = never). The model is asked with RETAINED instead. */
+    /** The real moment the user last left the Dio landing (null = never); the model is asked with it. */
     val lastLooked: Long? = null,
     val now: Long = 0L,
     val zone: ZoneId = ZoneId.systemDefault(),
@@ -48,15 +48,15 @@ data class DioRecordWorld(
 private const val DAY = 86_400_000L
 
 /**
- * The shared read. The model is asked once with lastLooked = [DioRecordChanges.RETAINED], so `changesSince` holds every
- * retained change; the screens filter it (DioRecordChanges.window) by the real [DioRecordWorld.lastLooked] or a period.
+ * The shared read. The model is asked once with the real lastLooked; `DioWorld.changes` holds every retained change and
+ * the screens filter it (DioRecordChanges.window) by [DioRecordWorld.lastLooked] or a period.
  */
 fun dioRecordWorldFlow(c: AppContainer, visibility: Flow<VisibilityState?>): Flow<DioRecordWorld> {
     val periods: Flow<List<BlindPeriod>?> = c.visibility.observePeriods(System.currentTimeMillis() - 31 * DAY)
         .map<List<BlindPeriod>, List<BlindPeriod>?> { it }
         .catch { emit(null) }
     return combine(dioSourceFlow(c), DioLastLooked.of(c.settings).value, periods, visibility) { s, lastLooked, ps, state ->
-        val world = DioWorldModel.of(s, s.now, s.zone, DioRecordChanges.RETAINED, DioObservation(state, ps))
+        val world = DioWorldModel.of(s, s.now, s.zone, lastLooked, DioObservation(state, ps))
         DioRecordWorld(true, world, lastLooked, s.now, s.zone, s.prefs.retentionDays, s.paused, state, if (ps == null) null else world.coverageGaps)
     }.flowOn(Dispatchers.Default)
 }

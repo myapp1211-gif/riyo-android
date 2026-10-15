@@ -120,3 +120,14 @@ collection per screen; the model runs off the main thread.
   full list is the record stream's `dio/w/changes`.
 - The anchor is per process: after a process restart the away/area pages fall back to the stored lastLooked until the
   home has been shown once.
+
+## Resolved in the wave 3 integration (dio-freeze)
+
+The integration commit applied the stream REQUESTS: `DioSituation.sourcePackages` (parallel to `sources`; packages for
+icons and opening apps, labels for text, `packageOf` / `packageFor`), `DioAppProvenance.Item.packageName` / `pkg`,
+`DioWorld.changes` (every retained change; `changesSince` is its `at > lastLooked` filter), the public
+`DioWorldModel.windowCoverage` / `gapsIn` / `coverageGaps`, `WhileAwayCard(compact, headline)`, a `footer` slot on
+`SituationCard` and the three grammar sections, `UnknownCard(onOpen)`, public `DioPrimaryButton` / `DioIconButton`,
+`SituationLifecycle(orientation = VERTICAL)`, public `ChangeSign`, `AppProvenanceRow(line)`. The private wrappers here
+were replaced by those components; the Dio tab shows `DioWorldHome` on devices/emulator (Robolectric keeps the previous
+landing for RiyoUiTest). Tests: `domain/dio/world/DioWorldModelIntegrationTest.kt`.

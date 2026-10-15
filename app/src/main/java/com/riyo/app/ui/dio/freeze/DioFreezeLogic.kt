@@ -270,14 +270,21 @@ object DioChangeStyle {
 // ------------------------------------------------------------------ app provenance
 
 object DioAppProvenance {
-    data class Item(val source: String, val situations: Int, val needsMe: Int)
+    /** [source] = the app label (DioSituation.sources); [packageName] = its package when known (icon, app route). */
+    data class Item(val source: String, val situations: Int, val needsMe: Int, val packageName: String? = null) {
+        /** The key for icons and the app route: the package when known, else the source string. */
+        val pkg: String get() = packageName ?: source
+    }
 
     /** Each source app with the number of situations it backs (an app in several sources counts once per situation). */
-    fun of(situations: List<DioSituation>): List<Item> =
-        situations.flatMap { s -> s.sources.distinct().map { it to s } }
+    fun of(situations: List<DioSituation>): List<Item> {
+        val pkgOf = HashMap<String, String>()
+        situations.forEach { s -> s.sources.forEachIndexed { i, l -> s.packageOf(i)?.let { pkgOf.putIfAbsent(l, it) } } }
+        return situations.flatMap { s -> s.sources.distinct().map { it to s } }
             .groupBy({ it.first }, { it.second })
-            .map { (src, list) -> Item(src, list.size, list.count { it.grammar == DioGrammar.NEEDS_ME }) }
+            .map { (src, list) -> Item(src, list.size, list.count { it.grammar == DioGrammar.NEEDS_ME }, pkgOf[src]) }
             .sortedWith(compareByDescending<Item> { it.situations }.thenBy { it.source })
+    }
 
     fun line(i: Item): String = buildString {
         append("${i.situations} situation${if (i.situations == 1) "" else "s"}")

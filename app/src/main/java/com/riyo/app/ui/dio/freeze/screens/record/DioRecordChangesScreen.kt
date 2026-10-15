@@ -38,7 +38,7 @@ fun DioRecordChangesScreen(nav: Nav) {
     val world = w.world
     val scope = scopeChoice ?: DioRecordChanges.defaultScope(w.lastLooked)
     val view = remember(world, scope, filter, w.lastLooked, w.now, w.state, w.gaps, w.retentionDays) {
-        world?.let { DioRecordChanges.view(it.changesSince, scope, filter, w.lastLooked, w.now, w.zone, w.state, w.gaps, w.retentionDays) }
+        world?.let { DioRecordChanges.view(it.changes, scope, filter, w.lastLooked, w.now, w.zone, w.state, w.gaps, w.retentionDays) }
     }
 
     RecordPage {

@@ -72,23 +72,11 @@ internal fun WorldPage(modifier: Modifier = Modifier, content: LazyListScope.() 
     }
 }
 
-/** A round glass icon button, 48dp, labelled for TalkBack. */
-@Composable
-internal fun GlassIconButton(glyph: RiyoGlyph, label: String, onClick: () -> Unit) {
-    val c = DioFreezeTheme.colors
-    Box(
-        Modifier.size(DioFreezeSpace.touch).clip(DioFreezeShape.pill).background(c.glass).border(1.dp, c.hairline, DioFreezeShape.pill)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(glyph.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(22.dp)) }
-}
-
 /** The back row of a sub-page: a 48dp back button, then optional trailing content. */
 @Composable
 internal fun WorldTopBar(onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight), verticalAlignment = Alignment.CenterVertically) {
-        GlassIconButton(com.riyo.app.ui.design.RiyoGlyphs.Back, "Back", onBack)
+        com.riyo.app.ui.dio.freeze.DioIconButton(com.riyo.app.ui.design.RiyoGlyphs.Back, "Back", onBack)
         Spacer(Modifier.weight(1f))
         trailing()
     }
@@ -111,17 +99,6 @@ internal fun EntryPill(glyph: RiyoGlyph, label: String, onClick: () -> Unit, mod
     }
 }
 
-/** The one primary action of a page (cyan energy pill, 52dp). */
-@Composable
-internal fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = DioFreezeTheme.colors
-    Box(
-        modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(DioFreezeShape.pill).background(c.energyContainer)
-            .border(1.dp, c.energy, DioFreezeShape.pill).clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, style = DioFreezeType.rowTitle, color = c.energyInk, textAlign = TextAlign.Center) }
-}
-
 /** Riyo's current Visibility headline (paused, no access, disconnected, checking), with the existing screen to fix it. */
 @Composable
 internal fun VisibilityNotice(state: VisibilityState, nav: Nav, modifier: Modifier = Modifier) {
@@ -140,21 +117,18 @@ internal fun VisibilityNotice(state: VisibilityState, nav: Nav, modifier: Modifi
 }
 
 /**
- * A situation in a full list: the SituationCard, then (only when real) Riyo's hedged conversation line and a compact
- * lifecycle preview. REQUEST: an optional footer slot on SituationCard / the grammar sections.
+ * The footer of a situation in a list (SituationCard's footer slot): Riyo's hedged conversation line and a compact
+ * lifecycle preview, each only when real.
  */
 @Composable
-internal fun SituationWithStory(s: DioSituation, appLabel: (String) -> String, now: Long, zone: ZoneId, onOpen: (DioSituation) -> Unit) {
+internal fun androidx.compose.foundation.layout.ColumnScope.SituationStoryFooter(s: DioSituation, zone: ZoneId) {
     val c = DioFreezeTheme.colors
-    Column(Modifier.fillMaxWidth().padding(bottom = DioFreezeSpace.tight)) {
-        SituationCard(s, appLabel, now, zone, onOpen)
-        DioAreaText.hedgedLine(s)?.let {
-            Text(it, style = DioFreezeType.body, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = DioFreezeSpace.inset, end = DioFreezeSpace.inset, top = DioFreezeSpace.hair))
-        }
-        if (s.stages.isNotEmpty() && s.grammar != com.riyo.app.domain.engine.dio.world.DioGrammar.SETTLED) {
-            SituationLifecycle(s.stages, zone, Modifier.padding(horizontal = DioFreezeSpace.tight, vertical = DioFreezeSpace.hair))
-        }
+    DioAreaText.hedgedLine(s)?.let {
+        Text(it, style = DioFreezeType.body, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = DioFreezeSpace.hair, end = DioFreezeSpace.hair, top = DioFreezeSpace.hair))
+    }
+    if (s.stages.isNotEmpty() && s.grammar != com.riyo.app.domain.engine.dio.world.DioGrammar.SETTLED) {
+        SituationLifecycle(s.stages, zone, Modifier.padding(top = DioFreezeSpace.tight))
     }
 }
 

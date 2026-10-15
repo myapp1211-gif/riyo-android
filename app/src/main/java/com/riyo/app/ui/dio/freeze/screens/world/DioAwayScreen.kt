@@ -104,6 +104,6 @@ fun DioAwayScreen(nav: Nav, sinceArg: String?) {
                 item(key = "quiet") { Text(q, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.section)) }
             }
         }
-        item(key = "enter") { PrimaryAction(DioAwayText.ENTER, enter, Modifier.padding(top = DioFreezeSpace.section)) }
+        item(key = "enter") { com.riyo.app.ui.dio.freeze.DioPrimaryButton(DioAwayText.ENTER, enter, Modifier.padding(top = DioFreezeSpace.section)) }
     }
 }

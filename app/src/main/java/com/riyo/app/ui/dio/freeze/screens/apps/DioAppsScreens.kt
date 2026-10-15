@@ -320,7 +320,7 @@ fun DioAppDetailScreen(nav: Nav, pkg: String) {
             if (unknown.isNotEmpty()) {
                 item(key = "unknown-h") { DioFreezeSectionHeader(com.riyo.app.ui.dio.freeze.DioGrammarStyle.title(DioGrammar.UNKNOWN), count = unknown.size) }
                 items(unknown, key = { "u:${it.id}" }) { s ->
-                    UnknownCard(s, st.label, st.now, st.zone, onOpenSource = null, onUseful = null, Modifier.padding(bottom = DioFreezeSpace.tight))
+                    UnknownCard(s, st.label, st.now, st.zone, onOpenSource = null, onUseful = null, Modifier.padding(bottom = DioFreezeSpace.tight), onOpen = { open(s) })
                 }
             }
             item(key = "settled") { SettledSection(app.situations, st.label, st.now, st.zone, open, limit = Int.MAX_VALUE) }

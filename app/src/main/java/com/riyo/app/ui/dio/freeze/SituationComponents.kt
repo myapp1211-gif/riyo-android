@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -67,10 +68,19 @@ fun rememberAppLabel(): (String) -> String {
     }
 }
 
+/**
+ * The display text of `s.sources[i]`. Sources are app LABELS (DioWorldModel); when the model also gave packages
+ * (sourcePackages) the label is used as is, else [appLabel] resolves it (older callers passed packages as sources).
+ */
+fun dioSourceLabel(s: DioSituation, i: Int, appLabel: (String) -> String): String {
+    val l = s.sources[i]
+    return if (s.sourcePackages.isNotEmpty()) l else appLabel(l)
+}
+
 /** Spoken description of a situation row. */
 fun dioSituationDescription(s: DioSituation, appLabel: (String) -> String, now: Long, zone: ZoneId): String = buildString {
     append(s.title); append(". "); append(s.statusLine); append(". ")
-    if (s.sources.isNotEmpty()) append("From ${s.sources.joinToString(", ") { appLabel(it) }}. ")
+    if (s.sources.isNotEmpty()) append("From ${s.sources.indices.joinToString(", ") { dioSourceLabel(s, it, appLabel) }}. ")
     append("Updated ${DioTime.point(s.updatedAt, now, zone)}.")
     DioCoverageText.areaLine(s.coverage)?.let { append(" "); append(it) }
 }
@@ -87,17 +97,19 @@ fun SituationCard(
     zone: ZoneId,
     onOpen: (DioSituation) -> Unit,
     modifier: Modifier = Modifier,
+    /** Optional content under the row, inside the card (a hedged line, a lifecycle preview). Part of the same button. */
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val c = DioFreezeTheme.colors
     val tone = c.tone(DioGrammarStyle.tone(situation.grammar))
-    Row(
+    Column(
         modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.row).clip(DioFreezeShape.row)
             .background(c.glass).border(1.dp, c.hairline, DioFreezeShape.row)
             .clickable(role = Role.Button, onClickLabel = "Open ${situation.title}") { onOpen(situation) }
             .semantics(mergeDescendants = true) { contentDescription = dioSituationDescription(situation, appLabel, now, zone) }
             .padding(DioFreezeSpace.tight),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.row - DioFreezeSpace.tight * 2), verticalAlignment = Alignment.CenterVertically) {
         SituationScene(situation.type, Modifier.size(52.dp).clip(DioFreezeShape.thumb), compact = true)
         Spacer(Modifier.width(DioFreezeSpace.gap))
         Column(Modifier.weight(1f)) {
@@ -109,7 +121,7 @@ fun SituationCard(
             }
             if (situation.sources.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                SourceBadge(appLabel(situation.sources.first()), packageName = situation.sources.first(), more = situation.sources.size - 1)
+                SourceBadge(dioSourceLabel(situation, 0, appLabel), packageName = situation.packageOf(0), more = situation.sources.size - 1)
             }
         }
         Spacer(Modifier.width(DioFreezeSpace.tight))
@@ -119,7 +131,12 @@ fun SituationCard(
             Chevron()
         }
     }
+    if (footer != null) footer()
+    }
 }
+
+/** Orientation of [SituationLifecycle]: a horizontal track, or a vertical path (narrow widths, large font). */
+enum class DioLifecycleOrientation { HORIZONTAL, VERTICAL }
 
 /**
  * The lifecycle path of any situation type (mockup: Ordered → Packed → Shipped → Out for delivery → Delivered).
@@ -127,8 +144,12 @@ fun SituationCard(
  * Three shape cues, never colour alone. Draws nothing for a type without stages.
  */
 @Composable
-fun SituationLifecycle(stages: List<DioStage>, zone: ZoneId, modifier: Modifier = Modifier) {
+fun SituationLifecycle(
+    stages: List<DioStage>, zone: ZoneId, modifier: Modifier = Modifier,
+    orientation: DioLifecycleOrientation = DioLifecycleOrientation.HORIZONTAL,
+) {
     if (stages.isEmpty()) return
+    if (orientation == DioLifecycleOrientation.VERTICAL) { VerticalLifecycle(stages, zone, modifier); return }
     val c = DioFreezeTheme.colors
     val marks = SituationLifecycleRules.marks(stages)
     Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = SituationLifecycleRules.description(stages) }) {
@@ -170,6 +191,41 @@ fun SituationLifecycle(stages: List<DioStage>, zone: ZoneId, modifier: Modifier 
     }
 }
 
+/** The vertical path: one row per stage (node, connector, label, date); same three shape cues as the track. */
+@Composable
+private fun VerticalLifecycle(stages: List<DioStage>, zone: ZoneId, modifier: Modifier) {
+    val c = DioFreezeTheme.colors
+    val marks = SituationLifecycleRules.marks(stages)
+    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = SituationLifecycleRules.description(stages) }) {
+        stages.forEachIndexed { i, s ->
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.Top) {
+                Canvas(Modifier.width(24.dp).height(44.dp)) {
+                    val cx = size.width / 2f; val cy = 11.dp.toPx()
+                    if (i < stages.lastIndex) {
+                        val solid = marks[i + 1] != StageMark.AHEAD
+                        drawLine(if (solid) c.energy else c.hairlineStrong, Offset(cx, cy), Offset(cx, size.height + cy),
+                            strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
+                            pathEffect = if (solid) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+                    }
+                    val p = Offset(cx, cy)
+                    when (marks[i]) {
+                        StageMark.DONE -> { drawCircle(c.energy, 7.dp.toPx(), p); drawCircle(c.canvas, 2.5.dp.toPx(), p) }
+                        StageMark.CURRENT -> { drawCircle(c.energy.copy(alpha = 0.25f), 11.dp.toPx(), p); drawCircle(c.energy, 7.dp.toPx(), p) }
+                        StageMark.AHEAD -> { drawCircle(c.canvas, 7.dp.toPx(), p); drawCircle(c.hairlineStrong, 7.dp.toPx(), p, style = Stroke(1.5.dp.toPx())) }
+                    }
+                }
+                Spacer(Modifier.width(DioFreezeSpace.gap))
+                Column(Modifier.weight(1f).padding(top = 2.dp)) {
+                    val cur = marks[i] == StageMark.CURRENT
+                    Text(s.label, style = if (cur) DioFreezeType.rowTitle else DioFreezeType.body,
+                        color = when (marks[i]) { StageMark.AHEAD -> c.inkFaint; StageMark.CURRENT -> c.energyInk; StageMark.DONE -> c.inkSoft })
+                    if (s.at != null && marks[i] != StageMark.AHEAD) Text(DioTime.date(s.at, zone), style = DioFreezeType.meta, color = c.inkFaint)
+                }
+            }
+        }
+    }
+}
+
 /** A grammar section: header (count; Prototype marker on Needs me), up to [limit] cards, "View all" when more. */
 @Composable
 private fun GrammarSection(
@@ -182,6 +238,7 @@ private fun GrammarSection(
     limit: Int,
     onViewAll: (() -> Unit)?,
     emptyLine: String?,
+    footer: (@Composable ColumnScope.(DioSituation) -> Unit)? = null,
 ) {
     val items = DioGrammarStyle.sectionItems(grammar, situations)
     if (items.isEmpty() && emptyLine == null) return
@@ -190,7 +247,7 @@ private fun GrammarSection(
         DioFreezeSectionHeader(DioGrammarStyle.title(grammar), count = items.size, prototype = DioGrammarStyle.prototypeMarked(grammar),
             accent = c.tone(DioGrammarStyle.tone(grammar)).accent)
         if (items.isEmpty()) Text(emptyLine!!, style = DioFreezeType.body, color = c.inkSoft)
-        items.take(limit).forEach { SituationCard(it, appLabel, now, zone, onOpen) }
+        items.take(limit).forEach { s -> SituationCard(s, appLabel, now, zone, onOpen, footer = footer?.let { f -> { f(s) } }) }
         if (items.size > limit && onViewAll != null) ViewAllButton("View all ${items.size}", onViewAll)
     }
 }
@@ -198,18 +255,21 @@ private fun GrammarSection(
 /** Needs me (prototype; outside signed rev 2.6, see docs/prototype/conflicts/freeze-ui.md). Never contains UNKNOWN. */
 @Composable
 fun NeedsMeSection(situations: List<DioSituation>, appLabel: (String) -> String, now: Long, zone: ZoneId, onOpen: (DioSituation) -> Unit,
-                   modifier: Modifier = Modifier, limit: Int = 3, onViewAll: (() -> Unit)? = null, emptyLine: String? = null) =
-    GrammarSection(DioGrammar.NEEDS_ME, situations, appLabel, now, zone, onOpen, modifier, limit, onViewAll, emptyLine)
+                   modifier: Modifier = Modifier, limit: Int = 3, onViewAll: (() -> Unit)? = null, emptyLine: String? = null,
+                   footer: (@Composable ColumnScope.(DioSituation) -> Unit)? = null) =
+    GrammarSection(DioGrammar.NEEDS_ME, situations, appLabel, now, zone, onOpen, modifier, limit, onViewAll, emptyLine, footer)
 
 @Composable
 fun HappeningSection(situations: List<DioSituation>, appLabel: (String) -> String, now: Long, zone: ZoneId, onOpen: (DioSituation) -> Unit,
-                     modifier: Modifier = Modifier, limit: Int = 5, onViewAll: (() -> Unit)? = null, emptyLine: String? = null) =
-    GrammarSection(DioGrammar.HAPPENING, situations, appLabel, now, zone, onOpen, modifier, limit, onViewAll, emptyLine)
+                     modifier: Modifier = Modifier, limit: Int = 5, onViewAll: (() -> Unit)? = null, emptyLine: String? = null,
+                     footer: (@Composable ColumnScope.(DioSituation) -> Unit)? = null) =
+    GrammarSection(DioGrammar.HAPPENING, situations, appLabel, now, zone, onOpen, modifier, limit, onViewAll, emptyLine, footer)
 
 @Composable
 fun SettledSection(situations: List<DioSituation>, appLabel: (String) -> String, now: Long, zone: ZoneId, onOpen: (DioSituation) -> Unit,
-                   modifier: Modifier = Modifier, limit: Int = 3, onViewAll: (() -> Unit)? = null, emptyLine: String? = null) =
-    GrammarSection(DioGrammar.SETTLED, situations, appLabel, now, zone, onOpen, modifier, limit, onViewAll, emptyLine)
+                   modifier: Modifier = Modifier, limit: Int = 3, onViewAll: (() -> Unit)? = null, emptyLine: String? = null,
+                   footer: (@Composable ColumnScope.(DioSituation) -> Unit)? = null) =
+    GrammarSection(DioGrammar.SETTLED, situations, appLabel, now, zone, onOpen, modifier, limit, onViewAll, emptyLine, footer)
 
 /** One settled situation in the Archive (mockup: icon scene, title, "Delivered · 16 Oct"). Quieter than a card. */
 @Composable
@@ -220,7 +280,7 @@ fun ArchiveItem(situation: DioSituation, appLabel: (String) -> String, zone: Zon
         modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch + 8.dp).clip(DioFreezeShape.row)
             .clickable(role = Role.Button, onClickLabel = "Open ${situation.title}") { onOpen(situation) }
             .semantics(mergeDescendants = true) {
-                contentDescription = "${situation.title}. $line." + (situation.sources.firstOrNull()?.let { " From ${appLabel(it)}." } ?: "")
+                contentDescription = "${situation.title}. $line." + (if (situation.sources.isNotEmpty()) " From ${dioSourceLabel(situation, 0, appLabel)}." else "")
             }
             .padding(horizontal = DioFreezeSpace.hair, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

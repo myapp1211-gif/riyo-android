@@ -81,6 +81,8 @@ import com.riyo.app.ui.dio.freeze.SituationScene
 import com.riyo.app.ui.dio.freeze.SourceBadge
 import com.riyo.app.ui.dio.freeze.StageMark
 import com.riyo.app.ui.dio.freeze.UnknownCard
+import com.riyo.app.ui.dio.freeze.ChangeSign
+import com.riyo.app.ui.dio.freeze.DioLifecycleOrientation
 import com.riyo.app.ui.dio.freeze.area
 import com.riyo.app.ui.dio.freeze.tone
 import com.riyo.app.ui.dio.rememberDioCoverage
@@ -249,49 +251,15 @@ private fun StatusPill(m: SituationDetailScreenModel) {
 // ------------------------------------------------------------------------------------------------ lifecycle
 
 /**
- * The SituationLifecycle component (horizontal track) when each stage has room; a vertical path on narrow widths or
- * large font (a private wrapper: the component has no vertical orientation, REQUEST in docs).
+ * The SituationLifecycle component: the horizontal track when each stage has room, its vertical orientation on narrow
+ * widths or large font.
  */
 @Composable
 private fun AdaptiveLifecycle(stages: List<DioStage>, zone: ZoneId) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale
         val vertical = SituationDetailLayout.verticalLifecycle(maxWidth.value, stages.size, fontScale)
-        if (vertical) VerticalLifecycle(stages, zone) else SituationLifecycle(stages, zone)
-    }
-}
-
-@Composable
-private fun VerticalLifecycle(stages: List<DioStage>, zone: ZoneId) {
-    val c = DioFreezeTheme.colors
-    val marks = SituationLifecycleRules.marks(stages)
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = SituationLifecycleRules.description(stages) }) {
-        stages.forEachIndexed { i, s ->
-            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.Top) {
-                Canvas(Modifier.width(24.dp).height(44.dp)) {
-                    val cx = size.width / 2f; val cy = 11.dp.toPx()
-                    if (i < stages.lastIndex) {
-                        val solid = marks[i + 1] != StageMark.AHEAD
-                        drawLine(if (solid) c.energy else c.hairlineStrong, Offset(cx, cy), Offset(cx, size.height + cy),
-                            strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
-                            pathEffect = if (solid) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-                    }
-                    val p = Offset(cx, cy)
-                    when (marks[i]) {
-                        StageMark.DONE -> { drawCircle(c.energy, 7.dp.toPx(), p); drawCircle(c.canvas, 2.5.dp.toPx(), p) }
-                        StageMark.CURRENT -> { drawCircle(c.energy.copy(alpha = 0.25f), 11.dp.toPx(), p); drawCircle(c.energy, 7.dp.toPx(), p) }
-                        StageMark.AHEAD -> { drawCircle(c.canvas, 7.dp.toPx(), p); drawCircle(c.hairlineStrong, 7.dp.toPx(), p, style = Stroke(1.5.dp.toPx())) }
-                    }
-                }
-                Spacer(Modifier.width(DioFreezeSpace.gap))
-                Column(Modifier.weight(1f).padding(top = 2.dp)) {
-                    val cur = marks[i] == StageMark.CURRENT
-                    Text(s.label, style = if (cur) DioFreezeType.rowTitle else DioFreezeType.body,
-                        color = when (marks[i]) { StageMark.AHEAD -> c.inkFaint; StageMark.CURRENT -> c.energyInk; StageMark.DONE -> c.inkSoft })
-                    if (s.at != null && marks[i] != StageMark.AHEAD) Text(DioTime.date(s.at, zone), style = DioFreezeType.meta, color = c.inkFaint)
-                }
-            }
-        }
+        SituationLifecycle(stages, zone, orientation = if (vertical) DioLifecycleOrientation.VERTICAL else DioLifecycleOrientation.HORIZONTAL)
     }
 }
 
@@ -307,28 +275,13 @@ private fun Callout(co: DetailCallout, now: Long, zone: ZoneId, modifier: Modifi
             modifier = Modifier.semantics(mergeDescendants = true) {
                 contentDescription = "${co.label}: ${co.line}." + (co.at?.let { " ${DioTime.point(it, now, zone)}." } ?: "")
             }) {
-            ChangeShape(co.type, tone.accent)
+            ChangeSign(co.type)
             Spacer(Modifier.width(DioFreezeSpace.gap))
             Column(Modifier.weight(1f)) {
                 Text(co.label.uppercase(), style = DioFreezeType.overline, color = tone.ink)
                 Text(co.line, style = DioFreezeType.rowTitle, color = c.ink)
             }
             whenText?.let { Text(it, style = DioFreezeType.meta, color = c.inkFaint) }
-        }
-    }
-}
-
-/** The change's shape (ChangeCard's vocabulary: arrow, diamond, check). Private: ChangeSign is private (REQUEST). */
-@Composable
-private fun ChangeShape(type: DioChangeType, color: Color) {
-    Canvas(Modifier.size(20.dp).clearAndSetSemantics { }) {
-        val w = size.width; val h = size.height
-        val st = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        when (type) {
-            DioChangeType.NEEDS_YOU -> drawCircle(color, w * 0.38f, center)
-            DioChangeType.PROGRESSED -> drawPath(Path().apply { moveTo(w * 0.1f, h * 0.5f); lineTo(w * 0.9f, h * 0.5f); moveTo(w * 0.55f, h * 0.15f); lineTo(w * 0.9f, h * 0.5f); lineTo(w * 0.55f, h * 0.85f) }, color, style = st)
-            DioChangeType.CHANGED -> drawPath(Path().apply { moveTo(w * 0.5f, h * 0.05f); lineTo(w * 0.95f, h * 0.5f); lineTo(w * 0.5f, h * 0.95f); lineTo(w * 0.05f, h * 0.5f); close() }, color, style = st)
-            DioChangeType.SETTLED -> drawPath(Path().apply { moveTo(w * 0.1f, h * 0.55f); lineTo(w * 0.4f, h * 0.85f); lineTo(w * 0.9f, h * 0.2f) }, color, style = st)
         }
     }
 }

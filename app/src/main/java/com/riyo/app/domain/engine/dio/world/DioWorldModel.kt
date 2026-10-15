@@ -118,7 +118,17 @@ data class DioSituation(
     val actions: List<String>,
     /** ONE deterministic line derived from type + state (PROTOTYPE copy); null when no honest line exists. Never an ETA. */
     val interpretation: String? = null,
-)
+    /**
+     * Parallel to [sources]: the package name behind each label (the package of the first notification carrying that
+     * label). For icons and for opening the source app only; text always uses [sources]. Empty when not known.
+     */
+    val sourcePackages: List<String> = emptyList(),
+) {
+    /** The package behind `sources[i]`, or null when not known. */
+    fun packageOf(i: Int): String? = sourcePackages.getOrNull(i)
+    /** The package behind a source label, or null when not known. */
+    fun packageFor(label: String): String? = sources.indexOf(label).takeIf { it >= 0 }?.let(::packageOf)
+}
 
 data class DioAreaSummary(
     val areaId: String,
@@ -149,6 +159,11 @@ data class DioWorld(
     val lastLooked: Long?,
     /** Observation interruptions (Visibility periods of 10 min or more, or still open) within retention, epoch ms. */
     val coverageGaps: List<LongRange>,
+    /**
+     * EVERY change within retention, newest first (the list [changesSince] filters with `at > lastLooked`). For the
+     * Changes screen's periods, an area's earlier changes and a situation's change time. Same rules, one run.
+     */
+    val changes: List<DioChange> = emptyList(),
 )
 
 /**
@@ -330,7 +345,7 @@ object DioWorldModel {
                 lastChanged = mine.maxOfOrNull { it.updatedAt },
             )
         }
-        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty())
+        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes)
     }
 
     // ------------------------------------------------------------------------------------------------ Home parity
@@ -423,10 +438,11 @@ object DioWorldModel {
         val app = lead?.appName ?: d.appName
         val s = DioSituation(
             id = d.key, title = d.title, type = type, areaId = areaId, state = state, grammar = grammar, statusLine = status,
-            changeType = null, sources = members.map { it.appName }.distinct().ifEmpty { listOf(d.appName) }, evidenceCount = members.size.coerceAtLeast(1),
+            changeType = null, sources = sourcesOf(members).ifEmpty { listOf(d.appName) }, evidenceCount = members.size.coerceAtLeast(1),
             startedAt = started, updatedAt = updated, expectedNext = expectedNext, expiresAt = lead?.let(AttentionLifecycle::expiresAt),
             confidence = 1f, coverage = cov.of(started, now, open = true), stages = stages,
             actions = openActions(app, lead), interpretation = interpretation,
+            sourcePackages = packagesOf(members).ifEmpty { listOfNotNull(lead?.packageName) },
         )
         return Built(s, ids, enteredAt)
     }
@@ -489,11 +505,12 @@ object DioWorldModel {
         val app = lead?.appName ?: o.appName ?: ""
         val s = DioSituation(
             id = "h:" + o.key, title = title, type = type, areaId = areaId, state = state, grammar = grammar, statusLine = status,
-            changeType = null, sources = members.map { it.appName }.distinct().ifEmpty { listOfNotNull(o.appName) },
+            changeType = null, sources = sourcesOf(members).ifEmpty { listOfNotNull(o.appName) },
             evidenceCount = members.size.coerceAtLeast(1), startedAt = started, updatedAt = updated,
             expectedNext = ev?.stepIndex?.takeIf { !ev.done }?.let { ev.steps.getOrNull(it + 1) },
             expiresAt = lead?.let(AttentionLifecycle::expiresAt), confidence = confidence, coverage = cov.of(started, now, open = true),
             stages = stages, actions = openActions(app, lead), interpretation = interpretation,
+            sourcePackages = packagesOf(members).ifEmpty { listOfNotNull(o.packageName) },
         )
         return Built(s, members.map { it.id }, if (forced == DioGrammar.NEEDS_ME) enteredAt(o, byId, zone) else null)
     }
@@ -511,11 +528,12 @@ object DioWorldModel {
             ended = t.isComplete && t.stage.phase == EventPhase.COMPLETED)
         val s = DioSituation(
             id = DioSituations.eventKey(t), title = t.kind.label, type = typeOf(t.kind), areaId = areaId, state = state,
-            grammar = DioGrammar.SETTLED, statusLine = status, changeType = null, sources = t.items.map { it.appName }.distinct(),
+            grammar = DioGrammar.SETTLED, statusLine = status, changeType = null, sources = sourcesOf(t.items),
             evidenceCount = t.updates, startedAt = t.items.first().postedAt, updatedAt = ended, expectedNext = null,
             expiresAt = AttentionLifecycle.expiresAt(t.latest), confidence = 1f, coverage = cov.of(t.items.first().postedAt, ended, open = false),
             stages = stages, actions = listOf(openSource(t.latest.appName), OPEN_IN_RIYO),
             interpretation = if (notImportant) null else eventLine(t.kind, t.stage.label, stale = false),
+            sourcePackages = packagesOf(t.items),
         )
         return Built(s, t.items.map { it.id })
     }
@@ -539,13 +557,20 @@ object DioWorldModel {
         }
         val s = DioSituation(
             id = "c:" + c.id, title = PrivacyPresentationPolicy.identity(last), type = DioSituationType.CONVERSATION, areaId = areaId,
-            state = state, grammar = DioGrammar.SETTLED, statusLine = status, changeType = null, sources = c.members.map { it.appName }.distinct(),
+            state = state, grammar = DioGrammar.SETTLED, statusLine = status, changeType = null, sources = sourcesOf(c.members),
             evidenceCount = c.count, startedAt = c.members.first().postedAt, updatedAt = minOf(ended, now), expectedNext = null,
             expiresAt = AttentionLifecycle.expiresAt(last), confidence = 1f, coverage = cov.of(c.members.first().postedAt, minOf(ended, now), open = false),
             stages = emptyList(), actions = listOf(openSource(last.appName), OPEN_IN_RIYO), interpretation = null,
+            sourcePackages = packagesOf(c.members),
         )
         return Built(s, c.members.map { it.id })
     }
+
+    /** Provenance labels, in order of first appearance. */
+    private fun sourcesOf(members: List<RiyoNotification>): List<String> = members.map { it.appName }.distinct()
+
+    /** Parallel to [sourcesOf]: the package of the first notification carrying each label. */
+    private fun packagesOf(members: List<RiyoNotification>): List<String> = members.distinctBy { it.appName }.map { it.packageName }
 
     /** Open item actions: Handled / Not important only while the lead is still OPEN (AttentionLifecycle.transition). */
     private fun openActions(appName: String, lead: RiyoNotification?): List<String> = buildList {
@@ -619,24 +644,41 @@ object DioWorldModel {
 
     // ------------------------------------------------------------------------------------------------ coverage
 
+    /**
+     * THE coverage rule for a window [from]..[to], public so screens never copy it:
+     *  - [open] (the window reaches now) and Riyo is not observing now (paused, no access, disconnected) -> NOT_OBSERVED;
+     *  - gaps not provided ([gaps] == null), a gap overlapping the window, or an unknown state -> PARTIAL;
+     *  - otherwise COVERED. Never COVERED by default.
+     * [gaps] are the surfaced gaps ([coverageGaps], i.e. DioWorld.coverageGaps).
+     */
+    fun windowCoverage(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long, open: Boolean = true): DioCoverage {
+        val notObserving = state != null && state != VisibilityState.OBSERVING && state != VisibilityState.UNKNOWN
+        if (open && notObserving) return DioCoverage.NOT_OBSERVED
+        val g = gaps ?: return DioCoverage.PARTIAL
+        if (g.any { it.first <= to && it.last >= from }) return DioCoverage.PARTIAL
+        if (state == null || state == VisibilityState.UNKNOWN) return DioCoverage.PARTIAL
+        return DioCoverage.COVERED
+    }
+
+    /** The gaps that overlap [from]..[to], oldest first. */
+    fun gapsIn(gaps: List<LongRange>?, from: Long, to: Long): List<LongRange> =
+        gaps.orEmpty().filter { it.first <= to && it.last >= from }.sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })
+
+    /**
+     * Gaps that surface under Decision 9 (10 min or more) or are still open, clipped to retention, oldest first;
+     * null = periods not provided (Riyo can't vouch).
+     */
+    fun coverageGaps(periods: List<BlindPeriod>?, now: Long, retentionDays: Int): List<LongRange>? = periods?.let { ps ->
+        val from = now - retentionDays * DAY
+        ps.filter { it.end == null || Visibility.level(it.duration(now)) != GapLevel.RECORD_ONLY }
+            .map { maxOf(it.start, from)..minOf(it.end ?: now, now) }
+            .filter { it.last >= from && it.first <= it.last }
+            .sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })
+    }
+
     private class Cov(o: DioObservation, now: Long, retentionDays: Int) {
         val state = o.state
-        /** Gaps that surface under Decision 9 (10 min or more) or are still open, clipped to retention; null = not provided. */
-        val gaps: List<LongRange>? = o.periods?.let { ps ->
-            val from = now - retentionDays * DAY
-            ps.filter { it.end == null || Visibility.level(it.duration(now)) != GapLevel.RECORD_ONLY }
-                .map { maxOf(it.start, from)..minOf(it.end ?: now, now) }
-                .filter { it.last >= from && it.first <= it.last }
-                .sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })
-        }
-
-        fun of(from: Long, to: Long, open: Boolean): DioCoverage {
-            val notObserving = state != null && state != VisibilityState.OBSERVING && state != VisibilityState.UNKNOWN
-            if (open && notObserving) return DioCoverage.NOT_OBSERVED
-            val g = gaps ?: return DioCoverage.PARTIAL
-            if (g.any { it.first <= to && it.last >= from }) return DioCoverage.PARTIAL
-            if (state == null || state == VisibilityState.UNKNOWN) return DioCoverage.PARTIAL
-            return DioCoverage.COVERED
-        }
+        val gaps: List<LongRange>? = coverageGaps(o.periods, now, retentionDays)
+        fun of(from: Long, to: Long, open: Boolean): DioCoverage = windowCoverage(state, gaps, from, to, open)
     }
 }

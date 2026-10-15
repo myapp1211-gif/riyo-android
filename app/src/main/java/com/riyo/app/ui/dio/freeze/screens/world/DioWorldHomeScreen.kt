@@ -47,6 +47,8 @@ import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
 import com.riyo.app.ui.dio.freeze.GlassSurface
+import com.riyo.app.ui.dio.freeze.DioIconButton
+import com.riyo.app.ui.dio.freeze.WhileAwayCard
 import com.riyo.app.ui.screens.StorageNotices
 
 /*
@@ -112,17 +114,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeBody(nav: Nav, ui
     }
     item(key = "line") { HomeLineCard(world, visibility, nav) }
     DioWorldHomeText.awayEntry(world)?.let { headline ->
-        item(key = "away") { AwayEntry(world, headline) { nav.to(DioWorldRoutes.away(world.lastLooked)) } }
+        item(key = "away") {
+            WhileAwayCard(world.changesSince, world.lastLooked, ui.now, ui.zone, onOpen = null,
+                onSeeAll = { nav.to(DioWorldRoutes.away(world.lastLooked)) }, modifier = Modifier.padding(top = DioFreezeSpace.gap),
+                compact = true, headline = headline)
+        }
     }
     item(key = "entries") { Entries(nav) }
-    item(key = "classic") {
-        val c = DioFreezeTheme.colors
-        Text("Prototype for review. Open the current Dio (signed rev 2.6)", style = DioFreezeType.meta, color = c.energyInk,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = DioFreezeSpace.section).defaultMinSize(minHeight = DioFreezeSpace.touch)
-                .clickable(role = Role.Button, onClickLabel = "Open the current Dio") { nav.to(DioRoutes.CLASSIC) }
-                .padding(vertical = DioFreezeSpace.gap))
-    }
+    item(key = "classic") { ReviewFooter(nav) }
 }
 
 @Composable
@@ -134,9 +133,9 @@ private fun HomeHeader(nav: Nav) {
                 Text(DioWorldHomeText.TITLE, style = DioFreezeType.display, color = c.ink, modifier = Modifier.semantics { heading() })
                 Text(DioWorldHomeText.TAGLINE, style = DioFreezeType.tagline, color = c.inkSoft)
             }
-            GlassIconButton(RiyoGlyphs.Search, "Search your digital world") { nav.to(DioWorldRoutes.SEARCH) }
+            DioIconButton(RiyoGlyphs.Search, "Search your digital world", { nav.to(DioWorldRoutes.SEARCH) })
             Spacer(Modifier.width(DioFreezeSpace.tight))
-            GlassIconButton(RiyoGlyphs.Settings, "Dio settings") { nav.to(DioWorldRoutes.SETTINGS) }
+            DioIconButton(RiyoGlyphs.Settings, "Dio settings", { nav.to(DioWorldRoutes.SETTINGS) })
         }
         // The badges on the tree are "Needs me" counts (outside signed rev 2.6): the page carries the Prototype marker.
         PrototypeMarker(Modifier.padding(top = DioFreezeSpace.tight), label = "Prototype · DIO design freeze")
@@ -161,18 +160,25 @@ private fun HomeLineCard(world: DioWorld, visibility: VisibilityState, nav: Nav)
     }
 }
 
-/** Compact "while you were away" entry. REQUEST: a compact mode on WhileAwayCard (it lists the changes in full). */
+/**
+ * Review footer (prototype only): the signed rev 2.6 Dio, the previous prototype landing and the component gallery, so
+ * the reviewer can compare. Quiet text links, each >= 48dp.
+ */
 @Composable
-private fun AwayEntry(world: DioWorld, headline: String, onOpen: () -> Unit) {
+private fun ReviewFooter(nav: Nav) {
     val c = DioFreezeTheme.colors
-    GlassSurface(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap), onClick = onOpen, clickLabel = "See what changed while you were away") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(headline, style = DioFreezeType.rowTitle, color = c.ink, modifier = Modifier.weight(1f))
-            PrototypeMarker()
+    Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.section), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Prototype for review", style = DioFreezeType.meta, color = c.inkFaint, textAlign = TextAlign.Center)
+        listOf(
+            Triple("Open the current Dio (signed rev 2.6)", "Open the current Dio", DioRoutes.CLASSIC),
+            Triple("Open the previous prototype landing", "Open the previous prototype landing", DioRoutes.PREVIOUS_LANDING),
+            Triple("Open the component gallery", "Open the component gallery", com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY),
+        ).forEach { (text, label, route) ->
+            Text(text, style = DioFreezeType.meta, color = c.energyInk, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch)
+                    .clickable(role = Role.Button, onClickLabel = label) { nav.to(route) }
+                    .padding(vertical = DioFreezeSpace.gap))
         }
-        DioChangeStyle.summary(world.changesSince.map { it.type })?.let { Text(it, style = DioFreezeType.body, color = c.inkSoft) }
-        Spacer(Modifier.height(DioFreezeSpace.hair))
-        Text("See what changed", style = DioFreezeType.chip, color = c.energyInk)
     }
 }
 

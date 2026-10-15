@@ -32,24 +32,19 @@ private fun dayOf(at: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(at).
 // ------------------------------------------------------------------------------------------------ coverage of a window
 
 /**
- * Whether Riyo could observe the whole window [from]..[to] (an open window: it reaches now). Mirrors the model's own
- * coverage rule (DioWorldModel.Cov.of with open = true), which is private:
+ * Whether Riyo could observe the whole window [from]..[to] (an open window: it reaches now). Delegates to the model's
+ * public rule (DioWorldModel.windowCoverage, open = true): no copy of it here.
  *  - not observing now (paused, no access, disconnected) → NOT_OBSERVED;
  *  - gaps not provided ([gaps] == null), or a gap overlaps the window, or the state is unknown → PARTIAL;
  *  - otherwise COVERED. Never COVERED by default.
  */
 object DioWindowCoverage {
-    fun of(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long): DioCoverage {
-        if (state != null && state != VisibilityState.OBSERVING && state != VisibilityState.UNKNOWN) return DioCoverage.NOT_OBSERVED
-        val g = gaps ?: return DioCoverage.PARTIAL
-        if (g.any { it.first <= to && it.last >= from }) return DioCoverage.PARTIAL
-        if (state == null || state == VisibilityState.UNKNOWN) return DioCoverage.PARTIAL
-        return DioCoverage.COVERED
-    }
+    fun of(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long): DioCoverage =
+        com.riyo.app.domain.engine.dio.world.DioWorldModel.windowCoverage(state, gaps, from, to, open = true)
 
     /** The gaps that overlap the window, oldest first. */
     fun gapsIn(gaps: List<LongRange>?, from: Long, to: Long): List<LongRange> =
-        gaps.orEmpty().filter { it.first <= to && it.last >= from }.sortedBy { it.first }
+        com.riyo.app.domain.engine.dio.world.DioWorldModel.gapsIn(gaps, from, to)
 }
 
 // ------------------------------------------------------------------------------------------------ Changes
@@ -93,11 +88,10 @@ data class DioChangesView(
 
 object DioRecordChanges {
     /**
-     * The model computes every change Riyo can derive within retention and returns `changesSince` = those with
-     * `at > lastLooked` (DioWorldModel.kt: `since = changes.filter { it.at > lastLooked }`); nothing else reads lastLooked.
-     * So the screen asks the model ONCE with [RETAINED] (every retained change) and both views are filters of that list:
-     * the "since you last looked" list is exactly `of(lastLooked = L).changesSince`, and a period list is exactly
-     * `of(lastLooked = period start).changesSince` (asserted by DioRecordLogicTest). One model run instead of two.
+     * The model exposes every change within retention (`DioWorld.changes`); `changesSince` = those with
+     * `at > lastLooked`. Both views are filters of `changes`: the "since you last looked" list is exactly
+     * `of(lastLooked = L).changesSince`, and a period list is exactly `of(lastLooked = period start).changesSince`
+     * (asserted by DioRecordLogicTest). [RETAINED] (lastLooked = 0) remains equivalent to `changes` (tested).
      */
     const val RETAINED: Long = 0L
 
@@ -242,7 +236,7 @@ object DioRecordArchive {
             DioArchiveFilter.DATES -> items.groupBy { dayOf(it.updatedAt, zone) }
                 .map { (d, l) -> DioArchiveGroup("d:$d", dateLabel(l.first().updatedAt, now, zone), l) }
             // Apps and Areas: groups ordered by their most recent item (items are newest first), then label.
-            DioArchiveFilter.APPS -> items.groupBy { it.sources.firstOrNull()?.let(appLabel) ?: UNKNOWN_SOURCE }
+            DioArchiveFilter.APPS -> items.groupBy { if (it.sources.isEmpty()) UNKNOWN_SOURCE else com.riyo.app.ui.dio.freeze.dioSourceLabel(it, 0, appLabel) }
                 .map { (label, l) -> DioArchiveGroup("a:$label", label, l) }
                 .sortedWith(compareByDescending<DioArchiveGroup> { it.items.first().updatedAt }.thenBy { it.label })
             DioArchiveFilter.AREAS -> items.groupBy { it.areaId }

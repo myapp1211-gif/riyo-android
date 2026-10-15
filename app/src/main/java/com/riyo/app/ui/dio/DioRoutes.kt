@@ -20,6 +20,8 @@ object DioRoutes {
     const val LANDING = Routes.SPIO
     /** The rev 2.6 Dio screen, unchanged, for side-by-side review. */
     const val CLASSIC = "dio/classic"
+    /** The previous prototype landing ("Your digital world, at a glance."), kept for comparison with the freeze home. */
+    const val PREVIOUS_LANDING = "dio/landing"
     /** The deep dashboard inside DIO (dashboard stream). */
     const val EXPLORE = "dio/explore"
     /** One area of the digital world (areas stream). */

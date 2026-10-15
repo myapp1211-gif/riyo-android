@@ -48,3 +48,14 @@ already respects the global flag; this re-applies it at the screen).
 - Nothing on this branch links to `dio/w/situation/{id}` yet; the world / record / apps streams link by the route string.
 - Handled/Not important act on the lead notification only (item detail semantics), not on every member of an event thread.
 - The change time is only known for changes since lastLooked (`DioWorld` exposes no full change list).
+
+## Resolved in the wave 3 integration (dio-freeze)
+
+The integration commit applied the stream REQUESTS: `DioSituation.sourcePackages` (parallel to `sources`; packages for
+icons and opening apps, labels for text, `packageOf` / `packageFor`), `DioAppProvenance.Item.packageName` / `pkg`,
+`DioWorld.changes` (every retained change; `changesSince` is its `at > lastLooked` filter), the public
+`DioWorldModel.windowCoverage` / `gapsIn` / `coverageGaps`, `WhileAwayCard(compact, headline)`, a `footer` slot on
+`SituationCard` and the three grammar sections, `UnknownCard(onOpen)`, public `DioPrimaryButton` / `DioIconButton`,
+`SituationLifecycle(orientation = VERTICAL)`, public `ChangeSign`, `AppProvenanceRow(line)`. The private wrappers here
+were replaced by those components; the Dio tab shows `DioWorldHome` on devices/emulator (Robolectric keeps the previous
+landing for RiyoUiTest). Tests: `domain/dio/world/DioWorldModelIntegrationTest.kt`.

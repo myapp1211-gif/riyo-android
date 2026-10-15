@@ -58,6 +58,9 @@ import com.riyo.app.ui.dio.freeze.GlassSurface
 import com.riyo.app.ui.dio.freeze.HappeningSection
 import com.riyo.app.ui.dio.freeze.NeedsMeSection
 import com.riyo.app.ui.dio.freeze.SettledSection
+import com.riyo.app.ui.dio.freeze.SituationCard
+import com.riyo.app.ui.dio.freeze.DioIconButton
+import com.riyo.app.ui.dio.freeze.DioAppProvenance
 import com.riyo.app.ui.dio.freeze.SituationLifecycle
 import com.riyo.app.ui.dio.freeze.SituationScene
 import com.riyo.app.ui.dio.freeze.SourceBadge
@@ -91,7 +94,7 @@ fun DioAreaWorldScreen(nav: Nav, areaId: String) {
     WorldPage(Modifier.worldEnter()) {
         item(key = "top") {
             WorldTopBar(nav::back) {
-                GlassIconButton(RiyoGlyphs.Search, "Search your digital world") { nav.to(DioWorldRoutes.SEARCH) }
+                DioIconButton(RiyoGlyphs.Search, "Search your digital world", { nav.to(DioWorldRoutes.SEARCH) })
             }
         }
         val world = ui.world
@@ -119,6 +122,10 @@ fun DioAreaWorldScreen(nav: Nav, areaId: String) {
                     item(key = "ch-h") { DioFreezeSectionHeader("Since you last looked", count = v.changes.size) }
                     v.changes.forEach { ch -> item(key = "ch-${ch.situationId}-${ch.type}-${ch.at}") { ChangeCard(ch, ui.now, ui.zone, onOpen = { nav.to(DioWorldRoutes.situation(it.situationId)) }) } }
                 }
+                if (v.earlier.isNotEmpty()) {
+                    item(key = "ch-e-h") { DioFreezeSectionHeader(DioAreaText.EARLIER, count = v.earlier.size) }
+                    v.earlier.take(DioAreaText.EARLIER_LIMIT).forEach { ch -> item(key = "ch-e-${ch.situationId}-${ch.type}-${ch.at}") { ChangeCard(ch, ui.now, ui.zone, onOpen = { nav.to(DioWorldRoutes.situation(it.situationId)) }) } }
+                }
                 item(key = "ch-all") { ViewAllButton("All changes", { nav.to(DioWorldRoutes.CHANGES) }, Modifier.padding(top = DioFreezeSpace.gap)) }
             }
             AreaFilter.ARCHIVE -> {
@@ -133,7 +140,7 @@ fun DioAreaWorldScreen(nav: Nav, areaId: String) {
                 if (v.apps.isEmpty()) item(key = "ap-empty") { Empty(DioAreaText.EMPTY_APPS) }
                 else {
                     item(key = "ap-h") { DioFreezeSectionHeader("Where Riyo saw it", count = v.apps.size) }
-                    v.apps.forEach { a -> item(key = "ap-${a.source}") { AppProvenanceRow(a, appLabel(a.source), onOpen = { nav.to(DioWorldRoutes.app(a.source)) }) } }
+                    v.apps.forEach { a -> item(key = "ap-${a.source}") { AppProvenanceRow(a, appText(a, appLabel), onOpen = { nav.to(DioWorldRoutes.app(a.pkg)) }) } }
                 }
                 item(key = "ap-all") { ViewAllButton("All apps", { nav.to(DioWorldRoutes.APPS) }, Modifier.padding(top = DioFreezeSpace.gap)) }
             }
@@ -149,17 +156,20 @@ private fun LazyListScope.overview(
         item(key = "conv") { Text(line, style = DioFreezeType.meta, color = DioFreezeTheme.colors.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.gap)) }
     }
     val nothingOpen = v.open.isEmpty()
-    item(key = "needs") { NeedsMeSection(v.needsMe, appLabel, ui.now, ui.zone, open, limit = 3, onViewAll = { setFilter(AreaFilter.SITUATIONS) }) }
+    item(key = "needs") {
+        NeedsMeSection(v.needsMe, appLabel, ui.now, ui.zone, open, limit = 3, onViewAll = { setFilter(AreaFilter.SITUATIONS) },
+            footer = { s -> SituationStoryFooter(s, ui.zone) })
+    }
     item(key = "happening") {
         HappeningSection(v.happening, appLabel, ui.now, ui.zone, open, limit = 5, onViewAll = { setFilter(AreaFilter.SITUATIONS) },
-            emptyLine = if (nothingOpen) emptyOpen(v.area?.coverage) else null)
+            emptyLine = if (nothingOpen) emptyOpen(v.area?.coverage) else null, footer = { s -> SituationStoryFooter(s, ui.zone) })
     }
     if (v.unknown.isNotEmpty()) {
         item(key = "unknown-h") { DioFreezeSectionHeader(DioGrammarStyle.title(DioGrammar.UNKNOWN), count = v.unknown.size, accent = DioFreezeTheme.colors.tone(DioGrammarStyle.tone(DioGrammar.UNKNOWN)).accent) }
         v.unknown.take(3).forEach { s ->
             item(key = "u-${s.id}") {
-                UnknownCard(s, appLabel, ui.now, ui.zone, onOpenSource = s.sources.firstOrNull()?.let { p -> { openApp(ctx, p) } }, onUseful = null,
-                    modifier = Modifier.padding(bottom = DioFreezeSpace.tight))
+                UnknownCard(s, appLabel, ui.now, ui.zone, onOpenSource = s.packageOf(0)?.let { p -> { openApp(ctx, p) } }, onUseful = null,
+                    modifier = Modifier.padding(bottom = DioFreezeSpace.tight), onOpen = { open(s) })
             }
         }
         if (v.unknown.size > 3) item(key = "u-all") { ViewAllButton("View all ${v.unknown.size}", { setFilter(AreaFilter.SITUATIONS) }) }
@@ -172,9 +182,9 @@ private fun LazyListScope.overview(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight)) {
                     v.apps.forEach { a ->
                         Box(Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch).clip(DioFreezeShape.pill)
-                            .clickable(role = Role.Button, onClickLabel = "Open ${appLabel(a.source)}") { nav.to(DioWorldRoutes.app(a.source)) },
+                            .clickable(role = Role.Button, onClickLabel = "Open ${appText(a, appLabel)}") { nav.to(DioWorldRoutes.app(a.pkg)) },
                             contentAlignment = Alignment.Center) {
-                            SourceBadge(appLabel(a.source), packageName = a.source)
+                            SourceBadge(appText(a, appLabel), packageName = a.packageName)
                         }
                     }
                 }
@@ -182,6 +192,9 @@ private fun LazyListScope.overview(
         }
     }
 }
+
+/** An app's display text: the label as is when the model gave its package, else resolved from the source string. */
+private fun appText(a: DioAppProvenance.Item, appLabel: (String) -> String): String = if (a.packageName != null) a.source else appLabel(a.source)
 
 private fun emptyOpen(coverage: DioCoverage?): String =
     if (coverage == DioCoverage.COVERED) DioAreaText.EMPTY_OPEN else "No open situations Riyo could see in this area."
@@ -194,14 +207,18 @@ private fun LazyListScope.situations(v: DioAreaView, ui: DioWorldUi, appLabel: (
             DioFreezeSectionHeader(DioGrammarStyle.title(g), count = list.size, prototype = DioGrammarStyle.prototypeMarked(g),
                 accent = DioFreezeTheme.colors.tone(DioGrammarStyle.tone(g)).accent)
         }
-        list.forEach { s -> item(key = "s-${s.id}") { SituationWithStory(s, appLabel, ui.now, ui.zone, open) } }
+        list.forEach { s ->
+            item(key = "s-${s.id}") {
+                SituationCard(s, appLabel, ui.now, ui.zone, open, Modifier.padding(bottom = DioFreezeSpace.tight), footer = { SituationStoryFooter(s, ui.zone) })
+            }
+        }
     }
     if (v.unknown.isNotEmpty()) {
         item(key = "s-h-unknown") { DioFreezeSectionHeader(DioGrammarStyle.title(DioGrammar.UNKNOWN), count = v.unknown.size) }
         v.unknown.forEach { s ->
             item(key = "s-u-${s.id}") {
-                UnknownCard(s, appLabel, ui.now, ui.zone, onOpenSource = s.sources.firstOrNull()?.let { p -> { openApp(ctx, p) } }, onUseful = null,
-                    modifier = Modifier.padding(bottom = DioFreezeSpace.tight))
+                UnknownCard(s, appLabel, ui.now, ui.zone, onOpenSource = s.packageOf(0)?.let { p -> { openApp(ctx, p) } }, onUseful = null,
+                    modifier = Modifier.padding(bottom = DioFreezeSpace.tight), onOpen = { open(s) })
             }
         }
     }

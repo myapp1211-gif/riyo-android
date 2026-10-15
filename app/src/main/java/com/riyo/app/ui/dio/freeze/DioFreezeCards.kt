@@ -48,13 +48,13 @@ import java.time.ZoneId
  * DIO FREEZE — cards: ChangeCard, WhileAwayCard, UnknownCard, CoverageBanner, SearchSurface.
  */
 
-/** The sign of a change type: a distinct SHAPE per type (never colour alone). */
+/** The sign of a change type: a distinct SHAPE per type (never colour alone). Decorative: callers speak the label. */
 @Composable
-private fun ChangeSign(type: DioChangeType) {
+fun ChangeSign(type: DioChangeType, modifier: Modifier = Modifier, diameter: androidx.compose.ui.unit.Dp = 32.dp) {
     val c = DioFreezeTheme.colors
     val tone = c.tone(DioChangeStyle.tone(type))
-    Box(Modifier.size(32.dp).clip(DioFreezeShape.pill).background(tone.container), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(14.dp).clearAndSetSemantics { }) {
+    Box(modifier.size(diameter).clip(DioFreezeShape.pill).background(tone.container), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(diameter * 0.44f).clearAndSetSemantics { }) {
             val w = size.width; val h = size.height
             val st = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             when (type) {
@@ -106,19 +106,28 @@ fun WhileAwayCard(
     onSeeAll: (() -> Unit)?,
     modifier: Modifier = Modifier,
     limit: Int = 3,
+    /** Compact: headline + summary + ONE "See what changed" action (opens [onSeeAll]); no change rows. */
+    compact: Boolean = false,
+    /** Compact only: Riyo's headline (e.g. "5 things changed while you were away."); defaults to the card title. */
+    headline: String? = null,
 ) {
     if (lastLooked == null || changes.isEmpty()) return
     val c = DioFreezeTheme.colors
     val ordered = changes.sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId })
-    GlassSurface(modifier.fillMaxWidth(), strong = true) {
+    GlassSurface(modifier.fillMaxWidth(), strong = !compact) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("While you were away", style = DioFreezeType.title, color = c.ink, modifier = Modifier.weight(1f))
+            Text(if (compact) headline ?: "While you were away" else "While you were away",
+                style = if (compact) DioFreezeType.rowTitle else DioFreezeType.title, color = c.ink, modifier = Modifier.weight(1f))
             com.riyo.app.ui.dio.PrototypeMarker()
         }
         Text("Since ${DioTime.point(lastLooked, now, zone)}", style = DioFreezeType.meta, color = c.inkFaint)
         DioChangeStyle.summary(ordered.map { it.type })?.let {
             Spacer(Modifier.height(DioFreezeSpace.hair))
             Text(it, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        if (compact) {
+            if (onSeeAll != null) { Spacer(Modifier.height(DioFreezeSpace.tight)); ViewAllButton("See what changed", onSeeAll) }
+            return@GlassSurface
         }
         Spacer(Modifier.height(DioFreezeSpace.tight))
         ordered.take(limit).forEach { ChangeCard(it, now, zone, onOpen) }
@@ -139,16 +148,21 @@ fun UnknownCard(
     onOpenSource: (() -> Unit)?,
     onUseful: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Opens the situation's detail page; the header row becomes one button when given. */
+    onOpen: (() -> Unit)? = null,
 ) {
     val c = DioFreezeTheme.colors
     val tone = c.tone(UNKNOWN_CARD_TONE)
-    val src = situation.sources.firstOrNull()
+    val src = situation.sources.firstOrNull()?.let { dioSourceLabel(situation, 0, appLabel) }
     val evidence = "Based on ${situation.evidenceCount} notification${if (situation.evidenceCount == 1) "" else "s"}"
     GlassSurface(modifier.fillMaxWidth(), tint = tone.container) {
         Row(verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                contentDescription = "$UNKNOWN_TITLE. " + (src?.let { "From ${appLabel(it)}. " } ?: "") + "$evidence. ${DioTime.point(situation.updatedAt, now, zone)}."
-            }) {
+            modifier = Modifier
+                .then(if (onOpen != null) Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch).clip(DioFreezeShape.row)
+                    .clickable(role = Role.Button, onClickLabel = "Open details", onClick = onOpen) else Modifier)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "$UNKNOWN_TITLE. " + (src?.let { "From $it. " } ?: "") + "$evidence. ${DioTime.point(situation.updatedAt, now, zone)}."
+                }) {
             Box(Modifier.size(36.dp).clip(DioFreezeShape.pill).border(1.dp, tone.accent, DioFreezeShape.pill), contentAlignment = Alignment.Center) {
                 Text("?", style = DioFreezeType.title, color = tone.ink)
             }
@@ -156,8 +170,9 @@ fun UnknownCard(
             Column(Modifier.weight(1f)) {
                 Text(UNKNOWN_TITLE, style = DioFreezeType.rowTitle, color = c.ink)
                 Text("$evidence · ${DioTime.ago(situation.updatedAt, now, zone)}", style = DioFreezeType.meta, color = tone.ink)
-                if (src != null) { Spacer(Modifier.height(4.dp)); SourceBadge(appLabel(src), packageName = src, more = situation.sources.size - 1) }
+                if (src != null) { Spacer(Modifier.height(4.dp)); SourceBadge(src, packageName = situation.packageOf(0), more = situation.sources.size - 1) }
             }
+            if (onOpen != null) { Spacer(Modifier.width(DioFreezeSpace.tight)); Chevron() }
         }
         if (onOpenSource != null || onUseful != null) {
             Spacer(Modifier.height(DioFreezeSpace.tight))

@@ -1,0 +1,125 @@
+package com.riyo.app.domain.dio.world
+
+import com.riyo.app.data.prefs.RiyoSettings
+import com.riyo.app.domain.Fixtures
+import com.riyo.app.domain.Fixtures.DAY
+import com.riyo.app.domain.Fixtures.HOUR
+import com.riyo.app.domain.Fixtures.MIN
+import com.riyo.app.domain.Fixtures.now
+import com.riyo.app.domain.Fixtures.zone
+import com.riyo.app.domain.Msg
+import com.riyo.app.domain.engine.BlindPeriod
+import com.riyo.app.domain.engine.VisibilityState
+import com.riyo.app.domain.engine.dio.world.DioCoverage
+import com.riyo.app.domain.engine.dio.world.DioObservation
+import com.riyo.app.domain.engine.dio.world.DioWorldModel
+import com.riyo.app.domain.model.Category
+import com.riyo.app.domain.model.PriorityLevel
+import com.riyo.app.domain.model.Reason
+import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.SpaceCatalog
+import com.riyo.app.ui.dio.DioSource
+import com.riyo.app.ui.dio.freeze.DioAppProvenance
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * DIO freeze wave 3 integration: the model additions the screens now share instead of copying private rules:
+ * DioSituation.sourcePackages (parallel to the labels), DioWorld.changes (every retained change) and the public
+ * window-coverage helper. Synthetic data only.
+ */
+class DioWorldModelIntegrationTest {
+    private var nextId = 70_000L
+    private fun RiyoNotification.uniq() = copy(id = nextId++)
+
+    private val amazon = "in.amazon.mShop.android.shopping"
+    private val indigo = "in.goindigo.android"
+    private fun amazon(title: String, text: String, minutesAgo: Long) = Msg.run(Msg.app(amazon, "Amazon", title, text, minutesAgo)).uniq()
+    private fun flight(title: String, text: String, minutesAgo: Long) = Msg.run(Msg.app(indigo, "IndiGo", title, text, minutesAgo)).uniq()
+    private fun dm(from: String, minutesAgo: Long, text: String, codes: Set<Reason> = emptySet()) =
+        Fixtures.note(level = PriorityLevel.IMPORTANT, space = Category.PERSONAL, minutesAgo = minutesAgo, title = from, text = text, app = "WhatsApp",
+            pkg = Msg.WHATSAPP, sender = from).copy(reasonCodes = codes).uniq()
+
+    private fun source(): DioSource {
+        val all = listOf(
+            amazon("Shipped", "Order #402-5551234-7654321 has been shipped", 2 * 24 * 60),
+            amazon("Arriving today", "Your package is out for delivery. Order #402-5551234-7654321", 30),
+            flight("Booking confirmed", "PNR K7LM2Q, 6E 2134 BLR to DEL", 2 * 24 * 60),
+            flight("Gate changed", "6E 2134 now departs from gate 14", 20),
+            dm("Asha", 5, "can you call me", setOf(Reason.REACH_OUT_ASK)),
+            amazon("Shipped", "Order #402-5559999-1111111 has been shipped", 26 * 60),
+            amazon("Delivered", "Your package was delivered. Order #402-5559999-1111111", 15),
+        )
+        return DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Asha")), RiyoSettings(), emptyMap(), zone)
+    }
+
+    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList())
+
+    @Test fun sourcePackagesAreParallelToTheLabelsAndComeFromTheStoredRows() {
+        val s = source()
+        val w = DioWorldModel.of(s, now, zone, null, observing)
+        assertTrue(w.situations.isNotEmpty())
+        val pkgByLabel = s.all.groupBy { it.appName }.mapValues { e -> e.value.map { it.packageName }.toSet() }
+        w.situations.forEach { sit ->
+            assertEquals(sit.id, sit.sources.size, sit.sourcePackages.size)
+            sit.sources.forEachIndexed { i, label -> assertTrue("${sit.id} $label", sit.sourcePackages[i] in pkgByLabel.getValue(label)) }
+            assertEquals(sit.sourcePackages.firstOrNull(), sit.packageOf(0))
+            sit.sources.firstOrNull()?.let { assertEquals(sit.sourcePackages.first(), sit.packageFor(it)) }
+        }
+        assertNull(w.situations.first().packageFor("No such app"))
+    }
+
+    @Test fun appProvenanceCarriesThePackageForIconsAndRoutes() {
+        val w = DioWorldModel.of(source(), now, zone, null, observing)
+        val items = DioAppProvenance.of(w.situations)
+        val amazonItem = items.first { it.source == "Amazon" }
+        assertEquals(amazon, amazonItem.packageName)
+        assertEquals(amazon, amazonItem.pkg)
+        // Without packages (older callers) the source string stays the key.
+        assertEquals("X", DioAppProvenance.Item("X", 1, 0).pkg)
+    }
+
+    @Test fun changesHoldEveryRetainedChangeAndChangesSinceIsItsFilter() {
+        val s = source()
+        val lastLooked = now - 25 * MIN
+        val w = DioWorldModel.of(s, now, zone, lastLooked, observing)
+        assertEquals(DioWorldModel.of(s, now, zone, 0L, observing).changesSince, w.changes)
+        assertEquals(w.changes.filter { it.at > lastLooked }, w.changesSince)
+        assertTrue(w.changes.size >= w.changesSince.size)
+        assertTrue(w.changes.zipWithNext().all { (a, b) -> a.at >= b.at })
+        // No lastLooked: nothing to compare with, but the full list is still there.
+        val first = DioWorldModel.of(s, now, zone, null, observing)
+        assertTrue(first.changesSince.isEmpty())
+        assertEquals(w.changes, first.changes)
+    }
+
+    @Test fun windowCoverageIsTheModelsOwnRule() {
+        val from = now - DAY
+        assertEquals(DioCoverage.NOT_OBSERVED, DioWorldModel.windowCoverage(VisibilityState.NO_ACCESS, emptyList(), from, now))
+        // A closed window is judged by its gaps only (not by the state now).
+        assertEquals(DioCoverage.COVERED, DioWorldModel.windowCoverage(VisibilityState.NO_ACCESS, emptyList(), from, now - HOUR, open = false))
+        assertEquals(DioCoverage.PARTIAL, DioWorldModel.windowCoverage(VisibilityState.OBSERVING, null, from, now))
+        assertEquals(DioCoverage.PARTIAL, DioWorldModel.windowCoverage(VisibilityState.UNKNOWN, emptyList(), from, now))
+        assertEquals(DioCoverage.PARTIAL, DioWorldModel.windowCoverage(null, emptyList(), from, now))
+        assertEquals(DioCoverage.PARTIAL, DioWorldModel.windowCoverage(VisibilityState.OBSERVING, listOf((now - 2 * HOUR)..(now - HOUR)), from, now))
+        assertEquals(DioCoverage.COVERED, DioWorldModel.windowCoverage(VisibilityState.OBSERVING, listOf((now - 3 * DAY)..(now - 2 * DAY)), from, now))
+        assertEquals(listOf((now - 2 * HOUR)..(now - HOUR)),
+            DioWorldModel.gapsIn(listOf((now - 3 * DAY)..(now - 2 * DAY), (now - 2 * HOUR)..(now - HOUR)), from, now))
+    }
+
+    @Test fun coverageGapsDropShortClosedGapsAndKeepOpenOnes() {
+        val periods = listOf(
+            BlindPeriod(1, now - 5 * HOUR, now - 5 * HOUR + 2 * MIN, "test"),       // short, closed: record only
+            BlindPeriod(2, now - 3 * HOUR, now - 2 * HOUR, "test"),                 // surfaces
+            BlindPeriod(3, now - 2 * MIN, null, "test"),                            // open: always surfaces
+        )
+        val gaps = DioWorldModel.coverageGaps(periods, now, 7)!!
+        assertEquals(listOf((now - 3 * HOUR)..(now - 2 * HOUR), (now - 2 * MIN)..now), gaps)
+        assertNull(DioWorldModel.coverageGaps(null, now, 7))
+        // The world reports the same gaps.
+        val w = DioWorldModel.of(source(), now, zone, null, DioObservation(VisibilityState.OBSERVING, periods))
+        assertEquals(gaps, w.coverageGaps)
+    }
+}

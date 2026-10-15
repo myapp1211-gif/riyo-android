@@ -250,6 +250,8 @@ data class DioAreaView(
     val apps: List<DioAppProvenance.Item>,
     /** Changes since lastLooked in this area, newest first. */
     val changes: List<DioChange>,
+    /** This area's earlier changes within retention (DioWorld.changes, at or before lastLooked), newest first. */
+    val earlier: List<DioChange> = emptyList(),
 ) {
     val open: List<DioSituation> get() = needsMe + happening + unknown
     fun count(f: AreaFilter): Int? = when (f) {
@@ -270,6 +272,10 @@ object DioAreaText {
     const val NO_CHANGES = "No changes in this area since you last looked."
     const val NO_CHANGES_UNSEEN = "Riyo recorded no changes here since you last looked, but it couldn't observe all of that time."
 
+    const val EARLIER = "Earlier, within what Riyo keeps"
+    const val EARLIER_LIMIT = 20
+    private val CHANGE_ORDER = compareByDescending<DioChange> { it.at }.thenBy { it.situationId }.thenBy { it.type.ordinal }
+
     fun view(world: DioWorld, areaId: String): DioAreaView {
         val mine = world.situations.filter { it.areaId == areaId }
         val byRecent = compareByDescending<DioSituation> { it.updatedAt }.thenBy { it.id }
@@ -289,7 +295,8 @@ object DioAreaText {
             dominantType = dominant,
             lead = open.filter { it.stages.isNotEmpty() }.sortedWith(byRecent).firstOrNull(),
             apps = DioAppProvenance.of(mine),
-            changes = world.changesSince.filter { it.areaId == areaId }.sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId }),
+            changes = world.changesSince.filter { it.areaId == areaId }.sortedWith(CHANGE_ORDER),
+            earlier = world.changes.filter { it.areaId == areaId && (world.lastLooked == null || it.at <= world.lastLooked) }.sortedWith(CHANGE_ORDER),
         )
     }
 

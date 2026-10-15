@@ -24,6 +24,7 @@ import com.riyo.app.ui.screens.SpioScreen
  */
 fun NavGraphBuilder.dioPrototypeGraph(nav: Nav) {
     composable(DioRoutes.CLASSIC) { SpioScreen(nav) }
+    composable(DioRoutes.PREVIOUS_LANDING) { DioLandingScreen(nav) }
     dioExploreRoutes(nav)
     dioAreaRoutes(nav)
     dioSituationsRoutes(nav)

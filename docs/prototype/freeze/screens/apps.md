@@ -46,3 +46,14 @@ Situations open `dio/w/situation/{Uri.encode(id)}` (detail stream).
 - Two packages sharing one display name both carry the situation (documented, rare).
 - "Areas & categories" opens the classic Dio screen (`dio/classic`), where areas are listed and added; there is no
   separate areas-editor route.
+
+## Resolved in the wave 3 integration (dio-freeze)
+
+The integration commit applied the stream REQUESTS: `DioSituation.sourcePackages` (parallel to `sources`; packages for
+icons and opening apps, labels for text, `packageOf` / `packageFor`), `DioAppProvenance.Item.packageName` / `pkg`,
+`DioWorld.changes` (every retained change; `changesSince` is its `at > lastLooked` filter), the public
+`DioWorldModel.windowCoverage` / `gapsIn` / `coverageGaps`, `WhileAwayCard(compact, headline)`, a `footer` slot on
+`SituationCard` and the three grammar sections, `UnknownCard(onOpen)`, public `DioPrimaryButton` / `DioIconButton`,
+`SituationLifecycle(orientation = VERTICAL)`, public `ChangeSign`, `AppProvenanceRow(line)`. The private wrappers here
+were replaced by those components; the Dio tab shows `DioWorldHome` on devices/emulator (Robolectric keeps the previous
+landing for RiyoUiTest). Tests: `domain/dio/world/DioWorldModelIntegrationTest.kt`.

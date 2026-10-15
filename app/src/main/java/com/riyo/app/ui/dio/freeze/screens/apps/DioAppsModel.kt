@@ -68,13 +68,14 @@ object DioAppsModel {
         return byPkg.map { (pkg, list) ->
             val latest = list.maxBy { it.postedAt }
             val label = latest.appName
-            val mine = world.situations.filter { s -> s.sources.any { it == pkg || it == label } }
+            // The model's packages first (sourcePackages, parallel to the labels); the label for situations without them.
+            val mine = world.situations.filter { s -> pkg in s.sourcePackages || s.sources.any { it == pkg || it == label } }
                 .sortedWith(compareByDescending<DioSituation> { it.updatedAt }.thenBy { it.id })
             val areas = list.groupingBy { source.spaceOf(it) }.eachCount().entries
                 .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
             DioAppInContext(
                 pkg = pkg, label = label,
-                item = DioAppProvenance.Item(pkg, mine.size, mine.count { it.grammar == DioGrammar.NEEDS_ME }),
+                item = DioAppProvenance.Item(pkg, mine.size, mine.count { it.grammar == DioGrammar.NEEDS_ME }, packageName = pkg),
                 happening = mine.count { it.grammar == DioGrammar.HAPPENING },
                 settled = mine.count { it.grammar == DioGrammar.SETTLED },
                 unknown = mine.count { it.grammar == DioGrammar.UNKNOWN },

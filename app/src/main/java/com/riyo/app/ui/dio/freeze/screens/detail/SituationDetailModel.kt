@@ -51,7 +51,7 @@ sealed interface DetailAction {
 /** An action the model lists that this screen does not wire, and why (reported, never silently dropped). */
 data class OmittedAction(val label: String, val reason: String)
 
-/** The CHANGED / PROGRESSED / SETTLED callout (ChangeCard's vocabulary). [at] only when the change is in changesSince. */
+/** The CHANGED / PROGRESSED / SETTLED callout (ChangeCard's vocabulary). [at] = when Riyo recorded it (DioWorld.changes). */
 data class DetailCallout(val type: DioChangeType, val label: String, val line: String, val at: Long?)
 
 /** One row of "Details". */
@@ -218,7 +218,9 @@ object SituationDetailMapper {
             DetailFact(COVERAGE, coverageLine(s.coverage)),
             DetailFact(CONFIDENCE, confidence(s)),
         )
-        val packages = lead.notification?.let { mapOf(it.appName to it.packageName) }.orEmpty().filterKeys { it in s.sources }
+        // The model's packages (parallel to its labels); the lead's own package where the model gave none.
+        val packages = s.sources.indices.mapNotNull { i -> s.packageOf(i)?.let { s.sources[i] to it } }.toMap() +
+            lead.notification?.let { mapOf(it.appName to it.packageName) }.orEmpty().filterKeys { it in s.sources && s.packageFor(it) == null }
         return SituationDetailScreenModel(
             id = s.id, type = s.type, areaId = s.areaId, grammar = s.grammar, unknown = unknown,
             prototypeMarked = DioGrammarStyle.prototypeMarked(s.grammar),
@@ -237,7 +239,9 @@ object SituationDetailMapper {
     fun state(id: String, world: DioWorld, source: DioSource, paused: Boolean): SituationDetailState {
         val s = world.situations.firstOrNull { it.id == id } ?: return SituationDetailState.NotFound(id)
         val lead = SituationLeadResolver.resolve(id, source, source.now, source.zone)
-        val change = world.changesSince.firstOrNull { it.situationId == id && it.type == s.changeType }
+        // The full in-retention list (newest first): the latest change of the situation's type, with its time.
+        val change = world.changes.firstOrNull { it.situationId == id && it.type == s.changeType }
+            ?: world.changesSince.firstOrNull { it.situationId == id && it.type == s.changeType }
         return SituationDetailState.Ready(map(s, lead, change, source.prefs.hideNames, source.now, source.zone), source.now, source.zone, paused)
     }
 

@@ -1,0 +1,27 @@
+package com.riyo.app.ui.dio
+
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
+import com.riyo.app.ui.Nav
+import com.riyo.app.ui.dio.archive.dioArchiveRoutes
+import com.riyo.app.ui.dio.area.dioAreaRoutes
+import com.riyo.app.ui.dio.changes.dioChangesRoutes
+import com.riyo.app.ui.dio.explore.dioExploreRoutes
+import com.riyo.app.ui.dio.situations.dioSituationsRoutes
+import com.riyo.app.ui.dio.threads.dioThreadsRoutes
+import com.riyo.app.ui.screens.SpioScreen
+
+/*
+ * Every Dio prototype route, registered once from RiyoApp's NavHost. Owned by the foundation stage: parallel streams
+ * add their own sub-routes inside their own `dio…Routes()` function, in their own file, and never edit this file,
+ * RiyoApp.kt or ViewModels.kt (docs/prototype/FILES.md).
+ */
+fun NavGraphBuilder.dioPrototypeGraph(nav: Nav) {
+    composable(DioRoutes.CLASSIC) { SpioScreen(nav) }
+    dioExploreRoutes(nav)
+    dioAreaRoutes(nav)
+    dioSituationsRoutes(nav)
+    dioThreadsRoutes(nav)
+    dioChangesRoutes(nav)
+    dioArchiveRoutes(nav)
+}

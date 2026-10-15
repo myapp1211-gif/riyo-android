@@ -50,6 +50,7 @@ import com.riyo.app.ui.screens.PrivacyCenterScreen
 import com.riyo.app.ui.screens.SettingsScreen
 import com.riyo.app.ui.screens.SpaceDetailScreen
 import com.riyo.app.ui.screens.SpioScreen
+import com.riyo.app.ui.dio.dioPrototypeGraph
 
 object Routes {
     const val ONBOARDING = "onboarding"
@@ -208,8 +209,12 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
                 OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)
             }
             composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
-            composable(Routes.HOME) { HomeScreen(nav) }
-            composable(Routes.SPIO) { SpioScreen(nav) }
+            // DIO PROTOTYPE (branch dio-prototype only, OWNER-DIO-PROTOTYPE-1015): Home goes through the Home-boundary entry
+            // (today the shipped Home), the Dio tab shows the prototype landing, and every prototype route is registered
+            // once by dioPrototypeGraph. The rev 2.6 Dio screen stays at dio/classic.
+            composable(Routes.HOME) { com.riyo.app.ui.dio.home.PrototypeHomeEntry(nav) }
+            composable(Routes.SPIO) { if (com.riyo.app.ui.dio.DioPrototype.LANDING_ENABLED) com.riyo.app.ui.dio.DioLandingScreen(nav) else SpioScreen(nav) }
+            dioPrototypeGraph(nav)
             composable(Routes.ME) { YourProfileEditScreen(nav) }
             composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
             // Owner decision F2 (RIO Domain Contract v2.0, Gate 3): the Rio tab is the Riyo Core People Directory.

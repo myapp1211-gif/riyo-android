@@ -9,6 +9,12 @@ import com.riyo.app.ui.dio.changes.dioChangesRoutes
 import com.riyo.app.ui.dio.explore.dioExploreRoutes
 import com.riyo.app.ui.dio.situations.dioSituationsRoutes
 import com.riyo.app.ui.dio.threads.dioThreadsRoutes
+import com.riyo.app.ui.dio.busy.dioBusyRoutes
+import com.riyo.app.ui.dio.freeze.dioFreezeRoutes
+import com.riyo.app.ui.dio.freeze.screens.world.dioFreezeWorldRoutes
+import com.riyo.app.ui.dio.freeze.screens.detail.dioFreezeSituationDetailRoutes
+import com.riyo.app.ui.dio.freeze.screens.record.dioFreezeRecordRoutes
+import com.riyo.app.ui.dio.freeze.screens.apps.dioFreezeAppsSettingsRoutes
 import com.riyo.app.ui.screens.SpioScreen
 
 /*
@@ -24,4 +30,11 @@ fun NavGraphBuilder.dioPrototypeGraph(nav: Nav) {
     dioThreadsRoutes(nav)
     dioChangesRoutes(nav)
     dioArchiveRoutes(nav)
+    dioBusyRoutes(nav)
+    // DIO design freeze (OWNER-DIO-DESIGN-FREEZE-1015): components gallery + wave 2 screen hooks, one per stream.
+    dioFreezeRoutes(nav)
+    dioFreezeWorldRoutes(nav)
+    dioFreezeSituationDetailRoutes(nav)
+    dioFreezeRecordRoutes(nav)
+    dioFreezeAppsSettingsRoutes(nav)
 }

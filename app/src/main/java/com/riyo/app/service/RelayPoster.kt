@@ -104,8 +104,8 @@ class RelayPoster(
      * ([confirmedCarrying]); only then [commit] runs (the caller marks the row RELAYED_BY_RIYO), still under the lock so no
      * refresh can drop [n] in between. True = the original may be cleared. False = nothing was committed, [n] is dropped
      * from the copy again, the original stays. ALREADY_RELAYED posts nothing new: the copy that presents the instance
-     * catches up silently (Decision 4) and must carry it, unless that instance's relay was removed (it is never presented
-     * again, V4 D1, and the original goes as before).
+     * catches up silently (Decision 4) and must carry it, unless you removed that instance's relay (it is never presented
+     * again, V4 D1, and the original goes as before); a removal Riyo made itself keeps the original on the phone (B1).
      *
      * Death after the post and before [commit]: a copy carries an unmarked item while the original still shows. That is a
      * duplicate, never a loss; the next catch-up relays the original again ([RiyoNotificationListener]).
@@ -139,9 +139,13 @@ class RelayPoster(
     private suspend fun alreadyRelayedLocked(n: RiyoNotification, commit: suspend () -> Boolean): Boolean {
         val pending = repository.relayPending(n)
         refreshLocked(n.packageName, pending = pending)
-        val (presented, removed) = repository.relayInstance(n.id)
-        val carried = presented + pending.map { it.id }
-        val ok = (carried.isNotEmpty() && confirmedCarrying(carried)) || (presented.isEmpty() && removed)
+        val inst = repository.relayInstance(n.id)
+        val carried = inst.presented + pending.map { it.id }
+        // Cleared without a copy only when YOU removed this instance's relay (V4 D1/D4, unchanged). A removal Riyo made
+        // itself (start-up reconciliation after a reboot, crash or force-stop) never clears the original that reappears,
+        // and is never re-posted either: the original stays on the phone (B1).
+        val ok = (carried.isNotEmpty() && confirmedCarrying(carried)) ||
+            (inst.presented.isEmpty() && inst.removedByYou && !inst.removedOtherwise)
         if (ok && commit()) return true
         refreshLocked(n.packageName)
         return false

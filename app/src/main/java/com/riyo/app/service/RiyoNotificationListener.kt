@@ -81,7 +81,7 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        ingestFailures.set(0)
+        ingestHold.reset()
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
@@ -296,8 +296,17 @@ class RiyoNotificationListener : NotificationListenerService() {
         return true
     }
 
-    /** Failed saves since the listener last connected (MC-1 health gate). */
-    private val ingestFailures = java.util.concurrent.atomic.AtomicInteger()
+    /** MC-1 health gate, S1: a failed save holds relays until three saves land and read back (or the next connect). */
+    private val ingestHold = com.riyo.app.domain.engine.IngestHold()
+
+    /** Content-free pilot lines when relays are held or released by a save failure (S1). */
+    private fun ingestHoldChanged(change: com.riyo.app.domain.engine.IngestHold.Change?) {
+        when (change) {
+            com.riyo.app.domain.engine.IngestHold.Change.HELD -> PilotLog.event("relay_hold", "ingest_failed")
+            com.riyo.app.domain.engine.IngestHold.Change.RELEASED -> PilotLog.event("relay_release", "saves_ok=${com.riyo.app.domain.engine.IngestHold.RELEASE_AFTER}")
+            null -> Unit
+        }
+    }
 
     /** The facts the MC-1 health gate judges ([com.riyo.app.domain.engine.RelayHealth]). */
     private suspend fun relayHealth(rowReadBack: Boolean, canNotify: Boolean): com.riyo.app.domain.engine.RelayHealth.Input {
@@ -306,12 +315,12 @@ class RiyoNotificationListener : NotificationListenerService() {
             accessGranted = NotificationAccess.isGranted(this), connected = connected, lastAliveAt = lastAliveAt,
             now = System.currentTimeMillis(), reconciling = reconciling.value)
         return com.riyo.app.domain.engine.RelayHealth.Input(listenerConnected = connected == true, visibility = visibility,
-            storageHealthy = container.storageProblem == null, ingestFailuresSinceConnect = ingestFailures.get(),
+            storageHealthy = container.storageProblem == null, ingestHeld = ingestHold.holding,
             rowReadBack = rowReadBack, canNotify = canNotify)
     }
 
     /** Tests only: a failed save since the last connect (the health gate then keeps originals on the phone). */
-    internal fun ingestFailedForTests() { ingestFailures.incrementAndGet() }
+    internal fun ingestFailedForTests() { ingestHoldChanged(ingestHold.failed()) }
 
     /** Wakes the seen-check early: a relay copy was posted, or the screen came on (OWNER-P0-ANSWERS-2-1012 (2)). */
     private val seenNudge = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -411,12 +420,15 @@ class RiyoNotificationListener : NotificationListenerService() {
                 // Completeness (F2): count the failed attempt outside the encrypted database (often what failed) and
                 // log only the error's type: no content, app or key. A cancelled catch-up is not a failure.
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    ingestFailures.incrementAndGet()
+                    ingestHoldChanged(ingestHold.failed())
                     runCatching { container.settings.recordIngestFailure() }
                     PilotLog.event("ingest_failed", e.javaClass.simpleName)
                 }
             }
             .getOrNull() ?: return
+        // S1: while relays are held by a failed save, each save that reads back counts towards the release.
+        if (ingestHold.holding) ingestHoldChanged(
+            if (runCatching { container.repository.get(result.id)?.key == sbn.key }.getOrDefault(false)) ingestHold.succeeded() else ingestHold.failed())
         lap(1)
         val relayed = runCatching { relay(sbn, result.id) }.onFailure { Log.w(TAG, "Relay failed", it) }.getOrDefault(false)
         lap(2)

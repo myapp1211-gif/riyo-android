@@ -15,8 +15,8 @@ object RelayHealth {
         val visibility: VisibilityState,
         /** The encrypted database opened normally (no storage error state). */
         val storageHealthy: Boolean,
-        /** Failed saves since the listener last connected. */
-        val ingestFailuresSinceConnect: Int,
+        /** A failed save not yet followed by [IngestHold.RELEASE_AFTER] good saves that read back ([IngestHold]). */
+        val ingestHeld: Boolean,
         /** The stored row for this notification was read back by id. */
         val rowReadBack: Boolean,
         /** Riyo can post its own notifications (permission on, relay channels not blocked). */
@@ -30,11 +30,43 @@ object RelayHealth {
         if (!i.listenerConnected) add(Block.NOT_CONNECTED)
         if (i.visibility != VisibilityState.OBSERVING) add(Block.NOT_OBSERVING)
         if (!i.storageHealthy) add(Block.STORAGE)
-        if (i.ingestFailuresSinceConnect > 0) add(Block.INGEST_FAILED)
+        if (i.ingestHeld) add(Block.INGEST_FAILED)
         if (!i.rowReadBack) add(Block.ROW_UNREAD)
         if (!i.canNotify) add(Block.CANNOT_NOTIFY)
     }
 
     /** True only when every condition holds. */
     fun mayClearOriginal(i: Input): Boolean = blocks(i).isEmpty()
+}
+
+/**
+ * S1 (Phase 2 review of d13c3b1): a failed save holds relays (originals stay on the phone) until the store has shown it
+ * works again: [RELEASE_AFTER] consecutive saves that were read back by id. A failure in between starts the count again.
+ * Released by evidence, not by a timer: after a failure, a clock alone says nothing about whether the next save will land,
+ * and a held relay only keeps originals on the phone (never a loss), while normal traffic reaches three good saves within
+ * minutes. A new listener connection starts clean. Thread-safe; in memory only.
+ */
+class IngestHold {
+    enum class Change { HELD, RELEASED }
+
+    private var held = false
+    private var good = 0
+
+    val holding: Boolean
+        @Synchronized get() = held
+
+    /** A save failed. [Change.HELD] when this starts a hold. */
+    @Synchronized fun failed(): Change? { good = 0; if (held) return null; held = true; return Change.HELD }
+
+    /** A save landed and was read back. [Change.RELEASED] when this ends a hold. */
+    @Synchronized fun succeeded(): Change? {
+        if (!held) return null
+        if (++good < RELEASE_AFTER) return null
+        held = false; good = 0
+        return Change.RELEASED
+    }
+
+    @Synchronized fun reset() { held = false; good = 0 }
+
+    companion object { const val RELEASE_AFTER = 3 }
 }

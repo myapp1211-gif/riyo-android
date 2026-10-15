@@ -11,7 +11,7 @@ import org.junit.Test
 /** MC-1 health gate (OWNER-CAPTURE-RULINGS-2 (2), OWNER-MC-DIRECTIVE-1012): every condition must hold to clear an original. */
 class RelayHealthTest {
     private val healthy = RelayHealth.Input(listenerConnected = true, visibility = VisibilityState.OBSERVING, storageHealthy = true,
-        ingestFailuresSinceConnect = 0, rowReadBack = true, canNotify = true)
+        ingestHeld = false, rowReadBack = true, canNotify = true)
 
     @Test fun allConditionsHold_mayClear() {
         assertTrue(RelayHealth.mayClearOriginal(healthy))
@@ -22,7 +22,7 @@ class RelayHealthTest {
         val cases = listOf(
             healthy.copy(listenerConnected = false) to Block.NOT_CONNECTED,
             healthy.copy(storageHealthy = false) to Block.STORAGE,
-            healthy.copy(ingestFailuresSinceConnect = 1) to Block.INGEST_FAILED,
+            healthy.copy(ingestHeld = true) to Block.INGEST_FAILED,
             healthy.copy(rowReadBack = false) to Block.ROW_UNREAD,
             healthy.copy(canNotify = false) to Block.CANNOT_NOTIFY,
         )
@@ -40,7 +40,36 @@ class RelayHealthTest {
     }
 
     @Test fun severalFailures_allReported() {
-        val all = RelayHealth.Input(false, VisibilityState.UNKNOWN, false, 3, false, false)
+        val all = RelayHealth.Input(false, VisibilityState.UNKNOWN, false, true, false, false)
         assertEquals(Block.entries.toList(), RelayHealth.blocks(all))
+    }
+
+    // ------------------------------------------------------------------ S1: IngestHold
+
+    @Test fun oneFailureHolds_threeGoodSavesRelease() {
+        val h = com.riyo.app.domain.engine.IngestHold()
+        assertFalse(h.holding)
+        assertEquals(null, h.succeeded())
+        assertEquals(com.riyo.app.domain.engine.IngestHold.Change.HELD, h.failed())
+        assertTrue(h.holding)
+        assertEquals(null, h.succeeded()); assertEquals(null, h.succeeded())
+        assertTrue("two good saves are not enough", h.holding)
+        assertEquals(com.riyo.app.domain.engine.IngestHold.Change.RELEASED, h.succeeded())
+        assertFalse(h.holding)
+    }
+
+    @Test fun aFailureInBetween_resetsTheCount() {
+        val h = com.riyo.app.domain.engine.IngestHold()
+        h.failed(); h.succeeded(); h.succeeded()
+        assertEquals("already held: no second HELD line", null, h.failed())
+        h.succeeded(); h.succeeded()
+        assertTrue(h.holding)
+        assertEquals(com.riyo.app.domain.engine.IngestHold.Change.RELEASED, h.succeeded())
+    }
+
+    @Test fun resetOnConnect_startsClean() {
+        val h = com.riyo.app.domain.engine.IngestHold()
+        h.failed(); h.reset()
+        assertFalse(h.holding)
     }
 }

@@ -658,17 +658,29 @@ class NotificationRepository(
         return listOf(self) + siblings
     }
 
+    /** What [relayInstance] found: ids a relay presents now, and how the instance's relay was removed. */
+    data class RelayInstance(val presented: Set<Long>, val removedByYou: Boolean, val removedOtherwise: Boolean)
+
     /**
      * Contract v4 Decision 4, for an in-place update of an instance Riyo already relayed: the ids of that instance a relay
-     * presents now (POSTED or ALERT, [id] included), and whether the instance's relay was removed (it is never presented
-     * again, V4 D1).
+     * presents now (POSTED or ALERT, [id] included), and how its relay was removed (it is never presented again, V4 D1).
+     * B1 (Phase 2 review of d13c3b1): a removal is YOURS only when the stored rows say so: you tapped or swiped Riyo's copy
+     * (OPENED, RELAY_DISMISSED) or the original (DISMISSED), you saw it in its app (SEEN_IN_APP), you read it in Riyo, or
+     * you set its state (stored state other than OPEN). Any other removal (start-up reconciliation after a reboot, crash or
+     * force-stop: RELAYED_BY_RIYO, unread, OPEN) is [removedOtherwise]. Read from existing data only; nothing new is stored.
      */
-    suspend fun relayInstance(id: Long): Pair<Set<Long>, Boolean> {
-        val e = dao.getById(id) ?: return emptySet<Long>() to false
+    suspend fun relayInstance(id: Long): RelayInstance {
+        val e = dao.getById(id) ?: return RelayInstance(emptySet(), removedByYou = false, removedOtherwise = false)
         val instance = com.riyo.app.domain.engine.Instances.idOf(e.toDomain())
         val rows = (dao.getSince(e.postedAt - 2 * DAY) + e).distinctBy { it.id }.filter { it.id == id || (it.instanceId ?: it.id) == instance }
-        return rows.filter { it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT }.map { it.id }.toSet() to rows.any { it.relayState == RELAY_REMOVED }
+        val removed = rows.filter { it.relayState == RELAY_REMOVED }
+        val (yours, other) = removed.partition { removedByYou(it) }
+        return RelayInstance(rows.filter { it.relayState == RELAY_POSTED || it.relayState == RELAY_ALERT }.map { it.id }.toSet(),
+            removedByYou = yours.isNotEmpty(), removedOtherwise = other.isNotEmpty())
     }
+
+    private fun removedByYou(e: NotificationEntity): Boolean =
+        e.shadeReaction in USER_REACTIONS || e.isRead || e.attentionState != AttentionState.OPEN.name
 
     /** Something relayed still waits in Riyo's notifications (the seen-in-app watcher runs only then). */
     suspend fun hasRelayWaiting(now: Long = System.currentTimeMillis()): Boolean =
@@ -1478,6 +1490,8 @@ class NotificationRepository(
         /** How long a removal may wait for its post to be stored. */
         const val EARLY_REMOVAL_MS = 60_000L
         const val RELAY_NONE = 0
+        /** B1: shade reactions that are yours (a tap or swipe of the original or of Riyo's copy, seen in its app). */
+        private val USER_REACTIONS = setOf(ShadeReaction.OPENED.ordinal, ShadeReaction.DISMISSED.ordinal, ShadeReaction.RELAY_DISMISSED.ordinal, ShadeReaction.SEEN_IN_APP.ordinal)
         const val RELAY_POSTED = 1
         const val RELAY_REMOVED = 2
         /** Presented as an ALERT: an app visit does not clear it (Contract v4 Decision 2). */

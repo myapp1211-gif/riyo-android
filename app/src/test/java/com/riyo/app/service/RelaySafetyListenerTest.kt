@@ -305,4 +305,150 @@ class RelaySafetyListenerTest {
         settle()
         assertEquals(ShadeReaction.NONE, row(child.key).reaction)
     }
+
+    // ------------------------------------------------------------------ B1 (Phase 2 review of d13c3b1)
+
+    /** The same notification, posted again by its app (same key, content and time: it de-dupes onto the stored row). */
+    private fun repost(s: StatusBarNotification): StatusBarNotification {
+        @Suppress("DEPRECATION")
+        val again = StatusBarNotification(s.packageName, s.opPkg, s.id, s.tag, s.uid, 0, 0, s.notification, s.user, s.postTime)
+        return inShade(again)
+    }
+
+    private fun leftShadeSkips() = PilotLog.read().count { it.kind == "relay_skipped" && it.detail == "left_shade" }
+
+    /**
+     * Trace (Master's B1 question): the re-post de-dupes onto the stored row, the relay decision for it is ALREADY_RELAYED,
+     * and the listener stops at its left-shade guard before the poster's ALREADY_RELAYED path is reached.
+     */
+    private fun repostTraced(s: StatusBarNotification, id: Long) {
+        val skipsBefore = leftShadeSkips()
+        val again = repost(s)
+        handle(again)
+        assertEquals("de-duped onto the stored row", id, row(s.key).id)
+        assertEquals("the decision is ALREADY_RELAYED", com.riyo.app.domain.engine.RelayKind.ALREADY_RELAYED,
+            runBlocking { c.repository.relayDecision(id, again.notification.category, false, canNotify = true)!!.second.kind })
+        assertTrue("the newest row under the key already left the shade", runBlocking { c.repository.leftShade(s.key) })
+        assertEquals("the relay stopped at the left-shade guard", skipsBefore + 1, leftShadeSkips())
+    }
+
+    private fun assertKeptAfterRepost(s: StatusBarNotification, id: Long, what: String) {
+        assertEquals("$what: the re-post is the same row", id, row(s.key).id)
+        assertTrue("$what: the original stays on the phone", s.key in shadeKeys())
+        assertEquals("$what: nothing posted", 0, nm.activeNotifications.count { it.tag?.startsWith("relay-") == true || it.tag == RelayPoster.DASHBOARD_TAG })
+        assertEquals("$what: never re-presented (V4 D1)", NotificationRepository.RELAY_REMOVED, relayState(id))
+        assertEquals("$what: not handled", com.riyo.app.domain.model.AttentionState.OPEN,
+            com.riyo.app.domain.engine.AttentionLifecycle.effectiveState(row(s.key), System.currentTimeMillis()))
+    }
+
+    /** After a reboot: an earlier run's mark, no copy, original gone → RELAY_REMOVED. The app re-posts: the original stays. */
+    @Test fun b1_reconciledRemoved_thenTheAppReposts_theOriginalStays_nothingPosted() {
+        val s = sbn("Asha", "Are we still on for dinner tonight?")
+        RiyoNotificationListener.markObservedForTests(false)
+        handle(s)
+        val id = row(s.key).id
+        runBlocking { c.repository.markRelayed(s.key, now = System.currentTimeMillis() - 10_000L) }
+        RiyoNotificationListener.markObservedForTests(true)
+        reconcile()
+        assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
+        repostTraced(s, id)
+        assertKeptAfterRepost(s, id, "after reboot")
+        repostTraced(s, id)                                                    // and again: still kept, still nothing posted
+        assertKeptAfterRepost(s, id, "second re-post")
+    }
+
+    /** Crash or force-stop: a confirmed relay, then Android drops Riyo's copies; the app re-posts after reconciliation. */
+    @Test fun b1_forceStopVariant_theOriginalStays_nothingPosted() {
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        handle(s)
+        val id = row(s.key).id
+        assertFalse("relayed", s.key in shadeKeys())
+        nm.cancelAll()                                                          // force-stop: Riyo's copies are gone
+        Thread.sleep(5)
+        reconcile()
+        assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
+        repostTraced(s, id)
+        assertKeptAfterRepost(s, id, "after force-stop")
+    }
+
+    /**
+     * B1 reproduced through the listener: the left-shade guard reads only the NEWEST row under the key. After reboot
+     * reconciliation (r1 RELAY_REMOVED), the app posts newer content under the same key (r2, kept on the phone: the health
+     * gate held it), then re-posts r1's exact content. The re-post de-dupes onto r1; the newest row r2 is still in the shade,
+     * so the guard passes; r1 is ALREADY_RELAYED with its relay removed by Riyo, not by you. The original must stay: no
+     * cancel, nothing posted, nothing marked.
+     */
+    @Test fun b1_reconciledRow_repostedUnderAKeyWithANewerRowInTheShade_theOriginalStays() {
+        val r1 = sbn("Asha", "Are we still on for dinner tonight?", id = 4242, postTime = System.currentTimeMillis() - 120_000L)
+        RiyoNotificationListener.markObservedForTests(false)
+        handle(r1)
+        val id1 = row(r1.key).id
+        runBlocking { c.repository.markRelayed(r1.key, now = System.currentTimeMillis() - 100_000L) }   // an earlier run's mark
+        RiyoNotificationListener.markObservedForTests(true)
+        reconcile()                                                            // original gone, no copy: RELAY_REMOVED
+        assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id1))
+        RiyoNotificationListener.markObservedForTests(false)
+        val r2 = inShade(sbn("Asha", "Actually, can we make it 9?", id = 4242, postTime = System.currentTimeMillis() - 60_000L))
+        handle(r2)                                                             // newer content, same key: kept (gate)
+        val id2 = rows().first { it.key == r2.key && it.postedAt == r2.postTime }.id
+        assertTrue(id2 != id1)
+        RiyoNotificationListener.markObservedForTests(true)
+        listener.cancelNotification(r2.key)                                  // the app replaces it under the same key
+        val again = inShade(sbn("Asha", "Are we still on for dinner tonight?", id = 4242, postTime = System.currentTimeMillis()))
+        assertFalse("the guard passes: the newest row is in the shade", runBlocking { c.repository.leftShade(again.key) })
+        handle(again)
+        assertEquals("de-duped onto r1: no third row", setOf(id1, id2), rows().filter { it.key == again.key }.map { it.id }.toSet())
+        assertTrue("the original stays on the phone", again.key in shadeKeys())
+        assertEquals("nothing posted", 0, nm.activeNotifications.count { it.tag?.startsWith("relay-") == true || it.tag == RelayPoster.DASHBOARD_TAG })
+        assertEquals("r2 not marked relayed", ShadeReaction.NONE, rows().first { it.id == id2 }.reaction)
+        assertEquals("r1 never re-presented", NotificationRepository.RELAY_REMOVED, relayState(id1))
+    }
+
+    /**
+     * You swiped Riyo's copy away; the app re-posts the same notification. Existing behaviour on 33fb424 and d13c3b1, kept
+     * unchanged: the re-post de-dupes onto the stored row, which already left the shade, so the listener's left-shade guard
+     * skips the relay; the original stays and nothing is posted (the poster's ALREADY_RELAYED path is not reached here; it
+     * is covered in RelaySafetyDeliveryTest).
+     */
+    @Test fun b1_userDismissedCopy_thenRepost_existingBehaviourUnchanged() {
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        handle(s)
+        val id = row(s.key).id
+        runBlocking { c.repository.reactedToRelay(pkg, listOf(id), ShadeReaction.DISMISSED) }
+        nm.cancelAll()
+        handle(repost(s))
+        assertEquals(id, row(s.key).id)
+        assertTrue("left-shade guard: the original stays", s.key in shadeKeys())
+        assertEquals("never re-presented", 0, copiesCarrying(id))
+        assertEquals(ShadeReaction.RELAY_DISMISSED, row(s.key).reaction)
+    }
+
+    // ------------------------------------------------------------------ S1 (Phase 2 review of d13c3b1)
+
+    private fun storeElsewhere(n: Int) = repeat(n) { handle(sbn("Shop", "Order update number ${nextId}", p = "com.synthetic.other", category = null)) }
+
+    /** One failed save holds relays; three successful saves that read back release them. */
+    @Test fun s1_aFailedSaveHolds_thenThreeGoodSavesRelease() {
+        listener.ingestFailedForTests()
+        storeElsewhere(2)
+        val held = inShade(sbn("Asha", "Are we still on for dinner tonight?"))  // its own save is the third good one
+        handle(held)
+        val next = inShade(sbn("Ravi", "Can you send the slides before the call?"))
+        handle(next)
+        assertFalse("released after three good saves", next.key in shadeKeys())
+    }
+
+    /** A failure in between starts the count again. */
+    @Test fun s1_aFailureInBetween_resetsTheCount() {
+        listener.ingestFailedForTests()
+        storeElsewhere(2)
+        listener.ingestFailedForTests()
+        storeElsewhere(1)
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))  // its own save is the second good one
+        handle(s)
+        assertKeptOnThePhone(s, "two good saves since the last failure")
+        val t = inShade(sbn("Ravi", "Can you send the slides before the call?"))  // the third: released, relayed
+        handle(t)
+        assertFalse(t.key in shadeKeys())
+    }
 }

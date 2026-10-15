@@ -201,4 +201,55 @@ class RelaySafetyDeliveryTest {
         assertEquals(NotificationRepository.RELAY_POSTED, relayState(id))
         assertTrue(id in presented())
     }
+
+    // ------------------------------------------------------------------ B1 (Phase 2 review of d13c3b1)
+
+    /**
+     * An instance RELAY_REMOVED by start-up reconciliation (not by you) whose original reappears: ALREADY_RELAYED is not a
+     * licence to clear it. No copy, nothing posted, false = the original stays (never a loss, never re-posted).
+     */
+    @Test fun b1_reconciliationRemoved_alreadyRelayed_keepsTheOriginal_postsNothing() = runBlocking {
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        repo.markRelayed("k1", now = now - 10_000L)
+        repo.relayRecovery(emptyList(), presented(), markedBefore = now)
+        assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
+        var committed = false
+        assertFalse(poster.deliver(repo.get(id)!!, RelayKind.ALREADY_RELAYED) { committed = true; true })
+        assertFalse(committed)
+        assertTrue("nothing posted", nm.activeNotifications.none { it.tag?.startsWith("relay-") == true || it.tag == RelayPoster.DASHBOARD_TAG })
+        assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
+    }
+
+    /** Removed because you swiped Riyo's copy: unchanged (V4 D1/D4), the original may go, nothing is posted. */
+    @Test fun b1_userSwipedCopy_alreadyRelayed_unchanged() = runBlocking {
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE) { repo.markRelayed("k1").isNotEmpty() })
+        repo.reactedToRelay(wa, listOf(id), ShadeReaction.DISMISSED); nm.cancelAll()
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.ALREADY_RELAYED))
+        assertTrue(presented().isEmpty())
+    }
+
+    /** Removed because you tapped Riyo's copy (opened the source): unchanged. */
+    @Test fun b1_userOpenedCopy_alreadyRelayed_unchanged() = runBlocking {
+        val id = msg("k1", "Asha", "Dinner at 8?")
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE) { repo.markRelayed("k1").isNotEmpty() })
+        repo.reactedToRelay(wa, listOf(id), ShadeReaction.OPENED); nm.cancelAll()
+        assertTrue(poster.deliver(repo.get(id)!!, RelayKind.ALREADY_RELAYED))
+        assertTrue(presented().isEmpty())
+    }
+
+    /** Removed because you dealt with it (✓ handled) or read it in Riyo: unchanged. */
+    @Test fun b1_userHandledOrRead_alreadyRelayed_unchanged() = runBlocking {
+        val a = msg("k1", "Asha", "Dinner at 8?")
+        val b = msg("k2", "Ravi", "Call me when free", ago = 30_000L)
+        assertTrue(poster.deliver(repo.get(a)!!, RelayKind.BUNDLE) { repo.markRelayed("k1").isNotEmpty() })
+        assertTrue(poster.deliver(repo.get(b)!!, RelayKind.BUNDLE) { repo.markRelayed("k2").isNotEmpty() })
+        repo.markHandled(a); repo.markAllSeen(listOf(b))
+        repo.relayWaiting(wa)                                                   // the relay drops both: RELAY_REMOVED
+        assertEquals(NotificationRepository.RELAY_REMOVED, relayState(a)); assertEquals(NotificationRepository.RELAY_REMOVED, relayState(b))
+        nm.cancelAll()
+        assertTrue(poster.deliver(repo.get(a)!!, RelayKind.ALREADY_RELAYED))
+        assertTrue(poster.deliver(repo.get(b)!!, RelayKind.ALREADY_RELAYED))
+        assertTrue(presented().isEmpty())
+    }
 }

@@ -357,6 +357,29 @@ class RelaySafetyListenerTest {
         }
     }
 
+    /**
+     * DIO V1 E-16 (A13, A11, AC-N25): with "Relay missed calls" on, a plain missed call is relayed, but a code or money
+     * notification whose title reads "Missed … call" stays on the phone. The setting is read back and restored.
+     */
+    @Test fun missedCallOptIn_neverRelaysAProtectedItemTitledMissedCall() {
+        val saved = runBlocking { c.settings.current().relayMissedCalls }
+        try {
+            runBlocking { c.settings.setRelayMissedCalls(true) }
+            assertTrue("precondition: relayMissedCalls read back on", runBlocking { c.settings.current().relayMissedCalls })
+            val code = inShade(sbn("Missed voice call", "Your one-time code is 482913. Do not share it.", category = Notification.CATEGORY_MISSED_CALL))
+            val money = inShade(sbn("Missed voice call", "Rs 5,000 debited from your account ending 1234", category = Notification.CATEGORY_MISSED_CALL))
+            handle(code); handle(money)
+            assertKeptOnThePhone(code, "a code titled missed call")
+            assertKeptOnThePhone(money, "money titled missed call")
+            val plain = inShade(sbn("Missed voice call", "Ravi", category = Notification.CATEGORY_MISSED_CALL))
+            handle(plain)
+            assertFalse("control: a plain missed call is relayed with the opt-in on", plain.key in shadeKeys())
+            assertEquals(ShadeReaction.RELAYED_BY_RIYO, row(plain.key).reaction)
+        } finally {
+            runBlocking { c.settings.setRelayMissedCalls(saved) }
+        }
+    }
+
     // ------------------------------------------------------------------ duplicate and recovery
 
     /**

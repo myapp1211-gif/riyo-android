@@ -120,6 +120,10 @@ class ChangeRepositoryTest {
     }
 
     @Test fun learningComesOnlyFromExplicitAnswers() = runBlocking {
+        // The 14-day "Not now" hide is stamped with the repository's injected clock, but SettingsRepository keeps only
+        // entries still in the future by the real clock. Pin this test's day to the real current day (noon) so the
+        // hide is always ~13.5–14 days ahead of real time, not ahead of a fixed past date.
+        today = LocalDate.now(zone)
         val s = Suggestion("s:k", ExperimentType.EVENING_CHECKS, "t", "n", "h", evening, Intervention.entries, Confidence.HIGH)
         repo.decline(s); repo.decline(s)
         var m = settings.current().behaviour.memory

@@ -141,7 +141,11 @@ fun NotificationCentreScreen(nav: Nav) {
 
         // SUGGESTIONS: what Riyo would change for you, one tap, always undoable. Never on Home.
         val shadeOffer = prefs?.autoClearNoise == false && "shade_offer" !in prefs?.noticedDeclined.orEmpty()
-        val suggestionCount = listOf(priorityOffer, riyoOnlyOffer != null, shadeOffer, homeUi.noticed != null, homeUi.noticed == null && homeUi.digestOffer != null,
+        // A14 §2.9: the one-time relay notice. Until it is acknowledged nothing is relayed by default.
+        val relayNotice = prefs?.let { it.relayOnSince == null && "relay_notice" !in it.noticedDeclined } == true
+        // A14 §2.10: once, after the switch-on, a user-initiated one-tap guide to Riyo's own alert-channel page.
+        val dndGuide = prefs?.let { it.relayOnSince != null && "relay_dnd_guide" !in it.noticedDeclined } == true
+        val suggestionCount = listOf(priorityOffer, riyoOnlyOffer != null, shadeOffer, relayNotice, dndGuide, homeUi.noticed != null, homeUi.noticed == null && homeUi.digestOffer != null,
             homeUi.billQuestion != null).count { it } + prioritySuggestions.size + moveSuggestions.size
         if (suggestionCount > 0) item(key = "suggestions-label") { SrioLabel("Suggestions", "$suggestionCount") }
         // One bill, many apps (approved 2026-10-04): when Riyo can't tell, it asks once and remembers the answer.
@@ -161,6 +165,18 @@ fun NotificationCentreScreen(nav: Nav) {
                 SuggestionCompact(m.question, "Riyo noticed you keep moving these. Nothing changes unless you say so.", "Always do this",
                     onAccept = { learning.accept(m) }, onDecline = { learning.decline(m) }, provenance = "From your own moves on this phone. Nothing changes unless you say so.")
             }
+        }
+        if (relayNotice) item(key = "relay-notice") {
+            SuggestionCompact(RelayNotice.TITLE, RelayNotice.BODY, RelayNotice.ACCEPT,
+                onAccept = { home.acknowledgeRelayNotice(); say("New notifications now go to Riyo") },
+                onDecline = { home.declineNoticedKey("relay_notice") })
+        }
+        if (dndGuide) item(key = "relay-dnd-guide") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            SuggestionCompact(RelayNotice.DND_TITLE, RelayNotice.DND_BODY, RelayNotice.DND_ACTION,
+                onAccept = { home.declineNoticedKey("relay_dnd_guide")
+                    com.riyo.app.service.AccessReader.openChannelSettings(ctx, ctx.packageName, com.riyo.app.service.RelayPoster.CHANNEL_ALERT) },
+                onDecline = { home.declineNoticedKey("relay_dnd_guide") })
         }
         if (priorityOffer) item(key = "priority-offer") {
             SuggestionCompact("Who should reach you at once?", "Riyo moves your notifications out of the shade and tells you about them. " +

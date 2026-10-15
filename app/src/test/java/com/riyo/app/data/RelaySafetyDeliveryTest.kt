@@ -44,7 +44,7 @@ class RelaySafetyDeliveryTest {
     @Before fun setUp() {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
-        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, riyoOnlyApps = setOf(wa), pullMode = pull) })
+        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, relayOnSince = 0L, pullMode = pull) })
         poster = RelayPoster(context, repo, CoroutineScope(Dispatchers.Unconfined))
     }
     @After fun tearDown() { nm.cancelAll(); db.close() }

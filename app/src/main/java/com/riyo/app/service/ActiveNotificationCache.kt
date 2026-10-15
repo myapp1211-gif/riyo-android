@@ -22,6 +22,14 @@ object ActiveNotificationCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PendingIntent>?) = size > 300
     }
 
+    /** A14 §2.6: originals hidden on the lock screen (VISIBILITY_SECRET), by key, in memory only (newest kept). */
+    private val secret = java.util.Collections.newSetFromMap(object : java.util.LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 500
+    })
+
+    fun markSecret(key: String) { synchronized(secret) { secret.add(key) } }
+    fun isSecret(key: String): Boolean = synchronized(secret) { key in secret }
+
     fun put(key: String, intent: PendingIntent) { intents[key] = intent }
     /** Keep [key]'s tap action after its notification leaves the shade (Riyo relayed it). */
     fun retain(key: String, intent: PendingIntent) { synchronized(relayed) { relayed[key] = intent } }
@@ -30,7 +38,7 @@ object ActiveNotificationCache {
     fun remove(key: String) { intents.remove(key) }
     fun clear() = intents.clear()
     /** Erase everything: every kept tap action, including relayed ones. */
-    fun clearAll() { intents.clear(); synchronized(relayed) { relayed.clear() } }
+    fun clearAll() { intents.clear(); synchronized(relayed) { relayed.clear() }; synchronized(secret) { secret.clear() } }
 
     enum class OpenResult { OPENED_ORIGINAL, OPENED_APP, UNAVAILABLE }
 

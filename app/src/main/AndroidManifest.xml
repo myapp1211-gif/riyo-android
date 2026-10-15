@@ -156,6 +156,10 @@
         <receiver
             android:name=".service.DigestReceiver"
             android:exported="false" />
+        <!-- OWNER-RELAY-EXPIRY-REFRESH-1015: Riyo's relay copies are re-evaluated when the next one expires. -->
+        <receiver
+            android:name=".service.RelayExpiryReceiver"
+            android:exported="false" />
         <!-- The widget's clock: refresh when Attention changes by time alone (no notification arrived). -->
         <receiver
             android:name=".service.WidgetClockReceiver"

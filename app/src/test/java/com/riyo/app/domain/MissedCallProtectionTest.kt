@@ -27,32 +27,35 @@ class MissedCallProtectionTest {
     ) = RiyoNotification(1, "k1", wa, "WhatsApp", title, text, "Dad", now - 30_000L, Category.PERSONAL, 50, PriorityLevel.NORMAL, emptyList(),
         isRead = false, isPinned = pinned, feedback = 0, isDemo = false, event = event?.let { ExtractedEvent(it, it.label) }, reasonCodes = codes)
 
-    private fun ctx(missedCalls: Boolean = true, cat: String? = "missed_call", ongoing: Boolean = false) =
-        RelayContext(setOf(wa), missedCalls, true, AttentionMode.NORMAL, emptyList(), cat, ongoing, now = now)
+    // Signed A14 §2.1: no per-app switch (the app passes no per-app list); before A14 this fixture listed WhatsApp as chosen.
+    private fun ctx(missedCalls: Boolean = true, cat: String? = "missed_call", ongoing: Boolean = false, hidden: Boolean = false) =
+        RelayContext(emptySet(), missedCalls, true, AttentionMode.NORMAL, emptyList(), cat, ongoing, now = now, contentHidden = hidden)
 
     private fun kind(n: RiyoNotification, c: RelayContext = ctx()) = RelayPolicy.decide(n, c).kind
 
-    // (a) pinned / ongoing
-    @Test fun a_pinnedMissedCall_staysOnThePhone_withTheOptInOn() {
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pinned = true)))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pinned = true), ctx(cat = "call")))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pinned = true), ctx(cat = "msg")))
+    // (a) pinned / ongoing. Signed A14 §2.1: pinned items move; §2.2(d): ongoing stays.
+    @Test fun a_pinnedMissedCall_moves_A14() {
+        assertEquals(RelayKind.BUNDLE, kind(n(pinned = true)))
+        assertEquals(RelayKind.BUNDLE, kind(n(pinned = true), ctx(cat = "call")))
+        assertEquals(RelayKind.BUNDLE, kind(n(pinned = true), ctx(cat = "msg")))
     }
 
     @Test fun a_ongoingMissedCall_staysOnThePhone_withTheOptInOn() =
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(ongoing = true)))
 
-    // (b) Android hid the words
-    @Test fun b_hiddenTextTitledMissedCall_staysOnThePhone_withTheOptInOn() {
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Contents hidden")))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Sensitive notification content hidden"), ctx(cat = "msg")))
+    // (b) Signed A14 §2.2(b), OWNER-A14-APPHIDDEN-1015: Android-hidden content stays (Android's signal); an app's own
+    // "Contents hidden" may move.
+    @Test fun b_androidHiddenTitledMissedCall_stays_appHidden_moves() {
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Sensitive notification content hidden"), ctx(cat = "msg", hidden = true)))
+        assertEquals(RelayKind.BUNDLE, kind(n(text = "Contents hidden")))
     }
 
-    // (c) money, including a failed payment (N-12)
-    @Test fun c_financialTitledMissedCall_staysOnThePhone_withTheOptInOn() {
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Your UPI payment of Rs 500 failed", event = EventType.PAYMENT_FAILED, codes = setOf(Reason.SAFETY_FLOOR))))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Rs 5,000 debited from your account ending 1234", event = EventType.DEBIT), ctx(cat = "msg")))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Unusual sign-in attempt", event = EventType.SUSPICIOUS, codes = setOf(Reason.SAFETY_FLOOR))))
+    // (c) Signed A14 §2.1: money moves (N-12 superseded); §2.4(iii): failure- or fraud-looking items from WhatsApp, not a bank
+    // or payment app or bank sender ID, move quietly.
+    @Test fun c_financialTitledMissedCall_movesQuietly_A14() {
+        assertEquals(RelayKind.BUNDLE, kind(n(text = "Your UPI payment of Rs 500 failed", event = EventType.PAYMENT_FAILED, codes = setOf(Reason.SAFETY_FLOOR))))
+        assertEquals(RelayKind.BUNDLE, kind(n(text = "Rs 5,000 debited from your account ending 1234", event = EventType.DEBIT), ctx(cat = "msg")))
+        assertEquals(RelayKind.BUNDLE, kind(n(text = "Unusual sign-in attempt", event = EventType.SUSPICIOUS, codes = setOf(Reason.SAFETY_FLOOR))))
     }
 
     // (d) a code, extracted or only matched by the belt-and-braces pattern
@@ -61,9 +64,10 @@ class MissedCallProtectionTest {
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Use 482913 to sign in", event = EventType.OTP), ctx(cat = "msg")))
     }
 
-    /** HoldProtection's other categories (alarm, reminder, event) stay protected too (A11). */
-    @Test fun protectedCategoryTitledMissedCall_staysOnThePhone_withTheOptInOn() {
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Missed call from Ravi: call back"), ctx(cat = "reminder")))
+    /** Signed A14 §2.1 / §2.2(c): a reminder without native actions moves; an alarm stays (§2.2(d)). */
+    @Test fun protectedCategoryTitledMissedCall_A14() {
+        assertEquals(RelayKind.BUNDLE, kind(n(title = "Missed call from Ravi: call back"), ctx(cat = "reminder")))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Missed call from Ravi: call back"), ctx(cat = "alarm")))
     }
 
     // (e) a plain missed call with the opt-in on: relayed as today

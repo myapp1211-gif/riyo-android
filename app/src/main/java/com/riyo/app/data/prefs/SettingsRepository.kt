@@ -55,10 +55,15 @@ data class RiyoSettings(
     val noticedDeclined: Set<String> = emptySet(),
     /** "Same bill?" answers: hashed pair key → true (one bill) / false (two). Sealed; expire after 180 days untouched. */
     val billLinks: Map<String, Boolean> = emptyMap(),
-    /** Apps kept in Riyo only: their notifications leave the phone's shade on arrival (protected ones never). */
+    /** Before A14: the apps sent straight to Riyo one by one. V4 Amendment A14 rev 4 §2.1: no longer a control; kept as stored. */
     val riyoOnlyApps: Set<String> = emptySet(),
-    /** Missed calls may be relayed too (never a ringing or ongoing call). Off by default. */
+    /** Before A14: missed calls relayed too. A14 rev 4 §2.1: missed calls move; kept readable, no longer a control. */
     val relayMissedCalls: Boolean = false,
+    /**
+     * A14 rev 4 §2.9 / §2.3: the switch-on moment (the user acknowledged the one-time notice), or null = not switched on:
+     * nothing moves.
+     */
+    val relayOnSince: Long? = null,
     /** Contract V4 Decision 1-A (owner, 2026-10-05): Pull mode. Every app is relayed except [pullExceptions]; off by default. */
     val pullMode: Boolean = false,
     /** Apps Pull mode leaves alone (their notifications stay on the phone as posted). */
@@ -102,10 +107,16 @@ data class RiyoSettings(
     val lifeSeed: Long = 0L,
     val lastStepCount: Long = -1L,
 ) {
-    /** Whether Riyo's relay covers [pkg]: Pull mode (every app but the exceptions, Decision 1-A) or the apps chosen one by one. */
-    fun relayCovers(pkg: String): Boolean = if (pullMode) pkg !in pullExceptions else pkg in riyoOnlyApps
-    /** The relay is on for at least one app. */
-    val relayActive: Boolean get() = pullMode || riyoOnlyApps.isNotEmpty()
+    /**
+     * A14 rev 4 §2.1: after the switch-on Riyo moves every collected app's notifications ("Don't collect" apps are never
+     * collected, so never reach here); before it, none. There is no per-app switch; Pull mode and its exceptions are moot.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun relayCovers(pkg: String): Boolean = relayOnSince != null
+    /** Relay is switched on. */
+    val relayActive: Boolean get() = relayOnSince != null
+    /** A14 §2.3: an original posted (or re-posted) at [postedAt] came before the switch-on and is left alone. */
+    fun postedBeforeRelayOn(postedAt: Long): Boolean = relayOnSince?.let { postedAt < it } ?: false
 }
 
 /** Behaviour & privacy (Phase 3A), plus where measurement has got to. All local. */
@@ -225,6 +236,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
         val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
+        /** A14 §2.9: when the one-time relay notice was acknowledged (the switch-on moment). Absent = not yet. */
+        val relayOnAt = longPreferencesKey("relay_default_on_at")
         /** Removed in Contract v4 (relay is per app only); deleted by the migration. */
         val relayAllRetired = booleanPreferencesKey("relay_all")
         val relayMissedCalls = booleanPreferencesKey("relay_missed_calls")
@@ -281,6 +294,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             billLinks = values(sealedSet(p[Keys.eBillLinks])).filter { '=' in it }
                 .associate { it.substringBeforeLast('=') to (it.substringAfterLast('=') == "1") },
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
+            relayOnSince = p[Keys.relayOnAt],
             relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
             pullMode = p[Keys.pullMode] ?: false,
             pullExceptions = p[Keys.pullExceptions] ?: emptySet(),
@@ -443,6 +457,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     /** Stored only as a salted hash, touched today (Decision 5: expires after 180 days untouched). */
     suspend fun forgetLearning(key: String) = write { touch(it, Keys.eForgotten, if (IdHash.isHashed(key)) key else IdHash.of(key)) }
     suspend fun setRiyoOnly(pkg: String, on: Boolean) = write { it[Keys.riyoOnlyApps] = (it[Keys.riyoOnlyApps] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
+    /** A14 §2.9: the user acknowledged the one-time relay notice. The first acknowledgement is the switch-on moment; later ones change nothing. */
+    suspend fun acknowledgeRelayNotice(now: Long = System.currentTimeMillis()) = write { if (it[Keys.relayOnAt] == null) it[Keys.relayOnAt] = now }
     /** Sender-derived keys arrive already hashed (Noticing); every entry is touched today and expires after 180 days untouched. */
     suspend fun declineNoticed(key: String) = write { touch(it, Keys.eDeclined, key) }
 
@@ -520,6 +536,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
      * One-time move from plaintext keys (before Contract v4): name, pilot name, coarse location and the suggestion memory
      * are sealed; declined and forgotten keys are hashed when they come from a sender, sealed, and dated today.
      */
+    /** Tests only: set (or clear, null) the switch-on moment directly. */
+    internal suspend fun setRelayOnSinceForTests(at: Long?) = write { if (at == null) it.remove(Keys.relayOnAt) else it[Keys.relayOnAt] = at }
     suspend fun migrateToV4() = write { p ->
         p.remove(Keys.relayAllRetired)                     // Decision 1: relay is per app, never "every app"
         p[Keys.userName]?.let { seal(p, Keys.eUserName, it); p.remove(Keys.userName) }

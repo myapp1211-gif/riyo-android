@@ -29,15 +29,16 @@ class RelayPolicyTest {
         isRead = false, isPinned = pinned, feedback = 0, isDemo = demo, reaction = reaction, isGroupConversation = group, reasonCodes = codes)
 
     private fun ctx(
-        apps: Set<String> = setOf(wa), missed: Boolean = false, canNotify: Boolean = true, cat: String? = "msg", ongoing: Boolean = false,
+        off: Set<String> = emptySet(), missed: Boolean = false, canNotify: Boolean = true, cat: String? = "msg", ongoing: Boolean = false,
         shares: Boolean = false, now0: Boolean = false, already: Boolean = false, alerts: Int = 0, lastForChat: Long? = null,
-    ) = RelayContext(apps, missed, canNotify, AttentionMode.NORMAL, emptyList(), cat, ongoing, shares, now0, already, alerts, lastForChat, now)
+    ) = RelayContext(off, missed, canNotify, AttentionMode.NORMAL, emptyList(), cat, ongoing, shares, now0, already, alerts, lastForChat, now)
 
     private fun kind(n: RiyoNotification, c: RelayContext = ctx()) = RelayPolicy.decide(n, c).kind
 
-    @Test fun relayIsPerApp_offByDefault() {
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(apps = emptySet())))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pkg = "org.telegram.messenger")))
+    /** A14 (DRAFT): relay is per app and ON by default; an app the user turned off stays on the phone. */
+    @Test fun relayIsPerApp_onByDefault() {
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(off = setOf(wa))))
+        assertEquals(RelayKind.BUNDLE, kind(n(pkg = "org.telegram.messenger")))
         assertEquals(RelayKind.BUNDLE, kind(n()))
     }
 
@@ -46,23 +47,25 @@ class RelayPolicyTest {
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(ongoing = true)))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Missed voice call"), ctx(cat = "missed_call")))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "WhatsApp", sender = null, text = "Your WhatsApp code is 482-913. Don't share it.")))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pinned = true)))
+        assertEquals("A14: pinned is relayed", RelayKind.BUNDLE, kind(n(pinned = true)))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(shares = true)))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(demo = true)))
     }
 
     @Test fun neverRemovesWhatItCantPresent() = assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(canNotify = false)))
 
-    @Test fun keptQuietAndPromotions_areNeverRelayed() {
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(level = PriorityLevel.NOISE)))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(level = PriorityLevel.LOW, sender = null, title = "Sale")))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(codes = setOf(Reason.PROMOTIONAL))))
+    /** A14: kept-quiet items and promotions are relayed too, as quiet lines, never alerting. */
+    @Test fun keptQuietAndPromotions_areBundled() {
+        assertEquals(RelayKind.BUNDLE, kind(n(level = PriorityLevel.NOISE)))
+        assertEquals(RelayKind.BUNDLE, kind(n(level = PriorityLevel.LOW, sender = null, title = "Sale")))
+        assertEquals(RelayKind.BUNDLE, kind(n(codes = setOf(Reason.PROMOTIONAL))))
     }
 
-    @Test fun alertOnlyForNowOrSafetyFloor() {
+    /** A14: important (NOW) items are pushed; a safety-floor item not in Now bundles until open question 2 is decided. */
+    @Test fun alertOnlyForNow() {
         assertEquals("important but not in Now: bundled", RelayKind.BUNDLE, kind(n(level = PriorityLevel.IMPORTANT)))
         assertEquals(RelayKind.ALERT, kind(n(level = PriorityLevel.IMPORTANT), ctx(now0 = true)))
-        assertEquals(RelayKind.ALERT, kind(n(codes = setOf(Reason.SAFETY_FLOOR)), ctx(now0 = false)))
+        assertEquals(RelayKind.BUNDLE, kind(n(codes = setOf(Reason.SAFETY_FLOOR)), ctx(now0 = false)))
     }
 
     @Test fun limits_oneAlertPerChatPer5Min_12PerHour_oldNeverPings() {

@@ -65,7 +65,7 @@ class NotificationLifecycleTest {
     private var tidyOn = false
     private var riyoOnly = emptySet<String>()
     private val tidied = mutableListOf<String>()
-    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true, autoClearNoise = tidyOn, riyoOnlyApps = riyoOnly) },
+    private fun repoOn(d: RiyoDatabase) = NotificationRepository(d, settings = { RiyoSettings(processingEnabled = true, autoClearNoise = tidyOn, relayOnSince = if (riyoOnly.isEmpty()) null else 0L) },
         processor = NotificationProcessor(extractor = RuleBasedEventExtractor(zone)), shade = { tidied += it })
 
     @Before fun setUp() { db = open(); repo = repoOn(db) }
@@ -305,9 +305,9 @@ class NotificationLifecycleTest {
         // Codes and calls from the same app stay on the phone.
         val code = ingest(RawNotification("w2", "com.whatsapp", "WhatsApp", "WhatsApp", "Your WhatsApp code is 482-913. Don't share it.", postedAt = t0 - 5 * 60_000L))
         assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(code, null, false, canNotify = true)!!.second.kind)
-        // Other apps are untouched.
+        // Signed A14 §2.1: no per-app switch, so other apps move too once relay is switched on.
         val other = ingest(RawNotification("t1", "org.telegram.messenger", "Telegram", "Ravi", "Call me when free", sender = "Ravi", postedAt = t0 - 9 * 60_000L))
-        assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(other, null, false, canNotify = true)!!.second.kind)
+        assertEquals(RelayKind.BUNDLE, repo.relayDecision(other, null, false, canNotify = true)!!.second.kind)
         // A visit before the message, or a flicker through the app, says nothing.
         val app = { s: Long, e: Long -> com.riyo.app.domain.behaviour.UsageSession("com.whatsapp", s, e) }
         assertEquals(0, repo.reconcileSeenInApp(listOf(app(t0 - 30 * 60_000L, t0 - 20 * 60_000L), app(t0 - 2 * 60_000L, t0 - 2 * 60_000L + 1_000L)), t0))
@@ -338,12 +338,12 @@ class NotificationLifecycleTest {
         assertEquals(listOf("com.instagram.android", "in.amazon.mShop.android.shopping"), apps.map { it.first })
         assertEquals("never the app itself", listOf("com.instagram.android"), repo.notifyingApps("in.amazon.mShop.android.shopping").map { it.first })
         assertEquals(3, apps.first().third)
-        // Chosen: Instagram can be enabled like any app, but routine posts are kept quiet and v4 never relays kept-quiet items.
+        // Chosen: Instagram can be enabled like any app; A14 (DRAFT) relays kept-quiet routine posts too, as a quiet line.
         riyoOnly = setOf("com.instagram.android")
         val post = ingest(RawNotification("i9", "com.instagram.android", "Instagram", "New post", "someone posted", postedAt = t0))
         val d = repo.relayDecision(post, null, false, canNotify = true)!!.second
-        assertEquals(RelayKind.KEEP_ON_PHONE, d.kind)
-        assertEquals("kept quiet: never relayed", d.reason)
+        assertEquals(RelayKind.BUNDLE, d.kind)
+        assertEquals("kept quiet: counted in Riyo's summary", d.reason)
     }
 
     @Test fun t12_worksWithoutUsageAccess() = runBlocking {

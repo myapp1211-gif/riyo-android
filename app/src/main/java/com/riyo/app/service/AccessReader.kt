@@ -70,6 +70,17 @@ object AccessReader {
 
     /** Health Connect's own screen to manage Riyo's access, or its store page when it needs installing. */
     /** Another app's own notification settings (to make it Silent when you send it straight to Riyo). */
+    /** A14 §2.10 / §2.11: the Android page of one notification channel ([pkg]'s [channelId]); falls back to the app page if a phone ignores the id. */
+    fun channelSettingsIntent(pkg: String, channelId: String): android.content.Intent =
+        android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channelId)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Opens it on the user's tap only (never by itself); the app page if the channel page can't open. */
+    fun openChannelSettings(context: Context, pkg: String, channelId: String) {
+        if (runCatching { context.startActivity(channelSettingsIntent(pkg, channelId)) }.isFailure) openAppNotificationSettings(context, pkg)
+    }
+
     fun openAppNotificationSettings(context: Context, pkg: String) {
         runCatching {
             context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)

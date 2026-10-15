@@ -18,6 +18,7 @@ import com.riyo.app.domain.model.ShadeReaction
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -40,7 +41,7 @@ class RelayRepositoryTest {
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RiyoDatabase::class.java).allowMainThreadQueries().build()
-        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, riyoOnlyApps = if (relayAll) setOf(wa) else emptySet()) },
+        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, relayOnSince = if (relayAll) 0L else null) },
             processor = NotificationProcessor(extractor = RuleBasedEventExtractor(ZoneId.of("Asia/Kolkata"))),
             relayRefresh = { refreshed += it })
     }
@@ -107,6 +108,18 @@ class RelayRepositoryTest {
         msg("chat", "Bank Helpdesk", "482913 is your OTP for login. Do not share.", ago = 120_000L)
         val later = msg("chat", "Bank Helpdesk", "Thanks for contacting us", ago = 30_000L)
         assertEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(later, "msg", false, canNotify = true)!!.second.kind)
+    }
+
+    /** A14 (DRAFT) point 5: with the smaller protected set, only a code (or a ringing call or alarm) under the same notification keeps it. */
+    @Test fun a14_onlyACodeSharingTheNotificationKeepsIt_moneyDoesNot() = runBlocking {
+        msg("chatA", "Bank Helpdesk", "482913 is your OTP for login. Do not share.", ago = 120_000L)
+        val withCode = msg("chatA", "Bank Helpdesk", "Thanks for contacting us", ago = 30_000L)
+        val d = repo.relayDecision(withCode, "msg", false, canNotify = true)!!.second
+        assertEquals(RelayKind.KEEP_ON_PHONE, d.kind)
+        assertEquals("shares its notification with something that stays", d.reason)
+        msg("chatB", "Bank Helpdesk", "Rs.4,500.00 debited from A/c XX12 for UPI payment", ago = 120_000L)
+        val withMoney = msg("chatB", "Bank Helpdesk", "Thanks for contacting us again", ago = 30_000L)
+        assertNotEquals(RelayKind.KEEP_ON_PHONE, repo.relayDecision(withMoney, "msg", false, canNotify = true)!!.second.kind)
     }
 
     @Test fun anAppRepostingWhatRiyoRelayed_isTakenAwayQuietly() = runBlocking {

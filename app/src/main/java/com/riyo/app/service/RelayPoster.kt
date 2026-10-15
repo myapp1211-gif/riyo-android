@@ -46,6 +46,11 @@ class RelayPoster(
      * without a confirmed copy is never re-posted, V4 D1). A poster made directly (tests) starts reconciled.
      */
     awaitsStartupReconciliation: Boolean = false,
+    /**
+     * OWNER-RELAY-EXPIRY-REFRESH-1015: after every refresh, the one pending alarm is set to the next copy expiry
+     * ([NotificationRepository.relayNextExpiry]), or cleared (null). The app passes [RelayExpiryClock.schedule].
+     */
+    private val expiryAlarm: (Long?) -> Unit = {},
 ) {
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
@@ -123,7 +128,8 @@ class RelayPoster(
             if (kind == RelayKind.ALERT) {
                 val source = RelayBundle.source(n)
                 val items = waitingLocked(n.packageName, pending).filter { RelayBundle.source(it) == source }
-                val silent = AppLoudness.of(n.packageName) == true                 // no double ping
+                // Relay §1.3, no double ping: silent if the app already sounded, except A14 §2.4(iii) (fraud, card, failed payment).
+                val silent = AppLoudness.of(n.packageName) == true && !com.riyo.app.domain.engine.RelayPolicy.financialSecurityAlert(n)
                 nm?.notify(alertTag(n.packageName, source), ID, alert(n.packageName, source, items, silent, update = false))
                 val now = System.currentTimeMillis()
                 lastAlert[chatId(n.packageName, source)] = now
@@ -186,12 +192,23 @@ class RelayPoster(
     fun refreshAll() { scope.launch { runCatching { represent() } } }
 
     /** Pull mode: recount the dashboard only (expired, seen elsewhere, "All seen"); alerts are left as they are. */
-    internal suspend fun refreshDashboard() { if (repository.pullMode()) lock.withLock { refreshDashboardLocked() } }
+    internal suspend fun refreshDashboard() { if (repository.pullMode()) lock.withLock { refreshDashboardLocked(); rescheduleExpiry() } }
 
+    /**
+     * Every copy and the summary shown again from what still waits. Also what the expiry alarm runs
+     * (OWNER-RELAY-EXPIRY-REFRESH-1015): a quiet re-evaluation, nothing new is posted for anyone and nothing alerts (copies are
+     * updated with onlyAlertOnce; the summary is silent).
+     */
     internal suspend fun represent() = lock.withLock {
         val pkgs = repository.relayPostedPackages()
         if (pkgs.isEmpty()) nm?.cancel(DASHBOARD_TAG, ID)
         pkgs.forEach { refreshLocked(it) }
+        rescheduleExpiry()
+    }
+
+    /** OWNER-RELAY-EXPIRY-REFRESH-1015: the one pending alarm moves to the next copy expiry (or is cleared). */
+    private suspend fun rescheduleExpiry() {
+        runCatching { expiryAlarm(repository.relayNextExpiry()) }
     }
 
     private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList()) {
@@ -204,18 +221,21 @@ class RelayPoster(
             val source = sbn.notification.extras.getString(EXTRA_SOURCE)
             val items = source?.let { bySource[it] }
             if (items.isNullOrEmpty()) m.cancel(sbn.tag, ID)
-            else { alerted += source; m.notify(sbn.tag, ID, alert(pkg, source, items, silent = true, update = true)) }
+            // An update never sounds again (onlyAlertOnce); signed A14 §2.4(iii) copies keep their alerting setting.
+            else { alerted += source; m.notify(sbn.tag, ID, alert(pkg, source, items, silent = items.none { com.riyo.app.domain.engine.RelayPolicy.financialSecurityAlert(it) }, update = true)) }
         }
         if (repository.pullMode()) {
             // Decision 1-A: no per-app line; everything but ALERTs is counted on the one dashboard.
             m.cancel(bundleTag(pkg), ID)
             refreshDashboardLocked(pending)
+            rescheduleExpiry()
             return
         }
         m.cancel(DASHBOARD_TAG, ID)                                          // Pull mode off: no dashboard
         val rest = waiting.filter { RelayBundle.source(it) !in alerted }
         val view = RelayBundle.of(pkg, rest)
         if (view == null) m.cancel(bundleTag(pkg), ID) else m.notify(bundleTag(pkg), ID, bundle(view, rest))
+        rescheduleExpiry()
     }
 
     /**
@@ -268,6 +288,10 @@ class RelayPoster(
             else setViewVisibility(R.id.dashboard_more, android.view.View.GONE)
         }
 
+    /**
+     * A14 §2.5 / §2.6: the one quiet summary. PRIVATE; its lock-screen version is "Riyo · N waiting", a count with no app names,
+     * so an item whose original was secret is counted there without its app name.
+     */
     private fun dashboard(v: com.riyo.app.domain.engine.DashboardView, ids: List<Long>): android.app.Notification {
         val public = NotificationCompat.Builder(context, CHANNEL_DASHBOARD).setSmallIcon(R.drawable.ic_tile_mode)
             .setContentTitle(v.title).setContentText(v.publicText).build()
@@ -299,13 +323,28 @@ class RelayPoster(
             .build()
     }
 
+    /**
+     * A14 §2.6 (V4:39, AD-13, AC-R5): every copy's lock-screen version is the app and a count, never a type line or a
+     * reason. A copy is never less private than its original: if any original it carries was hidden on the lock screen
+     * (VISIBILITY_SECRET, remembered in memory), or the copy already showing is, the copy is SECRET too.
+     */
+    private fun lockScreen(channel: String, appName: String, pkg: String, items: List<RiyoNotification>): android.app.Notification =
+        NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_tile_mode)
+            .setContentTitle(appName).setContentText(RelayBundle.of(pkg, items)?.publicText ?: "").build()
+
+    private fun visibility(items: List<RiyoNotification>, tag: String): Int {
+        val secret = items.any { ActiveNotificationCache.isSecret(it.key) } || runCatching {
+            nm?.activeNotifications?.any { it.tag == tag && it.notification.visibility == android.app.Notification.VISIBILITY_SECRET } == true
+        }.getOrDefault(false)
+        return if (secret) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE
+    }
+
     private fun alert(pkg: String, source: String, items: List<RiyoNotification>, silent: Boolean, update: Boolean): android.app.Notification {
         val latest = items.maxBy { it.postedAt }
         val count = items.size
         val chat = latest.conversation != null || latest.sender != null
         val what = if (chat) (if (count == 1) "1 new message" else "$count new messages") else PrivacyPresentationPolicy.kind(latest)
-        val public = NotificationCompat.Builder(context, CHANNEL_ALERT).setSmallIcon(R.drawable.ic_tile_mode)
-            .setContentTitle(latest.appName).setContentText(what).build()
+        val public = lockScreen(CHANNEL_ALERT, latest.appName, pkg, items)
         return NotificationCompat.Builder(context, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_tile_mode)
             .setContentTitle(RelayBundle.label(latest))
@@ -317,7 +356,7 @@ class RelayPoster(
             .setSilent(silent)
             .setOnlyAlertOnce(update)
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(visibility(items, alertTag(pkg, source)))
             .setPublicVersion(public)
             .setContentIntent(open(pkg, latest, "a:" + alertTag(pkg, source)))
             .setDeleteIntent(swiped(alertTag(pkg, source), pkg, items.map { it.id }))
@@ -326,8 +365,7 @@ class RelayPoster(
     }
 
     private fun bundle(v: com.riyo.app.domain.engine.RelayBundleView, items: List<RiyoNotification>): android.app.Notification {
-        val public = NotificationCompat.Builder(context, CHANNEL_BUNDLE).setSmallIcon(R.drawable.ic_tile_mode)
-            .setContentTitle(v.appName).setContentText(v.publicText).build()
+        val public = lockScreen(CHANNEL_BUNDLE, v.appName, v.pkg, items)
         val style = NotificationCompat.InboxStyle().setSummaryText(v.text).also { s -> v.lines.forEach { s.addLine(it) } }
         val ids = items.map { it.id }
         return NotificationCompat.Builder(context, CHANNEL_BUNDLE)
@@ -338,7 +376,7 @@ class RelayPoster(
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(visibility(items, bundleTag(v.pkg)))
             .setPublicVersion(public)
             .setContentIntent(open(v.pkg, items.maxByOrNull { it.postedAt }, "b:" + bundleTag(v.pkg), launcherFirst = true))
             .setDeleteIntent(swiped(bundleTag(v.pkg), v.pkg, ids))
@@ -423,6 +461,37 @@ class RelaySwipeReceiver : BroadcastReceiver() {
         val c = (context.applicationContext as RiyoApplication).container
         c.appScope.launch {
             try { c.repository.reactedToRelay(pkg, ids, com.riyo.app.domain.model.ShadeReaction.DISMISSED) } finally { pending.finish() }
+        }
+    }
+}
+
+/**
+ * OWNER-RELAY-EXPIRY-REFRESH-1015: one pending alarm at the next copy expiry, so an expired item leaves the shade on time
+ * even when nothing else happens. RTC, not a wake-up: the shade is only seen when the phone is awake, and the alarm runs as
+ * soon as it wakes. Same mechanism as [WidgetClock].
+ */
+object RelayExpiryClock {
+    private const val REQUEST = 4410
+    private const val WINDOW = 60_000L
+
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, RelayExpiryReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Replace the schedule with one alarm at [at], or none when [at] is null. */
+    fun schedule(context: Context, at: Long?) {
+        val am = context.getSystemService(android.app.AlarmManager::class.java) ?: return
+        am.cancel(intent(context))
+        if (at != null) am.setWindow(android.app.AlarmManager.RTC, at, WINDOW, intent(context))
+    }
+}
+
+/** The expiry alarm: Riyo's copies and summary are shown again from what still waits (quietly), and the next alarm is set. */
+class RelayExpiryReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val c = (context.applicationContext as RiyoApplication).container
+        c.appScope.launch {
+            try { if (c.storageProblem == null) c.relay.represent() } finally { pending.finish() }
         }
     }
 }

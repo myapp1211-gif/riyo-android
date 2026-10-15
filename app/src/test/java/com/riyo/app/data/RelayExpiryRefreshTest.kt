@@ -1,0 +1,114 @@
+package com.riyo.app.data
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.data.local.RiyoDatabase
+import com.riyo.app.data.prefs.RiyoSettings
+import com.riyo.app.data.repository.NotificationRepository
+import com.riyo.app.domain.engine.AttentionLifecycle
+import com.riyo.app.domain.engine.RelayKind
+import com.riyo.app.domain.model.RawNotification
+import com.riyo.app.service.RelayExpiryClock
+import com.riyo.app.service.RelayPoster
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * OWNER-RELAY-EXPIRY-REFRESH-1015: Riyo refreshes its copies and the summary at the next copy expiry time, so an expired
+ * item leaves the shade on time without any new post; the refresh is quiet (no alert, no sound). One pending alarm,
+ * rescheduled after each refresh. Synthetic messages only.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RelayExpiryRefreshTest {
+    private val context get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val nm get() = context.getSystemService(NotificationManager::class.java)
+    private lateinit var db: RiyoDatabase
+    private lateinit var repo: NotificationRepository
+    private lateinit var poster: RelayPoster
+    private val scheduled = ArrayList<Long?>()
+    private val wa = "com.whatsapp"
+    private val day = 86_400_000L
+
+    @Before fun setUp() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
+        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, relayOnSince = 0L) })
+        poster = RelayPoster(context, repo, CoroutineScope(Dispatchers.Unconfined), expiryAlarm = { scheduled += it })
+    }
+    @After fun tearDown() { nm.cancelAll(); db.close() }
+
+    private suspend fun msg(key: String, who: String, text: String, postedAt: Long) = repo.ingest(
+        RawNotification(key, wa, "WhatsApp", who, text, sender = who, androidCategory = "msg", postedAt = postedAt, messageAt = postedAt))!!.id
+
+    private fun carrying(id: Long) = nm.activeNotifications.count { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(id) == true }
+
+    @Test fun afterEachRefresh_oneAlarmAtTheNextCopyExpiry() = runBlocking {
+        val t = System.currentTimeMillis()
+        val soon = msg("k1", "Asha", "Dinner at 8?", t - 2 * day + 60_000L)            // expires in about a minute
+        val later = msg("k2", "Ravi", "Slides tomorrow", t - 60_000L)                 // expires in about two days
+        repo.markRelayed("k1"); assertTrue(poster.deliver(repo.get(soon)!!, RelayKind.BUNDLE))
+        repo.markRelayed("k2"); assertTrue(poster.deliver(repo.get(later)!!, RelayKind.BUNDLE))
+        val expected = AttentionLifecycle.expiresAt(repo.get(soon)!!)!! + 1
+        assertEquals("the next copy expiry, after the last refresh", expected, scheduled.last())
+        assertEquals(expected, repo.relayNextExpiry(t))
+    }
+
+    @Test fun anExpiredItem_leavesItsCopyAtExpiry_withoutANewPost_quietly() = runBlocking {
+        val t = System.currentTimeMillis()
+        val expiring = msg("k1", "Asha", "Dinner at 8?", t - 2 * day + 20_000L)       // expires 20 s from now
+        val stays = msg("k2", "Ravi", "Slides tomorrow", t - 60_000L)
+        repo.markRelayed("k1"); assertTrue(poster.deliver(repo.get(expiring)!!, RelayKind.BUNDLE))
+        repo.markRelayed("k2"); assertTrue(poster.deliver(repo.get(stays)!!, RelayKind.BUNDLE))
+        assertEquals(1, carrying(expiring))
+        Thread.sleep(maxOf(0L, t + 20_200L - System.currentTimeMillis()))                                                            // the expiry passes; nothing new is posted
+        poster.represent()                                                              // what the alarm runs
+        assertEquals("gone from the summary at expiry", 0, carrying(expiring))
+        assertEquals("the other one is still counted", 1, carrying(stays))
+        nm.activeNotifications.filter { it.packageName == context.packageName }.forEach {
+            assertTrue("quiet refresh: never alerts again (${it.tag})", it.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        }
+        assertEquals("rescheduled to the remaining copy's expiry", AttentionLifecycle.expiresAt(repo.get(stays)!!)!! + 1, scheduled.last())
+    }
+
+    @Test fun nothingLeftToExpire_noAlarm() = runBlocking {
+        val t = System.currentTimeMillis()
+        val expiring = msg("k1", "Asha", "Dinner at 8?", t - 2 * day + 20_000L)
+        repo.markRelayed("k1"); assertTrue(poster.deliver(repo.get(expiring)!!, RelayKind.BUNDLE))
+        Thread.sleep(maxOf(0L, t + 20_200L - System.currentTimeMillis()))
+        poster.represent()
+        assertEquals(0, carrying(expiring))
+        assertTrue("the summary is gone", nm.activeNotifications.none { it.tag == RelayPoster.DASHBOARD_TAG })
+        assertNull("no copy left: no alarm", scheduled.last())
+    }
+
+    @Test fun theClock_isOnePendingAlarm_replacedOrCancelled() {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val shadow = shadowOf(am)
+        val at = System.currentTimeMillis() + 3_600_000L
+        RelayExpiryClock.schedule(context, at)
+        RelayExpiryClock.schedule(context, at + 1_000L)                                  // replaced, never two
+        assertEquals(1, shadow.getScheduledAlarms().size)
+        val next = shadow.getNextScheduledAlarm()
+        assertNotNull(next)
+        assertEquals(at + 1_000L, next!!.getTriggerAtMs())
+        assertEquals("no wake-up: the shade is seen when the phone is awake", AlarmManager.RTC, next.getType())
+        RelayExpiryClock.schedule(context, null)
+        assertEquals(0, shadow.getScheduledAlarms().size)
+    }
+}

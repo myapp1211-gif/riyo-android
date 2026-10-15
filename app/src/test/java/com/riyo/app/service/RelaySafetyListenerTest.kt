@@ -47,13 +47,17 @@ class RelaySafetyListenerTest {
     private var savedLocked = false
     private var savedProcessing = true
     private var savedCovered = false
+    private var savedRelayOn: Long? = null
+    private val relayOnAt = System.currentTimeMillis() - 3_600_000L
 
     @Before fun setUp() = runBlocking {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         grantAccess(true)
         val s = c.settings.current()
-        savedLocked = s.captureLocked; savedProcessing = s.processingEnabled; savedCovered = pkg in s.riyoOnlyApps
-        c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true); c.settings.setRiyoOnly(pkg, true)
+        savedLocked = s.captureLocked; savedProcessing = s.processingEnabled; savedCovered = s.relayCovers(pkg); savedRelayOn = s.relayOnSince
+        c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
+        // A14 rev 4 §2.9 / §2.3: relay switched on an hour ago (every app is covered), so this class's posts (a minute old) are new.
+        c.settings.setRelayOnSinceForTests(relayOnAt)
         ensureSettings("after setUp's writes")
         OwnRemovals.clearForTests(); GroupRemovals.clearForTests()
         RiyoNotificationListener.setReconcilingForTests(false)
@@ -72,7 +76,8 @@ class RelaySafetyListenerTest {
             nm.cancelAll()
         } finally {
             runBlocking {
-                c.settings.setCaptureLocked(savedLocked); c.settings.setProcessingEnabled(savedProcessing); c.settings.setRiyoOnly(pkg, savedCovered)
+                c.settings.setCaptureLocked(savedLocked); c.settings.setProcessingEnabled(savedProcessing)
+                c.settings.setRelayOnSinceForTests(savedRelayOn)
             }
             RiyoNotificationListener.setReconcilingForTests(false)
             RiyoNotificationListener.markObservedForTests(null, null)
@@ -97,10 +102,10 @@ class RelaySafetyListenerTest {
      */
     private fun ensureSettings(at: String) = runBlocking {
         val st = c.settings.current()
-        if (pkg !in st.riyoOnlyApps || st.captureLocked || !st.processingEnabled) {
-            val line = "HARNESS settings lost ($at): riyoOnlyApps=${st.riyoOnlyApps} captureLocked=${st.captureLocked} processing=${st.processingEnabled} riyoLogs=${riyoLogs()}"
+        if (!st.relayCovers(pkg) || st.captureLocked || !st.processingEnabled) {
+            val line = "HARNESS settings lost ($at): relayOnSince=${st.relayOnSince} captureLocked=${st.captureLocked} processing=${st.processingEnabled} riyoLogs=${riyoLogs()}"
             println(line); SETTINGS_LOST += line
-            c.settings.setRiyoOnly(pkg, false); c.settings.setRiyoOnly(pkg, true)      // a real change refreshes the read side
+            c.settings.setRelayOnSinceForTests(null); c.settings.setRelayOnSinceForTests(relayOnAt)      // a real change refreshes the read side
             c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
         }
         assertPreconditions(at)
@@ -109,7 +114,7 @@ class RelaySafetyListenerTest {
     /** The settings this class's tests rely on, read back: a lost write fails here, by name, not later as "no copy". */
     private fun assertPreconditions(at: String) = runBlocking {
         val st = c.settings.current()
-        assertTrue("precondition lost ($at): $pkg not in riyoOnlyApps=${st.riyoOnlyApps}; riyoLogs=${riyoLogs()}", pkg in st.riyoOnlyApps)
+        assertTrue("precondition lost ($at): $pkg not covered, relayOnSince=${st.relayOnSince}; riyoLogs=${riyoLogs()}", st.relayCovers(pkg))
         assertFalse("precondition lost ($at): captureLocked; riyoLogs=${riyoLogs()}", st.captureLocked)
         assertTrue("precondition lost ($at): processingEnabled off; riyoLogs=${riyoLogs()}", st.processingEnabled)
     }
@@ -142,6 +147,7 @@ class RelaySafetyListenerTest {
 
     private fun rows(): List<RiyoNotification> = runBlocking { c.repository.observeAll().first() }
     private fun row(key: String) = rows().first { it.key == key }
+    private fun row2(id: Long) = rows().first { it.id == id }
     private fun relayState(id: Long) = runBlocking { c.database.notifications().getById(id)!!.relayState }
     private fun copiesCarrying(id: Long) = nm.activeNotifications.count { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(id) == true }
     private fun handle(s: StatusBarNotification) { ensureSettings("before handle"); runBlocking { listener.handleForTests(s, live = true) } }
@@ -222,7 +228,7 @@ class RelaySafetyListenerTest {
             .map { "${it.tag}:${it.msg}:${it.throwable?.javaClass?.name}:${it.throwable?.message}" }
         val st = runBlocking { c.settings.current() }
         return "outcome=${outcome(pilot)} pilot=$pilot logs=$logs riyoLogsSinceStart=${riyoLogs()} reaction=${r.reaction} level=${r.level} state=${r.state} relayState=${relayState(r.id)} " +
-            "covered=${pkg in st.riyoOnlyApps} pull=${st.pullMode} paused=${!st.processingEnabled || st.captureLocked} connected=${RiyoNotificationListener.connected} " +
+            "covered=${st.relayCovers(pkg)} pull=${st.pullMode} paused=${!st.processingEnabled || st.captureLocked} connected=${RiyoNotificationListener.connected} " +
             "aliveAgoMs=${RiyoNotificationListener.lastAliveAt?.let { System.currentTimeMillis() - it }} reconciling=${RiyoNotificationListener.reconciling.value} " +
             "access=${NotificationAccess.isGranted(app)} canNotify=${c.relay.canNotify()} active=${nm.activeNotifications.map { it.tag }} " +
             "tz=${java.util.TimeZone.getDefault().id} at=${java.time.Instant.now()}"
@@ -342,18 +348,21 @@ class RelaySafetyListenerTest {
         )
         states.forEach { (what, apply) ->
             apply()
+            // A14 (DRAFT): only codes are protected; money is relayed when Riyo is healthy and kept by the gate otherwise.
             val code = inShade(sbn("Bank", "Your one-time code is 482913. Do not share it.", category = null))
-            val money = inShade(sbn("Bank", "Rs 5,000 debited from your account ending 1234", category = null))
+            val money = inShade(sbn("Bank", "Rs 5,000 debited from your account ending 1234 at $what", category = null))
             handle(code); handle(money)
-            listOf(code, money).forEach { s ->
+            val kept = if (what == "healthy") listOf(code) else listOf(code, money)
+            kept.forEach { s ->
                 assertTrue("$what: protected stays in the shade", s.key in shadeKeys())
                 val r = row(s.key)
                 assertFalse("$what: never relayed", r.reaction == ShadeReaction.RELAYED_BY_RIYO)
                 assertEquals("$what: no relay state", NotificationRepository.RELAY_NONE, relayState(r.id))
                 assertEquals("$what: no copy", 0, copiesCarrying(r.id))
             }
+            if (what == "healthy") assertFalse("healthy: money is relayed (A14)", money.key in shadeKeys())
             reconcile()
-            listOf(code, money).forEach { assertTrue("$what: never cleared by the catch-up", it.key in shadeKeys()) }
+            listOf(code).forEach { assertTrue("$what: never cleared by the catch-up", it.key in shadeKeys()) }
         }
     }
 
@@ -370,7 +379,8 @@ class RelaySafetyListenerTest {
             val money = inShade(sbn("Missed voice call", "Rs 5,000 debited from your account ending 1234", category = Notification.CATEGORY_MISSED_CALL))
             handle(code); handle(money)
             assertKeptOnThePhone(code, "a code titled missed call")
-            assertKeptOnThePhone(money, "money titled missed call")
+            // Signed A14 §2.1: money moves (A11 / N-12 superseded).
+            assertFalse("money titled missed call moves", money.key in shadeKeys())
             val plain = inShade(sbn("Missed voice call", "Ravi", category = Notification.CATEGORY_MISSED_CALL))
             handle(plain)
             assertFalse("control: a plain missed call is relayed with the opt-in on", plain.key in shadeKeys())
@@ -444,8 +454,15 @@ class RelaySafetyListenerTest {
         sbn("Chat", "2 new messages", p = "com.synthetic.chat", id = summaryId, category = null, group = "g1", summary = true, postTime = postTime) to
             sbn("Mina", "Lunch was lovely", p = "com.synthetic.chat", category = null, group = "g1")
 
+    /** A14 (DRAFT): relay is on by default; these F-R3 tests are about an app whose relay is off, so it is turned off. */
+    private fun chatRelayOff(block: () -> Unit) {
+        // A14 rev 4: there is no per-app switch; these items are made "on the shade before the switch-on" (§2.3) instead.
+        runBlocking { c.settings.setRelayOnSinceForTests(System.currentTimeMillis() + 3_600_000L) }
+        try { block() } finally { runBlocking { c.settings.setRelayOnSinceForTests(relayOnAt) } }
+    }
+
     /** Riyo tidied the summary; the app later posts a genuinely new group; 30 s on, you swipe it: that is your swipe. */
-    @Test fun fr3_aNewSummaryAfterTheGrace_clearsRiyosMark_soYourSwipeCounts() {
+    @Test fun fr3_aNewSummaryAfterTheGrace_clearsRiyosMark_soYourSwipeCounts() = chatRelayOff {
         val markedAt = System.currentTimeMillis()
         val (summary, child) = group(markedAt - 60_000L, 7001)
         handle(child)
@@ -459,7 +476,7 @@ class RelaySafetyListenerTest {
     }
 
     /** A repost inside the grace is the racing repost of risk 3: Riyo's cancel stays Riyo's. */
-    @Test fun fr3_aRepostInsideTheGrace_staysRiyos() {
+    @Test fun fr3_aRepostInsideTheGrace_staysRiyos() = chatRelayOff {
         val markedAt = System.currentTimeMillis()
         val (summary, child) = group(markedAt - 60_000L, 7002)
         handle(child)
@@ -616,5 +633,232 @@ class RelaySafetyListenerTest {
         val t = inShade(sbn("Ravi", "Can you send the slides before the call?"))  // the third: released, relayed
         handle(t)
         assertFalse(t.key in shadeKeys())
+    }
+
+    // ------------------------------------------------------------------ V4 Amendment A14 (DRAFT, MC-5)
+
+    /** A14: money is relayed like everything else, through MC-1's steps (copy carries it, then commit, then the original goes). */
+    @Test fun a14_moneyItem_relayedWithConfirmationBeforeRemoval_privateLockScreen() {
+        val s = inShade(sbn("Bank", "Rs 5,000 debited from your account ending 1234", category = null))
+        val pilotBefore = PilotLog.read().size
+        val logsBefore = org.robolectric.shadows.ShadowLog.getLogs().size
+        handle(s)
+        val r = row(s.key)
+        val why = diagnosis(r, pilotBefore, logsBefore)
+        assertHealthySteps(s, r, pilotBefore, why)
+        assertEquals(why, 1, copiesCarrying(r.id))
+        // The relay's own order: posted, confirmed, committed, then the original was taken away.
+        val kinds = PilotLog.read().drop(pilotBefore).map { it.kind }.filter { it.startsWith("relay") }
+        assertTrue("relay_posted logged: $kinds", "relay_posted" in kinds)
+        // A14 §2.6: PRIVATE, and the lock-screen version is the app and a count only.
+        val copy = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
+        assertEquals("private", NotificationCompat.VISIBILITY_PRIVATE, copy.notification.visibility)
+        val pub = copy.notification.publicVersion
+        assertTrue("a lock-screen version exists", pub != null)
+        // §2.5: quiet items are counted in the one summary; its lock-screen version is a count only.
+        assertEquals(RelayPoster.DASHBOARD_TAG, copy.tag)
+        assertEquals("Riyo", pub!!.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("1 waiting", pub.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+    }
+
+    /** A14: an ordinary chat copy keeps its usual lock-screen version (app and count). */
+    @Test fun a14_ordinaryCopy_keepsItsLockScreenVersion() {
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        handle(s)
+        val r = row(s.key)
+        val copy = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
+        assertTrue(copy.notification.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TEXT) != null)
+    }
+
+    /** A14 §2.1: every collected app moves after the switch-on. */
+    @Test fun a14_anAppNeverToggled_isRelayed() {
+        val s = inShade(sbn("Order", "Your order has shipped and arrives tomorrow", p = "com.synthetic.never.toggled", category = null))
+        handle(s)
+        val r = row(s.key)
+        assertEquals(ShadeReaction.RELAYED_BY_RIYO, r.reaction)
+        assertEquals(1, copiesCarrying(r.id))
+        assertFalse(s.key in shadeKeys())
+    }
+
+    /** A14: "Don't collect" = neither collected nor relayed. */
+    @Test fun a14_dontCollect_isNeitherCollectedNorRelayed() {
+        val excluded = "com.synthetic.dont.collect"
+        runBlocking { c.repository.applyAppRule(excluded, "Excluded", null, com.riyo.app.domain.engine.AppAttention.NORMAL, collect = false) }
+        try {
+            val s = inShade(sbn("Order", "Your order has shipped and arrives tomorrow", p = excluded, category = null))
+            handle(s)
+            assertTrue("stays in the shade", s.key in shadeKeys())
+            assertTrue("not stored", rows().none { it.key == s.key })
+            assertEquals("no copy for it", 0, nm.activeNotifications.count { it.notification.extras.getString(RelayPoster.EXTRA_PKG) == excluded })
+        } finally { runBlocking { c.repository.removeAppRules(excluded) } }
+    }
+
+    /** A14 (b): what Android does not let a listener remove stays (FLAG_NO_CLEAR, a ringing alarm, a ringing call). */
+    @Test fun a14b_nonRemovable_staysOnThePhone() {
+        val noClear = sbn("Asha", "Are we still on for dinner tonight?").also { it.notification.flags = it.notification.flags or Notification.FLAG_NO_CLEAR }
+        inShade(noClear); handle(noClear)
+        assertKeptOnThePhone(noClear, "FLAG_NO_CLEAR")
+        val alarm = inShade(sbn("Alarm", "Wake up 7:00", category = Notification.CATEGORY_ALARM))
+        handle(alarm)
+        assertKeptOnThePhone(alarm, "ringing alarm")
+        val call = inShade(sbn("Asha", "Incoming voice call", category = Notification.CATEGORY_CALL))
+        handle(call)
+        assertKeptOnThePhone(call, "ringing call")
+    }
+
+    // ------------------------------------------------------------------ OWNER-A14-DECISIONS-1015
+
+    private fun switchedOnAt(at: Long) = runBlocking { c.settings.setRelayOnSinceForTests(at) }
+
+    /** (2) An upgrade with items already in the shade: none of them is relayed, by the first catch-up or later. */
+    @Test fun r2_upgrade_itemsAlreadyInTheShade_areLeftAlone() {
+        val before = (1..5).map { inShade(sbn("Person $it", "Message number $it about the weekend", postTime = System.currentTimeMillis() - 120_000L)) }
+        switchedOnAt(System.currentTimeMillis() - 60_000L)                      // the upgrade: relay switched on after they arrived
+        reconcile()
+        before.forEach { assertKeptOnThePhone(it, "already in the shade at the switch") }
+        reconcile()                                                             // a later reconnect
+        before.forEach { assertKeptOnThePhone(it, "still left alone") }
+    }
+
+    /** (2) A post after the switch is relayed. */
+    @Test fun r2_aNewPostAfterTheSwitch_isRelayed() {
+        switchedOnAt(System.currentTimeMillis() - 120_000L)
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?", postTime = System.currentTimeMillis() - 1_000L))
+        handle(s)
+        assertFalse(s.key in shadeKeys())
+        assertEquals(1, copiesCarrying(row(s.key).id))
+    }
+
+    /** (2) A reconnect catch-up: what arrived after the switch while Riyo was away is new and relayed; what came before is left. */
+    @Test fun r2_reconnectCatchUp_afterTheSwitch_relayed_beforeIt_left() {
+        switchedOnAt(System.currentTimeMillis() - 600_000L)
+        val old = inShade(sbn("Ravi", "Sent the slides last night", postTime = System.currentTimeMillis() - 900_000L))
+        val fresh = inShade(sbn("Mina", "Lunch was lovely, thank you", postTime = System.currentTimeMillis() - 60_000L))
+        reconcile()
+        assertKeptOnThePhone(old, "posted before the switch")
+        assertFalse("posted after the switch, while away: relayed", fresh.key in shadeKeys())
+        assertEquals(1, copiesCarrying(row(fresh.key).id))
+    }
+
+    /** Signed §2.2(b), OWNER-A14-APPHIDDEN-1015: an app hiding its own text is not Android redaction, so it moves (API 34 here). */
+    @Test fun s2b_appHiddenText_moves() {
+        val s = inShade(sbn("WhatsApp", "Contents hidden", category = null))
+        handle(s)
+        assertFalse("moved", s.key in shadeKeys())
+        assertEquals(1, copiesCarrying(row(s.key).id))
+    }
+
+    /** (3) A failed payment is an alerting copy, not silenced even though the app already sounded; private lock screen. */
+    @Test fun r3_failedPayment_alwaysAnAlertingCopy() {
+        AppLoudness.record("com.phonepe.app", true)                              // the app already pings (relay §1.3 would silence)
+        try { failedPaymentAlerts() } finally { AppLoudness.clear() }
+    }
+
+    private fun failedPaymentAlerts() {
+        // Reading R1: from a payment app (PhonePe).
+        val s = inShade(sbn("PhonePe", "Your payment of Rs 999 to Amazon failed.", p = "com.phonepe.app", category = null))
+        handle(s)
+        val r = row(s.key)
+        assertFalse(s.key in shadeKeys())
+        val copy = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
+        assertTrue("an alert copy: ${copy.tag}", copy.tag!!.startsWith(RelayPoster.ALERT_PREFIX))
+        assertEquals(RelayPoster.CHANNEL_ALERT, copy.notification.channelId)
+        assertEquals("not silenced", null, copy.notification.group)
+        // T2 (AD-13, AC-R5): the alert's lock-screen version is the app and a count, never the kind ("Payment failed").
+        assertEquals("1 update waiting in Riyo", copy.notification.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+    }
+
+    /** (4) Consequential buttons: the actionable original stays. Reply-only chats are still relayed. */
+    @Test fun r4_approveDecline_staysOnThePhone_replyOnly_isRelayed() {
+        val approve = sbn("Bank", "Approve login from a new device?", category = null)
+        val pi = android.app.PendingIntent.getBroadcast(app, 0, android.content.Intent("x"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        approve.notification.actions = arrayOf(Notification.Action.Builder(null, "Approve", pi).build(), Notification.Action.Builder(null, "Decline", pi).build())
+        inShade(approve); handle(approve)
+        assertKeptOnThePhone(approve, "Approve / Decline")
+        val chat = sbn("Asha", "Are we still on for dinner tonight?")
+        chat.notification.actions = arrayOf(Notification.Action.Builder(null, "Reply", pi)
+            .addRemoteInput(android.app.RemoteInput.Builder("reply").build()).setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY).build())
+        inShade(chat); handle(chat)
+        assertFalse("reply only: relayed", chat.key in shadeKeys())
+    }
+
+    /** A copy is never less private than its original: a SECRET original gives a SECRET copy; otherwise PRIVATE, counts only. */
+    /** Signed §2.6: a secret original that alerts gets a secret copy. */
+    @Test fun privacy_secretOriginal_alerting_secretCopy() {
+        val secret = sbn("PhonePe", "Your payment of Rs 999 to Amazon failed.", p = "com.phonepe.app", category = null)
+        secret.notification.visibility = Notification.VISIBILITY_SECRET
+        inShade(secret); handle(secret)
+        val r = row(secret.key)
+        val copy = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
+        assertTrue(copy.tag!!.startsWith(RelayPoster.ALERT_PREFIX))
+        assertEquals(Notification.VISIBILITY_SECRET, copy.notification.visibility)
+    }
+
+    /** Signed §2.6: a secret original that is only counted is counted in the summary's lock-screen version without its app name. */
+    @Test fun privacy_secretOriginal_quiet_countedWithoutItsAppName() {
+        val secret = sbn("Asha", "Are we still on for dinner tonight?")
+        secret.notification.visibility = Notification.VISIBILITY_SECRET
+        inShade(secret); handle(secret)
+        val r = row(secret.key)
+        val copy = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
+        assertEquals(RelayPoster.DASHBOARD_TAG, copy.tag)
+        val pub = copy.notification.publicVersion!!.extras
+        assertEquals("1 waiting", pub.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertFalse("no app name", listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT).any { pub.getCharSequence(it)?.toString()?.contains(r.appName) == true })
+    }
+
+    @Test fun privacy_ordinaryOriginal_privateCopy_countOnly() {
+        val other = inShade(sbn("Ravi", "Can you send the slides before the call?", p = "com.synthetic.relay.two"))
+        handle(other)
+        val o = row(other.key)
+        val c2 = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(o.id) == true }
+        assertEquals(Notification.VISIBILITY_PRIVATE, c2.notification.visibility)
+        assertEquals("1 waiting", c2.notification.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertFalse("no type line", c2.notification.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("message"))
+    }
+
+    /** Emergency and OS security packages stay on the shade. */
+    @Test fun keepList_cellBroadcast_staysOnThePhone() {
+        val s = inShade(sbn("Emergency alert", "Severe weather warning for your area", p = "com.google.android.cellbroadcastreceiver", category = null))
+        handle(s)
+        assertTrue(s.key in shadeKeys())
+        assertEquals(0, nm.activeNotifications.count { it.notification.extras.getString(RelayPoster.EXTRA_PKG) == s.packageName })
+    }
+
+    /** §2.9: before the switch-on (the notice acknowledged) nothing moves, whatever was chosen before A14. */
+    @Test fun s9_beforeTheSwitchOn_nothingMoves() {
+        runBlocking { c.settings.setRelayOnSinceForTests(null); c.settings.setRiyoOnly(pkg, true) }
+        try {
+            val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+            runBlocking { listener.handleForTests(s, live = true) }               // not through handle(): it would switch relay back on
+            assertKeptOnThePhone(s, "not switched on")
+        } finally { runBlocking { c.settings.setRiyoOnly(pkg, false) } }
+    }
+
+    /** §2.3: a re-post with new content after the switch-on moves with its full current content; an unchanged one stays. */
+    @Test fun s3_repostWithNewContent_movesWithItsFullContent_unchangedStays() {
+        val t0 = System.currentTimeMillis()
+        switchedOnAt(t0 - 60_000L)
+        val first = inShade(sbn("Asha", "Are we still on for dinner tonight?", id = 4242, postTime = t0 - 120_000L))
+        handle(first)
+        assertKeptOnThePhone(first, "on the shade at the switch-on")
+        handle(first)                                                           // the same content posted again: still the old event
+        assertKeptOnThePhone(first, "re-posted unchanged")
+        val again = inShade(sbn("Asha", "Also, can you bring the cake?", id = 4242, postTime = t0 - 1_000L))   // same key, new message
+        handle(again)
+        // (The shadow shade lists the key twice here, once per post; Android would show one. Judged on the rows and copies.)
+        // Android's re-post replaces the notification: its current content is the new post, which a copy carries; the earlier
+        // row under the key is no longer shown separately and is marked with the key (existing markRelayed behaviour).
+        val newRow = row2(rows().filter { it.key == again.key }.maxOf { it.id })
+        assertEquals("the re-post moved", ShadeReaction.RELAYED_BY_RIYO, newRow.reaction)
+        assertEquals("a copy carries its current content", 1, copiesCarrying(newRow.id))
+    }
+
+    /** §2.10: Riyo's own alert channel page, for letting alerts through Do Not Disturb (the intent only; opening it is the user's tap). */
+    @Test fun s10_dndGuide_opensRiyosAlertChannelPage() {
+        val i = AccessReader.channelSettingsIntent(app.packageName, RelayPoster.CHANNEL_ALERT)
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, i.action)
+        assertEquals(app.packageName, i.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        assertEquals(RelayPoster.CHANNEL_ALERT, i.getStringExtra(Settings.EXTRA_CHANNEL_ID))
     }
 }

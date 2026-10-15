@@ -321,16 +321,17 @@ AMENDMENT v2.2 (2026-10-09, owner: Attention Decision Model, AD-1…AD-16)
    Action set (replaces #47's sentence "Delivery vocabulary LEAVE / REACH /
    HOLD / COUNT / QUIET maps onto the existing mechanisms; there is no
    SUPPRESS"):
-     NOT_SURFACE  kept quiet in Riyo and History; no Riyo notification;
-     COUNT        a count in the per-app bundle or the Pull-mode dashboard
-                  (V4 amendment 1-A);
+     NOT_SURFACE  kept quiet in Riyo and History; at most counted in the Riyo
+                  summary (A14 §5), never its own notification;
+     COUNT        a count in the one Riyo summary (A14 §5);
      HOLD         retained by mode or snooze, released by its trigger;
      NEXT         surfaced in Riyo at the next attention opportunity, no alert;
-     NOW          in NOW on Home now; a Riyo alert (REACH) only where relay is
-                  on for that app (V4 Decision 1: relay off by default per
-                  app); NOW is not the same as an alert;
-     PROTECTED    the safety path: stays on the phone exactly as posted, never
-                  relayed (PM-7; relay §1.2); may appear in NOW on Home.
+     NOW          in NOW on Home now; a Riyo alert (REACH) when the item is
+                  moved under V4 amendment A14 (A14 §4; silent where relay
+                  §1.3 applies); NOW is not the same as an alert;
+     PROTECTED    the safety path: never suppressed; stays on the phone exactly
+                  as posted where A14 §2 keeps it, otherwise moved under A14;
+                  may appear in NOW on Home.
    There is no SUPPRESS and no PHONE (escalation) action; any escalation
    needs its own mechanism, contract and safety review. At signature the
    v0.5 specification is copied unchanged to Android

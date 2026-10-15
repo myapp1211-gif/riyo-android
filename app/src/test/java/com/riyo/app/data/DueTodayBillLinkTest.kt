@@ -21,8 +21,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.time.LocalDateTime
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /**
  * OWNER-DUETODAY-PARITY with PD-4: one AutoPay announced by three alerts (placeholder digits only, as in
@@ -34,18 +38,25 @@ class DueTodayBillLinkTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
     private val zone: ZoneId = ZoneId.systemDefault()
-    private fun at(day: Int, h: Int, m: Int = 0) = LocalDateTime.of(2026, 10, day, h, m).atZone(zone).toInstant().toEpochMilli()
+    /**
+     * The device's Wednesday 7 Oct 2026, moved to a recent Wednesday (8 to 14 days before the real today) so that the
+     * alerts stay inside observeAll()'s 30-day window, which is cut by the real clock, whatever day the test runs. Day N
+     * below is N − 7 days after it; times of day, the weekday and every gap are the device's.
+     */
+    private val day7: LocalDate = LocalDate.now(zone).minusDays(8).with(TemporalAdjusters.previousOrSame(DayOfWeek.WEDNESDAY))
+    private fun at(day: Int, h: Int, m: Int = 0) = day7.plusDays(day - 7L).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+    private val due = day7.plusDays(3)                               // the device's 10 Oct
     private val MESSAGES = "com.google.android.apps.messaging"; private val AMAZON = "in.amazon.mShop.android.shopping"
 
     private fun alerts(amount: Int) = listOf(
         RawNotification("dt-amazon-$amount", AMAZON, "Amazon", "Your AutoPay for Mobile Recharge will happen in the next 24 hours.",
-            "Your payment of INR $amount towards Mobile Recharge is due on 10 October 2026 and will be automatically paid from the UPI ending in 0000. Please keep sufficient funds in your account.",
+            "Your payment of INR $amount towards Mobile Recharge is due on ${due.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))} and will be automatically paid from the UPI ending in 0000. Please keep sufficient funds in your account.",
             postedAt = at(7, 21)),
         RawNotification("dt-idfc-$amount", MESSAGES, "Messages", "JM-IDFCFB-S",
-            "Your account will be debited with Rs $amount towards Amazon India for the Jio on 10/10/2026. Pause mandate to stop execution. IDFC FIRST Bank",
+            "Your account will be debited with Rs $amount towards Amazon India for the Jio on ${due.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))}. Pause mandate to stop execution. IDFC FIRST Bank",
             postedAt = at(8, 0)),
         RawNotification("dt-rbl-$amount", MESSAGES, "Messages", "JD-RBLBNK-S",
-            "Dear Customer, your A/C will be debited for Rs $amount for the Jio mandate to Amazon India on 10-10-26. Kind Regards, Amazon -RBL bank",
+            "Dear Customer, your A/C will be debited for Rs $amount for the Jio mandate to Amazon India on ${due.format(DateTimeFormatter.ofPattern("dd-MM-yy"))}. Kind Regards, Amazon -RBL bank",
             postedAt = at(7, 22)),
     )
 

@@ -54,10 +54,16 @@ class RelaySafetyListenerTest {
         val s = c.settings.current()
         savedLocked = s.captureLocked; savedProcessing = s.processingEnabled; savedCovered = pkg in s.riyoOnlyApps
         c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true); c.settings.setRiyoOnly(pkg, true)
+        ensureSettings("after setUp's writes")
         OwnRemovals.clearForTests(); GroupRemovals.clearForTests()
         RiyoNotificationListener.setReconcilingForTests(false)
         RiyoNotificationListener.markObservedForTests(true)
         listener = Robolectric.buildService(RiyoNotificationListener::class.java).create().get()
+    }
+
+    companion object {
+        /** Harness evidence: every time a setting this class relies on was found lost (see [ensureSettings]). */
+        val SETTINGS_LOST: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     }
 
     @After fun tearDown() {
@@ -73,6 +79,39 @@ class RelaySafetyListenerTest {
             OwnRemovals.clearForTests(); GroupRemovals.clearForTests()
             grantAccess(false)
         }
+    }
+
+    /** Riyo's own warnings since this test's app started (e.g. "settings write failed"), content-free. */
+    private fun riyoLogs() = org.robolectric.shadows.ShadowLog.getLogs().filter { it.tag?.startsWith("Riyo") == true }
+        .map { "${it.tag}:${it.msg}:${it.throwable?.javaClass?.simpleName}" }
+
+    /**
+     * HARNESS (Phase 2 condition 2, 15 Oct): every test in this JVM shares ONE settings DataStore (the app's
+     * `preferencesDataStore` delegate is a process-wide singleton; Robolectric makes a new Application per test, and each
+     * new app's start-up coroutines read and write that store while setUp writes it). Observed: DataStore's READ side
+     * (`data`, hence `current()`) held a stale snapshot without this class's value, while the file and the WRITE side had
+     * it: setRiyoOnly(pkg, true) returned preferences containing pkg, the file contained pkg, yet `current()` returned []
+     * (no "settings write failed" log). A write that changes nothing does not refresh that read cache; a real change does
+     * (false then true read back correctly). So: read back before each use; if stale, record it (printed, content-free),
+     * make one real change to refresh the read side, re-apply, and assert by name. No production behaviour is involved.
+     */
+    private fun ensureSettings(at: String) = runBlocking {
+        val st = c.settings.current()
+        if (pkg !in st.riyoOnlyApps || st.captureLocked || !st.processingEnabled) {
+            val line = "HARNESS settings lost ($at): riyoOnlyApps=${st.riyoOnlyApps} captureLocked=${st.captureLocked} processing=${st.processingEnabled} riyoLogs=${riyoLogs()}"
+            println(line); SETTINGS_LOST += line
+            c.settings.setRiyoOnly(pkg, false); c.settings.setRiyoOnly(pkg, true)      // a real change refreshes the read side
+            c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
+        }
+        assertPreconditions(at)
+    }
+
+    /** The settings this class's tests rely on, read back: a lost write fails here, by name, not later as "no copy". */
+    private fun assertPreconditions(at: String) = runBlocking {
+        val st = c.settings.current()
+        assertTrue("precondition lost ($at): $pkg not in riyoOnlyApps=${st.riyoOnlyApps}; riyoLogs=${riyoLogs()}", pkg in st.riyoOnlyApps)
+        assertFalse("precondition lost ($at): captureLocked; riyoLogs=${riyoLogs()}", st.captureLocked)
+        assertTrue("precondition lost ($at): processingEnabled off; riyoLogs=${riyoLogs()}", st.processingEnabled)
     }
 
     private fun grantAccess(on: Boolean) = Settings.Secure.putString(app.contentResolver, NotificationAccess.LISTENERS_SETTING,
@@ -105,7 +144,7 @@ class RelaySafetyListenerTest {
     private fun row(key: String) = rows().first { it.key == key }
     private fun relayState(id: Long) = runBlocking { c.database.notifications().getById(id)!!.relayState }
     private fun copiesCarrying(id: Long) = nm.activeNotifications.count { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(id) == true }
-    private fun handle(s: StatusBarNotification) = runBlocking { listener.handleForTests(s, live = true) }
+    private fun handle(s: StatusBarNotification) { ensureSettings("before handle"); runBlocking { listener.handleForTests(s, live = true) } }
     private fun settle() = runBlocking { repeat(20) { shadowOf(Looper.getMainLooper()).idle(); kotlinx.coroutines.delay(25) } }
     private fun reconcile() = runBlocking { withTimeout(20_000) { listener.reconcileNow().join() } }
 
@@ -123,7 +162,7 @@ class RelaySafetyListenerTest {
         val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
         val pilotBefore = PilotLog.read().size
         val logsBefore = org.robolectric.shadows.ShadowLog.getLogs().size
-        handle(s)
+        handle(s)                                                               // reads the settings back first (ensureSettings)
         val r = row(s.key)
         // Flake follow-up (Phase 2, 15 Oct): if this ever fails again, the message names the step that kept the original.
         val why = diagnosis(r, pilotBefore, logsBefore)
@@ -182,7 +221,7 @@ class RelaySafetyListenerTest {
         val logs = org.robolectric.shadows.ShadowLog.getLogs().drop(logsBefore).filter { it.tag?.startsWith("Riyo") == true }
             .map { "${it.tag}:${it.msg}:${it.throwable?.javaClass?.name}:${it.throwable?.message}" }
         val st = runBlocking { c.settings.current() }
-        return "outcome=${outcome(pilot)} pilot=$pilot logs=$logs reaction=${r.reaction} level=${r.level} state=${r.state} relayState=${relayState(r.id)} " +
+        return "outcome=${outcome(pilot)} pilot=$pilot logs=$logs riyoLogsSinceStart=${riyoLogs()} reaction=${r.reaction} level=${r.level} state=${r.state} relayState=${relayState(r.id)} " +
             "covered=${pkg in st.riyoOnlyApps} pull=${st.pullMode} paused=${!st.processingEnabled || st.captureLocked} connected=${RiyoNotificationListener.connected} " +
             "aliveAgoMs=${RiyoNotificationListener.lastAliveAt?.let { System.currentTimeMillis() - it }} reconciling=${RiyoNotificationListener.reconciling.value} " +
             "access=${NotificationAccess.isGranted(app)} canNotify=${c.relay.canNotify()} active=${nm.activeNotifications.map { it.tag }} " +
@@ -224,6 +263,12 @@ class RelaySafetyListenerTest {
         assertTrue("the original stays on the phone", s.key in shadeKeys())
         assertEquals("not marked relayed", NotificationRepository.RELAY_NONE, stored!!.relayState)
         assertEquals("no copy", 0, copiesCarrying(id))
+    }
+
+    /** relay_failed's detail is the error's class name; an anonymous class (blank simple name) reads "Unknown". */
+    @Test fun relayFailureDetail_isTheClassName_orUnknown() {
+        assertEquals("IllegalStateException", RiyoNotificationListener.failureType(IllegalStateException("x")))
+        assertEquals("Unknown", RiyoNotificationListener.failureType(object : RuntimeException("x") {}))
     }
 
     // ------------------------------------------------------------------ 3. health gate

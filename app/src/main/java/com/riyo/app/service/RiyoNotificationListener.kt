@@ -434,7 +434,7 @@ class RiyoNotificationListener : NotificationListenerService() {
             Log.w(TAG, "Relay failed", e)
             // OWNER-MC1-FLAKE-DATEFIX-1015 (2): a failed relay step is visible in diagnostics, content-free (the error's type
             // only: no content, app or key), as ingest_failed. The original stays on the phone. A cancelled catch-up is not one.
-            if (e !is kotlinx.coroutines.CancellationException) PilotLog.event("relay_failed", e.javaClass.simpleName)
+            if (e !is kotlinx.coroutines.CancellationException) PilotLog.event("relay_failed", failureType(e))
         }.getOrDefault(false)
         lap(2)
 
@@ -622,6 +622,9 @@ class RiyoNotificationListener : NotificationListenerService() {
          * connected yet, the catch-up in [onListenerConnected] does the same read when it connects and clears the flag.
          */
         fun runSetupReconcile(): kotlinx.coroutines.Job? = live?.get()?.takeIf { connected == true }?.reconcileNow()
+
+        /** relay_failed's content-free detail: the error's class name, or "Unknown" for an anonymous class. */
+        internal fun failureType(e: Throwable): String = e.javaClass.simpleName.ifBlank { "Unknown" }
 
         /** Tests only. */
         internal fun setReconcilingForTests(on: Boolean) { _reconciling.value = on }

@@ -1,0 +1,22 @@
+# DIO freeze conflicts: visual system + components stream (`dio-freeze-ui`, FU-1…)
+
+Same authorities as [`../PROTOTYPE_CONFLICTS.md`](../PROTOTYPE_CONFLICTS.md): spec rev 2.6 (untouched), wording review WR,
+contract V4. Owner decisions OWNER-DIO-DESIGN-FREEZE-1015 / OWNER-DIO-FINAL-IMPL-1015. **No copy below is approved**; every
+string is a prototype candidate (M-b). These are the component-level rows; screen-level rows belong to the screens
+stream. Conflicts are RECORDED here, not resolved.
+
+| # | Component / line | Marker on screen | Conflicts with | Amendment candidate (wording PROPOSED) |
+|---|---|---|---|---|
+| FU-1 | `NeedsMeSection` header "Needs me" + count; `AreaBadge` (needs-me count on a tree leaf); spoken "{n} in Needs me" | Prototype marker on the section header; the tree's screen must carry its own marker | rev 2.6/2.7 (Dio shows no needs-you, no NOW), V4:340, AC-A5; common brief "no badges" | AM-freeze-1: "Dio may show a 'Needs me' grammar section and a per-area count equal to Home's needs-you set for that area (never inferred from words, never for UNKNOWN)." |
+| FU-2 | Grammar headers "Happening", "Settled", "Not sure yet" | (section) | none signed (new copy) | new copy (M-b) |
+| FU-3 | `ChangeCard` labels "Now in Needs me", "Moved forward", "Changed", "Settled"; `WhileAwayCard` "While you were away", "Since {time}", summary "{n} now in Needs me · {n} moved forward · {n} changed · {n} settled", "See all {n} changes" | Prototype marker on the card | AM-6 (Changes: no signed basis); FU-1 for "Needs me" | AM-6 + AM-freeze-1; new copy |
+| FU-4 | `UnknownCard` "Riyo isn't sure what this means yet", "Based on {n} notification(s)", "Open source", "Was this useful?" Yes / No | screen marker | new surface (no signed UNKNOWN presentation); feedback storage does not exist (callback only, no write in this stream) | AM-freeze-2: "Activity Riyo cannot classify is shown neutrally as 'not sure yet', never as needing the user." Storing usefulness answers would be a new operational key (owner decision; not built) |
+| FU-5 | `CoverageBanner` "Your digital world may be incomplete. Riyo couldn't observe activity from {a} to {b}." + "Review coverage"; tree overlay "Coverage incomplete"; leaf lines "Riyo could observe only part of this area." / "Riyo couldn't observe this area." | screen marker | foundation test bans the word "activity" in the landing line (WR W-03/W-04); the brief fixes this copy verbatim | owner copy as given; "activity" here means observation coverage, record WR exception |
+| FU-6 | `SearchSurface` placeholder "Search your digital world…"; intent rows (Section / Kind / Area / App / Situation) with counts; deterministic word-prefix matching; no recent searches | screen marker | mockup shows "Recent searches" (would need storing queries: not built) | new copy; recent searches need an owner decision (new stored key) |
+| FU-7 | `AppProvenanceRow` "{n} situation(s) · {m} in Needs me" | screen marker | "Situation(s)" in copy (areas stream avoided it); FU-1 | AM-3 names; new copy |
+| FU-8 | `ArchiveItem` "{status} · {d MMM}" | screen marker | none beyond AM-6 (Archive) | new copy |
+| FU-9 | `SituationLifecycle` done/current/ahead with stage labels from DioStage; spoken "Stage {i} of {n}: {label}. Done: …. Ahead: …." | screen marker | none (labels come from Stream 1) | new spoken copy |
+| FU-10 | `DigitalWorld` tree: glow = activityLevel, HAPPENING leaves breathe (10 fps, lifecycle-gated); leaf spoken "{Area}. {n} in Needs me, {n} happening, {n} settled recently." / "No open or recently settled situations." | screen marker | D4 visual open; DIO_VISUAL_SYSTEM "nothing loops" (addendum allows gated motion) | AM-1 (visual); new copy |
+| FU-11 | Mockup phrases NOT used: "Awaiting your reply", "Typing…", presence, "Needs attention" as a status | — | #49/AD-15 (replies not observable), no presence | conversation scene draws abstract lines, never a typing indicator; conversation status uses Riyo's "Appears to be trying to reach you" (gallery sample) |
+| FU-12 | Component gallery `dio/freeze/gallery` with sample values, labelled "Component gallery · sample values"; sample apps "Sample shop" etc. | Prototype marker + label | real-data-only rule (allowed by the brief for visual QA only) | review aid; remove before any production use |
+| FU-13 | Header "Dio" / "Your digital world, in flow." (gallery shows it; the landing is the screens stream's) | — | RiyoUiTest pins "Your digital world, at a glance." on the classic Dio screen (not touched here) | owner copy |

@@ -306,6 +306,66 @@ AMENDMENT v2.1 (2026-10-08, owner: DIO V1 authorization)
    vocabulary LEAVE / REACH / HOLD / COUNT / QUIET maps onto the existing
    mechanisms; there is no SUPPRESS.
 
+------------------------------------------------------------
+AMENDMENT v2.2 (2026-10-09, owner: Attention Decision Model, AD-1…AD-16)
+------------------------------------------------------------
+
+48. ATTENTION DECISION MODEL. The Riyo Core Attention Policy (#47) decides
+   attention by one canonical specification, the Attention Decision Model
+   (docs/ATTENTION_DECISION_MODEL.md, from riyo-ios master spec v0.5):
+   constraints first (safety protected path, explicit user policy, the
+   unknown-sender ceiling, privacy and permission, mode as context), then
+   ordinary factors, then bounded calibration, then conflict resolution by
+   authority (AD-11), then a deterministic, score-free tie-break; one action per candidate per evaluation, with the
+   reasons that actually fired.
+   Action set (replaces #47's sentence "Delivery vocabulary LEAVE / REACH /
+   HOLD / COUNT / QUIET maps onto the existing mechanisms; there is no
+   SUPPRESS"):
+     NOT_SURFACE  kept quiet in Riyo and History; no Riyo notification;
+     COUNT        a count in the per-app bundle or the Pull-mode dashboard
+                  (V4 amendment 1-A);
+     HOLD         retained by mode or snooze, released by its trigger;
+     NEXT         surfaced in Riyo at the next attention opportunity, no alert;
+     NOW          in NOW on Home now; a Riyo alert (REACH) only where relay is
+                  on for that app (V4 Decision 1: relay off by default per
+                  app); NOW is not the same as an alert;
+     PROTECTED    the safety path: stays on the phone exactly as posted, never
+                  relayed (PM-7; relay §1.2); may appear in NOW on Home.
+   There is no SUPPRESS and no PHONE (escalation) action; any escalation
+   needs its own mechanism, contract and safety review. At signature the
+   v0.5 specification is copied unchanged to Android
+   docs/ATTENTION_DECISION_MODEL.md on main; that copy is authoritative for
+   Android (X-11); the riyo-ios docs/master file becomes a reference copy.
+   Home and the shade
+   are two views of one decision (AD-16). Every attention term used in Riyo's
+   documents resolves to one definition in the specification (AD-14).
+
+49. INTELLIGENCE FIRST. Riyo is built around understanding, not manual
+   logging. Where a domain may lawfully observe something under its
+   contracts, Riyo interprets it and prepares understanding; manual entry
+   is an escape hatch the user can always use, never the default
+   architecture. Riyo asks the user only when the answer is material and
+   cannot be established from permitted evidence; one question, at a sensible
+   time and within the owner-set daily question budget (DP-14), answerable
+   YES / NO / NOT SURE, never on Home or the lock screen.
+   UNKNOWN is an acceptable, honest result; false certainty is not
+   (V4 Invariant 8). Silence, absence or missing data is never evidence that
+   something did or did not happen (V4 Invariant 2; Freeze §29). The user is
+   the authority on meaning; Riyo never invents a fact, a relationship or a
+   feeling.
+   Text boundary: incoming notification content from other people and apps
+   is DIO's to interpret under its contracts. Text the user writes (Moments,
+   notes, labels, relationship context and the user's own messages,
+   including a reply typed into a chat app's notification and re-posted by
+   that app) is displayed and never analysed, never stored as a sender row
+   and never counted (Freeze §3, §29; B7; AD-15). Agreement is read only
+   from the other party's messages. The user's engagement is known only
+   from observable actions (Contract V4 Decision 2), never from the user's
+   words.
+   This item adds no source, permission, engine or inference. Every new
+   source or use still needs its own contract (#44; PV-3).
+
+
 Purpose: Single Source of Truth
 Product: Riyo
 Behaviour Layer: Srio

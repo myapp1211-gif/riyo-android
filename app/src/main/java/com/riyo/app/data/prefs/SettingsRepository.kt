@@ -51,6 +51,8 @@ data class RiyoSettings(
     val themeMode: String = "SYSTEM",
     /** Phase 4: when the user last left Home ("since you last looked"). 0 = never. */
     val lastSeenAt: Long = 0L,
+    /** DIO PROTOTYPE (freeze): when the user last left the Dio landing ("changes since you last looked"). 0 = never. */
+    val dioLastLookedAt: Long = 0L,
     /** Phase 4: "Riyo noticed" suggestions the user said "Not now" to (by key). */
     val noticedDeclined: Set<String> = emptySet(),
     /** "Same bill?" answers: hashed pair key → true (one bill) / false (two). Sealed; expire after 180 days untouched. */
@@ -223,6 +225,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val homeInsights = booleanPreferencesKey("behaviour_home_insights")
         val suggestionMemory = stringSetPreferencesKey("behaviour_suggestion_memory")
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
+        /** DIO PROTOTYPE (freeze, OWNER-DIO-DESIGN-FREEZE-1015): operational, content-free; disclosed in DataInventory. */
+        val dioLastLookedAt = longPreferencesKey("dio_last_looked_at")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
         val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
         /** Removed in Contract v4 (relay is per app only); deleted by the migration. */
@@ -277,6 +281,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             tileKnown = com.riyo.app.domain.shortcuts.TileKnown.fromName(p[Keys.qsTileState]),
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
+            dioLastLookedAt = p[Keys.dioLastLookedAt] ?: 0L,
             noticedDeclined = values(sealedSet(p[Keys.eDeclined])),
             billLinks = values(sealedSet(p[Keys.eBillLinks])).filter { '=' in it }
                 .associate { it.substringBeforeLast('=') to (it.substringAfterLast('=') == "1") },
@@ -436,6 +441,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         it[Keys.flowHeldCount] = (if (same) it[Keys.flowHeldCount] ?: 0 else 0) + 1
     }
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
+    /** DIO PROTOTYPE (freeze): the user left the Dio landing at [at]. */
+    suspend fun setDioLastLooked(at: Long) = write { it[Keys.dioLastLookedAt] = at }
     suspend fun setRelayMissedCalls(on: Boolean) = write { it[Keys.relayMissedCalls] = on }
     suspend fun setPullMode(on: Boolean) = write { it[Keys.pullMode] = on }
     /** Pull mode: [excluded] = this app is left alone. */

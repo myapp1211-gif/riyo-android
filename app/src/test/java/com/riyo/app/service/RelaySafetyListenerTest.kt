@@ -121,11 +121,109 @@ class RelaySafetyListenerTest {
 
     @Test fun healthy_postsACopyCarryingIt_marksIt_thenClearsTheOriginal() {
         val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        val pilotBefore = PilotLog.read().size
+        val logsBefore = org.robolectric.shadows.ShadowLog.getLogs().size
         handle(s)
         val r = row(s.key)
-        assertEquals(1, copiesCarrying(r.id))
-        assertEquals(ShadeReaction.RELAYED_BY_RIYO, r.reaction)
-        assertFalse("the original is cleared only after confirmation", s.key in shadeKeys())
+        // Flake follow-up (Phase 2, 15 Oct): if this ever fails again, the message names the step that kept the original.
+        val why = diagnosis(r, pilotBefore, logsBefore)
+        assertHealthySteps(s, r, pilotBefore, why)
+        assertEquals(why, 1, copiesCarrying(r.id))
+        assertEquals(why, ShadeReaction.RELAYED_BY_RIYO, r.reaction)
+        assertFalse("the original is cleared only after confirmation; $why", s.key in shadeKeys())
+    }
+
+    /**
+     * Phase 2's bar (15 Oct): each step of the healthy relay asserted on its own, through seams that exist (the relay's own
+     * pilot lines, the stored row, Riyo's copies, the listener's shade). (1) decision, (2) health gate, (3) a copy posted,
+     * (4) the copy carries this id (confirmation), (5) commit (marked), (6) the original taken away.
+     */
+    private fun assertHealthySteps(s: StatusBarNotification, r: RiyoNotification, pilotBefore: Int, why: String) {
+        val lines = PilotLog.read().drop(pilotBefore).filter { it.kind.startsWith("relay") }
+        val decision = lines.firstOrNull { it.kind == "relay" }?.detail
+        assertTrue("step 1 decision: expected ALERT or BUNDLE, was ${decision ?: "no decision (not covered, row gone or failed before deciding)"}; $why",
+            decision == "ALERT" || decision == "BUNDLE")
+        val held = lines.filter { it.kind == "relay_held" }.map { it.detail }
+        assertTrue("step 2 health gate: held by $held, gate inputs now ${gateNow(r, s.key)}; $why", held.isEmpty())
+        val copies = nm.activeNotifications.filter { it.tag?.startsWith(RelayPoster.ALERT_PREFIX + pkg) == true || it.tag == RelayPoster.BUNDLE_PREFIX + pkg || it.tag == RelayPoster.DASHBOARD_TAG }
+        assertTrue("step 3 copy posted: no relay copy for this app is showing; $why", copies.isNotEmpty())
+        assertTrue("step 4 confirmation: the copies ${copies.map { it.tag to it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.toList() }} do not carry ${r.id}; $why",
+            copies.any { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true })
+        assertTrue("step 5 commit: relayState=${relayState(r.id)} reaction=${r.reaction}; $why",
+            (relayState(r.id) == NotificationRepository.RELAY_POSTED || relayState(r.id) == NotificationRepository.RELAY_ALERT) && r.reaction == ShadeReaction.RELAYED_BY_RIYO)
+        assertFalse("step 6 original taken away: still in the shade; $why", s.key in shadeKeys())
+    }
+
+    /** RelayHealth's blocks as the test can observe them now (the save-failure hold is private: read from relay_held). */
+    private fun gateNow(r: RiyoNotification, key: String): List<com.riyo.app.domain.engine.RelayHealth.Block> = runBlocking {
+        val st = c.settings.current()
+        val now = System.currentTimeMillis()
+        val vis = com.riyo.app.domain.engine.Visibility.state(paused = !st.processingEnabled || st.captureLocked, accessGranted = NotificationAccess.isGranted(app),
+            connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value)
+        com.riyo.app.domain.engine.RelayHealth.blocks(com.riyo.app.domain.engine.RelayHealth.Input(RiyoNotificationListener.connected == true, vis,
+            c.storageProblem == null, ingestHeld = false, rowReadBack = c.repository.get(r.id)?.key == key, canNotify = c.relay.canNotify()))
+    }
+
+    /** Which way relay() ended, from its own pilot lines (Phase 2's lead: a silent false is KEEP, a held gate or a failed confirm). */
+    private fun outcome(lines: List<String>): String = when {
+        lines.any { it.startsWith("relay_failed:") } -> "FAILED (an error inside relay)"
+        lines.any { it == "relay:KEEP_ON_PHONE" } -> "KEEP (the relay decision kept it on the phone)"
+        lines.any { it == "relay_skipped:left_shade" } -> "SKIPPED (left the shade before the relay)"
+        lines.any { it.startsWith("relay_held:") } -> "HELD (the health gate)"
+        lines.any { it.startsWith("relay_kept:") } -> "NOT CONFIRMED (deliver returned false: no copy carrying it, or the commit failed)"
+        lines.any { it.startsWith("relay_posted:") } -> "POSTED"
+        lines.none { it.startsWith("relay:") } -> "NO DECISION (not covered, row gone, or failed before deciding)"
+        else -> "UNKNOWN"
+    }
+
+    /** Content-free: the relay's own pilot lines, Riyo's warnings, the gate inputs and the active copies. */
+    private fun diagnosis(r: RiyoNotification, pilotBefore: Int, logsBefore: Int): String {
+        val pilot = PilotLog.read().drop(pilotBefore).filter { it.kind.startsWith("relay") || it.kind.startsWith("ingest") }.map { "${it.kind}:${it.detail}" }
+        val logs = org.robolectric.shadows.ShadowLog.getLogs().drop(logsBefore).filter { it.tag?.startsWith("Riyo") == true }
+            .map { "${it.tag}:${it.msg}:${it.throwable?.javaClass?.name}:${it.throwable?.message}" }
+        val st = runBlocking { c.settings.current() }
+        return "outcome=${outcome(pilot)} pilot=$pilot logs=$logs reaction=${r.reaction} level=${r.level} state=${r.state} relayState=${relayState(r.id)} " +
+            "covered=${pkg in st.riyoOnlyApps} pull=${st.pullMode} paused=${!st.processingEnabled || st.captureLocked} connected=${RiyoNotificationListener.connected} " +
+            "aliveAgoMs=${RiyoNotificationListener.lastAliveAt?.let { System.currentTimeMillis() - it }} reconciling=${RiyoNotificationListener.reconciling.value} " +
+            "access=${NotificationAccess.isGranted(app)} canNotify=${c.relay.canNotify()} active=${nm.activeNotifications.map { it.tag }} " +
+            "tz=${java.util.TimeZone.getDefault().id} at=${java.time.Instant.now()}"
+    }
+
+    /**
+     * OWNER-MC1-FLAKE-DATEFIX-1015 (2): the relay step fails with an error. Seam: a stored row Riyo can no longer read (a
+     * corrupt value in another app's recent row). The app re-posts a notification Riyo already stored; that save is the
+     * de-duplicated one, which never reads recent rows, so it succeeds; the relay decision's read of recent rows then fails.
+     * The failure is written to the pilot log, content-free (the exception's class only); the item stays stored and the
+     * original stays on the phone.
+     */
+    @Test fun relayFailure_isLoggedContentFree_itemStored_originalKept() {
+        val other = sbn("Shop", "Your order has shipped", p = "com.synthetic.other", category = null)
+        handle(other)
+        val otherId = row(other.key).id
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        RiyoNotificationListener.markObservedForTests(false)
+        handle(s)                                                               // stored, kept on the phone (gate)
+        val id = row(s.key).id
+        RiyoNotificationListener.markObservedForTests(true)
+        c.database.openHelper.writableDatabase.execSQL("UPDATE notifications SET title = X'00FF' WHERE id = $otherId")
+        val before = PilotLog.read().size
+        @Suppress("DEPRECATION")
+        val again = StatusBarNotification(s.packageName, s.opPkg, s.id, s.tag, s.uid, 0, 0, s.notification, s.user, s.postTime)
+        handle(again)                                                           // the app re-posts it
+        val lines = PilotLog.read().drop(before)
+        assertTrue("the re-post's save succeeded: $lines", lines.none { it.kind == "ingest_failed" })
+        val failed = lines.filter { it.kind == "relay_failed" }
+        assertEquals("one relay_failed line: $lines", 1, failed.size)
+        val detail = failed.single().detail
+        assertTrue("the exception's class only: $detail", detail.isNotBlank() && detail.none { it.isWhitespace() || it == '.' || it == ':' })
+        listOf(pkg, "com.synthetic", s.key, "Asha", "dinner", "tonight", "Shop", "shipped").forEach { leak ->
+            assertFalse("no content, app or key in the log: $detail", detail.contains(leak, ignoreCase = true))
+        }
+        val stored = runBlocking { c.database.notifications().getById(id) }
+        assertTrue("the item stays stored", stored != null)
+        assertTrue("the original stays on the phone", s.key in shadeKeys())
+        assertEquals("not marked relayed", NotificationRepository.RELAY_NONE, stored!!.relayState)
+        assertEquals("no copy", 0, copiesCarrying(id))
     }
 
     // ------------------------------------------------------------------ 3. health gate

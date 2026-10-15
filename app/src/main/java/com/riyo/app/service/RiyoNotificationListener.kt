@@ -430,7 +430,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         if (ingestHold.holding) ingestHoldChanged(
             if (runCatching { container.repository.get(result.id)?.key == sbn.key }.getOrDefault(false)) ingestHold.succeeded() else ingestHold.failed())
         lap(1)
-        val relayed = runCatching { relay(sbn, result.id) }.onFailure { Log.w(TAG, "Relay failed", it) }.getOrDefault(false)
+        val relayed = runCatching { relay(sbn, result.id) }.onFailure { e ->
+            Log.w(TAG, "Relay failed", e)
+            // OWNER-MC1-FLAKE-DATEFIX-1015 (2): a failed relay step is visible in diagnostics, content-free (the error's type
+            // only: no content, app or key), as ingest_failed. The original stays on the phone. A cancelled catch-up is not one.
+            if (e !is kotlinx.coroutines.CancellationException) PilotLog.event("relay_failed", e.javaClass.simpleName)
+        }.getOrDefault(false)
         lap(2)
 
         // Tidy the shade (only with the user's switch on): this one if Riyo is done with it, and the earlier

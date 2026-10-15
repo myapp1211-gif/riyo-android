@@ -103,8 +103,10 @@ object RelayPolicy {
         if (c.androidCategory == "call" && !missed) return keep("a call")
         if (c.ongoing) return keep("ongoing (a call, timer or something in progress)")
         if (missed && !c.missedCalls) return keep("a missed call (you keep calls on the phone)")
-        // What always stays: codes, money, security, alarms, reminders, calendar, anything you pinned.
-        if (!missed && (HoldProtection.isProtected(n, c.androidCategory) || CODE.containsMatchIn(n.title + " " + n.text))) return keep("protected (code, money, security, alarm or pinned)")
+        // What always stays: codes, money, security, alarms, reminders, calendar, anything you pinned. DIO V1 A13: a missed
+        // call is outside only the call protection (Android's "call" category); every other protection still applies.
+        val holdCategory = if (missed && c.androidCategory == "call") null else c.androidCategory
+        if (HoldProtection.isProtected(n, holdCategory) || CODE.containsMatchIn(n.title + " " + n.text)) return keep("protected (code, money, security, alarm or pinned)")
         if (c.sharesWithProtected) return keep("shares its notification with something protected")
         // Never remove what Riyo can't present.
         if (!c.canNotify) return keep("Riyo can't notify you right now")

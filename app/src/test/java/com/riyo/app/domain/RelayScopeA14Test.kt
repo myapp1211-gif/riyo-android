@@ -41,11 +41,11 @@ class RelayScopeA14Test {
         cat: String? = null, ongoing: Boolean = false, noClear: Boolean = false, fgs: Boolean = false,
         now0: Boolean = false, shares: Boolean = false, before: Boolean = false, actions: List<RelayAction> = emptyList(),
         mode: AttentionMode = AttentionMode.NORMAL, alerts: Int = 0, lastForChat: Long? = null, hidden: Boolean = false,
-        callStyle: Boolean = false, fullScreen: Boolean = false, switchedOn: Boolean = true,
+        callStyle: Boolean = false, fullScreen: Boolean = false, switchedOn: Boolean = true, media: Boolean = false, progress: Boolean = false,
     ) = RelayContext(emptySet(), true, true, mode, emptyList(), cat, ongoing, sharesWithProtected = shares, surfacedNow = now0, now = now,
         alertsThisHour = alerts, lastAlertForChatAt = lastForChat, nonClearable = noClear, foregroundService = fgs,
         postedBeforeRelayOn = before, actions = actions, contentHidden = hidden, callStyle = callStyle, fullScreenIntent = fullScreen,
-        chosenOnly = if (switchedOn) null else emptySet())
+        chosenOnly = if (switchedOn) null else emptySet(), media = media, progress = progress)
 
     private fun kind(n: RiyoNotification, c: RelayContext = ctx()) = RelayPolicy.decide(n, c).kind
     private fun reason(n: RiyoNotification, c: RelayContext = ctx()) = RelayPolicy.decide(n, c).reason
@@ -96,15 +96,24 @@ class RelayScopeA14Test {
         assertEquals("an app's own '1 new message' moves", RelayKind.BUNDLE,
             kind(n(pkg = "com.whatsapp", title = "WhatsApp", text = "1 new message"), ctx(hidden = false)))
         assertFalse("relay no longer reads the English placeholder itself", RelayPolicy.staysOnPhone(n(text = "Contents hidden"), null))
-        // The signal: API 35+ flag first; Android's own localised string otherwise; fail-safe on 35+ when neither is readable.
-        val fr = setOf("Contenu de notification sensible masqué", "Contenu masqué")
-        assertTrue("flag set", RedactionSignal.hidden(36, true, fr, listOf("Asha", "Dinner")))
-        assertFalse("flag clear, app wrote 'Contents hidden'", RedactionSignal.hidden(36, false, fr, listOf("WhatsApp", "Contents hidden")))
-        assertTrue("below API 35: Android's own placeholder in French", RedactionSignal.hidden(34, null, fr, listOf("Messages", "Contenu de notification sensible masqué")))
-        assertTrue("a redacted button label", RedactionSignal.hidden(34, null, fr, listOf("Bank", "Statement", "Contenu masqué")))
-        assertFalse("below API 35, real words", RedactionSignal.hidden(34, null, fr, listOf("Asha", "Dinner at 8?")))
-        assertTrue("API 35+, neither flag nor strings: can't tell, stays", RedactionSignal.hidden(36, null, null, listOf("Asha", "Dinner at 8?")))
-        assertFalse("below API 35 without Android's strings: nothing redacted for listeners", RedactionSignal.hidden(34, null, null, listOf("Asha")))
+        // The signal: API 35+ flag first; Android's own localised string otherwise (whole text only); fail-safe on 35+ when
+        // neither is readable. AOSP English values (android-35 and android-37 framework resources, aapt2 dump):
+        // redacted_notification_message = "Sensitive notification content hidden"; redacted_notification_action_title = "".
+        val en = setOf("Sensitive notification content hidden"); val enAction = setOf("")
+        assertTrue("flag set", RedactionSignal.hidden(36, true, en, enAction, listOf("Asha", "Dinner"), emptyList()))
+        assertFalse("flag clear, app wrote 'Contents hidden'", RedactionSignal.hidden(36, false, en, enAction, listOf("WhatsApp", "Contents hidden"), emptyList()))
+        assertTrue("Android's English placeholder as the whole text", RedactionSignal.hidden(34, null, en, enAction, listOf("Messages", "Sensitive notification content hidden"), emptyList()))
+        assertTrue("trimmed, any case", RedactionSignal.hidden(34, null, en, enAction, listOf("  sensitive notification content HIDDEN "), emptyList()))
+        assertFalse("the words inside an ordinary sentence still move", RedactionSignal.hidden(34, null, en, enAction,
+            listOf("Riyo", "Settings: Sensitive notification content hidden on your lock screen is on"), emptyList()))
+        assertFalse("an empty Android action placeholder never matches (it is ignored)", RedactionSignal.hidden(34, null, en, enAction, listOf("Bank"), listOf("")))
+        val fr = setOf("Contenu de notification sensible masqué"); val frAction = setOf("Masqué")
+        assertTrue("below API 35: Android's own placeholder in French", RedactionSignal.hidden(34, null, fr, frAction, listOf("Messages", "Contenu de notification sensible masqué"), emptyList()))
+        assertTrue("a redacted button label, whole label only", RedactionSignal.hidden(34, null, fr, frAction, listOf("Bank", "Statement"), listOf("Masqué")))
+        assertFalse("a label merely containing it moves", RedactionSignal.hidden(34, null, fr, frAction, listOf("Bank"), listOf("Non masqué")))
+        assertFalse("below API 35, real words", RedactionSignal.hidden(34, null, fr, frAction, listOf("Asha", "Dinner at 8?"), emptyList()))
+        assertTrue("API 35+, neither flag nor strings: can't tell, stays", RedactionSignal.hidden(36, null, null, null, listOf("Asha", "Dinner at 8?"), emptyList()))
+        assertFalse("below API 35 without Android's strings: nothing redacted for listeners", RedactionSignal.hidden(34, null, null, null, listOf("Asha"), emptyList()))
     }
 
     // ---- §2.2(c) safety actions, by type; convenience actions don't keep an item
@@ -165,6 +174,13 @@ class RelayScopeA14Test {
         assertEquals("full-screen intent", RelayKind.KEEP_ON_PHONE, kind(n(), ctx(fullScreen = true)))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(cat = "navigation")))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(cat = "progress")))
+    }
+
+    /** §2.2(d) gaps (Phase 2 C3): media and progress/download stay even without their category and when not ongoing. */
+    @Test fun s2d_mediaAndProgress_withoutCategoryOrOngoing_stay() {
+        assertEquals("paused media (media session or MediaStyle)", RelayKind.KEEP_ON_PHONE, kind(n(title = "Song", text = "Artist"), ctx(media = true)))
+        assertEquals("a download with a progress bar", RelayKind.KEEP_ON_PHONE, kind(n(title = "Downloading", text = "40%"), ctx(progress = true)))
+        assertEquals("without either: moves", RelayKind.BUNDLE, kind(n(title = "Song", text = "Artist")))
     }
 
     @Test fun s2e_protectedSources_stay() {

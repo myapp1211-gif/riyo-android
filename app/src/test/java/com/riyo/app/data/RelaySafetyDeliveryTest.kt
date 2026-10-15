@@ -171,7 +171,9 @@ class RelaySafetyDeliveryTest {
      */
     @Test fun reconciliation_originalGone_noCopy_isRelayRemoved_andNeverReposted() = runBlocking {
         val id = msg("k1", "Asha", "Dinner at 8?")
-        repo.markRelayed("k1", now = now - 10_000L)
+        // Fixture (signed A14 §2.5, PM-4): an earlier run's per-item ALERT copy; summary-counted rows are recounted after a
+        // restart (RelaySafetyListenerTest.pm4_*).
+        repo.markRelayed("k1", now = now - 10_000L, alert = true)
         val r = repo.relayRecovery(emptyList(), presented(), markedBefore = now)
         assertTrue(r.clear.isEmpty())
         assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
@@ -210,7 +212,8 @@ class RelaySafetyDeliveryTest {
      */
     @Test fun b1_reconciliationRemoved_alreadyRelayed_keepsTheOriginal_postsNothing() = runBlocking {
         val id = msg("k1", "Asha", "Dinner at 8?")
-        repo.markRelayed("k1", now = now - 10_000L)
+        // Fixture (signed A14 §2.5, PM-4): an earlier run's per-item ALERT copy (summary counts are recounted, pm4_*).
+        repo.markRelayed("k1", now = now - 10_000L, alert = true)
         repo.relayRecovery(emptyList(), presented(), markedBefore = now)
         assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
         var committed = false

@@ -419,12 +419,29 @@ class RelaySafetyListenerTest {
         RiyoNotificationListener.markObservedForTests(false)
         handle(s)
         val id = row(s.key).id
-        runBlocking { c.repository.markRelayed(s.key, now = System.currentTimeMillis() - 10_000L) }
+        // Fixture (signed A14 §2.5, PM-4): an earlier run's per-item ALERT copy. Summary-counted rows are a count, not a copy,
+        // and are recounted after a restart (see pm4_*); per-item copies follow MC-1.
+        runBlocking { c.repository.markRelayed(s.key, now = System.currentTimeMillis() - 10_000L, alert = true) }
         RiyoNotificationListener.markObservedForTests(true)
         reconcile()
         assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
         runBlocking { c.relay.represent() }
         assertEquals("never re-posted", 0, copiesCarrying(id))
+    }
+
+    /** Signed A14 §2.5 / PM-4 (Phase 2 C1): a summary-counted row survives a restart and is recounted; counts are not instances. */
+    @Test fun pm4_summaryCountedRow_survivesStartUp_andIsRecounted() {
+        val s = sbn("Asha", "Are we still on for dinner tonight?")            // the original is gone; the summary was swiped away
+        RiyoNotificationListener.markObservedForTests(false)
+        handle(s)
+        val id = row(s.key).id
+        runBlocking { c.repository.markRelayed(s.key, now = System.currentTimeMillis() - 10_000L) }   // counted (POSTED)
+        RiyoNotificationListener.markObservedForTests(true)
+        reconcile()
+        assertEquals("still counted", NotificationRepository.RELAY_POSTED, relayState(id))
+        runBlocking { c.relay.represent() }
+        assertEquals("recounted in the summary", 1, nm.activeNotifications.count { it.tag == RelayPoster.DASHBOARD_TAG &&
+            it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(id) == true })
     }
 
     /** Before start-up reconciliation has run, a refresh never presents a row whose copy is not showing. */
@@ -530,7 +547,8 @@ class RelaySafetyListenerTest {
         RiyoNotificationListener.markObservedForTests(false)
         handle(s)
         val id = row(s.key).id
-        runBlocking { c.repository.markRelayed(s.key, now = System.currentTimeMillis() - 10_000L) }
+        // Fixture (signed A14 §2.5, PM-4): an earlier run's per-item ALERT copy (summary counts are recounted, pm4_*).
+        runBlocking { c.repository.markRelayed(s.key, now = System.currentTimeMillis() - 10_000L, alert = true) }
         RiyoNotificationListener.markObservedForTests(true)
         reconcile()
         assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id))
@@ -542,7 +560,9 @@ class RelaySafetyListenerTest {
 
     /** Crash or force-stop: a confirmed relay, then Android drops Riyo's copies; the app re-posts after reconciliation. */
     @Test fun b1_forceStopVariant_theOriginalStays_nothingPosted() {
-        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        // Fixture (signed A14 §2.5, PM-4): an item that gets a per-item ALERT copy (§2.4(iii), a failed payment from a payment
+        // app); a quiet item would be a summary count, which is recounted after a restart (pm4_*).
+        val s = inShade(sbn("PhonePe", "Your payment of Rs 999 to Amazon failed.", p = "com.phonepe.app", category = null))
         handle(s)
         val id = row(s.key).id
         assertFalse("relayed", s.key in shadeKeys())
@@ -566,7 +586,8 @@ class RelaySafetyListenerTest {
         RiyoNotificationListener.markObservedForTests(false)
         handle(r1)
         val id1 = row(r1.key).id
-        runBlocking { c.repository.markRelayed(r1.key, now = System.currentTimeMillis() - 100_000L) }   // an earlier run's mark
+        // Fixture (signed A14 §2.5, PM-4): an earlier run's per-item ALERT copy (summary counts are recounted, pm4_*).
+        runBlocking { c.repository.markRelayed(r1.key, now = System.currentTimeMillis() - 100_000L, alert = true) }   // an earlier run's mark
         RiyoNotificationListener.markObservedForTests(true)
         reconcile()                                                            // original gone, no copy: RELAY_REMOVED
         assertEquals(NotificationRepository.RELAY_REMOVED, relayState(id1))
@@ -860,5 +881,34 @@ class RelaySafetyListenerTest {
         assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, i.action)
         assertEquals(app.packageName, i.getStringExtra(Settings.EXTRA_APP_PACKAGE))
         assertEquals(RelayPoster.CHANNEL_ALERT, i.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+    }
+
+    // ------------------------------------------------------------------ Phase 2 review of fb11067
+
+    /** C3: a paused media notification (media session extra, no transport category, not ongoing) stays. */
+    @Test fun c3_pausedMedia_staysOnThePhone() {
+        val m = sbn("Song title", "Artist", category = null)
+        m.notification.extras.putParcelable(Notification.EXTRA_MEDIA_SESSION, Bundle())
+        inShade(m); handle(m)
+        assertKeptOnThePhone(m, "paused media")
+    }
+
+    /** C3: a download with a progress bar (no progress category, not ongoing) stays. */
+    @Test fun c3_progressBar_staysOnThePhone() {
+        val b = NotificationCompat.Builder(app, "c").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Downloading report.pdf").setContentText("40%").setProgress(100, 40, false)
+        @Suppress("DEPRECATION")
+        val d = StatusBarNotification(pkg, pkg, nextId++, null, Process.myUid(), 0, 0, b.build(), Process.myUserHandle(), System.currentTimeMillis() - 60_000L)
+        inShade(d); handle(d)
+        assertKeptOnThePhone(d, "progress bar")
+    }
+
+    /** Device precondition: at connect, one content-free line says which redaction mechanism works here. */
+    @Test fun redactionSignal_loggedAtConnect_contentFree() {
+        val before = PilotLog.read().size
+        listener.onListenerConnected()
+        val lines = PilotLog.read().drop(before).filter { it.kind == "redaction_signal" }
+        assertEquals(1, lines.size)
+        assertTrue("one of flag|strings|none, nothing else: ${lines[0].detail}", lines[0].detail in setOf("flag", "strings", "none"))
     }
 }

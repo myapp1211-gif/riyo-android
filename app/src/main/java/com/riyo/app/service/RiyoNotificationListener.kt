@@ -85,6 +85,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
+        // Device precondition for A14 §2.2(b): which redaction mechanism works on this phone (one word; no content).
+        runCatching { PilotLog.event("redaction_signal", com.riyo.app.domain.engine.RedactionSignal.mechanism(sensitiveFlagReadable(), redactionPlaceholders()?.first)) }
         seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()
         Log.i(TAG, "Listener connected")
         val connectedAt = System.currentTimeMillis()
@@ -282,6 +284,7 @@ class RiyoNotificationListener : NotificationListenerService() {
                     if (android.os.Build.VERSION.SDK_INT >= 28) a.semanticAction else 0, !a.remoteInputs.isNullOrEmpty())
             },
             contentHidden = contentHidden(sbn),
+            media = isMedia(note), progress = hasProgress(note),
             callStyle = note?.extras?.containsKey("android.callType") == true,
             fullScreenIntent = note?.fullScreenIntent != null) ?: return false
         PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
@@ -317,9 +320,29 @@ class RiyoNotificationListener : NotificationListenerService() {
         val n = sbn.notification ?: return true
         val e = n.extras
         val texts = listOfNotNull(e?.getCharSequence(Notification.EXTRA_TITLE), e?.getCharSequence(Notification.EXTRA_TEXT),
-            e?.getCharSequence(Notification.EXTRA_BIG_TEXT)).map { it.toString() } + n.actions.orEmpty().mapNotNull { it.title?.toString() }
-        return com.riyo.app.domain.engine.RedactionSignal.hidden(android.os.Build.VERSION.SDK_INT, sensitiveFlag(sbn), redactionPlaceholders(), texts)
+            e?.getCharSequence(Notification.EXTRA_BIG_TEXT)).map { it.toString() }
+        val labels = n.actions.orEmpty().mapNotNull { it.title?.toString() }
+        val p = redactionPlaceholders()
+        return com.riyo.app.domain.engine.RedactionSignal.hidden(android.os.Build.VERSION.SDK_INT, sensitiveFlag(sbn), p?.first, p?.second, texts, labels)
     }
+
+    /** A14 §2.2(d), Phase 2 C3: media (a media session, or the MediaStyle templates), playing or paused. */
+    private fun isMedia(n: Notification?): Boolean {
+        val e = n?.extras ?: return false
+        val template = e.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        return e.containsKey(Notification.EXTRA_MEDIA_SESSION) || template.endsWith("\$MediaStyle") || template.endsWith("\$DecoratedMediaCustomViewStyle")
+    }
+
+    /** A14 §2.2(d), Phase 2 C3: a progress or download bar, whatever its category. */
+    private fun hasProgress(n: Notification?): Boolean {
+        val e = n?.extras ?: return false
+        return e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+    }
+
+    /** Device precondition: whether `Ranking.hasSensitiveContent()` can be called here (content-free; reads no notification). */
+    private fun sensitiveFlagReadable(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= com.riyo.app.domain.engine.RedactionSignal.REDACTING_SDK &&
+            runCatching { Ranking::class.java.getMethod("hasSensitiveContent"); true }.getOrDefault(false)
 
     /**
      * Android 15+: the ranking's `hasSensitiveContent()`. It is not in the public SDK stubs Riyo compiles against (android-35,
@@ -334,21 +357,25 @@ class RiyoNotificationListener : NotificationListenerService() {
         }.getOrNull()
     }
 
-    /** The system's own redaction strings in the current language (cached per language); null when they can't be read. */
-    private fun redactionPlaceholders(): Set<String>? {
+    /**
+     * The system's own redaction strings in the current language (cached per language): (message strings, action-label
+     * strings); null when the message string can't be read.
+     */
+    private fun redactionPlaceholders(): Pair<Set<String>, Set<String>>? {
         val locale = android.content.res.Resources.getSystem().configuration.locales[0]?.toLanguageTag()
         placeholderCache?.let { (l, v) -> if (l == locale) return v }
         return readPlaceholders().also { placeholderCache = locale to it }
     }
-    @Volatile private var placeholderCache: Pair<String?, Set<String>?>? = null
+    @Volatile private var placeholderCache: Pair<String?, Pair<Set<String>, Set<String>>?>? = null
 
-    private fun readPlaceholders(): Set<String>? = runCatching {
+    private fun readPlaceholders(): Pair<Set<String>, Set<String>>? = runCatching {
         val res = android.content.res.Resources.getSystem()
-        listOf("redacted_notification_message", "redacted_notification_action_title").map { name ->
+        fun read(name: String): String? {
             @Suppress("DiscouragedApi") val id = res.getIdentifier(name, "string", "android")
-            if (id == 0) return@runCatching null
-            res.getString(id)
-        }.toSet()
+            return if (id == 0) null else res.getString(id)
+        }
+        val message = read("redacted_notification_message") ?: return@runCatching null
+        setOf(message) to setOfNotNull(read("redacted_notification_action_title"))
     }.getOrNull()
 
     /** MC-1 health gate, S1: a failed save holds relays until three saves land and read back (or the next connect). */

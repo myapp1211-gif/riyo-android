@@ -598,6 +598,9 @@ class NotificationRepository(
         contentHidden: Boolean = false,
         callStyle: Boolean = false,
         fullScreenIntent: Boolean = false,
+        /** A14 §2.2(d) (Phase 2 C3): media (session or MediaStyle) and progress/download bars, whatever the category. */
+        media: Boolean = false,
+        progress: Boolean = false,
     ): Pair<RiyoNotification, com.riyo.app.domain.engine.RelayDecision>? {
         val s = settings.current()
         val e = dao.getById(id) ?: return null
@@ -634,7 +637,7 @@ class NotificationRepository(
             // A14 §2.3: the stored row's time. A re-post with new content is a new row (new time); an unchanged re-post
             // de-duplicates onto the row Riyo already had, so it keeps its old time.
             postedBeforeRelayOn = s.postedBeforeRelayOn(n.postedAt), actions = actions,
-            contentHidden = contentHidden, callStyle = callStyle, fullScreenIntent = fullScreenIntent,
+            contentHidden = contentHidden, callStyle = callStyle, fullScreenIntent = fullScreenIntent, media = media, progress = progress,
             chosenOnly = if (s.relayOnSince == null) emptySet() else null,
         )
         return n to com.riyo.app.domain.engine.RelayPolicy.decide(n, c)
@@ -739,12 +742,14 @@ class NotificationRepository(
         }
         // MC-1 start-up reconciliation (OWNER-INTEGRATE-2-1012 (5)): marked relayed by an earlier run, the original is gone
         // and no copy carries it. Nothing presents it and nothing may: RELAY_REMOVED, never re-posted (V4 D1). The item
-        // itself stays in Riyo, as it was. V4 Amendment A14 (DRAFT, MC-5): the one Riyo summary is the default presentation, so
-        // the rule now applies to it too (before A14, Pull mode left counted rows alone across a restart; PM-4 within a run is
-        // unchanged: a swiped-away summary still returns on its next update).
+        // itself stays in Riyo, as it was. The one Riyo summary is a count, not a per-item copy (signed A14 §2.5, which keeps
+        // PM-4: it returns if swiped away and recounts; counts are not instances, V4:101): the rows it counts (POSTED) are left
+        // as they are and recounted. Per-item ALERT copies follow the rule above.
         val shade = shadeKeys.toSet()
+        val pull = pullMode()
         for (p in dao.relayPostedPackages()) for (e in dao.relayPosted(p)) {
             if (e.sbnKey in shade || e.id in presentedIds || (e.reactedAt ?: 0L) >= markedBefore) continue
+            if (pull && e.relayState == RELAY_POSTED) continue
             removed += e.id
         }
         markRelayRemoved(removed)

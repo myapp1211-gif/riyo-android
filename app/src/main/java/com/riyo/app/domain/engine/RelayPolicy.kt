@@ -76,6 +76,10 @@ data class RelayContext(
     val fullScreenIntent: Boolean = false,
     /** Signed A14 §2.9: before the switch-on the app passes an empty set (nothing covered); null = switched on. */
     val chosenOnly: Set<String>? = null,
+    /** A14 §2.2(d) (Phase 2 C3): a media notification (media session or MediaStyle), playing or paused, ongoing or not. */
+    val media: Boolean = false,
+    /** A14 §2.2(d) (Phase 2 C3): a progress or download bar (a maximum above 0, or indeterminate), with or without its category. */
+    val progress: Boolean = false,
 ) {
     fun covers(pkg: String): Boolean = when {
         pullMode -> pkg !in pullExceptions
@@ -240,6 +244,7 @@ object RelayPolicy {
         if (c.androidCategory == "alarm") return keep("an alarm")
         if (c.fullScreenIntent) return keep("a full-screen notification")
         if (c.androidCategory == "navigation" || c.androidCategory == "progress" || c.androidCategory == "transport") return keep("in progress (media, navigation or a download)")
+        if (c.media || c.progress) return keep("in progress (media, navigation or a download)")
         if (c.ongoing) return keep("ongoing (a call, timer or something in progress)")
         if (c.nonClearable) return keep("Android doesn't let it be cleared")
         if (c.foregroundService) return keep("in progress (media, navigation or a download)")
@@ -312,19 +317,31 @@ object RelayPolicy {
  * text ("Contents hidden", "1 new message") is not Android redaction and may move.
  *  - Android 15+ (API 35): the ranking's sensitive-content flag (`Ranking.hasSensitiveContent()`), when Android gives it
  *    ([sensitiveFlag]; null = not available to Riyo).
- *  - Otherwise, and below API 35: Android's own redaction strings in the phone's current language
- *    (`android:string/redacted_notification_message`, `redacted_notification_action_title`), read by the listener
- *    ([placeholders]); never Riyo's own English words.
- *  - Fail-safe: on API 35+, when neither the flag nor Android's strings can be read, Riyo can't tell, and the original stays.
+ *  - Otherwise: Android's own redaction strings in the phone's current language, read by the listener, compared as WHOLE
+ *    text (trimmed, any case), never as a part of a sentence (Phase 2 C2). [placeholders] = `redacted_notification_message`
+ *    (AOSP English "Sensitive notification content hidden") against the title, text and big text; [actionPlaceholders] =
+ *    `redacted_notification_action_title` (AOSP English: empty) against whole button labels. An empty placeholder never
+ *    matches anything.
+ *  - Fail-safe: on API 35+, when neither the flag nor the message string can be read, Riyo can't tell, and the original stays.
  */
 object RedactionSignal {
     const val REDACTING_SDK = 35
 
-    fun hidden(sdk: Int, sensitiveFlag: Boolean?, placeholders: Set<String>?, texts: List<String>): Boolean {
-        val p = placeholders?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        val matches = texts.any { t -> t.isNotBlank() && p.any { t.trim().equals(it, ignoreCase = true) || t.contains(it, ignoreCase = true) } }
+    fun hidden(sdk: Int, sensitiveFlag: Boolean?, placeholders: Set<String>?, actionPlaceholders: Set<String>?, texts: List<String>,
+               actionLabels: List<String>): Boolean {
+        val msg = placeholders?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val act = actionPlaceholders?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val matches = texts.any { t -> msg.any { t.trim().equals(it, ignoreCase = true) } } ||
+            actionLabels.any { l -> act.any { l.trim().equals(it, ignoreCase = true) } }
         if (sensitiveFlag == true || matches) return true
         if (sensitiveFlag != null) return false
-        return sdk >= REDACTING_SDK && p.isEmpty()
+        return sdk >= REDACTING_SDK && msg.isEmpty()
+    }
+
+    /** Device precondition (content-free): which mechanism works on this phone. */
+    fun mechanism(flagReadable: Boolean, placeholders: Set<String>?): String = when {
+        flagReadable -> "flag"
+        placeholders.orEmpty().any { it.isNotBlank() } -> "strings"
+        else -> "none"
     }
 }

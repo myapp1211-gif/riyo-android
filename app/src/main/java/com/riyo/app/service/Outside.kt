@@ -18,9 +18,11 @@ import androidx.core.content.ContextCompat
 import com.riyo.app.MainActivity
 import com.riyo.app.R
 import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.engine.GlanceHealth
 import com.riyo.app.domain.engine.GlanceSummary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -57,17 +59,63 @@ internal suspend fun summary(context: Context): GlanceSummary {
 /** The home-screen widget: the sky's colour for the time of day, and what needs you. */
 class RiyoWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val pending = goAsync()
-        val app = context.applicationContext as RiyoApplication
-        app.container.appScope.launch {
-            try {
-                render(context, manager, ids, summary(context))
-                WidgetClock.scheduleNext(context)
-            } finally { pending.finish() }
+        updateWithin(context, goAsync()) { refreshing ->
+            refreshing.real(manager, ids, summary(context))
+            WidgetClock.scheduleNext(context)
         }
     }
 
     companion object {
+        /**
+         * OWNER-WIDGET-FIX-1015: how long a widget broadcast may wait for the database before it finishes anyway. Well under
+         * Android's 10 s foreground-broadcast timeout, which also has to cover the process start-up before onUpdate.
+         */
+        internal const val BROADCAST_BOUND_MS = 3_000L
+        /** After the bound: one more widget update a minute later, through the widget's own clock, if the data never came. */
+        internal const val RETRY_AFTER_MS = 60_000L
+        private val lock = Any()
+        /** Real summaries shown so far (guarded by [lock]): the interim state never replaces one shown after an update began. */
+        private var realRenders = 0L
+
+        private fun renderReal(context: Context, manager: AppWidgetManager, ids: IntArray, s: GlanceSummary) =
+            synchronized(lock) { render(context, manager, ids, s); realRenders++ }
+
+        /** One update: [real] shows the summary; the interim state only if no real summary was shown since it began. */
+        internal class Refreshing(private val context: Context) {
+            private val before = synchronized(lock) { realRenders }
+            fun real(manager: AppWidgetManager, ids: IntArray, s: GlanceSummary) = renderReal(context, manager, ids, s)
+            fun interimIfNotShown(manager: AppWidgetManager, ids: IntArray) = synchronized(lock) {
+                if (realRenders != before) return@synchronized
+                renderInterim(context, manager, ids)
+                WidgetClock.schedule(context, System.currentTimeMillis() + RETRY_AFTER_MS)
+            }
+        }
+
+        /**
+         * Runs [work] (which reads the database) off the broadcast path and finishes [pending] within [BROADCAST_BOUND_MS]
+         * whatever the database does (on the phone, the first open after an upgrade: key unwrap, key derivation,
+         * migration). If the work is not done by then, the widget says Riyo's existing "nothing confirmed" words (never a
+         * count, never "All clear"), the broadcast finishes, and the work carries on and shows the real summary when it
+         * arrives. When the database is ready, nothing changes: the real summary is shown, as before.
+         */
+        internal fun updateWithin(context: Context, pending: BroadcastReceiver.PendingResult?, work: suspend (Refreshing) -> Unit) {
+            val scope = (context.applicationContext as RiyoApplication).container.appScope
+            val refreshing = Refreshing(context)
+            val job = scope.launch { work(refreshing) }
+            scope.launch {
+                try {
+                    if (withTimeoutOrNull(BROADCAST_BOUND_MS) { job.join() } == null) {
+                        val ids = ids(context)
+                        if (ids.isNotEmpty()) refreshing.interimIfNotShown(AppWidgetManager.getInstance(context), ids)
+                    }
+                } finally { pending?.finish() }
+            }
+        }
+
+        /** The interim state: [GlanceHealth.UNKNOWN]'s words (no count, no all-clear), the not-quiet dot. */
+        internal fun renderInterim(context: Context, manager: AppWidgetManager, ids: IntArray) =
+            render(context, manager, ids, GlanceHealth.UNKNOWN.title!!, GlanceHealth.UNKNOWN.line!!, quiet = false)
+
         internal fun ids(context: Context): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, RiyoWidget::class.java))
 
@@ -75,11 +123,14 @@ class RiyoWidget : AppWidgetProvider() {
         suspend fun refresh(context: Context) {
             val ids = ids(context)
             if (ids.isEmpty()) { WidgetClock.cancel(context); return }
-            render(context, AppWidgetManager.getInstance(context), ids, summary(context))
+            val s = summary(context)
+            renderReal(context, AppWidgetManager.getInstance(context), ids, s)
             WidgetClock.scheduleNext(context)
         }
 
-        fun render(context: Context, manager: AppWidgetManager, ids: IntArray, s: GlanceSummary) {
+        fun render(context: Context, manager: AppWidgetManager, ids: IntArray, s: GlanceSummary) = render(context, manager, ids, s.title, s.line, s.quiet)
+
+        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, title: String, line: String, quiet: Boolean) {
             val hour = LocalDateTime.now().hour
             val (bg, ink, muted) = when {
                 hour < 5 || hour >= 20 -> Triple(R.drawable.widget_bg_night, 0xFFF3EBDD.toInt(), 0xFFBFCBC6.toInt())
@@ -92,12 +143,12 @@ class RiyoWidget : AppWidgetProvider() {
             ids.forEach { id ->
                 val v = RemoteViews(context.packageName, R.layout.riyo_widget).apply {
                     setInt(R.id.widget_root, "setBackgroundResource", bg)
-                    setTextViewText(R.id.widget_title, s.title)
-                    setTextViewText(R.id.widget_line, s.line)
+                    setTextViewText(R.id.widget_title, title)
+                    setTextViewText(R.id.widget_line, line)
                     setTextColor(R.id.widget_title, ink)
                     setTextColor(R.id.widget_line, muted)
                     setTextColor(R.id.widget_brand, muted)
-                    setInt(R.id.widget_dot, "setColorFilter", if (s.quiet) 0xFF74D0CC.toInt() else 0xFFF5A451.toInt())
+                    setInt(R.id.widget_dot, "setColorFilter", if (quiet) 0xFF74D0CC.toInt() else 0xFFF5A451.toInt())
                     setOnClickPendingIntent(R.id.widget_root, open)
                 }
                 manager.updateAppWidget(id, v)
@@ -139,10 +190,12 @@ object WidgetClock {
 
 class WidgetClockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
-        val app = context.applicationContext as RiyoApplication
-        app.container.appScope.launch {
-            try { RiyoWidget.refresh(context) } finally { pending.finish() }
+        // The same bound as the widget's own update (OWNER-WIDGET-FIX-1015).
+        RiyoWidget.updateWithin(context, goAsync()) { refreshing ->
+            val ids = RiyoWidget.ids(context)
+            if (ids.isEmpty()) { WidgetClock.cancel(context); return@updateWithin }
+            refreshing.real(AppWidgetManager.getInstance(context), ids, summary(context))
+            WidgetClock.scheduleNext(context)
         }
     }
 }

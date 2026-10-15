@@ -183,7 +183,7 @@ internal fun DioAreaMovingRow(m: DioMoving, onOpen: () -> Unit) {
 /** An app that feeds the area, with its real icon (as Riyo shows apps elsewhere). */
 @Composable
 internal fun DioAreaAppRow(app: DioAreaApp, period: SpioPeriod, label: String? = null, onOpen: () -> Unit) {
-    DioAreaRowView(DioIcons.Explore, DioTheme.colors.teal, app.appName, label ?: (DioAreaWords.appRow(app.kept, period) + " · latest " + whenText(app.latestAt)),
+    DioAreaRowView(DioIcons.Explore, DioTheme.colors.teal, app.appName, label ?: (DioAreaWords.appRow(app.kept, period) + " · latest: " + whenText(app.latestAt)),
         onOpen, leading = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { AppIcon(app.packageName, app.appName, 36.dp) } })
 }
 

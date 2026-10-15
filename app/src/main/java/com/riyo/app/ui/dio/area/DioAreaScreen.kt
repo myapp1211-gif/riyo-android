@@ -135,7 +135,7 @@ fun DioAreaScreen(nav: Nav, areaId: String) {
                 else DioEmptyState("Live updates appear here while Riyo can see your notifications.", null)
             }
         } else {
-            moving.forEach { m -> item(key = "m-${m.key}") { DioAreaMovingRow(m) { nav.notification(m.leadId) } } }
+            moving.forEach { m -> item(key = "m-${m.key}") { DioAreaMovingRow(m) { nav.to(com.riyo.app.ui.dio.situations.dioSituationFor(m)) } } }
         }
 
         if (page.kept == 0) {

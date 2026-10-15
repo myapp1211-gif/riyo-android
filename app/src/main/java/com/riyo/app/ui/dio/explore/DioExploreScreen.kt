@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -150,7 +152,7 @@ fun DioExploreScreen(nav: Nav) {
                 }
             }
             val shown = if (showAll) e.inProgress else e.inProgress.take(IN_PROGRESS_PREVIEW)
-            shown.forEach { m -> item(key = "p-${m.key}") { ProgressRow(m) { nav.notification(m.leadId) } } }
+            shown.forEach { m -> item(key = "p-${m.key}") { ProgressRow(m) { nav.to(com.riyo.app.ui.dio.situations.dioSituationFor(m)) } } }
             if (e.inProgress.size > IN_PROGRESS_PREVIEW) {
                 item(key = "progress-more") {
                     TextAction(if (showAll) "Show fewer" else "Show all ${e.inProgress.size}") { showAll = !showAll }
@@ -162,11 +164,11 @@ fun DioExploreScreen(nav: Nav) {
         item(key = "areas-h") { DioSectionHeader("Your areas", prototype = true) }
         e.areas.chunked(2).forEachIndexed { i, pair ->
             item(key = "areas-$i") {
-                Row(Modifier.fillMaxWidth().padding(bottom = DioSpace.gap), horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = DioSpace.gap), horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
                     pair.forEach { a ->
                         val body = listOfNotNull(DioExploreModel.areaLine(a, e.period), a.stats).joinToString("\n")
                         DioEntryTile(a.node.dioGlyph(), a.node.dioTint(), a.label, body,
-                            onClick = { nav.to(DioRoutes.area(a.id)) }, modifier = Modifier.weight(1f))
+                            onClick = { nav.to(DioRoutes.area(a.id)) }, modifier = Modifier.weight(1f).fillMaxHeight())
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -192,17 +194,17 @@ fun DioExploreScreen(nav: Nav) {
         item(key = "concepts-h") { DioSectionHeader("Look closer", prototype = true) }
         item(key = "concepts") {
             Column(verticalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
                     DioEntryTile(DioIcons.Situations, c.orange, "Situations", DioExploreModel.situationsLine(e.inProgress.size),
-                        onClick = { nav.to(DioRoutes.SITUATIONS) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.SITUATIONS) }, modifier = Modifier.weight(1f).fillMaxHeight())
                     DioEntryTile(DioIcons.Threads, c.teal, "Threads", "Conversations and events, as Riyo kept them.",
-                        onClick = { nav.to(DioRoutes.THREADS) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.THREADS) }, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
                     DioEntryTile(DioIcons.Changes, c.green, "Changes", "Updates Riyo recorded to things already in progress.",
-                        onClick = { nav.to(DioRoutes.CHANGES) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.CHANGES) }, modifier = Modifier.weight(1f).fillMaxHeight())
                     DioEntryTile(DioIcons.Archive, c.inkSoft, "Archive", "Settled situations and threads, within what Riyo keeps.",
-                        onClick = { nav.to(DioRoutes.ARCHIVE) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.ARCHIVE) }, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }

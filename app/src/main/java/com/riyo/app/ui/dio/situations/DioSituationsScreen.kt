@@ -39,6 +39,12 @@ import com.riyo.app.domain.engine.dio.situations.DioSituationGroup
 import com.riyo.app.domain.engine.dio.situations.DioSituationKind
 import com.riyo.app.domain.engine.dio.situations.DioSituations
 import com.riyo.app.ui.Nav
+import com.riyo.app.ui.FlowObject
+import com.riyo.app.ui.dio.home.CalmHome
+import com.riyo.app.ui.dio.home.CalmHomeInDio
+import com.riyo.app.ui.dio.home.CalmTarget
+import com.riyo.app.ui.dio.home.rememberCalmHomeInDio
+import androidx.compose.foundation.lazy.LazyListScope
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.design.RiyoSegmented
 import com.riyo.app.ui.dio.DioEmptyState
@@ -102,6 +108,12 @@ fun DioSituationsScreen(nav: Nav) {
     val state by vm.state.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = state.paused, now = state.now.takeIf { it > 0 } ?: System.currentTimeMillis())
     var byArea by rememberSaveable { mutableIntStateOf(0) }
+    // R-H3: what the calm Home sends to Dio, minus anything already listed as a situation.
+    val fromHome = rememberCalmHomeInDio()
+    val moved = fromHome?.let { list ->
+        CalmHomeInDio.notInSituations(list, state.situations.map { it.key }.toSet(), state.situations.map { it.leadId }.toSet(),
+            state.situations.mapNotNull { it.conversationId }.toSet())
+    }.orEmpty()
 
     DioScaffold(title = "Situations", nav = nav, subtitle = "What Riyo understood is in progress, from your notifications.") {
         stcaCoverage(coverage, nav)
@@ -116,6 +128,7 @@ fun DioSituationsScreen(nav: Nav) {
                     "Deliveries, rides, trips, refunds, conversations and due dates Riyo understands appear here.", glyph = DioIcons.Situations)
                 else DioEmptyState("Situations appear here while Riyo can see your notifications.", null, glyph = DioIcons.Coverage)
             }
+            movedFromHome(moved, nav)
             item(key = "links") { SituationLinks(nav) }
             return@DioScaffold
         }
@@ -136,8 +149,28 @@ fun DioSituationsScreen(nav: Nav) {
                 list.forEach { s -> item(key = "as-${s.key}") { DioSituationCard(s, showPlace = false) { nav.to(dioSituation(s.key)) } } }
             }
         }
+        movedFromHome(moved, nav)
         item(key = "reading") { DioCaption(DIO_READING_NOTE, Modifier.padding(top = DioSpace.gap)) }
         item(key = "links") { SituationLinks(nav) }
+    }
+}
+
+/** R-H3: the calm Home's NEXT/LATER objects, listed in Dio in Home's own words. Never "needs you" (V4:340). */
+private fun LazyListScope.movedFromHome(moved: List<FlowObject>, nav: Nav) {
+    if (moved.isEmpty()) return
+    item(key = "home-h") { DioSectionHeader(CalmHomeInDio.HEADER, prototype = true) }
+    item(key = "home-note") { DioCaption(CalmHomeInDio.NOTE) }
+    moved.forEach { o ->
+        item(key = "home-${o.key}") {
+            val c = DioTheme.colors
+            DioEntryRow(o.event?.kind?.let(DioIcons::event) ?: DioIcons.Situations, c.orange, o.title, CalmHomeInDio.line(o)) {
+                when (val t = CalmHome.target(o)) {
+                    is CalmTarget.Thread -> nav.thread(t.id)
+                    is CalmTarget.Item -> nav.notification(t.id)
+                    else -> Unit
+                }
+            }
+        }
     }
 }
 
@@ -202,7 +235,7 @@ fun DioSituationDetailScreen(nav: Nav, key: String) {
         }
         if (s.path.isNotEmpty()) {
             item(key = "path-h") { DioSectionHeader("Its usual path") }
-            item(key = "path") { PathList(s.path, s.pathIndex, s.stage) }
+            item(key = "path") { PathList(s.path, s.pathIndex, s.stage, s.steps.map { it.label }.toSet()) }
         }
         item(key = "steps-h") { DioSectionHeader("What Riyo recorded") }
         s.steps.asReversed().take(MAX_STEPS).forEach { st ->
@@ -235,12 +268,14 @@ fun DioSituationDetailScreen(nav: Nav, key: String) {
 private const val MAX_STEPS = 30
 
 @Composable
-private fun PathList(path: List<String>, index: Int?, stage: String) {
+private fun PathList(path: List<String>, index: Int?, stage: String, recorded: Set<String>) {
     val c = DioTheme.colors
     DioSurface {
         path.forEachIndexed { i, label ->
             val current = i == index
-            val passed = index != null && i < index
+            // Integration fix (emulator pass): a stage before the current one is "Passed" only when Riyo recorded it.
+            // An unrecorded stage (e.g. "In transit" when no such notification came) is drawn hollow, with no word.
+            val passed = label in recorded && !current && (index == null || i < index)
             val word = when { current -> "Current"; passed -> "Passed"; else -> null }
             Row(Modifier.fillMaxWidth().padding(vertical = DioSpace.hair).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically) {
@@ -272,4 +307,14 @@ internal fun StepRow(label: String, meta: String, onOpen: () -> Unit) {
         }
         Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkFaint)
     }
+}
+
+/**
+ * Integration join: an "In progress" row (landing, Explore, an area) opens its situation, so every way in reaches the
+ * same detail. A live event "live:<event key>" is situation "e:<event key>" (LiveEvent.key == EventThread.key); a
+ * coming-up date is "d:<lead id>". The situation detail itself links on to the latest notification.
+ */
+fun dioSituationFor(m: com.riyo.app.ui.dio.DioMoving): String = when (m.kind) {
+    com.riyo.app.ui.dio.DioMoving.Kind.LIVE -> dioSituation("e:" + m.key.removePrefix("live:"))
+    com.riyo.app.ui.dio.DioMoving.Kind.COMING_UP -> dioSituation("d:" + m.leadId)
 }

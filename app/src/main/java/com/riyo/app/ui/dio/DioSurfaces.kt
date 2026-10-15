@@ -47,7 +47,7 @@ import com.riyo.app.ui.screens.RiyoScaffold
 fun PrototypeMarker(modifier: Modifier = Modifier, label: String = "Prototype") {
     val c = DioTheme.colors
     Text(
-        label, style = DioType.marker, color = c.markerInk,
+        label, style = DioType.marker, color = c.markerInk, maxLines = 1, softWrap = false,
         modifier = modifier.clip(DioShape.pill).border(1.dp, c.markerOutline, DioShape.pill)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .semantics { contentDescription = "$label: proposed, not part of the signed DIO V1 specification" },
@@ -80,9 +80,11 @@ fun DioSectionHeader(title: String, modifier: Modifier = Modifier, prototype: Bo
     val c = DioTheme.colors
     Row(modifier.fillMaxWidth().padding(top = DioSpace.section, bottom = DioSpace.tight, start = DioSpace.hair),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(title.uppercase(), style = DioType.section, color = c.inkSoft, modifier = Modifier.semantics { heading() })
-        if (prototype) { Spacer(Modifier.width(DioSpace.tight)); PrototypeMarker() }
-        Spacer(Modifier.weight(1f))
+        // Integration fix (emulator pass): a long title wraps in its own space and the marker never breaks mid-word.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(title.uppercase(), style = DioType.section, color = c.inkSoft, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+            if (prototype) { Spacer(Modifier.width(DioSpace.tight)); PrototypeMarker() }
+        }
         trailing?.invoke()
     }
 }

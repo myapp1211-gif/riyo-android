@@ -17,13 +17,14 @@ and OWNER-DIO-PROTO-REFS-1015) to settle **D4**, the DIO V1 design artifact. The
 
 | Where | How you get there | Built by |
 |---|---|---|
-| Dio landing ("Your digital world, at a glance.") | Dio tab | foundation (this stage) |
-| The current Dio (rev 2.6), for side-by-side review | landing footer: "Open the current Dio (signed rev 2.6)" (`dio/classic`) | unchanged |
-| Deep dashboard inside DIO | landing: "Explore your digital world" (`dio/explore`) | dashboard stream (stub today; lists the rev 2.6 Explore destinations) |
-| An area | touch a place on the world (`dio/area/{id}`) | areas + detail stream (stub today; links to the current area page) |
-| Situations / Threads / Changes / Archive | landing tiles (`dio/situations`, `dio/threads`, `dio/changes`, `dio/archive`) | concepts stream (stubs today) |
-| An item in progress | landing "In progress" row → existing item detail (rev 2.6 "Situation Detail" mapping) | existing |
-| Home | Home tab, through `ui/dio/home/PrototypeHome.kt` (today: the shipped Home, unchanged) | Home-boundary stream |
+| Dio landing ("Your digital world, at a glance.") | Dio tab | foundation |
+| The current Dio (rev 2.6), for side-by-side review | landing footer: "Prototype for review. Open the current Dio (signed rev 2.6)" (`dio/classic`) | unchanged |
+| Deep dashboard inside DIO | landing: "Explore your digital world" (`dio/explore`) | dashboard stream |
+| An area (Money, Shopping, Travel, …) | touch a place on the world, or an area tile in Explore (`dio/area/{id}`); deeper: "kept" view (`dio/area/{id}/kept/...`) and item view (`dio/area/{id}/item/{ref}`) | areas + detail stream |
+| Situations / Threads / Changes / Archive | landing tiles, Explore "Look closer" tiles (`dio/situations`, `dio/threads`, `dio/changes`, `dio/archive`) | concepts stream |
+| A situation | a card in Situations, Threads, Changes or Archive, or any "In progress" row on the landing, Explore or an area (`dio/situations/{key}`) | concepts stream; In progress join added at integration |
+| An item | the situation detail's steps / "Open the latest notification" → existing item detail (`notification/{id}`); conversations → existing thread (`thread/{tid}`) | existing (rev 2.6 "Situation Detail" mapping) |
+| Home | Home tab → `PrototypeHomeEntry`: the calm Home (Now only, AM-4) by default on the emulator; the signed Home via "Show the signed Home (rev 2.6)" at the bottom of Home, or the Home toggle in the Dio landing footer. What left Home is listed in Situations › "Moved here from Home" | Home-boundary stream; landing toggle + Situations list added at integration (R-H1, R-H3) |
 
 The bottom bar is unchanged. Prototype screens below the landing hide it and have a Back button, like every other
 secondary Riyo screen; Back returns to the landing, and reselecting the Dio tab returns to its root.
@@ -38,8 +39,9 @@ secondary Riyo screen; Back returns to the landing, and reselecting the Dio tab 
 | [`PROTOTYPE_CONFLICTS.md`](PROTOTYPE_CONFLICTS.md) | every surface/line outside rev 2.6, the lines it conflicts with, amendment candidate wording |
 | [`FILES.md`](FILES.md) | new/changed files and the file ownership plan for the parallel streams |
 
-Reserved for later stages (assembled by Master): `WALKTHROUGH.md` (emulator walkthrough), `screenshots/` (every
-surface, light and dark), `REV_2_7_PROPOSAL.md` (proposed rev 2.7 changes), `D4_DESIGN_ARTIFACT.md`.
+Emulator stage: [`WALKTHROUGH.md`](WALKTHROUGH.md) and [`screenshots/`](screenshots/index.md). Per-stream notes in
+`streams/`, per-stream conflict rows merged into `PROTOTYPE_CONFLICTS.md` (originals in `conflicts/`). Reserved for
+later: `REV_2_7_PROPOSAL.md` (proposed rev 2.7 changes), `D4_DESIGN_ARTIFACT.md`.
 
 ## Inputs used
 

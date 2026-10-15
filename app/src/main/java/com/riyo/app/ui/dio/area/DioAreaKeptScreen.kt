@@ -71,7 +71,7 @@ fun DioAreaKeptScreen(nav: Nav, areaId: String, start: SpioPeriod) {
             item(key = "apps-h") { DioSectionHeader("From apps", prototype = true) }
             kept.fromApps.forEach { r ->
                 item(key = r.key) {
-                    DioAreaAppRow(DioAreaApp(r.packageName, r.appName, 0, r.at), period, label = "${r.body} · latest ${whenText(r.at)}") {
+                    DioAreaAppRow(DioAreaApp(r.packageName, r.appName, 0, r.at), period, label = "${r.body} · latest: ${whenText(r.at)}") {
                         nav.to(DioAreaRoutes.item(areaId, r.ref))
                     }
                 }

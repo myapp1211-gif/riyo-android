@@ -67,6 +67,9 @@ import kotlin.math.sin
  * reduced-motion skips), no blur. Evolved from the rev 2.6 Digital Orbit (SpioMapUi.kt), which stays untouched.
  */
 
+/** Width of a place (node + label); wide enough for "Entertainment" at the caption size. */
+private val LABEL_W = 108.dp
+
 /** Where each place sits: an irregular ring (alternating near/far) so the world reads organic, not a dial. */
 internal fun dioWorldSlots(n: Int): List<Offset> = (0 until n).map { i ->
     val a = -PI / 2 + 2 * PI * i / n.coerceAtLeast(1) + (if (i % 2 == 0) 0.0 else 0.08)
@@ -139,30 +142,35 @@ fun DioWorldMap(areas: List<AreaNode>, period: SpioPeriod, onOpen: (AreaNode) ->
         }
         Text("You", style = DioType.caption, color = c.inkSoft,
             modifier = Modifier.align(Alignment.Center).offset(y = 18.dp).clearAndSetSemantics { })
-        areas.forEachIndexed { i, n ->
+        // Two passes (integration fix, emulator pass): the places first, then every label on top, so a neighbouring
+        // place never covers a label. Each label sits on a soft pill so a ring or path never runs through the text.
+        for (labelPass in listOf(false, true)) areas.forEachIndexed { i, n ->
             val size = nodeSize(n)
             val px = slots[i].x * w
             val py = slots[i].y * h
             val tint = n.dioTint()
             val kept = n.count > 0
             val active = n.state == AreaState.ACTIVE
+            val place = Modifier.offset(x = with(density) { px.toDp() } - LABEL_W / 2, y = with(density) { py.toDp() } - size / 2)
+                .width(LABEL_W).defaultMinSize(minHeight = DioSpace.touch)
+                .alpha((if (kept) 1f else 0.62f) * (0.2f + 0.8f * grow))
             Column(
-                Modifier.offset(x = with(density) { px.toDp() } - 42.dp, y = with(density) { py.toDp() } - size / 2)
-                    .width(84.dp).defaultMinSize(minHeight = DioSpace.touch)
-                    .alpha((if (kept) 1f else 0.62f) * (0.2f + 0.8f * grow))
-                    .clip(DioShape.row)
+                if (labelPass) place.clearAndSetSemantics { }
+                else place.clip(DioShape.row)
                     .clickable(role = Role.Button, onClickLabel = "Open ${n.label}") { onOpen(n) }
                     .semantics(mergeDescendants = true) { contentDescription = dioAreaDescription(n, period) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
+                if (labelPass) Spacer(Modifier.size(size))
+                else Box(
                     Modifier.size(size).clip(CircleShape)
                         .background(if (kept) Brush.radialGradient(listOf(tint.copy(alpha = if (c.isDark) 0.42f else 0.30f), c.surface))
                             else Brush.radialGradient(listOf(c.surface, c.surface)))
                         .border(1.dp, if (kept) tint.copy(alpha = 0.55f) else c.hairline, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { RiyoIcon(n.dioGlyph(), tint, size = size * 0.52f) }
-                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = 3.dp).alpha(if (labelPass) 1f else 0f).clip(DioShape.pill).background(c.worldTop.copy(alpha = 0.82f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (active) { Box(Modifier.size(6.dp).clip(CircleShape).background(c.live)); Spacer(Modifier.width(4.dp)) }
                     Text(n.label, style = DioType.caption.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Normal),
                         color = if (kept) c.ink else c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)

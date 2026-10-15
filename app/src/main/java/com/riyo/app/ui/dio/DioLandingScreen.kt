@@ -2,6 +2,9 @@ package com.riyo.app.ui.dio
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -100,7 +106,7 @@ fun DioLandingScreen(nav: Nav) {
                 else DioEmptyState("Live updates appear here while Riyo can see your notifications.", null)
             }
         } else {
-            world.moving.forEach { m -> item(key = "m-${m.key}") { MovingRow(m) { nav.notification(m.leadId) } } }
+            world.moving.forEach { m -> item(key = "m-${m.key}") { MovingRow(m) { nav.to(com.riyo.app.ui.dio.situations.dioSituationFor(m)) } } }
         }
 
         // WAYS IN: the dashboard inside DIO, then the four concepts.
@@ -119,17 +125,17 @@ fun DioLandingScreen(nav: Nav) {
         }
         item(key = "concepts") {
             Column(Modifier.fillMaxWidth().padding(top = DioSpace.gap), verticalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
                     DioEntryTile(DioIcons.Situations, c.orange, "Situations", "What is in progress across your areas.",
-                        onClick = { nav.to(DioRoutes.SITUATIONS) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.SITUATIONS) }, modifier = Modifier.weight(1f).fillMaxHeight())
                     DioEntryTile(DioIcons.Threads, c.teal, "Threads", "Conversations and events, as Riyo kept them.",
-                        onClick = { nav.to(DioRoutes.THREADS) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.THREADS) }, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DioSpace.gap)) {
                     DioEntryTile(DioIcons.Changes, c.green, "Changes", "Updates Riyo recorded to things already in progress.",
-                        onClick = { nav.to(DioRoutes.CHANGES) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.CHANGES) }, modifier = Modifier.weight(1f).fillMaxHeight())
                     DioEntryTile(DioIcons.Archive, c.inkSoft, "Archive", "Settled situations and threads, within what Riyo keeps.",
-                        onClick = { nav.to(DioRoutes.ARCHIVE) }, modifier = Modifier.weight(1f))
+                        onClick = { nav.to(DioRoutes.ARCHIVE) }, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
@@ -143,7 +149,24 @@ fun DioLandingScreen(nav: Nav) {
                     .padding(vertical = DioSpace.gap),
                 textAlign = TextAlign.Center)
         }
+        // R-H1: which Home the Home tab shows in this prototype (in memory, PrototypeHome). Said in words, one button.
+        item(key = "home-toggle") { HomeToggle() }
     }
+}
+
+@Composable
+private fun HomeToggle() {
+    val c = DioTheme.colors
+    var calm by remember { mutableStateOf(com.riyo.app.ui.dio.home.PrototypeHome.isCalm()) }
+    val label = if (calm) "Home tab shows the prototype Home (Now only). Show the signed Home instead"
+        else "Home tab shows the signed Home (rev 2.6). Show the prototype Home instead"
+    Text(label, style = DioType.caption, color = c.teal, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = DioSpace.touch)
+            .clickable(role = Role.Button, onClickLabel = if (calm) "Show the signed Home" else "Show the prototype Home") {
+                calm = !calm
+                com.riyo.app.ui.dio.home.PrototypeHome.setCalm(calm)
+            }
+            .padding(vertical = DioSpace.gap))
 }
 
 @Composable

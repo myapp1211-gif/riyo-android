@@ -194,8 +194,11 @@ object EventThreads {
     private val P_FAILED = Regex("""\b(failed|declined|unsuccessful)\b""", opts)
     private val P_REVERSED = Regex("""\b(reversed|reversal)\b""", opts)
     private val P_REFUNDED = Regex("""\b(refund(ed)?)\b""", opts)
-    /** A refund only promised ("will be refunded in 3-5 days"), not one that happened (MC-5 rehearsal D1). */
-    private val P_REFUND_PROMISED = Regex("""\b(will|would|shall) (be )?(auto[- ]?)?refund(ed)?\b|\brefund (will|would|shall) be\b""", opts)
+    /**
+     * A refund or reversal only promised ("will be refunded in 3-5 days", "will be reversed within 48 hrs", "will be credited
+     * back"), not one that happened ("has been reversed", "reversed to your account") (MC-5 rehearsal D1; review N1).
+     */
+    private val P_REFUND_PROMISED = Regex("""\b(will|would|shall) (be |get )?((auto[- ]?)?refund(ed)?|revers(e|ed)|credited back)\b|\b(refund|reversal) (will|would|shall) be\b""", opts)
 
     // Meetings
     private val M_CANCELLED = Regex("""\b(cancel(l)?ed|called off)\b""", opts)
@@ -305,10 +308,11 @@ object EventThreads {
         }
         if (type == EventType.PAYMENT_FAILED || type == EventType.REFUND || (n.category == Category.FINANCE && s.hasMoney)) {
             when {
-                P_REVERSED.containsMatchIn(all) -> return EventStage.PAYMENT_REVERSED
-                // "Your payment ... failed. Any amount debited will be refunded": the failure, never a finished refund. A refund
-                // settles (ends) the event, so the failure would end the moment it arrived (MC-5 rehearsal D1; A14 §2.4(iii)).
+                // "Your payment ... failed. Any amount debited will be refunded / reversed": the failure, never a finished refund
+                // or reversal. A refund settles (ends) the event and a reversal is terminal, so the failure would end the moment it
+                // arrived (MC-5 rehearsal D1; review N1; A14 §2.4(iii)).
                 type == EventType.PAYMENT_FAILED && P_FAILED.containsMatchIn(all) && P_REFUND_PROMISED.containsMatchIn(all) -> return EventStage.PAYMENT_FAILED
+                P_REVERSED.containsMatchIn(all) -> return EventStage.PAYMENT_REVERSED
                 P_REFUNDED.containsMatchIn(all) -> return EventStage.PAYMENT_REFUNDED
                 type == EventType.PAYMENT_FAILED && P_FAILED.containsMatchIn(all) -> return EventStage.PAYMENT_FAILED
             }

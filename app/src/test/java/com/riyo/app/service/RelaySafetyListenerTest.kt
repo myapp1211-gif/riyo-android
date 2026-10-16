@@ -1017,4 +1017,39 @@ class RelaySafetyListenerTest {
         handle(sbn("Asha", "Are we still on for dinner tonight?"))
         assertTrue("an ordinary new post logs nothing", PilotLog.read().drop(unrelated).none { it.kind == "ingest_same_post_new_text" })
     }
+
+    // ------------------------------------------------------------------ N2 (Phase 2 review of c89228b)
+
+    /**
+     * The same post (key and post time) delivered twice with different text (D4 suspicion: one binding read it redacted): the
+     * first still wins and the second is still dropped, and one content-free line per connection records the difference.
+     */
+    @Test fun n2_twiceDeliveredWithDifferentText_logsOneContentFreeLine() {
+        LiveDeliveries.clearForTests()
+        val before = PilotLog.read().size
+        val first = sbn("Asha", "Are we still on for dinner tonight?")
+        @Suppress("DEPRECATION")
+        fun copy(title: String, text: String): StatusBarNotification {
+            val n = NotificationCompat.Builder(app, "c").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+                .setCategory(Notification.CATEGORY_MESSAGE).build()
+            return StatusBarNotification(first.packageName, first.opPkg, first.id, first.tag, first.uid, 0, 0, n, first.user, first.postTime)
+        }
+        listener.onNotificationPosted(first)
+        listener.onNotificationPosted(copy("Asha", "Contents hidden"))           // the other binding, redacted
+        listener.onNotificationPosted(copy("Asha", "New message"))               // again: still one line this connection
+        listener.onNotificationPosted(copy("Asha", "Are we still on for dinner tonight?"))   // a plain duplicate
+        settle()
+        val lines = PilotLog.read().drop(before)
+        val differs = lines.filter { it.kind == "post_delivered_twice_text_differs" }
+        assertEquals("one line per connection: $lines", 1, differs.size)
+        assertEquals("content-free", "", differs.single().detail)
+        listOf(pkg, "com.synthetic", first.key, "Asha", "dinner", "hidden", "New message").forEach { leak ->
+            assertTrue("no content in the log: $lines", lines.none { it.detail.contains(leak, ignoreCase = true) || it.kind.contains(leak, ignoreCase = true) })
+        }
+        assertEquals("post_delivered_twice still logged once per connection", 1, lines.count { it.kind == "post_delivered_twice" })
+        runBlocking { withTimeout(20_000) { while (rows().none { it.key == first.key }) kotlinx.coroutines.delay(25) } }
+        assertEquals("the first delivery wins (stored once, its own text)", listOf("Are we still on for dinner tonight?"),
+            rows().filter { it.key == first.key }.map { it.text })
+        LiveDeliveries.clearForTests()
+    }
 }

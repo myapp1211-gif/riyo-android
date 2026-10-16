@@ -191,9 +191,14 @@ class RiyoNotificationListener : NotificationListenerService() {
         }
         // MC-5 rehearsal D3: after an upgrade Android can hold two bindings to this listener and deliver every post twice. The
         // same post (same key and post time) delivered again within moments is handled once; one content-free line per
-        // connection records that it happened.
-        if (!LiveDeliveries.first(notification.key, notification.postTime, System.currentTimeMillis())) {
+        // connection records that it happened. Review N2: if the two deliveries read different text (D4: one binding may read it
+        // redacted), one more content-free line per connection says so; the first delivery still wins.
+        val extras = notification.notification.extras
+        val fp = LiveDeliveries.fingerprint(extras?.getCharSequence(Notification.EXTRA_TITLE), extras?.getCharSequence(Notification.EXTRA_TEXT))
+        val delivery = LiveDeliveries.check(notification.key, notification.postTime, System.currentTimeMillis(), fp)
+        if (delivery != LiveDeliveries.Delivery.FIRST) {
             if (LiveDeliveries.reportOnce()) PilotLog.event("post_delivered_twice")
+            if (delivery == LiveDeliveries.Delivery.DUPLICATE_TEXT_DIFFERS && LiveDeliveries.reportTextDiffersOnce()) PilotLog.event("post_delivered_twice_text_differs")
             return
         }
         scope.launch {

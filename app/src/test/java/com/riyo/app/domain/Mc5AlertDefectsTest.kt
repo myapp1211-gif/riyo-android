@@ -1,6 +1,7 @@
 package com.riyo.app.domain
 
 import com.riyo.app.domain.Msg.run
+import com.riyo.app.domain.engine.AttentionLifecycle
 import com.riyo.app.domain.engine.EventStage
 import com.riyo.app.domain.engine.EventThreads
 import com.riyo.app.domain.engine.Instances
@@ -71,5 +72,42 @@ class Mc5AlertDefectsTest {
         assertEquals("2.9_not_switched_on", RelayPolicy.decide(bill, c.copy(chosenOnly = emptySet())).clause)
         val ok = Regex("""^[0-9a-z._]+$""")
         listOf(otp, bill).forEach { assertTrue(ok.matches(RelayPolicy.decide(it, c).clause)) }
+    }
+
+    /**
+     * N1 (FABLE-MC5-ALERTFIX-LANDED-1016 review): "Transaction failed. Amount debited will be reversed within 48 hrs" (common UPI
+     * wording) is the failure; the reversal is only promised. It never reads "Reversed" (finished), it keeps its obligation, and
+     * a failed payment from a bank app still alerts (§2.4(iii)).
+     */
+    @Test fun n1_failedPayment_withAReversalPromise_isAFailure_notAReversal() {
+        val c = RelayContext(relayOff = emptySet(), missedCalls = true, canNotify = true, mode = AttentionMode.NORMAL, rules = emptyList(),
+            androidCategory = null, ongoing = false, chosenOnly = null)
+        listOf(
+            "Transaction failed. Amount debited will be REVERSED within 48 hrs.",
+            "UPI payment of Rs 250 to Kirana Store failed. Amount debited will be reversed within 48 hours.",
+            "Your payment of Rs.999.00 failed. Amount will be reversed.",
+            "Payment of Rs 1,200 failed. If debited, the amount will get reversed in 3-5 working days.",
+            "Your UPI transaction of Rs 560 failed. Money debited will be credited back to your account within 2 days.",
+            "Payment of Rs 75 declined. Any amount deducted would be credited back shortly.",
+        ).forEach { text ->
+            val n = run(Msg.app(hdfc, "HDFC Bank", "HDFC Bank", text))
+            assertEquals(text, EventType.PAYMENT_FAILED, n.event?.type)
+            assertEquals(text, EventStage.PAYMENT_FAILED, EventThreads.stageOf(n))
+            assertTrue("$text: the failure keeps its obligation", AttentionLifecycle.hasObligation(n))
+            assertFalse("$text: a promise does not settle", Instances.settles(n))
+            assertEquals(text, RelayKind.ALERT, RelayPolicy.decide(n, c).kind)
+        }
+    }
+
+    /** N1 control: a reversal that happened still is a reversal (PAYMENT_REVERSED, unchanged). */
+    @Test fun n1_control_aReversalThatHappened_isStillReversed() {
+        listOf(
+            "Your failed transaction of Rs 250 has been reversed to your account.",
+            "Rs 250 debited for your failed UPI payment has been reversed.",
+            "Amount of Rs 560 reversed to your account for the failed transaction.",
+        ).forEach { text ->
+            val n = run(Msg.app(hdfc, "HDFC Bank", "HDFC Bank", text))
+            assertEquals(text, EventStage.PAYMENT_REVERSED, EventThreads.stageOf(n))
+        }
     }
 }

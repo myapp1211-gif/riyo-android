@@ -174,20 +174,43 @@ object RelayPolicy {
         n.packageName in BANK_APPS || BANK_APP_PREFIXES.any { n.packageName.startsWith(it) } ||
             BANK_SENDER.containsMatchIn(n.sender ?: "") || BANK_SENDER.containsMatchIn(n.title)
 
-    /** Fraud-looking: the extractor's SUSPICIOUS, or the security-alert wording. */
-    fun fraudLooking(n: RiyoNotification): Boolean =
-        n.event?.type == EventType.SUSPICIOUS || TextSignals.extract(n.title, n.text).securityAlert
+    /**
+     * The bank's standard dispute footer ("Not you? Call 1800…", "If not done by you, call/SMS…"), printed on ordinary spends.
+     * Owner ruling OWNER-MC5-SWITCHON-RULINGS-1016 (2): it does not by itself make an item fraud-looking or a card spend
+     * unusual (§2.4(iii)). Everything from the footer's first words on is not read for the alert decision.
+     */
+    private val DISPUTE_FOOTER = Regex("""(?i)\b(not you\b|not (done|initiated|made|authori[sz]ed) by you|if (this|it) (was|is)n[’']?t you)""")
+
+    /** The words before the dispute footer (the whole text when there is none). */
+    private fun beforeFooter(n: RiyoNotification): String {
+        val all = n.title + " " + n.text
+        return DISPUTE_FOOTER.find(all)?.let { all.substring(0, it.range.first) } ?: all
+    }
+
+    /**
+     * Fraud-looking: the extractor's SUSPICIOUS, or the security-alert wording, outside the dispute footer (ruling (2)). When a
+     * footer is present, only the words before it are read: a spend whose only security wording is in the footer ("Not you?
+     * Report unauthorised transaction at …") is not fraud-looking.
+     */
+    fun fraudLooking(n: RiyoNotification): Boolean {
+        val all = n.title + " " + n.text
+        if (!DISPUTE_FOOTER.containsMatchIn(all)) return n.event?.type == EventType.SUSPICIOUS || TextSignals.extract(n.title, n.text).securityAlert
+        return TextSignals.extract("", beforeFooter(n)).securityAlert
+    }
 
     private val CARD = Regex("""(?i)\bcard\b""")
     private val SPEND = Regex("""(?i)\b(spent|used|purchase|transaction|txn|debited|charged|declined)\b""")
-    /** The bank's own words marking a card spend unusual or risky (§2.4(iii)): declined, international or foreign, first online use, "not you?". */
-    private val UNUSUAL = Regex("""(?i)\b(declined|international|foreign|overseas|first (time )?online|not you\??)""")
+    /**
+     * The bank's own words marking a card spend unusual or risky (§2.4(iii)): declined, international or foreign, first online
+     * use. Not "not you?" (ruling (2)): that is the footer on every spend, not the bank flagging this one.
+     */
+    private val UNUSUAL = Regex("""(?i)\b(declined|international|foreign|overseas|first (time )?online)""")
 
-    /** A card spend the bank's own notification marks unusual or risky. No learned pattern and no amount threshold. */
+    /** A card spend the bank's own notification marks unusual or risky, before its dispute footer. No learned pattern, no amount threshold. */
     fun unusualCardSpend(n: RiyoNotification): Boolean {
         val all = n.title + " " + n.text
         return fromBank(n) && CARD.containsMatchIn(all) && (n.event?.type == EventType.DEBIT || SPEND.containsMatchIn(all)) &&
-            UNUSUAL.containsMatchIn(all)
+            UNUSUAL.containsMatchIn(beforeFooter(n))
     }
 
     /**
@@ -202,9 +225,33 @@ object RelayPolicy {
     /** Fraud- or failure-looking (§2.4: from an unrecognised sender, moved quietly and never amplified). */
     private fun alarmingLooking(n: RiyoNotification): Boolean = fraudLooking(n) || n.event?.type == EventType.PAYMENT_FAILED
 
-    /** A14 §2.2(c): safety action types (approve, decline, confirm, verify, it's me, block / freeze / lock card, pay, mandate…). */
+    /**
+     * A14 §2.2(c): safety action types (approve, decline, confirm, verify, it's me, block / freeze / lock card, mandate…), on any
+     * item. Plain Pay, Block and Accept are not among them (ruling (3)): see [PAY_BLOCK_ACCEPT].
+     */
     private val SAFETY_ACTION = Regex("""(?i)\b(approve|approval|decline|deny|reject|confirm|authori[sz]e|verify|it[’']?s me|it was me|not me|""" +
-        """wasn[’']?t me|is it you|block|freeze|lock|pay|accept|mandate|autopay|revoke|secure)\b""")
+        """wasn[’']?t me|is it you|block( (my|the|your))?( (debit|credit))? card|block (upi|account|a/c|netbanking)|freeze|lock|mandate|autopay|""" +
+        """revoke|secure)\b""")
+    /**
+     * Owner ruling OWNER-MC5-SWITCHON-RULINGS-1016 (3): Pay, Block and Accept keep an item only on a fraud or suspicious, a
+     * UPI-request or an AutoPay-type item ([paymentSafetyItem]). An ordinary bill's "Pay now", Truecaller's "Block" and a
+     * social app's "Accept" do not keep it (a bill still stays by §2.8 while [Flags.billsMove] is off).
+     */
+    private val PAY_BLOCK_ACCEPT = Regex("""(?i)\b(pay|block|accept)\b""")
+    private fun payBlockAccept(a: RelayAction) = PAY_BLOCK_ACCEPT.containsMatchIn(a.title) && !SAFETY_ACTION.containsMatchIn(a.title)
+    /** UPI collect / payment requests and AutoPay or mandate wording (the parser's own kinds, read again for items it didn't type). */
+    private val PAYMENT_SAFETY_WORDS = Regex("""(?i)\b(has requested (money|payment|₹|rs|inr)|requested (money|payment|₹|rs|inr)|requesting (₹|rs|inr)|""" +
+        """collect request|payment request|money request|auto[- ]?debit|auto[- ]?pay|e-?mandate|mandate|standing instruction)""")
+
+    /** Ruling (3): fraud or suspicious (the item's own wording, footer included: keeping is the safe side), UPI request, AutoPay. */
+    private fun paymentSafetyItem(n: RiyoNotification): Boolean =
+        n.event?.type in ACTION_SENSITIVE || TextSignals.extract(n.title, n.text).securityAlert ||
+            PAYMENT_SAFETY_WORDS.containsMatchIn(n.title + " " + n.text)
+
+    private val BLOCK = Regex("""(?i)\bblock\b""")
+    /** Signed §2.2(c) "block … card": a bank's plain "Block" on its own card notification is the card's block, not a caller's. */
+    private fun blocksACard(n: RiyoNotification, a: RelayAction): Boolean =
+        BLOCK.containsMatchIn(a.title) && fromBank(n) && CARD.containsMatchIn(n.title + " " + n.text)
     /** Convenience actions, exactly A14 §2.2(c)'s list: Reply, Call back, Mark as read, Archive, Mute, Track (and unmute / unread). */
     private val CONVENIENCE = Regex("""(?i)^\s*(reply|call( back)?|mark (as )?(read|unread)|archive|mute|unmute|track( order| package| delivery)?)\s*$""")
     /** Android's semantic actions for the same: reply, mark (un)read, archive, (un)mute, call. */
@@ -227,9 +274,12 @@ object RelayPolicy {
         if (other.any { SAFETY_ACTION.containsMatchIn(it.title) }) return true
         if (androidCategory in NATIVE_ACTION_CATEGORIES) return true
         if (n.event?.type in ACTION_SENSITIVE) return true
+        // Ruling (3): Pay / Block / Accept keep only a fraud, UPI-request or AutoPay-type item; elsewhere Riyo reads them as ordinary.
+        if (other.any { payBlockAccept(it) } && paymentSafetyItem(n)) return true
+        if (other.any { blocksACard(n, it) }) return true
         val financialOrSecurity = n.event?.type?.isFinancial == true || AttentionPlanner.isSafetyCritical(n) ||
             TextSignals.extract(n.title, n.text).let { it.securityAlert || it.bankMentioned }
-        return financialOrSecurity && other.any { !READABLE.containsMatchIn(it.title) }
+        return financialOrSecurity && other.any { !READABLE.containsMatchIn(it.title) && !payBlockAccept(it) }
     }
 
     /** Alarm and timer items, and reminder and calendar items: their own controls stay with them (§2.2(c)). */

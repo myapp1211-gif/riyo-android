@@ -970,6 +970,32 @@ class RelaySafetyListenerTest {
     }
 
     /**
+     * Ruling OWNER-MC5-SWITCHON-RULINGS-1016 (3), end to end: a bill's "Pay now" button no longer keeps it by §2.2(c); it stays by
+     * §2.8 (bills wait for OD-1) and the keep line says so. A Truecaller "Block" no longer keeps a notification: it moves. A UPI
+     * request's "Pay" still keeps it (§2.2(c), control).
+     */
+    @Test fun ruling3_billPayNow_keptAsABill_truecallerBlock_moves_upiPay_stays() {
+        val pi = android.app.PendingIntent.getBroadcast(app, 0, android.content.Intent("x"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        fun withActions(s: StatusBarNotification, vararg labels: String) =
+            s.also { it.notification.actions = labels.map { l -> Notification.Action.Builder(null, l, pi).build() }.toTypedArray() }
+        fun relayLines(s: StatusBarNotification): List<String> {
+            inShade(s)
+            val before = PilotLog.read().size
+            handle(s)
+            return PilotLog.read().drop(before).filter { it.kind.startsWith("relay") }.map { "${it.kind}:${it.detail}" }
+        }
+        val bill = withActions(bankSbn("net.one97.paytm", "Water bill", "Your water bill of Rs 640 is due on 20-Oct. Pay now to avoid a late fee."), "Pay now")
+        assertEquals(listOf("relay:KEEP_ON_PHONE", "relay_keep:2.8_bill"), relayLines(bill))
+        assertKeptOnThePhone(bill, "bill with Pay now")
+        val spam = withActions(sbn("Likely spam: +91 98765 43210", "Identified as spam by 2,345 people", p = "com.truecaller", category = null), "Block")
+        relayLines(spam)
+        assertFalse("Truecaller Block: moved", spam.key in shadeKeys())
+        val upi = withActions(bankSbn("com.google.android.apps.nbu.paisa.user", "Ravi", "Ravi has requested Rs 500 from you"), "Pay", "Decline")
+        assertEquals(listOf("relay:KEEP_ON_PHONE", "relay_keep:2.2c_action"), relayLines(upi))
+        assertKeptOnThePhone(upi, "UPI request with Pay")
+    }
+
+    /**
      * D3: a second delivery of the same post (two listener bindings after install -r) decided before the first committed must
      * not post a second alert: the hourly alert count stays 1 and the copy carries the item once.
      */

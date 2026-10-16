@@ -121,13 +121,13 @@ internal fun VisibilityNotice(state: VisibilityState, nav: Nav, modifier: Modifi
  * lifecycle preview, each only when real.
  */
 @Composable
-internal fun androidx.compose.foundation.layout.ColumnScope.SituationStoryFooter(s: DioSituation, zone: ZoneId) {
+internal fun androidx.compose.foundation.layout.ColumnScope.SituationStoryFooter(s: DioSituation, zone: ZoneId, showLifecycle: Boolean = true) {
     val c = DioFreezeTheme.colors
     DioAreaText.hedgedLine(s)?.let {
         Text(it, style = DioFreezeType.body, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = DioFreezeSpace.hair, end = DioFreezeSpace.hair, top = DioFreezeSpace.hair))
     }
-    if (s.stages.isNotEmpty() && s.grammar != com.riyo.app.domain.engine.dio.world.DioGrammar.SETTLED) {
+    if (showLifecycle && s.stages.isNotEmpty() && s.grammar != com.riyo.app.domain.engine.dio.world.DioGrammar.SETTLED) {
         SituationLifecycle(s.stages, zone, Modifier.padding(top = DioFreezeSpace.tight))
     }
 }

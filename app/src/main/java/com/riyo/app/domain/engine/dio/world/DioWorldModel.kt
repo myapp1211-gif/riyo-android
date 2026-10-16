@@ -246,6 +246,9 @@ object DioWorldModel {
                 FlowKind.EVENT -> openByKey[o.key]
                 FlowKind.DUE -> o.leadId?.let { openByKey["d:$it"] ?: memberIndex[it] }
                 FlowKind.THREAD -> o.thread?.let { h -> memberIndex[h.lead.id] ?: h.thread.ids.firstNotNullOfOrNull { memberIndex[it] } }
+                // One person reaching out: the same conversation as its open situation (else it showed twice, once in
+                // NEEDS_ME with Home's waiting wording and once in HAPPENING). Several people stay one Home object.
+                FlowKind.WAITING -> o.people.singleOrNull()?.let { p -> memberIndex[p.leadId] }
                 else -> null
             }?.takeIf { it.key !in consumed }
             val area = leadOf(o)?.let(byId::get)?.let(::areaOf) ?: Category.OTHER.name

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -187,9 +188,11 @@ fun DigitalWorld(
                         AreaNode(a, node)
                         Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp)) { AreaBadge(a.needsMeCount) }
                     }
+                    // A canvas-tinted backing so a branch passing behind the label never cuts through the word.
                     Text(a.label, style = DioFreezeType.meta, color = if (AreaGlowRule.dim(a)) c.inkFaint else c.ink,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 4.dp).fillMaxWidth())
+                        maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true).clip(DioFreezeShape.pill)
+                            .background(c.canvas.copy(alpha = 0.72f)).padding(horizontal = 6.dp))
                 }
             } }
             if (coverageIncomplete) TreeCoverageOverlay(Modifier.align(Alignment.BottomStart).padding(DioFreezeSpace.tight))

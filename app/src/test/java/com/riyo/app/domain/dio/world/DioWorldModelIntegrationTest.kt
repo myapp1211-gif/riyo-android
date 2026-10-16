@@ -109,6 +109,27 @@ class DioWorldModelIntegrationTest {
             DioWorldModel.gapsIn(listOf((now - 3 * DAY)..(now - 2 * DAY), (now - 2 * HOUR)..(now - HOUR)), from, now))
     }
 
+    @Test fun aPersonWaitingIsNeverAlsoHappening() {
+        // One person writing several times over hours: Home shows a WAITING object for them and Dio has an open
+        // conversation situation. The conversation must not show in HAPPENING while the person is in NEEDS_ME (it did
+        // on the emulator: once with Home's waiting wording, once as "3 new messages"). When Home itself carries two
+        // needs-you objects for the person (an urgent thread AND a waiting object), Dio mirrors Home's count.
+        val all = listOf(
+            dm("Meera", 4 * 60, "are you free today?", setOf(Reason.REACH_OUT_ASK)),
+            dm("Meera", 3 * 60 + 30, "please call me", setOf(Reason.REACH_OUT_ASK)),
+            dm("Meera", 3 * 60, "call me when you can", setOf(Reason.REACH_OUT_ASK)),
+        )
+        val s = DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Meera")), RiyoSettings(), emptyMap(), zone)
+        val needsYou = DioWorldModel.homeNeedsYou(DioWorldModel.homeBands(s, now, zone))
+        assertTrue("fixture has a WAITING object", needsYou.any { it.kind == com.riyo.app.ui.FlowKind.WAITING })
+        val w = DioWorldModel.of(s, now, zone, null, observing)
+        val meera = w.situations.filter { it.title.contains("Meera") }
+        assertTrue(meera.isNotEmpty())
+        assertTrue("never also HAPPENING: $meera", meera.none { it.grammar == com.riyo.app.domain.engine.dio.world.DioGrammar.HAPPENING })
+        // The badge still equals Home's needs-you count.
+        assertEquals(needsYou.size, w.situations.count { it.grammar == com.riyo.app.domain.engine.dio.world.DioGrammar.NEEDS_ME })
+    }
+
     @Test fun coverageGapsDropShortClosedGapsAndKeepOpenOnes() {
         val periods = listOf(
             BlindPeriod(1, now - 5 * HOUR, now - 5 * HOUR + 2 * MIN, "test"),       // short, closed: record only

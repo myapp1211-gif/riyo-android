@@ -55,7 +55,10 @@ fun dioRecordWorldFlow(c: AppContainer, visibility: Flow<VisibilityState?>): Flo
     val periods: Flow<List<BlindPeriod>?> = c.visibility.observePeriods(System.currentTimeMillis() - 31 * DAY)
         .map<List<BlindPeriod>, List<BlindPeriod>?> { it }
         .catch { emit(null) }
-    return combine(dioSourceFlow(c), DioLastLooked.of(c.settings).value, periods, visibility) { s, lastLooked, ps, state ->
+    return combine(dioSourceFlow(c), DioLastLooked.of(c.settings).value, periods, visibility) { s, stored, ps, state ->
+        // What the Digital World home SHOWED in this process (it stores "left" on ON_STOP, i.e. as the user steps in
+        // here), else the stored moment: otherwise "since you last looked" would always be empty from the home.
+        val lastLooked = com.riyo.app.ui.dio.freeze.screens.world.DioWorldAnchor.effective(stored)
         val world = DioWorldModel.of(s, s.now, s.zone, lastLooked, DioObservation(state, ps))
         DioRecordWorld(true, world, lastLooked, s.now, s.zone, s.prefs.retentionDays, s.paused, state, if (ps == null) null else world.coverageGaps)
     }.flowOn(Dispatchers.Default)

@@ -401,7 +401,8 @@ private fun Header(title: String, subtitle: String, nav: Nav, leading: (@Composa
     val c = DioFreezeTheme.colors
     Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CardAction("Back", nav::back, c.energyInk)
+            // The same round 48dp back button as every other freeze screen.
+            com.riyo.app.ui.dio.freeze.DioIconButton(com.riyo.app.ui.design.RiyoGlyphs.Back, "Back", nav::back)
             Spacer(Modifier.weight(1f))
             if (action != null) CardAction(action.first, action.second, c.energyInk)
             PrototypeMarker()

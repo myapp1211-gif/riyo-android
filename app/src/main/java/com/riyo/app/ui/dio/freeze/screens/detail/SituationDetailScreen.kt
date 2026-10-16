@@ -237,7 +237,8 @@ private fun StatusPill(m: SituationDetailScreenModel) {
     val c = DioFreezeTheme.colors
     val tone = c.tone(m.pillTone)
     Row(
-        Modifier.clip(DioFreezeShape.pill).background(c.glassStrong).background(tone.container)
+        // An opaque base first: the scene behind (lit windows) must not show through the state words.
+        Modifier.clip(DioFreezeShape.pill).background(c.canvas.copy(alpha = 0.9f)).background(tone.container)
             .border(1.dp, if (m.unknown) tone.accent.copy(alpha = 0.6f) else c.hairline, DioFreezeShape.pill)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

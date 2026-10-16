@@ -66,12 +66,8 @@ internal fun LazyListScope.recordHeader(nav: Nav, title: String, subtitle: Strin
         val c = DioFreezeTheme.colors
         Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(DioFreezeSpace.touch).clip(DioFreezeShape.pill)
-                    .clickable(role = Role.Button, onClickLabel = DioRecordWords.BACK, onClick = nav::back)
-                    .semantics { contentDescription = DioRecordWords.BACK },
-                contentAlignment = Alignment.Center,
-            ) { Icon(RiyoGlyphs.Back.vector, contentDescription = null, tint = c.ink, modifier = Modifier.size(24.dp)) }
+            // The same round 48dp back button as every other freeze screen.
+            com.riyo.app.ui.dio.freeze.DioIconButton(RiyoGlyphs.Back, DioRecordWords.BACK, nav::back)
             Spacer(Modifier.weight(1f))
             PrototypeMarker()
         }

@@ -158,11 +158,12 @@ private fun LazyListScope.overview(
     val nothingOpen = v.open.isEmpty()
     item(key = "needs") {
         NeedsMeSection(v.needsMe, appLabel, ui.now, ui.zone, open, limit = 3, onViewAll = { setFilter(AreaFilter.SITUATIONS) },
-            footer = { s -> SituationStoryFooter(s, ui.zone) })
+            footer = { s -> SituationStoryFooter(s, ui.zone, showLifecycle = s.id != v.lead?.id) })
     }
     item(key = "happening") {
         HappeningSection(v.happening, appLabel, ui.now, ui.zone, open, limit = 5, onViewAll = { setFilter(AreaFilter.SITUATIONS) },
-            emptyLine = if (nothingOpen) emptyOpen(v.area?.coverage) else null, footer = { s -> SituationStoryFooter(s, ui.zone) })
+            emptyLine = if (nothingOpen) emptyOpen(v.area?.coverage) else null,
+            footer = { s -> SituationStoryFooter(s, ui.zone, showLifecycle = s.id != v.lead?.id) })
     }
     if (v.unknown.isNotEmpty()) {
         item(key = "unknown-h") { DioFreezeSectionHeader(DioGrammarStyle.title(DioGrammar.UNKNOWN), count = v.unknown.size, accent = DioFreezeTheme.colors.tone(DioGrammarStyle.tone(DioGrammar.UNKNOWN)).accent) }

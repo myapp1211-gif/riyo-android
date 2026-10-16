@@ -257,7 +257,8 @@ data class DioAreaView(
     fun count(f: AreaFilter): Int? = when (f) {
         AreaFilter.OVERVIEW -> null
         AreaFilter.SITUATIONS -> open.size
-        AreaFilter.CHANGES -> changes.size
+        // Every change Riyo keeps for this area (since last looked + earlier), so the chip never says 0 over a list.
+        AreaFilter.CHANGES -> changes.size + earlier.size
         AreaFilter.ARCHIVE -> settled.size
         AreaFilter.APPS -> apps.size
     }

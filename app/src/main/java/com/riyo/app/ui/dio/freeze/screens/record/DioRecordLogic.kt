@@ -367,6 +367,8 @@ object DioRecordSearch {
 
     fun emptyLine(query: String, focus: DioSearchFocus?): String = when {
         focus != null && query.isBlank() -> "Nothing in your digital world matches \"${focus.label}\" right now."
+        // A query inside a focus searched only that focus: say so (never "nothing in your digital world").
+        focus != null -> "Nothing under \"${focus.label}\" matches \"${query.trim()}\". Clear it to search everything."
         else -> "Nothing in your digital world matches \"${query.trim()}\". Search looks at situation names, their status and the apps they came from, not message text."
     }
 }

@@ -82,6 +82,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         ingestHold.reset()
+        LiveDeliveries.connected()
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
@@ -188,6 +189,13 @@ class RiyoNotificationListener : NotificationListenerService() {
             if ((notification.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0) OwnRemovals.repostedAt(notification.key, notification.postTime)
             else OwnRemovals.summaryRepostedAt(notification.key, notification.postTime)
         }
+        // MC-5 rehearsal D3: after an upgrade Android can hold two bindings to this listener and deliver every post twice. The
+        // same post (same key and post time) delivered again within moments is handled once; one content-free line per
+        // connection records that it happened.
+        if (!LiveDeliveries.first(notification.key, notification.postTime, System.currentTimeMillis())) {
+            if (LiveDeliveries.reportOnce()) PilotLog.event("post_delivered_twice")
+            return
+        }
         scope.launch {
             // A callback is evidence of life too (at most once a minute).
             if (System.currentTimeMillis() - (lastAliveAt ?: 0L) > EVIDENCE_EVERY_MS) runCatching { evidence() }
@@ -288,7 +296,11 @@ class RiyoNotificationListener : NotificationListenerService() {
             callStyle = note?.extras?.containsKey("android.callType") == true,
             fullScreenIntent = note?.fullScreenIntent != null) ?: return false
         PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
-        if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) return false
+        if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) {
+            // MC-5 rehearsal D2: every KEEP says which signed A14 clause kept it, as a fixed code ("2.2a_code"); never content.
+            PilotLog.event("relay_keep", decision.clause.ifBlank { "unspecified" })
+            return false
+        }
         // You already tapped, swiped or cleared it (it can happen before Riyo got here): never deliver it again.
         if (repo.leftShade(sbn.key)) { PilotLog.event("relay_skipped", "left_shade"); return false }
         // MC-1 health gate: an original is taken away only while Riyo can vouch for it. Otherwise it stays on the phone.
@@ -298,13 +310,16 @@ class RiyoNotificationListener : NotificationListenerService() {
         // Post first: the copy is built with this item; the mark is made only once the copy is confirmed to carry it.
         var marked = emptyList<Long>()
         val alreadyRelayed = decision.kind == com.riyo.app.domain.engine.RelayKind.ALREADY_RELAYED
+        var keptWhy: String? = null
         val posted = runCatching {
-            poster.deliver(n, decision.kind) {
+            poster.deliver(n, decision.kind, kept = { keptWhy = it }) {
                 marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
                 marked.isNotEmpty() || alreadyRelayed
             }
         }.getOrDefault(false)
         PilotLog.event(if (posted) "relay_posted" else "relay_kept", decision.kind.name)          // outcome only, never content
+        // MC-5 rehearsal D1: which step kept the original (a fixed word from the poster: not_presentable, not_confirmed, ...).
+        if (!posted) keptWhy?.let { PilotLog.event("relay_kept_why", it) }
         if (!posted) { if (marked.isNotEmpty()) repo.unmarkRelayed(marked); return false }
         seenNudge.trySend(Unit)                                         // a copy now waits: the seen-check may speed up
         takeAway(listOf(sbn.key))

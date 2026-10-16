@@ -25,7 +25,8 @@ import com.riyo.app.domain.model.ShadeReaction
 
 enum class RelayKind { KEEP_ON_PHONE, ALERT, BUNDLE, ALREADY_RELAYED }
 
-data class RelayDecision(val kind: RelayKind, val reason: String)
+/** [clause]: for KEEP_ON_PHONE, the A14 clause as a fixed code ("2.2a_code", "2.8_bill"…); never content. Empty otherwise. */
+data class RelayDecision(val kind: RelayKind, val reason: String, val clause: String = "")
 
 /** One of the original's action buttons, read from Android in memory only (never stored): its title, semantic action, reply. */
 data class RelayAction(val title: String, val semanticAction: Int = 0, val remoteInput: Boolean = false)
@@ -147,9 +148,13 @@ object RelayPolicy {
         @Volatile var billsMove: Boolean = false
     }
 
-    /** A14 §2.8: a bill or other obligation (due, card due, EMI, autopay, renewal), by the existing detectors. */
-    fun isBill(n: RiyoNotification): Boolean =
-        n.event?.type?.isDue == true || Reason.BILL_DUE in n.reasonCodes || Obligations.key(n) != null
+    /**
+     * A14 §2.8: a bill or other obligation (due, card due, EMI, autopay, renewal), by the existing detectors. A failed payment
+     * is not one: it is a §2.4(iii) alert, and "due" in "failed due to insufficient balance" is a cause, not a due date (MC-5
+     * rehearsal D2: an HDFC card's failed payment was held on the phone as a bill).
+     */
+    fun isBill(n: RiyoNotification): Boolean = n.event?.type != EventType.PAYMENT_FAILED &&
+        (n.event?.type?.isDue == true || Reason.BILL_DUE in n.reasonCodes || Obligations.key(n) != null)
 
     /**
      * Bank and payment apps, from the classifier's own finance list (NotificationClassifier.PACKAGE_MAP; banks and UPI/payment
@@ -234,36 +239,36 @@ object RelayPolicy {
 
     fun decide(n: RiyoNotification, c: RelayContext): RelayDecision {
         // A14 rev 4 §2.1: after the switch-on every collected app moves; before it, nothing.
-        if (!c.covers(n.packageName)) return keep(if (c.pullMode) "left alone (Pull mode exception)" else "relay is not switched on")
+        if (!c.covers(n.packageName)) return keep(if (c.pullMode) "left alone (Pull mode exception)" else "relay is not switched on", if (c.pullMode) "pull_exception" else "2.9_not_switched_on")
         // A14 §2.2(e): emergency and operating-system notifications.
-        if (n.packageName in KEEP_PACKAGES) return keep("an emergency or system notification")
-        if (n.isDemo) return keep("a sample")
+        if (n.packageName in KEEP_PACKAGES) return keep("an emergency or system notification", "2.2e_protected_source")
+        if (n.isDemo) return keep("a sample", "sample")
         // A14 §2.2(d): what is not Riyo's to move. A call ringing or in progress, an alarm or timer, a full-screen intent.
         val missed = isMissedCall(n, c.androidCategory)
-        if ((c.androidCategory == "call" || c.callStyle) && !missed) return keep("a call")
-        if (c.androidCategory == "alarm") return keep("an alarm")
-        if (c.fullScreenIntent) return keep("a full-screen notification")
-        if (c.androidCategory == "navigation" || c.androidCategory == "progress" || c.androidCategory == "transport") return keep("in progress (media, navigation or a download)")
-        if (c.media || c.progress) return keep("in progress (media, navigation or a download)")
-        if (c.ongoing) return keep("ongoing (a call, timer or something in progress)")
-        if (c.nonClearable) return keep("Android doesn't let it be cleared")
-        if (c.foregroundService) return keep("in progress (media, navigation or a download)")
-        if (missed && !c.missedCalls) return keep("a missed call (you keep calls on the phone)")
+        if ((c.androidCategory == "call" || c.callStyle) && !missed) return keep("a call", "2.2d_call")
+        if (c.androidCategory == "alarm") return keep("an alarm", "2.2d_alarm")
+        if (c.fullScreenIntent) return keep("a full-screen notification", "2.2d_full_screen")
+        if (c.androidCategory == "navigation" || c.androidCategory == "progress" || c.androidCategory == "transport") return keep("in progress (media, navigation or a download)", "2.2d_in_progress")
+        if (c.media || c.progress) return keep("in progress (media, navigation or a download)", "2.2d_in_progress")
+        if (c.ongoing) return keep("ongoing (a call, timer or something in progress)", "2.2d_ongoing")
+        if (c.nonClearable) return keep("Android doesn't let it be cleared", "2.2d_non_clearable")
+        if (c.foregroundService) return keep("in progress (media, navigation or a download)", "2.2d_foreground_service")
+        if (missed && !c.missedCalls) return keep("a missed call (you keep calls on the phone)", "missed_calls_off")
         // A14 §2.2(a): codes always stay, missed-call shaped or not.
-        if (isCode(n)) return keep("a code")
+        if (isCode(n)) return keep("a code", "2.2a_code")
         // A14 §2.2(b) (OWNER-A14-APPHIDDEN-1015): content ANDROID hid (or Riyo can't tell) stays; an app's own hiding may move.
-        if (c.contentHidden) return keep("Android hid its content")
+        if (c.contentHidden) return keep("Android hid its content", "2.2b_hidden")
         // A14 §2.2(c): buttons a copy can't keep.
-        if (consequentialActions(n, c.actions, c.androidCategory)) return keep("has a safety button Riyo can't keep")
+        if (consequentialActions(n, c.actions, c.androidCategory)) return keep("has a safety button Riyo can't keep", "2.2c_action")
         // A14 §2.8: bills wait for the OD-1 expiry fix.
-        if (!Flags.billsMove && isBill(n)) return keep("a bill (waits for OD-1)")
-        if (c.sharesWithProtected) return keep("shares its notification with something that stays")
+        if (!Flags.billsMove && isBill(n)) return keep("a bill (waits for OD-1)", "2.8_bill")
+        if (c.sharesWithProtected) return keep("shares its notification with something that stays", "2.2f_shared")
         // Never remove what Riyo can't present.
-        if (!c.canNotify) return keep("Riyo can't notify you right now")
+        if (!c.canNotify) return keep("Riyo can't notify you right now", "2.7_cannot_notify")
         // The same instance is never presented twice.
         if (c.alreadyRelayed || n.reaction == ShadeReaction.RELAYED_BY_RIYO) return RelayDecision(RelayKind.ALREADY_RELAYED, "already presented by Riyo")
         // A14 §2.3: only notifications posted or re-posted after relay switched on.
-        if (c.postedBeforeRelayOn) return keep("on the shade before relay switched on")
+        if (c.postedBeforeRelayOn) return keep("on the shade before relay switched on", "2.3_before_switch_on")
         // Signed A14 §2.4(iii) (R1, R2 confirmed): fraud, failed payments and bank-flagged card spends from a bank or payment
         // app or a recognised bank sender ID alert, each one, with no burst suppression, never held by Sleep, the hourly limit
         // or any other Riyo quiet mode, Now or not.
@@ -309,7 +314,8 @@ object RelayPolicy {
         Reason.URGENT_WORDING in n.reasonCodes && n.level == PriorityLevel.CRITICAL &&
             PriorityLevel.fromScore(n.score - RuleBasedPriorityEngine.URGENT_POINTS) != PriorityLevel.CRITICAL
 
-    private fun keep(why: String) = RelayDecision(RelayKind.KEEP_ON_PHONE, why)
+    /** [clause]: the signed A14 clause that keeps it, as a fixed content-free code the listener logs (MC-5 rehearsal D2). */
+    private fun keep(why: String, clause: String) = RelayDecision(RelayKind.KEEP_ON_PHONE, why, clause)
 }
 
 /**

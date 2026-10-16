@@ -17,8 +17,9 @@ object FinancialParser {
     private val opts = setOf(RegexOption.IGNORE_CASE)
 
     private val UPI_REQUEST = Regex("""\b(has requested|requested (money|payment|₹|rs|inr)|requesting (₹|rs|inr)|collect request|payment request|money request|request(ed)? for (₹|rs|inr))""", opts)
-    // Includes Hinglish: "payment fail ho gaya".
-    private val FAILED = Regex("""\b(transaction|payment|txn|transfer|upi)\b[^.]{0,40}\b(failed|declined|unsuccessful|reversed|fail ho (gaya|gayi|gya|gyi)|fail hua|fail hui)\b|\b(failed|declined)\b[^.]{0,30}\b(transaction|payment|txn)\b""", opts)
+    // Includes Hinglish: "payment fail ho gaya". Within one sentence (a dot before a digit, "Rs.1,999.00", stays inside it), up
+    // to 60 characters apart: "Payment of Rs 1,999 on your HDFC card at NETFLIX failed" (MC-5 rehearsal D2).
+    private val FAILED = Regex("""\b(transaction|payment|txn|transfer|upi)\b(?:[^.]|\.(?=\d)){0,60}\b(failed|declined|unsuccessful|reversed|fail ho (gaya|gayi|gya|gyi)|fail hua|fail hui)\b|\b(failed|declined)\b[^.]{0,30}\b(transaction|payment|txn)\b""", opts)
     private val AUTOPAY = Regex("""\b(auto[- ]?debit|autopay|auto[- ]?pay|e-?mandate|mandate|standing instruction|si for|will be debited|scheduled (debit|payment))\b""", opts)
     private val EMI = Regex("""\bemi\b""", opts)
     private val CARD = Regex("""\b(credit card|card ending|card no|cc bill|card xx|total amount due|minimum amount due|min(imum)? due)\b""", opts)

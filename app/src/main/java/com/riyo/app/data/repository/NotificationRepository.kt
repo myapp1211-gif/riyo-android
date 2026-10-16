@@ -210,6 +210,11 @@ class NotificationRepository(
             return IngestResult(it.id, PriorityLevel.fromName(it.priorityLevel))
         }
 
+        // MC-5 rehearsal D4 (diagnostic only, behaviour unchanged): Android's post time is new for every post and update, so
+        // the same key AND post time read with different words is one post read two ways (suspected: Android 15 hiding
+        // sensitive text on one read and not the other). Content-free: where it was read, nothing else.
+        if (runCatching { dao.latestByKey(raw.key)?.let { it.postedAt == raw.postedAt && it.contentHash != hash } }.getOrNull() == true)
+            com.riyo.app.service.PilotLog.event("ingest_same_post_new_text", if (live) "live" else "catch_up")
         val recent = dao.countByPackageSince(raw.packageName, raw.postedAt - HOUR)
         val context = contextFor(raw, rules, recent, prefs.userName)
         val processed = processor.process(raw, context)
@@ -652,6 +657,9 @@ class NotificationRepository(
         if (ids.isNotEmpty()) { dao.markShadeReaction(key, ShadeReaction.RELAYED_BY_RIYO.ordinal, now); dao.setRelayState(ids, if (alert) RELAY_ALERT else RELAY_POSTED) }
         return ids
     }
+
+    /** The stored relay state of row [id] (RELAY_NONE, RELAY_POSTED, RELAY_ALERT, RELAY_REMOVED), or null when the row is gone. */
+    suspend fun relayStateOf(id: Long): Int? = dao.getById(id)?.relayState
 
     /** The relay was not confirmed: the original stays in the shade, as it was. */
     suspend fun unmarkRelayed(ids: List<Long>) { ids.forEach { dao.restoreToShade(it) }; if (ids.isNotEmpty()) dao.setRelayState(ids, RELAY_NONE) }

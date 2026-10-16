@@ -114,16 +114,26 @@ class RelayPoster(
      *
      * Death after the post and before [commit]: a copy carries an unmarked item while the original still shows. That is a
      * duplicate, never a loss; the next catch-up relays the original again ([RiyoNotificationListener]).
+     *
+     * [kept] hears why a delivery returned false, as a fixed content-free word (MC-5 rehearsal D1: "relay_kept" said nothing).
+     * MC-5 rehearsal D3: a second ALERT delivery of an item already committed as an alert and carried by a showing alert copy
+     * (the same post delivered by two listener bindings, decided before the first committed) posts nothing again: no second
+     * alert, no second ping. (A duplicate BUNDLE only refreshes the silent summary and fails its commit.)
      */
-    suspend fun deliver(n: RiyoNotification, kind: RelayKind, commit: suspend () -> Boolean = { true }): Boolean = lock.withLock {
+    suspend fun deliver(n: RiyoNotification, kind: RelayKind, kept: (String) -> Unit = {}, commit: suspend () -> Boolean = { true }): Boolean = lock.withLock {
         if (kind == RelayKind.KEEP_ON_PHONE) return false
-        if (kind == RelayKind.ALREADY_RELAYED) return runCatching { alreadyRelayedLocked(n, commit) }.getOrDefault(false)
-        if (!canNotify()) return false
+        if (kind == RelayKind.ALREADY_RELAYED) return runCatching { alreadyRelayedLocked(n, commit) }.getOrDefault(false).also { if (!it) kept("already_relayed_not_confirmed") }
+        if (!canNotify()) { kept("cannot_notify"); return false }
         val pull = runCatching { repository.pullMode() }.getOrDefault(false)
         // Pull mode presents everything but ALERTs on the dashboard: never take an original away if it can't show.
-        if (pull && kind != RelayKind.ALERT && !dashboardChannelOn()) return false
+        if (pull && kind != RelayKind.ALERT && !dashboardChannelOn()) { kept("summary_channel_off"); return false }
         val pending = runCatching { repository.relayPending(n) }.getOrDefault(emptyList())
-        if (pending.none { it.id == n.id }) return false                     // nothing to present: the original stays
+        if (pending.none { it.id == n.id }) { kept("not_presentable"); return false }   // nothing to present: the original stays
+        if (kind == RelayKind.ALERT && runCatching { repository.relayStateOf(n.id) == NotificationRepository.RELAY_ALERT &&
+                n.id in presentedIds(nm?.activeNotifications?.filter { it.tag?.startsWith(ALERT_PREFIX) == true }.orEmpty(), context.packageName) }.getOrDefault(false)) {
+            kept("already_presented"); return false
+        }
+        var why = "not_confirmed"
         val ok = runCatching {
             if (kind == RelayKind.ALERT) {
                 val source = RelayBundle.source(n)
@@ -136,9 +146,9 @@ class RelayPoster(
                 synchronized(alertTimes) { alertTimes.addLast(now) }
             }
             refreshLocked(n.packageName, justAlerted = if (kind == RelayKind.ALERT) RelayBundle.source(n) else null, pending = pending)
-            confirmedCarrying(setOf(n.id)) && commit()
-        }.getOrDefault(false)
-        if (!ok) runCatching { refreshLocked(n.packageName) }                // [n] is not marked: no copy keeps it
+            confirmedCarrying(setOf(n.id)) && (commit() || run { why = "commit_failed"; false })
+        }.onFailure { why = "error_" + it.javaClass.simpleName.ifBlank { "Unknown" } }.getOrDefault(false)
+        if (!ok) { kept(why); runCatching { refreshLocked(n.packageName) } }  // [n] is not marked: no copy keeps it
         ok
     }
 

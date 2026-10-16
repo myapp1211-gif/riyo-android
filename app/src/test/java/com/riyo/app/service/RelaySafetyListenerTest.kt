@@ -911,4 +911,110 @@ class RelaySafetyListenerTest {
         assertEquals(1, lines.size)
         assertTrue("one of flag|strings|none, nothing else: ${lines[0].detail}", lines[0].detail in setOf("flag", "strings", "none"))
     }
+
+    // ------------------------------------------------------------------ MC-5 rehearsal defects (FABLE-REHEARSAL-0416)
+
+    private fun bankSbn(p: String, title: String, text: String): StatusBarNotification {
+        val b = NotificationCompat.Builder(app, "posts").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        @Suppress("DEPRECATION")
+        return StatusBarNotification(p, p, nextId++, null, Process.myUid(), 0, 0, b.build(), Process.myUserHandle(), System.currentTimeMillis() - 30_000L)
+    }
+
+    private fun assertAlertCopyThenTidied(s: StatusBarNotification, what: String, pilotBefore: Int, logsBefore: Int) {
+        val r = row(s.key)
+        val why = diagnosis(r, pilotBefore, logsBefore)
+        val copy = nm.activeNotifications.firstOrNull { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
+        assertTrue("$what: an ALERT copy carries it; $why", copy?.tag?.startsWith(RelayPoster.ALERT_PREFIX) == true)
+        assertEquals("$what: on Riyo's alert channel", RelayPoster.CHANNEL_ALERT, copy!!.notification.channelId)
+        assertEquals("$what: marked as an alert relay; $why", NotificationRepository.RELAY_ALERT, relayState(r.id))
+        assertEquals("$what: committed; $why", ShadeReaction.RELAYED_BY_RIYO, r.reaction)
+        assertFalse("$what: the original is tidied after the copy is confirmed (MC-1); $why", s.key in shadeKeys())
+    }
+
+    /** D1: a payment app's failed payment ("… will be refunded") after the switch-on: an ALERT copy carries it, then the original goes. */
+    @Test fun d1_paymentAppFailedPayment_alertCopyPosted_thenOriginalTidied() {
+        AppLoudness.record("net.one97.paytm", true)                             // the app pinged (emulator: importance DEFAULT)
+        try {
+            val s = inShade(bankSbn("net.one97.paytm", "Payment failed",
+                "Your payment of Rs 499 to Airtel Prepaid failed. Any amount debited will be refunded in 3-5 days."))
+            val pilotBefore = PilotLog.read().size; val logsBefore = org.robolectric.shadows.ShadowLog.getLogs().size
+            handle(s)
+            assertAlertCopyThenTidied(s, "Paytm failed payment", pilotBefore, logsBefore)
+        } finally { AppLoudness.clear() }
+    }
+
+    /** D2: a card's failed payment from the bank's own app alerts (§2.4(iii)); it is not held as a bill (§2.8). */
+    @Test fun d2_bankAppCardFailedPayment_alertCopyPosted_notKeptAsABill() {
+        val s = inShade(bankSbn("com.snapwork.hdfc", "HDFC Bank", "Payment of Rs 1,999 on your HDFC card at NETFLIX failed due to insufficient balance."))
+        val pilotBefore = PilotLog.read().size; val logsBefore = org.robolectric.shadows.ShadowLog.getLogs().size
+        handle(s)
+        assertAlertCopyThenTidied(s, "HDFC card failed payment", pilotBefore, logsBefore)
+    }
+
+    /** D2: every KEEP decision logs one content-free reason line (the A14 clause code), right after the decision. */
+    @Test fun d2_everyKeep_logsAContentFreeClause() {
+        val cases = listOf(
+            bankSbn("com.sbi.lotusintouch", "SBI", "739104 is your OTP for login. Valid for 5 mins. Do not share.") to "2.2a_code",
+            bankSbn("net.one97.paytm", "Water bill", "Your water bill of Rs 640 is due on 20-Oct. Pay via UPI to avoid a late fee.") to "2.8_bill",
+            sbn("Emergency alert", "Severe weather warning for your area", p = "com.google.android.cellbroadcastreceiver", category = null) to "2.2e_protected_source",
+        )
+        cases.forEach { (s, clause) ->
+            inShade(s)
+            val before = PilotLog.read().size
+            handle(s)
+            val lines = PilotLog.read().drop(before).filter { it.kind.startsWith("relay") }.map { "${it.kind}:${it.detail}" }
+            assertEquals("${s.packageName}: $lines", listOf("relay:KEEP_ON_PHONE", "relay_keep:$clause"), lines)
+            assertKeptOnThePhone(s, clause)
+        }
+    }
+
+    /**
+     * D3: a second delivery of the same post (two listener bindings after install -r) decided before the first committed must
+     * not post a second alert: the hourly alert count stays 1 and the copy carries the item once.
+     */
+    @Test fun d3_aStaleSecondAlertDelivery_postsNoSecondAlert() {
+        val s = inShade(bankSbn("com.phonepe.app", "PhonePe", "Your payment of Rs 999 to Amazon failed."))
+        handle(s)
+        val r = row(s.key)
+        assertEquals("first delivery: one alert", 1, c.relay.limits(r).first)
+        // The second binding's decision was ALERT too (made before the first marked the row): it reaches the poster again.
+        val again = runBlocking { c.relay.deliver(r, com.riyo.app.domain.engine.RelayKind.ALERT) { c.repository.markRelayed(s.key, alert = true).isNotEmpty() } }
+        assertFalse("the duplicate is not a new delivery", again)
+        assertEquals("no second alert (no second ping, hourly budget used once)", 1, c.relay.limits(r).first)
+        assertEquals("still one copy carrying it", 1, copiesCarrying(r.id))
+        assertEquals(NotificationRepository.RELAY_ALERT, relayState(r.id))
+    }
+
+    /** D3: Android delivering the same post twice (two bindings) is handled once: one decision, one copy, no doubled lines. */
+    @Test fun d3_theSamePostDeliveredTwice_isHandledOnce() {
+        ensureSettings("before d3")
+        val s = inShade(sbn("Asha", "Are we still on for dinner tonight?"))
+        val before = PilotLog.read().size
+        listener.onNotificationPosted(s)
+        listener.onNotificationPosted(s)                                         // the second binding's delivery of the same post
+        runBlocking { withTimeout(10_000) { while (PilotLog.read().drop(before).none { it.kind == "relay_posted" }) kotlinx.coroutines.delay(25) } }
+        runBlocking { kotlinx.coroutines.delay(1_500) }
+        val decisions = PilotLog.read().drop(before).filter { it.kind == "relay" }
+        assertEquals("one decision: ${PilotLog.read().drop(before).map { it.kind + ":" + it.detail }}", 1, decisions.size)
+        assertEquals(1, copiesCarrying(row(s.key).id))
+    }
+
+    /**
+     * D4 (diagnostic; root cause not established): the same post (same key and Android post time) read with different words
+     * logs one content-free line, so the next rehearsal shows whether the duplicate History row is one post read two ways.
+     */
+    @Test fun d4_samePostReadWithDifferentText_logsAContentFreeLine() {
+        val t = System.currentTimeMillis() - 30_000L
+        val first = sbn("Sensitive notification content hidden", "Sensitive notification content hidden", id = 4343, category = null, postTime = t)
+        handle(first)
+        val before = PilotLog.read().size
+        val again = sbn("Electricity bill", "Your electricity bill of Rs 2,340 is due on 20-Oct.", id = 4343, category = null, postTime = t)
+        runBlocking { listener.handleForTests(again, live = false) }
+        val lines = PilotLog.read().drop(before).filter { it.kind == "ingest_same_post_new_text" }.map { it.detail }
+        assertEquals(listOf("catch_up"), lines)
+        val unrelated = PilotLog.read().size
+        handle(sbn("Asha", "Are we still on for dinner tonight?"))
+        assertTrue("an ordinary new post logs nothing", PilotLog.read().drop(unrelated).none { it.kind == "ingest_same_post_new_text" })
+    }
 }

@@ -53,6 +53,13 @@ data class RiyoSettings(
     val lastSeenAt: Long = 0L,
     /** DIO PROTOTYPE (freeze): when the user last left the Dio landing ("changes since you last looked"). 0 = never. */
     val dioLastLookedAt: Long = 0L,
+    /**
+     * D-8 (OWNER-D8-1017): the instant Riyo FIRST confirmed the notification listener connected on this install ("watching
+     * since at least this moment"). 0 = not recorded = UNKNOWN. Write-once; for installs that predate this version it is the
+     * first connect after the update, never inferred from install time, stored notifications or gap records. Used ONLY to
+     * mark where Riyo's observable timeline begins; never for analytics, history or learning.
+     */
+    val observingSince: Long = 0L,
     /** Phase 4: "Riyo noticed" suggestions the user said "Not now" to (by key). */
     val noticedDeclined: Set<String> = emptySet(),
     /** "Same bill?" answers: hashed pair key → true (one bill) / false (two). Sealed; expire after 180 days untouched. */
@@ -238,6 +245,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lastSeenAt = longPreferencesKey("home_last_seen_at")
         /** DIO PROTOTYPE (freeze, OWNER-DIO-DESIGN-FREEZE-1015): operational, content-free; disclosed in DataInventory. */
         val dioLastLookedAt = longPreferencesKey("dio_last_looked_at")
+        /** D-8: operational, content-free; disclosed in DataInventory; removed by Erase everything. */
+        val observingSince = longPreferencesKey("observing_since")
         val noticedDeclined = stringSetPreferencesKey("noticed_declined")
         val riyoOnlyApps = stringSetPreferencesKey("riyo_only_apps")
         /** A14 §2.9: when the one-time relay notice was acknowledged (the switch-on moment). Absent = not yet. */
@@ -295,6 +304,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             themeMode = p[Keys.themeMode] ?: "SYSTEM",
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             dioLastLookedAt = p[Keys.dioLastLookedAt] ?: 0L,
+            observingSince = p[Keys.observingSince] ?: 0L,
             noticedDeclined = values(sealedSet(p[Keys.eDeclined])),
             billLinks = values(sealedSet(p[Keys.eBillLinks])).filter { '=' in it }
                 .associate { it.substringBeforeLast('=') to (it.substringAfterLast('=') == "1") },
@@ -457,6 +467,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setLastSeen(at: Long) = write { it[Keys.lastSeenAt] = at }
     /** DIO PROTOTYPE (freeze): the user left the Dio landing at [at]. */
     suspend fun setDioLastLooked(at: Long) = write { it[Keys.dioLastLookedAt] = at }
+
+    /** D-8: records [at] as the start of Riyo's observable timeline ONLY if none is recorded yet. A stored value is never overwritten. */
+    suspend fun recordObservingSince(at: Long) = write { if ((it[Keys.observingSince] ?: 0L) <= 0L && at > 0L) it[Keys.observingSince] = at }
     suspend fun setRelayMissedCalls(on: Boolean) = write { it[Keys.relayMissedCalls] = on }
     suspend fun setPullMode(on: Boolean) = write { it[Keys.pullMode] = on }
     /** Pull mode: [excluded] = this app is left alone. */

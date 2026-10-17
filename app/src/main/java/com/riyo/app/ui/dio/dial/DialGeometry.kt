@@ -4,6 +4,7 @@ import com.riyo.app.domain.engine.dio.dial.DialArc
 import com.riyo.app.domain.engine.dio.dial.DialBand
 import com.riyo.app.domain.engine.dio.dial.DialSpec
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -104,16 +105,105 @@ object DialGeometry {
         return out
     }
 
-    /** Smallest distance (units) from the point to the arc's drawn span, or [Float.MAX_VALUE] when degenerate. */
-    fun distanceToArc(arc: DialArc, laneCount: Int, x: Float, y: Float): Float {
-        val r = laneRadius(arc.band, arc.lane, laneCount)
+    /** Degrees to hours. */
+    fun degToHours(deg: Float): Float = deg / 360f * 24f
+
+    /** Fog windows narrower than this are drawn this wide (centred on the real window) so any gap is findable. */
+    const val MIN_FOG_DEG = 3f
+    /** Arcs shorter than this are drawn this long, so a situation first seen minutes ago still reads as a pill. */
+    const val MIN_ARC_DEG = 2.5f
+    /** Dots on one arc closer than this merge into one. */
+    const val CLUSTER_DEG = 3f
+
+    /**
+     * The span a fog window is DRAWN with: the real window when it is at least [minDeg] wide, otherwise [minDeg] centred on it
+     * (shifted to stay inside the day). Wider windows are never altered, so the hatch stays honest.
+     */
+    fun fogSpan(from: Float, to: Float, minDeg: Float = MIN_FOG_DEG): Pair<Float, Float> {
+        val minH = degToHours(minDeg)
+        if (to - from >= minH) return from to to
+        val c = (from + to) / 2f
+        var lo = c - minH / 2f
+        var hi = c + minH / 2f
+        if (lo < 0f) { hi -= lo; lo = 0f }
+        if (hi > 24f) { lo -= hi - 24f; hi = 24f }
+        return lo to hi
+    }
+
+    /** Where the rim notch of a fog window sits: the centre of the real window. */
+    fun fogCentre(from: Float, to: Float): Float = (from + to) / 2f
+
+    /** An arc is open when it is not settled and still ends at "now". */
+    fun isOpen(arc: DialArc, nowHour: Float): Boolean = arc.band != DialBand.SETTLED && abs(arc.toHour - nowHour) < 0.02f
+
+    /**
+     * The span an arc is DRAWN with: the real span, or at least [minDeg] long. An open arc is extended backwards so it still
+     * ends exactly at now; a settled one is centred on its real span. Kept inside 0..24.
+     */
+    fun arcSpan(from: Float, to: Float, open: Boolean, minDeg: Float = MIN_ARC_DEG): Pair<Float, Float> {
+        val a = minOf(from, to)
+        val b = maxOf(from, to)
+        val minH = degToHours(minDeg)
+        if (b - a >= minH) return a to b
+        var lo: Float
+        var hi: Float
+        if (open) { hi = b; lo = b - minH } else { val c = (a + b) / 2f; lo = c - minH / 2f; hi = c + minH / 2f }
+        if (lo < 0f) { hi -= lo; lo = 0f }
+        if (hi > 24f) { lo -= hi - 24f; hi = 24f }
+        return lo to hi
+    }
+
+    /** A drawn dot standing for [count] moments at [hour] (their mean). */
+    data class DotCluster(val hour: Float, val count: Int)
+
+    /**
+     * Merges dots closer than [gapDeg] into one, deterministically (sorted, greedy from each cluster's first member, mean hour).
+     * Clusters of one are single dots.
+     */
+    fun clusterDots(hours: List<Float>, gapDeg: Float = CLUSTER_DEG): List<DotCluster> {
+        if (hours.isEmpty()) return emptyList()
+        val gap = degToHours(gapDeg)
+        val out = ArrayList<DotCluster>()
+        var start = 0f
+        var sum = 0f
+        var n = 0
+        for (h in hours.sorted()) {
+            if (n > 0 && h - start >= gap) { out += DotCluster(sum / n, n); n = 0; sum = 0f }
+            if (n == 0) start = h
+            sum += h; n++
+        }
+        out += DotCluster(sum / n, n)
+        return out
+    }
+
+    private fun spanDistance(from: Float, to: Float, r: Float, x: Float, y: Float): Float {
         val h = hourOf(x, y)
-        val pr = radiusOf(x, y)
-        val from = minOf(arc.fromHour, arc.toHour)
-        val to = maxOf(arc.fromHour, arc.toHour)
-        if (h in from..to) return kotlin.math.abs(pr - r)
-        val a = pointAt(from, r); val b = pointAt(to, r)
+        if (h in from..to) return abs(radiusOf(x, y) - r)
+        val a = pointAt(from, r)
+        val b = pointAt(to, r)
         return min(hypot(x - a.x, y - a.y), hypot(x - b.x, y - b.y))
+    }
+
+    private fun pointDistance(hour: Float, r: Float, x: Float, y: Float): Float {
+        val p = pointAt(hour, r)
+        return hypot(x - p.x, y - p.y)
+    }
+
+    /**
+     * Smallest distance (units) from the point to anything of the arc that belongs to it: its drawn span (with the minimum
+     * length), the dashed run from now to its due time, the due dot and its ahead dots.
+     */
+    fun distanceToArc(arc: DialArc, laneCount: Int, nowHour: Float, x: Float, y: Float): Float {
+        val r = laneRadius(arc.band, arc.lane, laneCount)
+        val (from, to) = arcSpan(arc.fromHour, arc.toHour, isOpen(arc, nowHour))
+        var d = spanDistance(from, to, r, x, y)
+        val due = arc.dueHour
+        if (due != null && due > nowHour) {
+            d = min(d, spanDistance(nowHour, due, r, x, y))
+            d = min(d, pointDistance(due, r, x, y))
+        }
+        for (m in arc.aheadMoments) d = min(d, pointDistance(m.hour, r, x, y))
+        return d
     }
 
     /**
@@ -127,7 +217,7 @@ object DialGeometry {
         var best: String? = null
         var bestD = Float.MAX_VALUE
         for (arc in spec.arcs) {
-            val d = distanceToArc(arc, counts[arc.band.ordinal], x, y)
+            val d = distanceToArc(arc, counts[arc.band.ordinal], spec.nowHour, x, y)
             if (d <= toleranceUnits && d < bestD) { bestD = d; best = arc.id }
         }
         return best

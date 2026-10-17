@@ -111,4 +111,91 @@ class DialGeometryTest {
             assertEquals(a.id, DialGeometry.hitTest(spec, p.x, p.y, 24f))
         }
     }
+
+    // ---- B1 fog minimum, B3 arc minimum
+
+    @Test fun shortFogWindowIsDrawnAtLeastThreeDegreesCentredOnTheRealWindow() {
+        val (lo, hi) = DialGeometry.fogSpan(5.0f, 5.09f)      // 5.4 minutes
+        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertEquals((5.0f + 5.09f) / 2f, (lo + hi) / 2f, 0.001f)
+        assertEquals((5.0f + 5.09f) / 2f, DialGeometry.fogCentre(5.0f, 5.09f), 0.001f)
+    }
+
+    @Test fun wideFogWindowIsNeverAltered() {
+        assertEquals(8.48f to 21.0f, DialGeometry.fogSpan(8.48f, 21.0f))
+        assertEquals(5.217f to 6.917f, DialGeometry.fogSpan(5.217f, 6.917f))
+    }
+
+    @Test fun fogAtTheEdgesStaysInsideTheDay() {
+        val a = DialGeometry.fogSpan(0f, 0.01f)
+        assertEquals(0f, a.first, 0f); assertEquals(3f, DialGeometry.sweepDeg(a.first, a.second), 0.01f)
+        val b = DialGeometry.fogSpan(23.99f, 24f)
+        assertEquals(24f, b.second, 0f); assertEquals(3f, DialGeometry.sweepDeg(b.first, b.second), 0.01f)
+    }
+
+    @Test fun tinyOpenArcIsExtendedBackwardsAndStillEndsAtNow() {
+        val (lo, hi) = DialGeometry.arcSpan(15.40f, 15.417f, open = true)
+        assertEquals(15.417f, hi, 0f)
+        assertEquals(2.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+    }
+
+    @Test fun tinySettledArcIsCentredAndLongArcsAreUntouched() {
+        val (lo, hi) = DialGeometry.arcSpan(10.0f, 10.06f, open = false)
+        assertEquals(2.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertEquals(10.03f, (lo + hi) / 2f, 0.001f)
+        assertEquals(9.0f to 14.0f, DialGeometry.arcSpan(9.0f, 14.0f, open = true))
+        val z = DialGeometry.arcSpan(0f, 0.02f, open = true)
+        assertEquals(0f, z.first, 0f)
+    }
+
+    // ---- B2 clusters
+
+    @Test fun burstOfMomentsMergesIntoOneDotAndIsDeterministic() {
+        val burst = listOf(9.167f, 9.25f, 9.3f, 9.667f)    // 0.2 h = 3 degrees
+        val c = DialGeometry.clusterDots(burst)
+        assertEquals(listOf(3, 1), c.map { it.count })
+        assertEquals((9.167f + 9.25f + 9.3f) / 3f, c[0].hour, 0.001f)
+        assertEquals(c, DialGeometry.clusterDots(burst.reversed()))
+    }
+
+    @Test fun farApartMomentsStaySeparateAndEmptyIsEmpty() {
+        assertEquals(listOf(1, 1, 1), DialGeometry.clusterDots(listOf(6.5f, 9f, 13f)).map { it.count })
+        assertEquals(emptyList<DialGeometry.DotCluster>(), DialGeometry.clusterDots(emptyList()))
+        assertEquals(listOf(2), DialGeometry.clusterDots(listOf(10f, 10.05f)).map { it.count })
+    }
+
+    // ---- B5 hit test on the future parts
+
+    @Test fun tappingTheDashedDueRunTheDueDotOrAnAheadDotSelectsItsArc() {
+        val spec = DialSamples.restDay()
+        val counts = DialGeometry.laneCounts(spec)
+        val n1 = spec.arcs.first { it.id == "n1" }          // due 23.98
+        val r1 = DialGeometry.laneRadius(n1.band, n1.lane, counts[0])
+        val run = DialGeometry.pointAt(20f, r1)
+        assertEquals("n1", DialGeometry.hitTest(spec, run.x, run.y, 4f))
+        val dot = DialGeometry.pointAt(23.98f, r1)
+        assertEquals("n1", DialGeometry.hitTest(spec, dot.x, dot.y, 4f))
+        val n3 = spec.arcs.first { it.id == "n3" }          // ahead moment 16.5
+        val ahead = DialGeometry.pointAt(16.5f, DialGeometry.laneRadius(n3.band, n3.lane, counts[0]))
+        assertEquals("n3", DialGeometry.hitTest(spec, ahead.x, ahead.y, 4f))
+        val w2 = spec.arcs.first { it.id == "w2" }          // ahead moment 18.17
+        val ahead2 = DialGeometry.pointAt(18.17f, DialGeometry.laneRadius(w2.band, w2.lane, counts[1]))
+        assertEquals("w2", DialGeometry.hitTest(spec, ahead2.x, ahead2.y, 4f))
+    }
+
+    @Test fun tinyArcCanBeTappedWhereItIsDrawn() {
+        val spec = DialSamples.spreadDay()
+        val counts = DialGeometry.laneCounts(spec)
+        val code = spec.arcs.first { it.id == "code" }
+        val p = DialGeometry.pointAt(spec.nowHour - 0.05f, DialGeometry.laneRadius(code.band, code.lane, counts[0]))
+        assertEquals("code", DialGeometry.hitTest(spec, p.x, p.y, 3f))
+    }
+
+    @Test fun spreadDayIsConsistent() {
+        val spec = DialSamples.spreadDay()
+        assertEquals(15.417f, spec.nowHour, 0.001f)
+        assertEquals(2, spec.fog.size)
+        assertEquals(3, spec.needsYou.size); assertEquals(3, spec.onItsWay.size); assertEquals(4, spec.settled.size)
+        assertTrue(DialSamples.all().any { it.first == "spreadDay" })
+    }
 }

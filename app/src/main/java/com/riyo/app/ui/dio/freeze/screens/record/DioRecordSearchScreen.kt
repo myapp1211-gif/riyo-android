@@ -70,7 +70,8 @@ internal fun DioSearchContent(
     val view = remember(world, query, chip, focus) { world?.let { DioRecordSearch.view(it, query, chip, focus, appLabel) } }
 
     RecordPage {
-        recordHeader(back, DioRecordWords.SEARCH_TITLE, DioRecordWords.SEARCH_SUBTITLE)
+        // A Needs-me group header carries the Prototype marker; the page header must not repeat it.
+        recordHeader(back, DioRecordWords.SEARCH_TITLE, DioRecordWords.SEARCH_SUBTITLE, marker = view?.groups?.none { it.first == DioGrammar.NEEDS_ME } ?: true)
         if (!w.loaded || view == null || world == null) { recordLoading(); return@RecordPage }
 
         item(key = "search") { SearchField(query, { setQuery(it); if (fog) setFog(false) }) }
@@ -107,7 +108,7 @@ internal fun DioSearchContent(
             }
         }
         if (!fog) item(key = "chips") {
-            FilterChips(DioSearchChip.entries.map { c -> DioFilter(c.name, c.label, world.situations.count(c::accepts)) }, chip.name,
+            FilterChips(DioSearchChip.entries.map { c -> DioFilter(c.name, c.label, DioRecordSearch.chipCount(world, query, focus, c, appLabel)) }, chip.name,
                 { setChip(DioSearchChip.valueOf(it)) })
         }
         focus?.let { f ->
@@ -137,7 +138,7 @@ internal fun DioSearchContent(
         recordObservingNotice(w.state, go)
 
         if (view.searching && view.count == 0) {
-            item(key = "empty") { RecordEmpty(DioRecordSearch.emptyLine(query, focus)) }
+            item(key = "empty") { RecordEmpty(DioRecordSearch.emptyForChip(query, focus, chip, DioRecordSearch.chipCount(world, query, focus, DioSearchChip.ALL, appLabel))) }
         }
         view.groups.forEach { (g, list) ->
             item(key = "h:${g.name}") {

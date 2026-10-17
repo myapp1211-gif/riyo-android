@@ -61,9 +61,9 @@ internal fun RecordPage(content: LazyListScope.() -> Unit) {
 }
 
 /** Back (≥48dp, round, labelled), the Prototype marker (every record screen can show Needs me), a serif title and subtitle. */
-internal fun LazyListScope.recordHeader(back: () -> Unit, title: String, subtitle: String) {
+internal fun LazyListScope.recordHeader(back: () -> Unit, title: String, subtitle: String, marker: Boolean = true) {
     item(key = "header") {
-        com.riyo.app.ui.dio.freeze.DioHeroHeader(title, subtitle, back, backLabel = DioRecordWords.BACK, trailing = { PrototypeMarker() })
+        com.riyo.app.ui.dio.freeze.DioHeroHeader(title, subtitle, back, backLabel = DioRecordWords.BACK, trailing = { if (marker) PrototypeMarker() })
     }
 }
 

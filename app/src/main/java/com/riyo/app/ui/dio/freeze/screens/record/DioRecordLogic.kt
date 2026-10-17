@@ -430,6 +430,32 @@ object DioRecordSearch {
 
     fun groupTitle(g: DioGrammar): String = DioGrammarStyle.title(g)
 
+    /** How many situations a chip would show for the CURRENT query/focus (no query or focus: all it accepts). */
+    fun chipCount(world: DioWorld, query: String, focus: DioSearchFocus?, chip: DioSearchChip, appLabel: (String) -> String): Int {
+        val q = query.trim()
+        val pool = world.situations.filter(chip::accepts)
+        return when {
+            focus != null -> pool.count { accepts(focus.target, it) && (q.isEmpty() || matches(q, it, appLabel)) }
+            q.isNotEmpty() -> pool.count { matches(q, it, appLabel) }
+            else -> pool.size
+        }
+    }
+
+    /**
+     * The empty line for the chip in use. Under a narrowing chip it names the chip and points at the other results
+     * ("No conversations match "amazon"; 2 other results are under All"); under All the scope sentence is left to the
+     * footnote so it is printed once.
+     */
+    fun emptyForChip(query: String, focus: DioSearchFocus?, chip: DioSearchChip, otherUnderAll: Int): String {
+        val what = focus?.let { f -> if (query.isBlank()) "\"${f.label}\"" else "\"${f.label}\" and \"${query.trim()}\"" } ?: "\"${query.trim()}\""
+        if (chip != DioSearchChip.ALL) {
+            val noun = chip.label.lowercase(Locale.ROOT)
+            val tail = if (otherUnderAll > 0) "; $otherUnderAll other result${if (otherUnderAll == 1) " is" else "s are"} under All" else ""
+            return "No $noun match $what$tail."
+        }
+        return if (focus != null) emptyLine(query, focus) else "Nothing in your digital world matches $what."
+    }
+
     fun emptyLine(query: String, focus: DioSearchFocus?): String = when {
         focus != null && query.isBlank() -> "Nothing in your digital world matches \"${focus.label}\" right now."
         // A query inside a focus searched only that focus: say so (never "nothing in your digital world").

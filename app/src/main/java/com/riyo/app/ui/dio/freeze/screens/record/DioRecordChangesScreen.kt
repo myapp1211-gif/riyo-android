@@ -53,6 +53,7 @@ internal fun DioChangesContent(
         recordHeader(back, DioRecordWords.CHANGES_TITLE, DioRecordWords.CHANGES_SUBTITLE)
         if (!w.loaded || view == null) { recordLoading(); return@RecordPage }
 
+        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(w.gaps, w.now, w.zone, observing = w.state == com.riyo.app.domain.engine.VisibilityState.OBSERVING) }
         item(key = "scope") {
             val scopes = DioChangeScope.entries.filter { it != DioChangeScope.SINCE || w.lastLooked != null }
             FilterChips(scopes.map { DioFilter(it.name, it.label) }, view.scope.name, { setScope(DioChangeScope.valueOf(it)) })

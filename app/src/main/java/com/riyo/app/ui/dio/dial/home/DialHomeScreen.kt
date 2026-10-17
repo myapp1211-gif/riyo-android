@@ -266,15 +266,7 @@ internal object HomeItems {
 
 /** The same Riyo tokens the dial itself draws with (DayDial), so a row's bar always matches its arc. */
 @Composable
-fun DialTone.color(): Color {
-    val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    return when (this) {
-        DialTone.AMBER -> c.sun
-        DialTone.CORAL -> c.coral
-        DialTone.TEAL -> c.teal
-        DialTone.SAND -> c.sand
-    }
-}
+fun DialTone.color(): Color = com.riyo.app.ui.theme.RiyoTheme.colors.let { com.riyo.app.ui.dio.dial.DialPalette.tone(this, it) }
 
 private val Serif = FontFamily.Serif
 

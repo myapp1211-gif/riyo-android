@@ -75,7 +75,34 @@ object DialSamples {
         )
     }
 
+    /**
+     * A realistic busy day (SAMPLE): now 15:25, last look 14:10, fog 3:10-4:05 and 11:50-12:20. A bill open since 6:30 with
+     * a due time of 23:59, a conversation with two bursts, a delivery moving since yesterday, a flight with an ahead moment
+     * tonight, a code that arrived five minutes ago, and four settled items through the morning.
+     */
+    fun spreadDay(): DialSpec {
+        val now = 15.417f
+        return DialSpec(
+            dayStartMillis = 0L, nowHour = now, lastLookedHour = 14.167f,
+            fog = listOf(DialFog(3.167f, 4.083f), DialFog(11.833f, 12.333f)),
+            arcs = listOf(
+                arc("bill", DialBand.NEEDS_YOU, 0, 6.5f, now, DialTone.AMBER, moments = listOf(6.5f, 13.0f), due = 23.983f),
+                arc("talk", DialBand.NEEDS_YOU, 1, 9.167f, now, DialTone.CORAL,
+                    moments = listOf(9.167f, 9.25f, 9.4f, 9.667f, 13.0f, 13.1f, 13.4f, 13.75f, 14.0f, 14.5f)),
+                arc("code", DialBand.NEEDS_YOU, 2, 15.333f, now, DialTone.TEAL, moments = listOf(15.333f)),
+                arc("parcel", DialBand.ON_ITS_WAY, 0, 0f, now, DialTone.TEAL, moments = listOf(10.333f, 14.9f), fromYesterday = true),
+                arc("flight", DialBand.ON_ITS_WAY, 1, 7.9f, now, DialTone.TEAL, moments = listOf(7.9f, 13.667f), ahead = listOf(20.5f)),
+                arc("order", DialBand.ON_ITS_WAY, 2, 8.5f, now, DialTone.TEAL, moments = listOf(8.5f)),
+                arc("d1", DialBand.SETTLED, 0, 6.8f, 7.1f, DialTone.SAND),
+                arc("d2", DialBand.SETTLED, 0, 8.0f, 8.75f, DialTone.SAND),
+                arc("d3", DialBand.SETTLED, 0, 9.9f, 10.1f, DialTone.SAND),
+                arc("d4", DialBand.SETTLED, 0, 11.2f, 11.75f, DialTone.SAND),
+            ),
+            headline = "Sample: three things need you.", subline = "Sample: Riyo could not see two short gaps.",
+        )
+    }
+
     /** Name to spec, in gallery order. */
     fun all(): List<Pair<String, DialSpec>> =
-        listOf("restDay" to restDay(), "fogDay" to fogDay(), "emptyDay" to emptyDay(), "crowdedDay" to crowdedDay())
+        listOf("spreadDay" to spreadDay(), "restDay" to restDay(), "fogDay" to fogDay(), "emptyDay" to emptyDay(), "crowdedDay" to crowdedDay())
 }

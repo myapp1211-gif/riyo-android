@@ -37,11 +37,18 @@ class DayDialTest {
     }
 
     @Test fun composesEverySampleInBothThemesWithLargeFontAndExposesOneNode() {
-        for ((name, spec) in DialSamples.all()) for (dark in listOf(true, false)) {
-            show(spec, dark, fontScale = 2f, selected = spec.arcs.firstOrNull()?.id)
+        val spec = androidx.compose.runtime.mutableStateOf(DialSamples.restDay())
+        val dark = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, 2f)) {
+                RiyoTheme(dark = dark.value) { DayDial(spec.value, spec.value.arcs.firstOrNull()?.id, {}, desc, Modifier.size(360.dp)) }
+            }
+        }
+        for ((name, s) in DialSamples.all()) for (isDark in listOf(true, false)) {
+            spec.value = s; dark.value = isDark
             compose.waitForIdle()
-            assertEquals("$name dark=$dark", 1, compose.onAllNodes(hasContentDescription(desc)).fetchSemanticsNodes().size)
-            compose.activityRule.scenario.recreate()
+            assertEquals("$name dark=$isDark", 1, compose.onAllNodes(hasContentDescription(desc)).fetchSemanticsNodes().size)
         }
     }
 

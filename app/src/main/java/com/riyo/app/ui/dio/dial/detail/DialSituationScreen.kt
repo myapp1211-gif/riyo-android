@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -62,10 +63,10 @@ import com.riyo.app.ui.dio.freeze.DioFreezeShape
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
-import com.riyo.app.ui.dio.freeze.DioLifecycleOrientation
 import com.riyo.app.ui.dio.freeze.GlassDivider
 import com.riyo.app.ui.dio.freeze.GlassSurface
-import com.riyo.app.ui.dio.freeze.SituationLifecycle
+import com.riyo.app.ui.dio.freeze.SituationLifecycleRules
+import com.riyo.app.ui.dio.freeze.StageMark
 import com.riyo.app.ui.dio.freeze.SourceBadge
 import com.riyo.app.ui.dio.freeze.UnknownCard
 import com.riyo.app.ui.dio.freeze.screens.detail.DetailAction
@@ -179,7 +180,7 @@ private fun Story(
         if (m.stages.isNotEmpty()) item(key = "stages") {
             Column(gutter) {
                 DioFreezeSectionHeader("Its day so far")
-                SituationLifecycle(m.stages, zone, orientation = DioLifecycleOrientation.VERTICAL)
+                DialStages(m.stages, now, zone)
             }
         }
 
@@ -208,9 +209,10 @@ private fun Story(
                     m.facts.forEach { f ->
                         Spacer(Modifier.height(DioFreezeSpace.tight)); GlassDivider(); Spacer(Modifier.height(DioFreezeSpace.tight))
                         val warn = f.label == SituationDetailMapper.COVERAGE && m.coverage != com.riyo.app.domain.engine.dio.world.DioCoverage.COVERED
-                        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${f.label}: ${f.value}" }) {
-                            Text(f.label, style = DioFreezeType.meta, color = c.inkFaint, modifier = Modifier.width(96.dp).padding(top = 2.dp))
-                            Text(f.value, style = DioFreezeType.body, color = if (warn) c.coverageInk else c.ink, modifier = Modifier.weight(1f))
+                        // Label above value: a long label ("Confidence") wraps on word boundaries at any font scale, never mid-word.
+                        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${f.label}: ${f.value}" }) {
+                            Text(f.label, style = DioFreezeType.meta, color = c.inkFaint)
+                            Text(f.value, style = DioFreezeType.body, color = if (warn) c.coverageInk else c.ink)
                         }
                     }
                 }
@@ -235,7 +237,7 @@ private fun Story(
 @Composable
 private fun TopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
-    Row(modifier.fillMaxWidth().padding(horizontal = DioFreezeSpace.inset, vertical = DioFreezeSpace.tight), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(horizontal = DioFreezeSpace.gutter, vertical = DioFreezeSpace.tight), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(DioFreezeSpace.touch).clip(CircleShape).background(c.glassStrong).border(1.dp, c.hairline, CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "Go back") { onBack() }
@@ -271,6 +273,71 @@ private fun NotFound(onBack: () -> Unit) {
             Text(SituationDetailMapper.NOT_FOUND_BODY, style = DioFreezeType.body, color = c.inkSoft)
             Spacer(Modifier.height(DioFreezeSpace.inset))
             ActionButton("Back", primary = true, onClick = onBack)
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ its day so far
+
+/** What a stage line says about when. Presentation only: the model's reached / current / at are unchanged. */
+internal object DialStageText {
+    const val INDIRECT = "Not seen directly"
+    private val dayMonthClock = java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a", java.util.Locale.ENGLISH)
+    private val clock = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
+
+    /** "9:02 am" for a stage seen today, "16 Oct, 9:02 am" otherwise, [INDIRECT] for a reached or current stage with no time, null for one ahead. */
+    fun whenText(stage: com.riyo.app.domain.engine.dio.world.DioStage, mark: StageMark, now: Long, zone: ZoneId): String? {
+        if (mark == StageMark.AHEAD) return null
+        val at = stage.at ?: return INDIRECT
+        val seen = java.time.Instant.ofEpochMilli(at).atZone(zone)
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return if (seen.toLocalDate() == today) clock.format(seen).lowercase() else dayMonthClock.format(seen).replace("AM", "am").replace("PM", "pm")
+    }
+
+    fun description(stages: List<com.riyo.app.domain.engine.dio.world.DioStage>, now: Long, zone: ZoneId): String {
+        val marks = SituationLifecycleRules.marks(stages)
+        return stages.mapIndexed { i, s ->
+            val state = when (marks[i]) { StageMark.CURRENT -> "now"; StageMark.DONE -> "reached"; StageMark.AHEAD -> "ahead" }
+            val w = whenText(s, marks[i], now, zone)
+            "${s.label}, $state" + (w?.let { ", $it" } ?: "") + "."
+        }.joinToString(" ")
+    }
+}
+
+/** The vertical path. A stage with a time is a solid node; reached or current without a time is a dashed ring and says so. */
+@Composable
+private fun DialStages(stages: List<com.riyo.app.domain.engine.dio.world.DioStage>, now: Long, zone: ZoneId) {
+    val c = DioFreezeTheme.colors
+    val marks = SituationLifecycleRules.marks(stages)
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = DialStageText.description(stages, now, zone) }) {
+        stages.forEachIndexed { i, s ->
+            val mark = marks[i]
+            val direct = s.at != null
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.Top) {
+                androidx.compose.foundation.Canvas(Modifier.width(24.dp).height(48.dp)) {
+                    val cx = size.width / 2f; val cy = 11.dp.toPx()
+                    if (i < stages.lastIndex) {
+                        val solid = marks[i + 1] != StageMark.AHEAD
+                        drawLine(if (solid) c.energy else c.hairlineStrong, androidx.compose.ui.geometry.Offset(cx, cy), androidx.compose.ui.geometry.Offset(cx, size.height + cy),
+                            strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            pathEffect = if (solid) null else androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+                    }
+                    val p = androidx.compose.ui.geometry.Offset(cx, cy)
+                    val ring = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                    when {
+                        mark == StageMark.AHEAD -> { drawCircle(c.canvas, 7.dp.toPx(), p); drawCircle(c.hairlineStrong, 7.dp.toPx(), p, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) }
+                        !direct -> { drawCircle(c.canvas, 7.dp.toPx(), p); drawCircle(if (mark == StageMark.CURRENT) c.energy else c.inkFaint, 7.dp.toPx(), p, style = ring) }
+                        mark == StageMark.CURRENT -> { drawCircle(c.energy.copy(alpha = 0.25f), 11.dp.toPx(), p); drawCircle(c.energy, 7.dp.toPx(), p) }
+                        else -> { drawCircle(c.energy, 7.dp.toPx(), p); drawCircle(c.canvas, 2.5.dp.toPx(), p) }
+                    }
+                }
+                Spacer(Modifier.width(DioFreezeSpace.gap))
+                Column(Modifier.weight(1f).padding(top = 2.dp)) {
+                    Text(s.label, style = if (mark == StageMark.CURRENT) DioFreezeType.rowTitle else DioFreezeType.body,
+                        color = when (mark) { StageMark.AHEAD -> c.inkFaint; StageMark.CURRENT -> c.energyInk; StageMark.DONE -> c.inkSoft })
+                    DialStageText.whenText(s, mark, now, zone)?.let { Text(it, style = DioFreezeType.meta, color = c.inkFaint) }
+                }
+            }
         }
     }
 }

@@ -1,10 +1,24 @@
 package com.riyo.app.ui.dio.dial
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollAction
@@ -210,5 +224,94 @@ class DialScreensUiTest {
         compose.onNodeWithText("Riyo no longer has this").assertIsDisplayed()
         compose.runOnIdle { state = SituationDetailState.Loading }
         compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    // ------------------------------------------------------------------ fix wave 1
+
+    @Test fun c2_settledGroupIsAChevronButtonWithAState() {
+        show(full)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Settled today · 1"))
+        val node = compose.onNodeWithText("Settled today · 1", useUnmergedTree = false)
+        node.assertIsDisplayed()
+        fun state() = compose.onNode(hasText("Settled today · 1")).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertEquals("Collapsed", state())
+        val bounds = compose.onNode(hasText("Settled today · 1")).getUnclippedBoundsInRoot()
+        assertTrue("48dp target", (bounds.bottom - bounds.top) >= 48.dp)
+        compose.onNodeWithText("Settled today · 1").performClick()
+        assertEquals("Expanded", state())
+    }
+
+    @Test fun c5_arcSelectedFromTheDialScrollsItsRowIntoView() {
+        val many = List(14) { arc("n$it", DialBand.NEEDS_YOU, "Thing number $it", "Status $it") }
+        var selected by mutableStateOf<String?>(null)
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                DialHomeContent(ui(spec(many, head = "Fourteen things need you.")), VisibilityState.OBSERVING, selected, { selected = it }, {},
+                    modifier = androidx.compose.ui.Modifier.height(640.dp))
+            }
+        }
+        assertTrue(compose.onAllNodes(hasText("Thing number 13")).fetchSemanticsNodes().isEmpty())     // below the fold: not even composed
+        compose.runOnIdle { selected = "n13" }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(DialText.rowDescription(many[13], true)).assertIsDisplayed()
+    }
+
+    @Test fun c5_tapOnTheDialsEmptySpaceClearsTheSelection() {
+        val picked = ArrayList<String?>()
+        show(full, selected = "d:1", onSelect = { picked += it })
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(DialText.describe(full))).performTouchInput { click(Offset(3f, 3f)) }
+        assertEquals(listOf<String?>(null), picked)
+    }
+
+    @Test fun c4_detailLabelsWrapOnWordsAtLargeFontScale() {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 1.6f)) {
+                RiyoTheme(dark = false) {
+                    DialSituationContent(
+                        SituationDetailState.Ready(model().copy(facts = listOf(DetailFact("Confidence", "Riyo recognised this"))), 0L, ZoneId.of("UTC"), false),
+                        spec(listOf(hdfc)), null, {}, {},
+                    )
+                }
+            }
+        }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Confidence"))
+        val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText("Confidence").fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        assertEquals("the label stays on one line, never 'Confidenc / e'", 1, layouts.single().lineCount)
+    }
+
+    @Test fun c6_markerAlignsToTheGutter() {
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                DialSituationContent(SituationDetailState.Ready(model(), 0L, ZoneId.of("UTC"), false), spec(listOf(hdfc)), null, {}, {})
+            }
+        }
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val back = compose.onNodeWithContentDescription("Back").getUnclippedBoundsInRoot()
+        val marker = compose.onNode(hasText(DialText.PROTOTYPE_LABEL)).getUnclippedBoundsInRoot()
+        assertEquals("left gutter", 20f, back.left.value, 0.5f)
+        // the semantics node of the marker is its text, inside 8dp of its own horizontal padding
+        assertEquals("right gutter", 20f, (root.right - marker.right).value - 8f, 0.5f)
+    }
+
+    @Test fun c3_stagesShowClockTimesAndNeverImplyANotificationTheyDidNotSee() {
+        val zone = ZoneId.of("UTC")
+        val now = java.time.ZonedDateTime.of(2026, 10, 17, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val today = java.time.ZonedDateTime.of(2026, 10, 17, 9, 2, 0, 0, zone).toInstant().toEpochMilli()
+        val earlier = java.time.ZonedDateTime.of(2026, 10, 16, 18, 30, 0, 0, zone).toInstant().toEpochMilli()
+        val stages = listOf(
+            DioStage("Ordered", true, false, earlier), DioStage("Shipped", true, false, today),
+            DioStage("In transit", true, true, null), DioStage("Delivered", false, false, null),
+        )
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                DialSituationContent(SituationDetailState.Ready(model().copy(stages = stages), now, zone, false), spec(listOf(hdfc)), null, {}, {})
+            }
+        }
+        val said = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ordered, reached", substring = true)).fetchSemanticsNodes()
+            .single().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
+        assertEquals("Ordered, reached, 16 Oct, 6:30 pm. Shipped, reached, 9:02 am. In transit, now, Not seen directly. Delivered, ahead.", said)
+        assertTrue(!said.contains("17 Oct"))
     }
 }

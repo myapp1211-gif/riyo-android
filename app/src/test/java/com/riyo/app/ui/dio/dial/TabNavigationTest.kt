@@ -84,4 +84,20 @@ class TabNavigationTest {
         tab(Routes.SPIO); tab(Routes.HOME); tab(Routes.SPIO)
         assertEquals(Routes.SPIO, route())
     }
+
+    /**
+     * Screens open tabs with nav.to (Home's "Open Fio", Home's Lio entry, Fio's links), so the stack can hold two tab
+     * destinations at once. A tab tap must still land on that tab, not on the one above it in a restored stack.
+     */
+    @Test fun tabTapsLandOnTheirOwnTabAfterTabsWereStackedWithNavTo() {
+        start()
+        to(Routes.SRIO); to(Routes.LIO)                       // [home, srio, lio]
+        assertEquals(Routes.LIO, route())
+        tab(Routes.SRIO); assertEquals("Fio from [home, srio, lio] (stack ${stack()})", Routes.SRIO, route())
+        tab(Routes.HOME); assertEquals("Home (stack ${stack()})", Routes.HOME, route())
+        tab(Routes.SRIO); assertEquals("Fio again (stack ${stack()})", Routes.SRIO, route())
+        tab(Routes.LIO); assertEquals("Lio (stack ${stack()})", Routes.LIO, route())
+        tab(Routes.SRIO); assertEquals("Fio after Lio (stack ${stack()})", Routes.SRIO, route())
+        tab(Routes.HOME); assertEquals("Home last (stack ${stack()})", Routes.HOME, route())
+    }
 }

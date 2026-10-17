@@ -36,7 +36,10 @@ object DialModel {
         fun isToday(t: Long) = t in dayStart until dayEnd
 
         // Fog: gaps clipped to [dayStart, now], merged (touching or overlapping), kept in epoch millis for the intersections.
-        val fogMs = world.coverageGaps
+        // A1: while Riyo cannot see now, the stretch with no recorded period is fog too (from the open period's start, or the
+        // start of the day when nothing was ever observed). The dial never looks quiet when Riyo is blind.
+        val gaps = if (world.blindNow) world.coverageGaps + listOf((world.blindSince ?: 0L)..now) else world.coverageGaps
+        val fogMs = gaps
             .mapNotNull { g ->
                 val from = maxOf(g.first, dayStart)
                 val to = minOf(g.last, now)
@@ -105,7 +108,8 @@ object DialModel {
         val needs = arcs.count { it.band == DialBand.NEEDS_YOU }
         val onWay = arcs.count { it.band == DialBand.ON_ITS_WAY }
         val headline = when {
-            needs > 0 -> "${word(needs).cap()} ${if (needs == 1) "thing needs" else "things need"} you."
+            // A2: while blind the count is hedged (never an unhedged count when Riyo cannot see).
+            needs > 0 -> "${word(needs).cap()} ${if (needs == 1) "thing needs" else "things need"} you${if (world.blindNow) " that Riyo could see" else ""}."
             fog.isNotEmpty() -> "Nothing needs you that Riyo could see."
             else -> "Nothing needs you right now."
         }

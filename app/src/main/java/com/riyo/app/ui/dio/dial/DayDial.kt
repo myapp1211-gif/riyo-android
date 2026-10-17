@@ -1,13 +1,46 @@
 package com.riyo.app.ui.dio.dial
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
+import com.riyo.app.domain.engine.dio.dial.DialArc
+import com.riyo.app.domain.engine.dio.dial.DialBand
 import com.riyo.app.domain.engine.dio.dial.DialSpec
+import com.riyo.app.domain.engine.dio.dial.DialTone
+import com.riyo.app.ui.theme.RiyoColors
+import com.riyo.app.ui.theme.RiyoTheme
+import kotlin.math.abs
+import kotlin.math.min
 
 /*
- * DIO DAY DIAL: the drawn dial. STREAM B OWNS THIS FILE (stub on the base branch). See DialSpec.kt for what every mark means.
+ * DIO DAY DIAL: the drawn dial. STREAM B OWNS THIS FILE. See DialSpec.kt for what every mark means.
  *
  * Contract for the screens (Stream C): a square, fills the width it is given, no internal scrolling, no continuous animation
  * (redraw only when [spec] or [selectedId] changes; the "now" hand may move once a minute because [spec] changes).
@@ -15,6 +48,9 @@ import com.riyo.app.domain.engine.dio.dial.DialSpec
  * its head calls [onSelect] with its id; a tap elsewhere calls [onSelect] with null.
  * Accessibility: the canvas is decorative (the list below it is the accessible surface), so it exposes ONE semantics node
  * with [contentDescription], a plain sentence the screen supplies; it must not be focusable per arc.
+ *
+ * Colours come from Riyo's tokens only (sun/coral/teal/sand, text and background), so it follows light and dark. The dial
+ * draws no centre text; the screen may overlay its own.
  */
 @Composable
 fun DayDial(
@@ -24,5 +60,198 @@ fun DayDial(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.aspectRatio(1f))
+    val colors = RiyoTheme.colors
+    val scene = remember(spec) { DialScene.build(spec) }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val base = MaterialTheme.typography.labelSmall
+    val capped = min(density.fontScale, MAX_LABEL_FONT_SCALE) / density.fontScale
+    val labelStyle = remember(base, capped) { base.copy(fontSize = (base.fontSize.value * capped).sp, color = Color.Unspecified) }
+    val labels = remember(measurer, labelStyle, density) { DialScene.measureLabels(measurer, labelStyle) }
+    val currentSpec by rememberUpdatedState(spec)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    Canvas(
+        modifier
+            .aspectRatio(1f)
+            .semantics { this.contentDescription = contentDescription }
+            .pointerInput(Unit) {
+                detectTapGestures { p ->
+                    val unit = size.width / 2f / DialGeometry.EXTENT
+                    val tol = TAP_TOLERANCE_DP * density.density / unit
+                    val x = (p.x - size.width / 2f) / unit
+                    val y = (p.y - size.height / 2f) / unit
+                    currentOnSelect(DialGeometry.hitTest(currentSpec, x, y, tol))
+                }
+            },
+    ) {
+        drawDial(scene, selectedId, colors, labels)
+    }
+}
+
+private const val TAP_TOLERANCE_DP = 24f
+private const val MAX_LABEL_FONT_SCALE = 1.3f
+private const val DIM_ALPHA = 0.35f
+
+private fun toneColor(tone: DialTone, c: RiyoColors): Color = when (tone) {
+    DialTone.AMBER -> c.sun
+    DialTone.CORAL -> c.coral
+    DialTone.TEAL -> c.teal
+    DialTone.SAND -> c.sand
+}
+
+private fun restAlpha(band: DialBand): Float = when (band) { DialBand.NEEDS_YOU -> 1f; DialBand.ON_ITS_WAY -> 0.85f; DialBand.SETTLED -> 0.5f }
+
+/** Everything that depends only on the spec, in dial units, built once per spec. */
+internal class DialScene private constructor(
+    val spec: DialSpec,
+    /** Ordered outermost band first, so the inner (needs you) arcs draw on top. */
+    val arcs: List<SceneArc>,
+    val laneGuides: List<Float>,
+    val fogPaths: List<Path>,
+    val lastPath: Path?,
+    val lastLine: Pair<Offset, Offset>?,
+    val handStart: Offset,
+    val handEnd: Offset,
+) {
+    class SceneArc(
+        val arc: DialArc, val restWidth: Float, val selectedWidth: Float,
+        val path: Path?, val dot: Offset?, val duePath: Path?, val dueDot: Offset?,
+        val moments: List<Offset>, val ahead: List<Offset>, val head: Offset?,
+    )
+
+    companion object {
+        private val LABELS = listOf(0 to "12a", 6 to "6a", 12 to "12p", 18 to "6p")
+
+        /** Diagonal lines, 5 units apart, rotated 40 degrees, covering the dial; clipped to a fog sector when drawn. */
+        val hatch: Path by lazy {
+            val p = Path()
+            val rot = Math.toRadians(40.0)
+            val c = Math.cos(rot).toFloat()
+            val s = Math.sin(rot).toFloat()
+            var x = -140f
+            while (x <= 140f) {
+                p.moveTo(x * c + 140f * s, x * s - 140f * c)
+                p.lineTo(x * c - 140f * s, x * s + 140f * c)
+                x += 5f
+            }
+            p
+        }
+
+        fun sector(fromHour: Float, toHour: Float, r1: Float, r2: Float): Path {
+            val sweep = DialGeometry.sweepDeg(fromHour, toHour)
+            val start = DialGeometry.hourToCanvasDeg(fromHour)
+            return Path().apply {
+                arcTo(Rect(-r2, -r2, r2, r2), start, sweep, true)
+                arcTo(Rect(-r1, -r1, r1, r1), start + sweep, -sweep, false)
+                close()
+            }
+        }
+
+        private fun arcPath(r: Float, from: Float, to: Float): Path? {
+            val sweep = DialGeometry.sweepDeg(from, to)
+            if (sweep < 0.05f) return null
+            return Path().apply { arcTo(Rect(-r, -r, r, r), DialGeometry.hourToCanvasDeg(from), sweep, true) }
+        }
+
+        private fun off(h: Float, r: Float): Offset = DialGeometry.pointAt(h, r).let { Offset(it.x, it.y) }
+
+        fun build(spec: DialSpec): DialScene {
+            val counts = DialGeometry.laneCounts(spec)
+            val now = spec.nowHour
+            val arcs = spec.arcs.map { a ->
+                val n = counts[a.band.ordinal]
+                val r = DialGeometry.laneRadius(a.band, a.lane, n)
+                val from = min(a.fromHour, a.toHour)
+                val to = maxOf(a.fromHour, a.toHour)
+                val open = a.band != DialBand.SETTLED && abs(a.toHour - now) < 0.02f
+                val due = a.dueHour?.takeIf { it > now }
+                val path = arcPath(r, from, to)
+                SceneArc(
+                    arc = a,
+                    restWidth = DialGeometry.strokeWidth(a.band, n, false),
+                    selectedWidth = DialGeometry.strokeWidth(a.band, n, true),
+                    path = path, dot = if (path == null) off(from, r) else null,
+                    duePath = due?.let { arcPath(r, now, it) }, dueDot = due?.let { off(it, r) },
+                    moments = a.moments.map { off(it.hour, r) }, ahead = a.aheadMoments.map { off(it.hour, r) },
+                    head = if (open) off(a.toHour, r) else null,
+                )
+            }
+            val guides = DialBand.entries.flatMap { b -> (0 until counts[b.ordinal]).map { DialGeometry.laneRadius(b, it, counts[b.ordinal]) } }
+            val fog = spec.fog.filter { it.toHour > it.fromHour }.map { sector(it.fromHour, it.toHour, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) }
+            val last = spec.lastLookedHour?.takeIf { it < now }
+            val he = off(now, DialGeometry.HAND_END)
+            return DialScene(
+                spec, arcs.sortedByDescending { it.arc.band.ordinal }, guides, fog,
+                last?.let { sector(it, now, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) },
+                last?.let { off(it, DialGeometry.GUIDE_INNER) to off(it, DialGeometry.TICK_FROM) },
+                off(now, DialGeometry.HAND_START), he,
+            )
+        }
+
+        fun measureLabels(m: TextMeasurer, style: TextStyle): List<Pair<Int, TextLayoutResult>> =
+            LABELS.map { (h, t) -> h to m.measure(t, style) }
+    }
+}
+
+private fun DrawScope.drawDial(scene: DialScene, selectedId: String?, c: RiyoColors, labels: List<Pair<Int, TextLayoutResult>>) {
+    val unit = size.width / 2f / DialGeometry.EXTENT
+    val ink = c.textPrimary
+    val hasSel = selectedId != null && scene.arcs.any { it.arc.id == selectedId }
+
+    withTransform({ translate(size.width / 2f, size.height / 2f); scale(unit, unit, Offset.Zero) }) {
+        // guides
+        for (g in DialGeometry.GUIDES) drawCircle(ink.copy(alpha = 0.07f), g, Offset.Zero, style = Stroke(1f))
+        for (g in scene.laneGuides) drawCircle(ink.copy(alpha = 0.04f), g, Offset.Zero, style = Stroke(1f))
+        // last looked: the warm wedge, dashed edge
+        scene.lastPath?.let { drawPath(it, c.sand.copy(alpha = 0.11f)) }
+        scene.lastLine?.let { (a, b) ->
+            drawLine(c.sand.copy(alpha = 0.6f), a, b, 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 3f)))
+        }
+        // fog: faint fill, then diagonal hatch clipped to the sector. Never drawn as quiet.
+        for (f in scene.fogPaths) {
+            drawPath(f, c.textSecondary.copy(alpha = 0.07f))
+            clipPath(f) { drawPath(DialScene.hatch, c.textSecondary.copy(alpha = 0.38f), style = Stroke(1f)) }
+        }
+        // hour ticks
+        for (h in 0 until 24) {
+            val major = h % 6 == 0
+            val a = DialGeometry.pointAt(h.toFloat(), DialGeometry.TICK_FROM)
+            val b = DialGeometry.pointAt(h.toFloat(), if (major) DialGeometry.TICK_MAJOR_TO else DialGeometry.TICK_MINOR_TO)
+            drawLine(ink.copy(alpha = if (major) 0.55f else 0.22f), Offset(a.x, a.y), Offset(b.x, b.y), if (major) 1.4f else 1f)
+        }
+        // arcs: settled first, then on its way, then needs you; the selected one last, on top
+        val ordered = scene.arcs
+        for (sa in ordered) if (sa.arc.id != selectedId) drawArc(sa, c, selected = false, alpha = if (hasSel) DIM_ALPHA else restAlpha(sa.arc.band))
+        for (sa in ordered) if (sa.arc.id == selectedId) drawArc(sa, c, selected = true, alpha = 1f)
+        // the now hand
+        drawLine(ink.copy(alpha = 0.9f), scene.handStart, scene.handEnd, 1.2f)
+        drawCircle(Brush.radialGradient(listOf(ink.copy(alpha = 0.9f), Color.Transparent), center = scene.handEnd, radius = 9f), 9f, scene.handEnd)
+        drawCircle(ink, 2.8f, scene.handEnd)
+    }
+
+    // hour labels (outside the unit transform so text keeps its own size), clamped inside the canvas
+    for ((h, layout) in labels) {
+        val p = DialGeometry.pointAt(h.toFloat(), DialGeometry.LABEL_RADIUS)
+        val x = (size.width / 2f + p.x * unit - layout.size.width / 2f).coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f))
+        val y = (size.height / 2f + p.y * unit - layout.size.height / 2f).coerceIn(0f, (size.height - layout.size.height).coerceAtLeast(0f))
+        drawText(layout, c.textMuted, Offset(x, y))
+    }
+}
+
+private val DUE_EFFECT = PathEffect.dashPathEffect(floatArrayOf(0.1f, 5f))
+private val AHEAD_EFFECT = PathEffect.dashPathEffect(floatArrayOf(2f, 1.6f))
+
+private fun DrawScope.drawArc(sa: DialScene.SceneArc, c: RiyoColors, selected: Boolean, alpha: Float) {
+    val col = toneColor(sa.arc.tone, c).copy(alpha = alpha)
+    val w = if (selected) sa.selectedWidth else sa.restWidth
+    val hole = c.background
+    sa.path?.let { drawPath(it, col, style = Stroke(w, cap = StrokeCap.Round)) }
+    sa.dot?.let { drawCircle(col, w / 2f, it) }
+    sa.duePath?.let { drawPath(it, col.copy(alpha = alpha * 0.55f), style = Stroke(2f, cap = StrokeCap.Round, pathEffect = DUE_EFFECT)) }
+    val ring = Stroke(1.4f)
+    for (m in sa.moments) { drawCircle(hole, w / 2f + 1.1f, m); drawCircle(col, w / 2f + 1.1f, m, style = ring) }
+    for (m in sa.ahead) { drawCircle(hole, 3.4f, m); drawCircle(col, 3.4f, m, style = Stroke(1.4f, pathEffect = AHEAD_EFFECT)) }
+    sa.dueDot?.let { drawCircle(hole, 3.4f, it); drawCircle(col, 3.4f, it, style = ring) }
+    sa.head?.let { drawCircle(col, w / 2f + 0.6f, it) }
 }

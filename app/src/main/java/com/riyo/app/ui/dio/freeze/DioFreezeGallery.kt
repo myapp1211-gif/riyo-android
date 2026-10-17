@@ -213,6 +213,18 @@ private fun GalleryBody(dark: Boolean, setDark: (Boolean) -> Unit, onBack: () ->
             GlassSurface(Modifier.fillMaxWidth()) { Text("Glass", style = DioFreezeType.rowTitle, color = c.ink); Text("Translucent fill, hairline border, no blur.", style = DioFreezeType.body, color = c.inkSoft) }
             Spacer(Modifier.height(DioFreezeSpace.tight))
             GlassSurface(Modifier.fillMaxWidth(), strong = true) { Text("Glass, strong", style = DioFreezeType.rowTitle, color = c.ink) }
+            Section("DayDial (SAMPLE values, prototype)")
+            Text(com.riyo.app.ui.dio.dial.DialSamples.LABEL, style = DioFreezeType.meta, color = c.coverageInk)
+            com.riyo.app.ui.theme.RiyoTheme(dark = dark) {
+                var picked by remember { mutableStateOf<String?>(null) }
+                com.riyo.app.ui.dio.dial.DialSamples.all().forEach { (name, dialSpec) ->
+                    Text(name, style = DioFreezeType.meta, color = c.inkSoft)
+                    com.riyo.app.ui.dio.dial.DayDial(
+                        spec = dialSpec, selectedId = picked, onSelect = { picked = it },
+                        contentDescription = "Sample day dial: $name", modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             Spacer(Modifier.height(DioFreezeSpace.section * 2))
         }
     }

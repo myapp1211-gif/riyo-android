@@ -388,4 +388,11 @@ class DialScreensUiTest {
         compose.onNodeWithText("Dial samples (prototype)").performClick()
         assertEquals(listOf(com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY), routes)
     }
+
+    @Test fun c42_headerCarriesTheRiyoGlyphToTheCentre() {
+        val routes = ArrayList<String>()
+        show(full, onNavigate = { routes += it })
+        compose.onNodeWithContentDescription("Riyo Centre").performClick()
+        assertEquals(listOf(Routes.CENTRE), routes)
+    }
 }

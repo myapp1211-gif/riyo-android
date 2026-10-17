@@ -1,7 +1,5 @@
 package com.riyo.app.domain.engine.dio.dial
 
-import com.riyo.app.domain.engine.dio.world.DioWorld
-import java.time.ZoneId
 
 /*
  * DIO DAY DIAL (PROTOTYPE ONLY; owner request 16-17 Oct 2026, "a unique design, never seen before").
@@ -76,12 +74,4 @@ data class DialSpec(
     companion object {
         val EMPTY = DialSpec(0L, 0f, null, emptyList(), emptyList(), "", "")
     }
-}
-
-/**
- * STREAM A OWNS THIS (stub on the base branch): a pure, deterministic projection of the existing DioWorld.
- * [now] is epoch millis; [zone] decides "today". No clock, no I/O, no Android types.
- */
-object DialModel {
-    fun project(world: DioWorld, now: Long, zone: ZoneId): DialSpec = DialSpec.EMPTY
 }

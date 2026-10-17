@@ -123,6 +123,8 @@ data class DioSituation(
      * label). For icons and for opening the source app only; text always uses [sources]. Empty when not known.
      */
     val sourcePackages: List<String> = emptyList(),
+    /** ADDITIVE (day dial): the event's due or expected time (epoch ms) when the model really has one; null otherwise. Display only. */
+    val dueAt: Long? = null,
 ) {
     /** The package behind `sources[i]`, or null when not known. */
     fun packageOf(i: Int): String? = sourcePackages.getOrNull(i)
@@ -446,6 +448,7 @@ object DioWorldModel {
             confidence = 1f, coverage = cov.of(started, now, open = true), stages = stages,
             actions = openActions(app, lead), interpretation = interpretation,
             sourcePackages = packagesOf(members).ifEmpty { listOfNotNull(lead?.packageName) },
+            dueAt = lead?.event?.dueAt ?: d.at.takeIf { d.kind == DioSituationKind.DATED },
         )
         return Built(s, ids, enteredAt)
     }
@@ -514,6 +517,7 @@ object DioWorldModel {
             expiresAt = lead?.let(AttentionLifecycle::expiresAt), confidence = confidence, coverage = cov.of(started, now, open = true),
             stages = stages, actions = openActions(app, lead), interpretation = interpretation,
             sourcePackages = packagesOf(members).ifEmpty { listOfNotNull(o.packageName) },
+            dueAt = lead?.event?.dueAt,
         )
         return Built(s, members.map { it.id }, if (forced == DioGrammar.NEEDS_ME) enteredAt(o, byId, zone) else null)
     }

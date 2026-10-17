@@ -39,7 +39,7 @@ class DialModelTest {
     )
 
     private fun world(vararg s: DioSituation, gaps: List<LongRange> = emptyList(), lastLooked: Long? = null) =
-        DioWorld(emptyList(), s.toList(), emptyList(), lastLooked, gaps)
+        DioWorld(emptyList(), s.toList(), emptyList(), lastLooked, gaps, observingSince = yesterday(0))
 
     private fun spec(w: DioWorld, at: Long = now, z: ZoneId = utc) = DialModel.project(w, at, z)
 
@@ -246,7 +246,15 @@ class DialModelTest {
     @Test fun watchedSinceBeforeTodayAddsNoFog() {
         val s = spec(world().copy(observingSince = yesterday(8)))
         assertTrue(s.fog.isEmpty()); assertEquals("", s.subline); assertEquals("Nothing needs you right now.", s.headline)
-        assertTrue(spec(world().copy(observingSince = null)).fog.isEmpty())
+    }
+
+    @Test fun unknownStartOfWatchingAddsNoFogButNeverImpliesTheWholeDay() {
+        val s = spec(world().copy(observingSince = null))
+        assertTrue(s.fog.isEmpty())
+        assertEquals("Riyo can't say how much of today it saw.", s.subline)
+        assertFalse(s.subline.contains("all of today"))
+        // with a known start the sentence is absent
+        assertEquals("", spec(world()).subline)
     }
 
     @Test fun touchingGapsReadAsOne() {

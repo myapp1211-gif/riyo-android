@@ -124,6 +124,8 @@ object DialModel {
         val wording = fogMs.filterNot { since != null && it.first == dayStart && it.second == since }
         if (wording.isNotEmpty()) parts += "Riyo couldn't see ${windows(wording, zone)}."
         if (since != null) parts += "Riyo has been watching since ${clock(Instant.ofEpochMilli(since).atZone(zone))}."
+        // D-8: no recorded start of watching = UNKNOWN. No fog is invented, and the dial never implies it saw the whole day.
+        else if (world.observingSince == null) parts += "Riyo can't say how much of today it saw."
         val way = if (onWay > 0) "${word(onWay).cap()} ${if (onWay == 1) "is" else "are"} on ${if (onWay == 1) "its" else "their"} way" else null
         val unk = if (unknown > 0) "${word(unknown)} ${if (unknown == 1) "thing" else "things"} Riyo couldn't make sense of" else null
         when {

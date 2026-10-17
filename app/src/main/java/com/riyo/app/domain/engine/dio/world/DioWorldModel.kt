@@ -374,7 +374,7 @@ object DioWorldModel {
         }.map { it.s.id }.toSet()
         val blind = observation.state.let { it == VisibilityState.PAUSED || it == VisibilityState.NO_ACCESS || it == VisibilityState.DISCONNECTED }
         val blindSince = if (blind) observation.periods.orEmpty().filter { it.end == null }.minOfOrNull { it.start } ?: 0L else null
-        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince, observation.observingSince, heroIds)
+        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince, (observation.observingSince ?: source.prefs.observingSince).takeIf { it > 0L }, heroIds)
     }
 
     // ------------------------------------------------------------------------------------------------ Home parity

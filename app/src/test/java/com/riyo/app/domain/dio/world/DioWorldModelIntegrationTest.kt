@@ -192,4 +192,12 @@ class DioWorldModelIntegrationTest {
         val all = DioWorldModel.coverageGaps(listOf(revoke, nine, long, open), now, 7)!!
         assertEquals(listOf(long.start..long.end!!, (now - 2 * MIN)..now), DioWorldModel.bannerGaps(all, now))
     }
+
+    @Test fun observingSinceComesFromTheStoredSettingAndZeroIsUnknown() {
+        val base = source()
+        assertNull(DioWorldModel.of(base, now, zone, null, observing).observingSince)
+        val known = base.copy(prefs = RiyoSettings(observingSince = now - 3 * HOUR))
+        assertEquals(now - 3 * HOUR, DioWorldModel.of(known, now, zone, null, observing).observingSince)
+        assertEquals(now - HOUR, DioWorldModel.of(known, now, zone, null, DioObservation(VisibilityState.OBSERVING, emptyList(), now - HOUR)).observingSince)
+    }
 }

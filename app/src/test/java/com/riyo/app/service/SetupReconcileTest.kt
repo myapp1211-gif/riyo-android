@@ -176,4 +176,18 @@ class SetupReconcileTest {
         assertFalse(RiyoNotificationListener.reconciling.value)
         assertEquals(1, stored())
     }
+
+    // D-8 (OWNER-D8-1017): observing_since is written once, at the first connect with capture allowed.
+    @Test fun d8_observingSince_isWrittenOnceWhenWatchingBegins_notWhileCaptureIsLocked() {
+        runBlocking { c.settings.eraseAll() }                         // the app's settings can carry an earlier test's value
+        connectWhileLocked()
+        assertEquals("a locked connect observes nothing", 0L, runBlocking { c.settings.current().observingSince })
+        completeSetup()
+        val first = runBlocking { c.settings.current().observingSince }
+        assertTrue("recorded at setup completion", first > 0L)
+        listener.onListenerConnected()
+        idleUntil { !RiyoNotificationListener.reconciling.value }
+        assertEquals("a later connect never overwrites it", first, runBlocking { c.settings.current().observingSince })
+        runBlocking { c.settings.eraseAll() }                         // leave the shared settings as setUp expects
+    }
 }

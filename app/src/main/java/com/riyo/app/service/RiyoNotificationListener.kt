@@ -97,11 +97,22 @@ class RiyoNotificationListener : NotificationListenerService() {
         catchUp = scope.launch {
             // Decision 9: the listener is confirmed bound. Close the unobserved interval (or record the one Riyo slept through).
             runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
+            // D-8 (OWNER-D8-1017): the first confirmed connect marks where the observable timeline begins (write-once, no polling).
+            markObservingSince(connectedAt)
             lastAliveAt = System.currentTimeMillis()
             heartbeat?.cancel(); heartbeat = heartbeat()          // only after the gap was measured from the old sign of life
             reconcileShade(connectedAt)
             _reconciling.value = false
         }
+    }
+
+    /**
+     * D-8 (OWNER-D8-1017): records, once, when Riyo first began watching notifications: the first moment the listener is
+     * connected AND capture is allowed (a connect while capture is locked, before setup finishes, observes nothing, so it does
+     * not count; setup completion calls this through [reconcileNow]). Write-once in SettingsRepository; no polling.
+     */
+    private suspend fun markObservingSince(at: Long) {
+        runCatching { if (!container.settings.current().captureLocked) container.settings.recordObservingSince(at) }
     }
 
     /**
@@ -112,6 +123,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     internal fun reconcileNow(): kotlinx.coroutines.Job {
         catchUp?.cancel()
         return scope.launch {
+            markObservingSince(System.currentTimeMillis())
             reconcileShade(System.currentTimeMillis())
             _reconciling.value = false
         }.also { catchUp = it }

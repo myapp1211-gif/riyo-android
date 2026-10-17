@@ -216,7 +216,7 @@ object DataInventory {
             keys = setOf("capture_locked", "learning_reset_at", "onboarding_done", "profile_prompt_done", "attention_mode_since", "usage_cursor",
                 "usage_first_measured", "usage_last_collected", "usage_measurement_version", "mode_history", "mode_history_since",
                 "behaviour_suggestion_memory", "home_last_seen_at", "dio_last_looked_at", "flow_held_day", "flow_held_count", "life_last_step_count",
-                "ingest_failed_day", "ingest_failed_count", "qs_tile_state")),
+                "ingest_failed_day", "ingest_failed_count", "qs_tile_state", "relay_default_on_at")),
     ).map { it.copy(code = listOf("SettingsRepository.kt:\"riyo_settings\"")) }
 
     val preferencesAndFiles: List<Entry> = listOf(

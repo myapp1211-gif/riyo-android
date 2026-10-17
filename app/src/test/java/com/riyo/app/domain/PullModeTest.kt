@@ -33,27 +33,31 @@ class PullModeTest {
     ) = RiyoNotification(1, "k1", pkg, "App", title, text, sender, now - 30_000L, Category.PERSONAL, 50, level, emptyList(),
         isRead = false, isPinned = pinned, feedback = 0, isDemo = false, reaction = ShadeReaction.NONE, isGroupConversation = false, reasonCodes = codes)
 
-    private fun ctx(pull: Boolean = true, exceptions: Set<String> = emptySet(), cat: String? = "msg", now0: Boolean = false, apps: Set<String> = emptySet()) =
-        RelayContext(apps, false, true, AttentionMode.NORMAL, emptyList(), cat, false, surfacedNow = now0, now = now, pullMode = pull, pullExceptions = exceptions)
+    private fun ctx(pull: Boolean = true, exceptions: Set<String> = emptySet(), cat: String? = "msg", now0: Boolean = false, off: Set<String> = emptySet()) =
+        RelayContext(off, false, true, AttentionMode.NORMAL, emptyList(), cat, false, surfacedNow = now0, now = now, pullMode = pull, pullExceptions = exceptions)
 
     private fun kind(n: RiyoNotification, c: RelayContext = ctx()) = RelayPolicy.decide(n, c).kind
 
+    /** Pull mode is off by default; A14 (DRAFT): the per-app relay is on by default once the notice is acknowledged (policy level: default-on). */
     @Test fun offByDefault() {
         val s = RiyoSettings()
         assertFalse(s.pullMode); assertTrue(s.pullExceptions.isEmpty())
         assertFalse(s.relayActive); assertFalse(s.relayCovers(wa))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(pull = false)))
+        assertEquals(RelayKind.BUNDLE, kind(n(), ctx(pull = false)))
+        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(pull = false, off = setOf(wa))))
     }
 
     @Test fun everyAppIsCovered_exceptTheExceptions() {
         assertEquals(RelayKind.BUNDLE, kind(n()))
         assertEquals(RelayKind.BUNDLE, kind(n(pkg = "org.installed.later")))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(), ctx(exceptions = setOf(wa))))
+        // A14 rev 5 §2.1 (DRAFT): Pull mode, its exceptions and the per-app list are no longer controls; the switch-on decides.
         val s = RiyoSettings(pullMode = true, pullExceptions = setOf(shop), riyoOnlyApps = emptySet())
-        assertTrue(s.relayActive); assertTrue(s.relayCovers(wa)); assertFalse(s.relayCovers(shop))
-        // Off: the per-app opt-in list decides again.
+        assertFalse(s.relayActive); assertFalse(s.relayCovers(wa)); assertFalse(s.relayCovers(shop))
+        val on = RiyoSettings(pullMode = true, pullExceptions = setOf(shop), relayOnSince = 1L)
+        assertTrue(on.relayActive); assertTrue(on.relayCovers(wa)); assertTrue(on.relayCovers(shop))
         val off = RiyoSettings(riyoOnlyApps = setOf(wa))
-        assertTrue(off.relayCovers(wa)); assertFalse(off.relayCovers(shop))
+        assertFalse(off.relayCovers(wa)); assertFalse(off.relayCovers(shop))
     }
 
     @Test fun keptQuietAndPromotions_areCountedOnTheDashboard() {
@@ -66,14 +70,15 @@ class PullModeTest {
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(text = "Incoming voice call"), ctx(cat = "call")))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Missed voice call"), ctx(cat = "missed_call")))
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(title = "Bank", sender = null, text = "Your verification code is 482-913")))
-        assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(pinned = true)))
+        assertEquals("A14: pinned is relayed", RelayKind.BUNDLE, kind(n(pinned = true)))
         // Quiet does not override protection: a quiet code still stays.
         assertEquals(RelayKind.KEEP_ON_PHONE, kind(n(level = PriorityLevel.NOISE, title = "Bank", sender = null, text = "OTP 482913 for login")))
     }
 
     @Test fun priorityStillAlertsOnce_PM6() {
         assertEquals(RelayKind.ALERT, kind(n(level = PriorityLevel.IMPORTANT), ctx(now0 = true)))
-        assertEquals(RelayKind.ALERT, kind(n(codes = setOf(Reason.SAFETY_FLOOR))))
+        // A14: only Now alerts; a safety-floor item not in Now bundles until open question 2 is decided.
+        assertEquals(RelayKind.BUNDLE, kind(n(codes = setOf(Reason.SAFETY_FLOOR))))
         val c = ctx(now0 = true).copy(lastAlertForChatAt = now - 60_000L)
         assertEquals("later messages update silently", RelayKind.BUNDLE, kind(n(level = PriorityLevel.IMPORTANT), c))
     }

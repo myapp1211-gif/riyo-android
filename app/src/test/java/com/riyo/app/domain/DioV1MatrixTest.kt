@@ -52,7 +52,7 @@ class DioV1MatrixTest {
     private fun decide(
         n: RiyoNotification, known: Boolean, items: List<RiyoNotification> = listOf(n), mode: AttentionMode = AttentionMode.NORMAL,
         cat: String? = "msg", pull: Boolean = true, canNotify: Boolean = true, rules: List<Rule> = emptyList(), missedCalls: Boolean = false,
-        lastForChat: Long? = null, at: Long = now,
+        lastForChat: Long? = null, at: Long = now, hidden: Boolean = false,
     ): RelayDecision {
         val ctx = ModeContext(mode, at - 3_600_000L)
         val persistent = n.id in CommunicationThreads.persistentIds(items) { known }
@@ -60,7 +60,7 @@ class DioV1MatrixTest {
         val surfacedNow = AttentionPlanner.isOpen(n, at, reach) && AttentionPlanner.bucket(n, at, zone, reach) == AttentionBucket.NOW &&
             ModePolicy.decide(n, ctx, at).treatment == ModeTreatment.SURFACE
         return RelayPolicy.decide(n, RelayContext(emptySet(), missedCalls, canNotify, mode, rules, cat, false, surfacedNow = surfacedNow,
-            lastAlertForChatAt = lastForChat, now = at, pullMode = pull, senderKnown = known))
+            lastAlertForChatAt = lastForChat, now = at, pullMode = pull, senderKnown = known, contentHidden = hidden))
     }
     /** The bucket of the thread [n] belongs to (one card per conversation: the lead stands for its members). */
     private fun bucket(n: RiyoNotification, known: Boolean, items: List<RiyoNotification> = listOf(n), mode: AttentionMode = AttentionMode.NORMAL): AttentionBucket? {
@@ -150,11 +150,12 @@ class DioV1MatrixTest {
     }
 
     // H ---------------------------------------------------------------- suspicious login
-    @Test fun h_suspiciousLogin_isSafetyFloor_leftOnThePhone() {
+    @Test fun h_suspiciousLogin_isSafetyFloor_relayedA14() {
         val n = run(app("com.google.android.gm", "Gmail", "Google", "Suspicious login detected on your account from a new device in Pune"))
         assertTrue(AttentionPlanner.isSafetyCritical(n))
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = false, cat = "email").kind)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = false, cat = "email", mode = AttentionMode.SLEEP).kind)
+        // A14 (DRAFT): relayed; not in Now here, so bundled until open question 2 (always push security alerts) is decided.
+        assertEquals(RelayKind.BUNDLE, decide(n, known = false, cat = "email").kind)
+        assertEquals(RelayKind.BUNDLE, decide(n, known = false, cat = "email", mode = AttentionMode.SLEEP).kind)
     }
 
     // I ---------------------------------------------------------------- unknown "URGENT" phishing
@@ -171,7 +172,7 @@ class DioV1MatrixTest {
         assertTrue(Reason.PROMOTIONAL in promo.reasonCodes)
         assertEquals(Transition.NONE, Instances.decide(null, promo, now))
         assertEquals(RelayKind.BUNDLE, decide(promo, known = false, cat = "promo").kind)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(promo, known = false, cat = "promo", pull = false).kind)
+        assertEquals("A14: relayed, quietly", RelayKind.BUNDLE, decide(promo, known = false, cat = "promo", pull = false).kind)
     }
 
     // K ---------------------------------------------------------------- spam link
@@ -194,10 +195,10 @@ class DioV1MatrixTest {
     }
 
     // M ---------------------------------------------------------------- appointment
-    @Test fun m_appointment_isProtected() {
+    @Test fun m_appointment_isRelayedA14() {
         val n = run(app("com.google.android.calendar", "Calendar", "Dentist", "Tomorrow 10:00 – 10:30"))
         assertEquals(Category.CALENDAR, n.category)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = false, cat = "event").kind)
+        assertEquals(RelayKind.BUNDLE, decide(n, known = false, cat = "event").kind)
     }
 
     // N ---------------------------------------------------------------- work assignment
@@ -213,21 +214,23 @@ class DioV1MatrixTest {
         val n = run(app("com.instagram.android", "Instagram", "Instagram", "neha and 14 others liked your photo."))
         assertEquals(PriorityLevel.NOISE, n.level)
         assertEquals(RelayKind.BUNDLE, decide(n, known = false, cat = "social").kind)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = false, cat = "social", pull = false).kind)
+        assertEquals("A14: relayed, quietly", RelayKind.BUNDLE, decide(n, known = false, cat = "social", pull = false).kind)
     }
 
     // P ---------------------------------------------------------------- payment made
-    @Test fun p_payment_isMoney_leftOnThePhone() {
+    @Test fun p_payment_isMoney_relayedA14() {
         val n = run(app(sms, "Messages", "SBI", "Your A/c XX4521 is debited by Rs.45,000.00 on 30-09-26. Not you? Call 1800 111 109."))
         assertEquals(Category.FINANCE, n.category)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = false).kind)
+        // A14 (DRAFT): money is relayed; Riyo has it in Now, so the copy alerts ("important items are pushed").
+        assertEquals(RelayKind.ALERT, decide(n, known = false).kind)
     }
 
     // Q ---------------------------------------------------------------- UPI collect request
-    @Test fun q_upiRequest_isMoney_neverARiyoAlert() {
+    @Test fun q_upiRequest_isMoney_inNow_pushedA14() {
         val n = run(app("com.google.android.apps.nbu.paisa.user", "Google Pay", "Payment request", "Ravi is requesting Rs.500 from you. Approve only if you expected it."))
         assertEquals(Category.FINANCE, n.category)
-        assertNotEquals(RelayKind.ALERT, decide(n, known = false, cat = null).kind)
+        // A14 (DRAFT): money is relayed; a UPI request is in Now, so the copy alerts.
+        assertEquals(RelayKind.ALERT, decide(n, known = false, cat = null).kind)
     }
 
     // R ---------------------------------------------------------------- refund
@@ -252,7 +255,7 @@ class DioV1MatrixTest {
         val n = run(app(sms, "Messages", "VM-HDFCEG", "Your HDFC ERGO motor policy renewal is due. Renew by 11 Oct 2026. Premium Rs.4,500."))
         assertTrue(Reason.BILL_DUE in n.reasonCodes)
         assertFalse(Reason.PROMOTIONAL in n.reasonCodes)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = false).kind)
+        assertEquals("A14 §2.8: a bill stays until OD-1", RelayKind.KEEP_ON_PHONE, decide(n, known = false).kind)
     }
 
     // U ---------------------------------------------------------------- Android 15 hidden content
@@ -260,7 +263,8 @@ class DioV1MatrixTest {
         val n = run(whatsapp("WhatsApp", "Sensitive notification content hidden", sender = null))
         assertEquals(EntityKind.UNKNOWN, Senders.kind(n))
         assertFalse(Reason.REACH_OUT_ASK in n.reasonCodes)
-        assertEquals(RelayKind.KEEP_ON_PHONE, decide(n, known = true).kind)
+        // Signed A14 §2.2(b), OWNER-A14-APPHIDDEN-1015: kept when Android's own signal says it hid the content.
+        assertEquals("Android-hidden content stays on the phone", RelayKind.KEEP_ON_PHONE, decide(n, known = true, hidden = true).kind)
     }
 
     // V ---------------------------------------------------------------- Riyo cannot notify

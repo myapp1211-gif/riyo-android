@@ -27,7 +27,7 @@ class UnknownCeilingTest {
             isGroupConversation = group, reasonCodes = codes)
 
     private fun ctx(known: Boolean, surfacedNow: Boolean = true, rules: List<Rule> = emptyList()) =
-        RelayContext(setOf(wa), false, true, AttentionMode.NORMAL, rules, "msg", false, surfacedNow = surfacedNow, now = now, senderKnown = known)
+        RelayContext(emptySet(), false, true, AttentionMode.NORMAL, rules, "msg", false, surfacedNow = surfacedNow, now = now, senderKnown = known)
 
     private fun kind(n: RiyoNotification, c: RelayContext) = RelayPolicy.decide(n, c).kind
 

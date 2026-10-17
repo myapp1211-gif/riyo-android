@@ -54,7 +54,11 @@ object AttentionLifecycle {
      * - One-time code: posted + 10 min, **even if pinned or prioritized**. An old code must never
      *   linger in Attention.
      * - Pinned ("keep in Attention"): never, the user asked for it.
-     * - With a deadline: the later of (posted + 48 h) and (deadline + 1 day), so a fresh "overdue"
+     * - A dated payment obligation ([Obligations.KINDS]; OD-1, owner OWNER-OD1-EXPIRY, OWNER-OD1-FIX-O1,
+     *   OWNER-OD1-FIX-BILLS): each alert by its own arrival. Posted at or before the deadline: deadline + 1 day, so an
+     *   alert on the due date never extends the overdue period. Posted after the deadline (a late "overdue" notice):
+     *   posted + 48 h.
+     * - Any other deadline: the later of (posted + 48 h) and (deadline + 1 day), so a fresh "overdue"
      *   notice is still shown.
      * - Otherwise: posted + 48 h.
      */
@@ -63,7 +67,8 @@ object AttentionLifecycle {
         if (n.isPinned) return null
         val byAge = n.postedAt + NO_DEADLINE_WINDOW
         val due = n.event?.dueAt ?: return byAge
-        return maxOf(byAge, due + DEADLINE_GRACE)
+        if (n.event.type !in Obligations.KINDS) return maxOf(byAge, due + DEADLINE_GRACE)
+        return if (n.postedAt <= due) due + DEADLINE_GRACE else byAge
     }
 
     fun isExpired(n: RiyoNotification, now: Long): Boolean = expiresAt(n)?.let { now > it } ?: false

@@ -179,36 +179,28 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                 val relaying = s.relayActive
                 var canNotify by remember { mutableStateOf(vm.relayCanNotify()) }
                 androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { canNotify = vm.relayCanNotify(); onPauseOrDispose { } }
-                // Contract v4 Decision 1: relay is per app (Straight to Riyo below), off by default; delegated delivery, never Riyo speaking.
+                // V4 Amendment A14 rev 4: after the switch-on Riyo moves every collected app's new notifications; "Don't collect"
+                // and Pause are the only controls (no per-app switch, no Pull-mode switch, no missed-calls switch).
+                // NEW COPY (MC-5, needs owner/M-b): RelayNotice.
                 Text("Relay", style = MaterialTheme.typography.titleSmall)
-                Text("For the apps you choose below, Riyo can deliver their notifications instead of the app: what is in Now, a safety matter, or anyone on your priority list (even in Sleep) once, " +
-                    "everything else in one quiet line per app. Riyo shows it before it clears the original, and never twice. Kept-quiet notifications, " +
-                    "calls, codes, money, security and alarms always stay on your phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(RelayNotice.ABOUT, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (s.relayOnSince == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(RelayNotice.BODY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { vm.acknowledgeRelayNotice() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text(RelayNotice.ACCEPT, color = c.teal)
+                    }
+                }
                 if (relaying && !canNotify) {
                     Spacer(Modifier.height(8.dp))
                     Text("Relay paused: Riyo can't notify you, so everything stays on your phone.", style = MaterialTheme.typography.bodySmall, color = c.attention)
                     TextButton(onClick = { com.riyo.app.service.AccessReader.openSettings(context, com.riyo.app.domain.access.AccessKind.ALERTS, false) },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Allow Riyo's notifications", color = c.teal) }
                 }
-                // Contract V4 Decision 1-A (owner 2026-10-05): less noise, more life.
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(
-                    title = "Pull everything into Riyo",
-                    body = "Every app's notifications leave the shade and wait in Riyo, except the apps you leave out below. " +
-                        "One silent dashboard shows each app's icon with a count; a priority person or chat still gets one alert, and a summary comes at 8 pm. " +
-                        "Calls, codes, money, security and alarms always stay on your phone.",
-                    checked = s.pullMode,
-                    onChange = vm::setPullMode,
-                )
                 if (relaying) {
-                    Spacer(Modifier.height(8.dp))
-                    ToggleRow(
-                        title = "Missed calls too",
-                        body = "Off: missed calls stay on your phone. On: they are relayed like other notifications from that app. " +
-                            "A call that is ringing or in progress always stays on your phone.",
-                        checked = s.relayMissedCalls,
-                        onChange = vm::setRelayMissedCalls,
-                    )
+                    // A14 §2.10: Do Not Disturb stays in charge; one tap to Riyo's own alert-channel page (the user's tap only).
+                    TextButton(onClick = { com.riyo.app.service.AccessReader.openChannelSettings(context, context.packageName, com.riyo.app.service.RelayPoster.CHANNEL_ALERT) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(RelayNotice.DND_ACTION, color = c.teal) }
                 }
             }
         }
@@ -243,13 +235,6 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                     checked = s.autoClearNoise,
                     onChange = vm::setAutoClearNoise,
                 )
-                // Per app: read it in Riyo instead of on the phone (opening the app marks it seen; needs Srio's usage access).
-                if (apps.isNotEmpty()) {
-                    // In Pull mode the same list chooses the exceptions: on = pulled into Riyo.
-                    if (s.pullMode) StraightToRiyo(apps, apps.map { it.first }.filterNot { it in s.pullExceptions }.toSet(), usage = s.behaviour.enabled, pull = true,
-                        onToggle = { pkg, on -> vm.setPullException(pkg, !on) })
-                    else StraightToRiyo(apps, s.riyoOnlyApps, usage = s.behaviour.enabled, onToggle = vm::setRiyoOnly)
-                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Riyo sends notifications of its own only for the relay, the summaries and reminders you turned on. It never asks you to open it.",
@@ -464,49 +449,6 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
  * to its own notification settings to make it Silent (a silent app's notifications still reach Riyo).
  * Codes, calls, money and security always stay on the phone.
  */
-@Composable
-private fun StraightToRiyo(apps: List<Triple<String, String, Int>>, chosen: Set<String>, usage: Boolean, pull: Boolean = false, onToggle: (String, Boolean) -> Unit) {
-    val c = com.riyo.app.ui.theme.RiyoTheme.colors
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var all by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    // Chosen apps first, then the busiest; a short list unless you ask for all.
-    val ordered = apps.sortedByDescending { it.first in chosen }
-    val shown = if (all) ordered else ordered.take(maxOf(8, chosen.size))
-    Spacer(Modifier.height(16.dp))
-    Text(if (pull) "Pulled into Riyo" else "Straight to Riyo", style = MaterialTheme.typography.titleSmall)
-    Text((if (pull) "Every app is pulled in, including apps you install later. Turn an app off to leave its notifications alone on your phone. "
-        else "Off for every app until you turn it on. For an app you choose, Riyo delivers its notifications instead of the app: what is in Now at once, the rest in one quiet line. ") +
-        "Riyo clears the app's own notification only after its relay is showing, and never shows the same thing twice; Android doesn't let Riyo put the app's notification back. " +
-        (if (usage) "Opening the app yourself marks them seen. " else "Turn on Behaviour measurement (Fio) so opening the app marks them seen; until then, mark them done in Riyo. ") +
-        "Codes, calls, money and security always stay on your phone.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    shown.forEach { (pkg, name, count) ->
-        val on = pkg in chosen
-        val loud = com.riyo.app.service.AppLoudness.of(pkg)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.riyo.app.ui.components.AppIcon(pkg, name, 32.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge)
-                Text(when {
-                    !on -> "$count this week"
-                    loud == true -> "In Riyo · still pings when it arrives"
-                    loud == false -> "In Riyo · silent"
-                    else -> "In Riyo"
-                }, style = MaterialTheme.typography.bodySmall, color = if (on && loud == true) c.attention else c.textMuted)
-                if (on && loud != false) androidx.compose.material3.TextButton(onClick = {
-                    com.riyo.app.service.AccessReader.openAppNotificationSettings(ctx, pkg)
-                }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Make $name silent", color = c.teal) }
-            }
-            androidx.compose.material3.Switch(on, { v -> onToggle(pkg, v) },
-                modifier = Modifier.semantics { contentDescription = "Send $name straight to Riyo" })
-        }
-    }
-    if (!all && apps.size > shown.size) androidx.compose.material3.TextButton(onClick = { all = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-        Text("Show all ${apps.size} apps", color = c.teal)
-    }
-}
-
 /** The sub-pages of Settings. Null is the index. */
 enum class SettingsSection { NOTIFICATIONS, SYSTEM, PRIORITY }
 
@@ -523,4 +465,26 @@ private fun About(vm: SettingsViewModel, nav: Nav) {
             Text("Show introduction again")
         }
     }
+}
+
+/**
+ * A14 §2.9: the one-time relay notice (relay §1.7). Acknowledging it is the switch-on moment: from then on, new notifications
+ * are relayed; nothing already on the shade moves. NEW COPY (MC-5, needs owner/M-b): every string here.
+ */
+internal object RelayNotice {
+    const val TITLE = "Move new notifications into Riyo?"
+    const val STAYS = "Codes, notifications whose content Android hides, ones with safety buttons such as Approve, Retry on a failed payment, Block card, or Confirm on a friend request, calls, " +
+        "alarms, bills for now, and emergency or system alerts stay on your phone."
+    const val BODY = "From now on, new notifications from every app leave your phone's shade and wait in Riyo. Riyo can't put a " +
+        "notification it moved back on the shade. What is on your shade now stays where it is. " + STAYS +
+        " To keep an app out of Riyo, set it to Don't collect; Pause stops everything."
+    const val ABOUT = "Riyo moves new notifications from every app into Riyo. What is in Now, anyone on your priority list, bank fraud " +
+        "alerts and failed payments arrive as an alert; everything else is counted in one quiet Riyo summary. Riyo shows it before it " +
+        "clears the original, and never twice. " + STAYS
+    const val ACCEPT = "Turn on"
+    /** A14 §2.10: the one-tap guide to Riyo's own alert channel. */
+    const val DND_TITLE = "Let Riyo's alerts through Do Not Disturb?"
+    const val DND_BODY = "Do Not Disturb and Bedtime stay in charge, and Riyo never changes them. If you want Riyo's alerts to reach you " +
+        "anyway, allow them on Riyo's alert page."
+    const val DND_ACTION = "Open Riyo's alert settings"
 }

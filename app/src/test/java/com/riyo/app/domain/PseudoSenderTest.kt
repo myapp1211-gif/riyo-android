@@ -56,7 +56,7 @@ class PseudoSenderTest {
     }
 
     private fun relay(n: RiyoNotification, known: Boolean, alreadyRelayed: Boolean = false, lastForChat: Long? = null) =
-        RelayPolicy.decide(n, RelayContext(setOf(w4b), false, true, AttentionMode.NORMAL, emptyList(), "msg", false,
+        RelayPolicy.decide(n, RelayContext(emptySet(), false, true, AttentionMode.NORMAL, emptyList(), "msg", false,
             surfacedNow = AttentionPlanner.isOpen(n, now, AttentionPlanner.reachEligible(n, known)) &&
                 bucket(n, known) == AttentionBucket.NOW &&
                 ModePolicy.decide(n, ModeContext(AttentionMode.NORMAL, now - 3_600_000L), now).treatment == ModeTreatment.SURFACE,

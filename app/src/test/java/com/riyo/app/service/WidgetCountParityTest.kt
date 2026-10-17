@@ -22,9 +22,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import java.time.ZoneId
 
@@ -39,11 +40,17 @@ class WidgetCountParityTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
     private val zone: ZoneId = ZoneId.systemDefault()
-    private fun at(day: Int, h: Int, m: Int = 0) = LocalDateTime.of(2026, 10, day, h, m).atZone(zone).toInstant().toEpochMilli()
+    /**
+     * The device's Wednesday 7 Oct 2026, moved to a recent Wednesday (8 to 14 days before the real today) so that the
+     * alerts stay inside observeAll()'s 30-day window, which is cut by the real clock, whatever day the test runs. Day N
+     * below is N − 7 days after it; times of day, the weekday and every gap are the device's.
+     */
+    private val day7: LocalDate = LocalDate.now(zone).minusDays(8).with(TemporalAdjusters.previousOrSame(DayOfWeek.WEDNESDAY))
+    private fun at(day: Int, h: Int, m: Int = 0) = day7.plusDays(day - 7L).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
     private val MESSAGES = "com.google.android.apps.messaging"; private val AMAZON = "in.amazon.mShop.android.shopping"
 
-    /** The three alerts, worded as received, for a payment due on [due] (default 10 Oct 2026, as on the device). */
-    private fun alerts(amount: Int, due: LocalDate = LocalDate.of(2026, 10, 10), posted: Long = at(7, 21)) = listOf(
+    /** The three alerts, worded as received, for a payment due on [due] (default the device's 10 Oct: day 10 above). */
+    private fun alerts(amount: Int, due: LocalDate = day7.plusDays(3), posted: Long = at(7, 21)) = listOf(
         RawNotification("par-amazon-$amount", AMAZON, "Amazon", "Your AutoPay for Mobile Recharge will happen in the next 24 hours.",
             "Your payment of INR $amount towards Mobile Recharge is due on ${due.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))} and will be automatically paid from the UPI ending in 0000. Please keep sufficient funds in your account.",
             postedAt = posted),

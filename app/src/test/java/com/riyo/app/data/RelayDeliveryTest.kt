@@ -39,7 +39,7 @@ class RelayDeliveryTest {
     @Before fun setUp() {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
-        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, riyoOnlyApps = setOf(wa)) })
+        repo = NotificationRepository(db, settings = { RiyoSettings(processingEnabled = true, relayOnSince = 0L) })
         poster = RelayPoster(context, repo, CoroutineScope(Dispatchers.Unconfined))
     }
     @After fun tearDown() { nm.cancelAll(); db.close() }
@@ -76,7 +76,8 @@ class RelayDeliveryTest {
         shadowOf(nm).setNotificationsEnabled(true)
         repo.markRelayed("k1")
         assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE))
-        assertTrue(mine().any { it.tag == RelayPoster.BUNDLE_PREFIX + wa })
+        // Signed A14 §2.5: quiet moves are counted in the one Riyo summary, never a per-app line.
+        assertTrue(nm.activeNotifications.any { it.tag == RelayPoster.DASHBOARD_TAG })
     }
 
     @Test fun regression17_relayCannotRepostTheSameInstance() = runBlocking {

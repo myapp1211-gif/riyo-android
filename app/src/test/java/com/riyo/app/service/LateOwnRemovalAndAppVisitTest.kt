@@ -112,8 +112,14 @@ class LateOwnRemovalAndAppVisitTest {
         return runBlocking { c.repository.reconcileSeenInApp(listOf(UsageSession(pkg, now - startAgo, now - endAgo)), now) }
     }
 
-    @Test fun aVisitToTheApp_afterTheItem_leavesHome_withoutRelay() {
-        assertFalse("relay is not involved", runBlocking { c.settings.current().relayActive })
+    private fun shopRelayOff(block: () -> Unit) {
+        runBlocking { c.settings.setRiyoOnly("com.synthetic.shop", false) }
+        try { block() } finally { runBlocking { c.settings.setRiyoOnly("com.synthetic.shop", true) } }
+    }
+
+    @Test fun aVisitToTheApp_afterTheItem_leavesHome_withoutRelay() = shopRelayOff {
+        // A14 (DRAFT): relay is on by default; this test is about an app whose relay is off, so it is turned off.
+        assertFalse("relay is not involved", runBlocking { c.settings.current().relayCovers("com.synthetic.shop") })
         // Not an event in motion (a shipped order is, and would stay as an obligation).
         val s = sbn("com.synthetic.shop", "Weekend sale", "Forty percent off everything", ago = 10 * 60_000L)
         post(s)

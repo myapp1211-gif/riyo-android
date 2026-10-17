@@ -28,9 +28,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /**
  * Reproduction (test only): can ONE dated payment obligation appear on Home twice (NOW and NEXT/LATER), and does the
@@ -56,8 +59,18 @@ class ObligationDuplicateReproTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
     private val zone: ZoneId = ZoneId.systemDefault()
-    private fun at(day: Int, h: Int, m: Int = 0, month: Int = 10) = LocalDateTime.of(2026, month, day, h, m).atZone(zone).toInstant().toEpochMilli()
-    private val due = LocalDate.of(2026, 10, 10)
+    /**
+     * The device's Wednesday 7 Oct 2026, moved to a recent Wednesday (8 to 14 days before the real today) so that the
+     * alerts stay inside observeAll()'s 30-day window, which is cut by the real clock, whatever day the test runs. Day N
+     * below is N − 7 days after it; times of day, the weekday and every gap are the device's (labels keep the device's
+     * dates).
+     */
+    private val day7: LocalDate = LocalDate.now(zone).minusDays(8).with(TemporalAdjusters.previousOrSame(DayOfWeek.WEDNESDAY))
+    private fun at(day: Int, h: Int, m: Int = 0) = day7.plusDays(day - 7L).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+    private val due = day7.plusDays(3)                               // the device's 10 Oct
+    private val nextDue = due.plusMonths(1)                          // the device's 10 Nov: the next debit
+    private fun LocalDate.slashed() = format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))     // as IDFC writes it
+    private fun LocalDate.dashed() = format(DateTimeFormatter.ofPattern("dd-MM-yy"))        // as RBL writes it
     private val MESSAGES = "com.google.android.apps.messaging"; private val AMAZON = "in.amazon.mShop.android.shopping"
 
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
@@ -65,13 +78,13 @@ class ObligationDuplicateReproTest {
     // ------------------------------------------------------------------------------------------------------ fixtures
     private fun amazon(amount: Int, posted: Long, key: String = "dup-amazon-$amount") = RawNotification(key, AMAZON, "Amazon",
         "Your AutoPay for Mobile Recharge will happen in the next 24 hours.",
-        "Your payment of INR $amount towards Mobile Recharge is due on 10 October 2026 and will be automatically paid from the UPI ending in 0000. Please keep sufficient funds in your account.",
+        "Your payment of INR $amount towards Mobile Recharge is due on ${due.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))} and will be automatically paid from the UPI ending in 0000. Please keep sufficient funds in your account.",
         postedAt = posted)
-    private fun idfc(amount: Int, posted: Long, date: String = "10/10/2026", key: String = "dup-idfc-$amount-$posted") = RawNotification(key, MESSAGES, "Messages", "JM-IDFCFB-S",
+    private fun idfc(amount: Int, posted: Long, date: String = due.slashed(), key: String = "dup-idfc-$amount-$posted") = RawNotification(key, MESSAGES, "Messages", "JM-IDFCFB-S",
         "Your account will be debited with Rs $amount towards Amazon India for the Jio on $date. Pause mandate to stop execution. IDFC FIRST Bank",
         postedAt = posted)
     private fun rbl(amount: Int, posted: Long, prefix: String = "", key: String = "dup-rbl-$amount-$posted", sender: String? = null) = RawNotification(key, MESSAGES, "Messages", "JD-RBLBNK-S",
-        "${prefix}Dear Customer, your A/C will be debited for Rs $amount for the Jio mandate to Amazon India on 10-10-26. Kind Regards, Amazon -RBL bank",
+        "${prefix}Dear Customer, your A/C will be debited for Rs $amount for the Jio mandate to Amazon India on ${due.dashed()}. Kind Regards, Amazon -RBL bank",
         postedAt = posted, sender = sender)
     /** The PD-4 chain as in BillAutopayChainTest: Amazon 7 Oct 21:00, IDFC 8 Oct 00:00 ("12:00 am"), RBL 7 Oct 22:00. */
     private fun chain(amount: Int) = listOf(amazon(amount, at(7, 21)), idfc(amount, at(8, 0)), rbl(amount, at(7, 22)))
@@ -284,8 +297,8 @@ class ObligationDuplicateReproTest {
      */
     @Test fun c_mechanism_deviceShape_nowCriticalThread_plusLaterThread_currentBehaviour() = runBlocking<Unit> {
         val first = ingest(listOf(rbl(7304, at(7, 22)))).single()
-        val latest = ingest(listOf(idfc(7304, at(11, 0), date = "10/11/2026", key = "dup-idfc-next-7304")
-            .copy(title = "JD-RBLBNK-S", text = "Dear Customer, your A/C will be debited for Rs 7304 for the Jio mandate to Amazon India on 10-11-26. Kind Regards, Amazon -RBL bank"))).single()
+        val latest = ingest(listOf(idfc(7304, at(11, 0), date = nextDue.slashed(), key = "dup-idfc-next-7304")
+            .copy(title = "JD-RBLBNK-S", text = "Dear Customer, your A/C will be debited for Rs 7304 for the Jio mandate to Amazon India on ${nextDue.dashed()}. Kind Regards, Amazon -RBL bank"))).single()
         val rows = everything()
         val idx = Obligations.Index(rows, zone)
         assertEquals("one obligation (same app, same title: the later date updates it, OD-1)", idx.groupOf(first), idx.groupOf(latest))
@@ -331,9 +344,9 @@ class ObligationDuplicateReproTest {
      */
     @Test fun e_nextCycleNotice_partlyLinkedChain_givesNowAndLaterCards_oneObjectEach() = runBlocking<Unit> {
         val (a, i, r) = ingest(chain(7501))
-        val next = ingest(listOf(idfc(7501, at(11, 0), date = "10/11/2026"))).single()
+        val next = ingest(listOf(idfc(7501, at(11, 0), date = nextDue.slashed()))).single()
         val rows = everything()
-        assertEquals(LocalDate.of(2026, 11, 10), Obligations.dueDay(next.event!!.dueAt!!, zone))
+        assertEquals(nextDue, Obligations.dueDay(next.event!!.dueAt!!, zone))
         val links = mapOf(Obligations.pairKey(Obligations.evidence(a, zone)!!, Obligations.evidence(i, zone)!!) to true)
         val now = at(11, 1, 25)
         val h = home(rows, now, links)

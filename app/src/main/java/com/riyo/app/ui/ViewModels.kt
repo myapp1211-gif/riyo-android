@@ -351,8 +351,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         runCatching {
             val s0 = c.settings.current()
             val access = s0.behaviour.enabled && c.behaviour.hasAccess()
-            riyoOnlyOffer.value = if (access && !s0.pullMode) c.repository.conversationApps()
-                .firstOrNull { (pkg, _) -> pkg !in s0.riyoOnlyApps && "riyo_only:$pkg" !in s0.noticedDeclined } else null
+            // V4 Amendment A14 (DRAFT): every app is already sent to Riyo unless you turned it off; Riyo never asks again.
+            riyoOnlyOffer.value = null
             // Fix 3: an app visit takes that app's items out of the Home flow for every app, not only relayed ones.
             if (!access) return@runCatching
             c.behaviour.collectIfDue(minIntervalMs = 20_000L)
@@ -364,6 +364,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setRiyoOnly(pkg, on)
         if (on) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
     }
+    /** A14 §2.9: the one-time relay notice was acknowledged: from now on, new notifications are relayed (nothing already on the shade). */
+    fun acknowledgeRelayNotice() = viewModelScope.launch { c.settings.acknowledgeRelayNotice() }
     fun enableDigest(hours: List<Int>) = viewModelScope.launch { c.settings.setDigest(true, hours) }
     fun declineDigest() = viewModelScope.launch { c.settings.declineNoticed("digest") }
 
@@ -1078,6 +1080,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setRiyoOnly(pkg, on)
         if (on) com.riyo.app.service.RiyoNotificationListener.adopt(pkg)
     }
+    /** A14 §2.9: the one-time relay notice, acknowledged from Settings. */
+    fun acknowledgeRelayNotice() = viewModelScope.launch { c.settings.acknowledgeRelayNotice() }
     /** Contract V4 Decision 1-A: pull every app into Riyo; the evening summary at 20:00 comes with it (PM-5). */
     fun setPullMode(on: Boolean) = viewModelScope.launch {
         c.settings.setPullMode(on)

@@ -82,9 +82,12 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         ingestHold.reset()
+        LiveDeliveries.connected()
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
+        // Device precondition for A14 §2.2(b): which redaction mechanism works on this phone (one word; no content).
+        runCatching { PilotLog.event("redaction_signal", com.riyo.app.domain.engine.RedactionSignal.mechanism(sensitiveFlagReadable(), redactionPlaceholders()?.first)) }
         seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()
         Log.i(TAG, "Listener connected")
         val connectedAt = System.currentTimeMillis()
@@ -186,6 +189,18 @@ class RiyoNotificationListener : NotificationListenerService() {
             if ((notification.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0) OwnRemovals.repostedAt(notification.key, notification.postTime)
             else OwnRemovals.summaryRepostedAt(notification.key, notification.postTime)
         }
+        // MC-5 rehearsal D3: after an upgrade Android can hold two bindings to this listener and deliver every post twice. The
+        // same post (same key and post time) delivered again within moments is handled once; one content-free line per
+        // connection records that it happened. Review N2: if the two deliveries read different text (D4: one binding may read it
+        // redacted), one more content-free line per connection says so; the first delivery still wins.
+        val extras = notification.notification.extras
+        val fp = LiveDeliveries.fingerprint(extras?.getCharSequence(Notification.EXTRA_TITLE), extras?.getCharSequence(Notification.EXTRA_TEXT))
+        val delivery = LiveDeliveries.check(notification.key, notification.postTime, System.currentTimeMillis(), fp)
+        if (delivery != LiveDeliveries.Delivery.FIRST) {
+            if (LiveDeliveries.reportOnce()) PilotLog.event("post_delivered_twice")
+            if (delivery == LiveDeliveries.Delivery.DUPLICATE_TEXT_DIFFERS && LiveDeliveries.reportTextDiffersOnce()) PilotLog.event("post_delivered_twice_text_differs")
+            return
+        }
         scope.launch {
             // A callback is evidence of life too (at most once a minute).
             if (System.currentTimeMillis() - (lastAliveAt ?: 0L) > EVIDENCE_EVERY_MS) runCatching { evidence() }
@@ -271,9 +286,26 @@ class RiyoNotificationListener : NotificationListenerService() {
         if (!repo.relayCovers(sbn.packageName)) return false
         val poster = container.relay
         val canNotify = poster.canNotify()
-        val (n, decision) = repo.relayDecision(id, sbn.notification?.category, sbn.isOngoing, canNotify, poster::limits) ?: return false
+        val note = sbn.notification
+        val flags = note?.flags ?: 0
+        val (n, decision) = repo.relayDecision(id, note?.category, sbn.isOngoing, canNotify, poster::limits,
+            nonClearable = (flags and Notification.FLAG_NO_CLEAR) != 0,
+            foregroundService = (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0,
+            // A14 §2.2(c): the buttons, read here and passed on; never stored.
+            actions = note?.actions.orEmpty().map { a ->
+                com.riyo.app.domain.engine.RelayAction(a.title?.toString().orEmpty(),
+                    if (android.os.Build.VERSION.SDK_INT >= 28) a.semanticAction else 0, !a.remoteInputs.isNullOrEmpty())
+            },
+            contentHidden = contentHidden(sbn),
+            media = isMedia(note), progress = hasProgress(note),
+            callStyle = note?.extras?.containsKey("android.callType") == true,
+            fullScreenIntent = note?.fullScreenIntent != null) ?: return false
         PilotLog.event("relay", decision.kind.name)                       // the kind only, never content
-        if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) return false
+        if (decision.kind == com.riyo.app.domain.engine.RelayKind.KEEP_ON_PHONE) {
+            // MC-5 rehearsal D2: every KEEP says which signed A14 clause kept it, as a fixed code ("2.2a_code"); never content.
+            PilotLog.event("relay_keep", decision.clause.ifBlank { "unspecified" })
+            return false
+        }
         // You already tapped, swiped or cleared it (it can happen before Riyo got here): never deliver it again.
         if (repo.leftShade(sbn.key)) { PilotLog.event("relay_skipped", "left_shade"); return false }
         // MC-1 health gate: an original is taken away only while Riyo can vouch for it. Otherwise it stays on the phone.
@@ -283,18 +315,88 @@ class RiyoNotificationListener : NotificationListenerService() {
         // Post first: the copy is built with this item; the mark is made only once the copy is confirmed to carry it.
         var marked = emptyList<Long>()
         val alreadyRelayed = decision.kind == com.riyo.app.domain.engine.RelayKind.ALREADY_RELAYED
+        var keptWhy: String? = null
         val posted = runCatching {
-            poster.deliver(n, decision.kind) {
+            poster.deliver(n, decision.kind, kept = { keptWhy = it }) {
                 marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
                 marked.isNotEmpty() || alreadyRelayed
             }
         }.getOrDefault(false)
         PilotLog.event(if (posted) "relay_posted" else "relay_kept", decision.kind.name)          // outcome only, never content
+        // MC-5 rehearsal D1: which step kept the original (a fixed word from the poster: not_presentable, not_confirmed, ...).
+        if (!posted) keptWhy?.let { PilotLog.event("relay_kept_why", it) }
         if (!posted) { if (marked.isNotEmpty()) repo.unmarkRelayed(marked); return false }
         seenNudge.trySend(Unit)                                         // a copy now waits: the seen-check may speed up
         takeAway(listOf(sbn.key))
         return true
     }
+
+    /**
+     * A14 §2.2(b): Android 15+ replaces redacted words and button labels with its own strings, in the phone's language;
+     * Riyo compares with those strings as the system has them now ([com.riyo.app.domain.engine.RedactionSignal]).
+     * Nothing is stored.
+     */
+    private fun contentHidden(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification ?: return true
+        val e = n.extras
+        val texts = listOfNotNull(e?.getCharSequence(Notification.EXTRA_TITLE), e?.getCharSequence(Notification.EXTRA_TEXT),
+            e?.getCharSequence(Notification.EXTRA_BIG_TEXT)).map { it.toString() }
+        val labels = n.actions.orEmpty().mapNotNull { it.title?.toString() }
+        val p = redactionPlaceholders()
+        return com.riyo.app.domain.engine.RedactionSignal.hidden(android.os.Build.VERSION.SDK_INT, sensitiveFlag(sbn), p?.first, p?.second, texts, labels)
+    }
+
+    /** A14 §2.2(d), Phase 2 C3: media (a media session, or the MediaStyle templates), playing or paused. */
+    private fun isMedia(n: Notification?): Boolean {
+        val e = n?.extras ?: return false
+        val template = e.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        return e.containsKey(Notification.EXTRA_MEDIA_SESSION) || template.endsWith("\$MediaStyle") || template.endsWith("\$DecoratedMediaCustomViewStyle")
+    }
+
+    /** A14 §2.2(d), Phase 2 C3: a progress or download bar, whatever its category. */
+    private fun hasProgress(n: Notification?): Boolean {
+        val e = n?.extras ?: return false
+        return e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+    }
+
+    /** Device precondition: whether `Ranking.hasSensitiveContent()` can be called here (content-free; reads no notification). */
+    private fun sensitiveFlagReadable(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= com.riyo.app.domain.engine.RedactionSignal.REDACTING_SDK &&
+            runCatching { Ranking::class.java.getMethod("hasSensitiveContent"); true }.getOrDefault(false)
+
+    /**
+     * Android 15+: the ranking's `hasSensitiveContent()`. It is not in the public SDK stubs Riyo compiles against (android-35,
+     * android-37), so it is looked up at run time; null when Android doesn't offer it to Riyo (then the strings decide).
+     */
+    private fun sensitiveFlag(sbn: StatusBarNotification): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < com.riyo.app.domain.engine.RedactionSignal.REDACTING_SDK) return null
+        return runCatching {
+            val r = Ranking()
+            if (currentRanking?.getRanking(sbn.key, r) != true) return null
+            Ranking::class.java.getMethod("hasSensitiveContent").invoke(r) as? Boolean
+        }.getOrNull()
+    }
+
+    /**
+     * The system's own redaction strings in the current language (cached per language): (message strings, action-label
+     * strings); null when the message string can't be read.
+     */
+    private fun redactionPlaceholders(): Pair<Set<String>, Set<String>>? {
+        val locale = android.content.res.Resources.getSystem().configuration.locales[0]?.toLanguageTag()
+        placeholderCache?.let { (l, v) -> if (l == locale) return v }
+        return readPlaceholders().also { placeholderCache = locale to it }
+    }
+    @Volatile private var placeholderCache: Pair<String?, Pair<Set<String>, Set<String>>?>? = null
+
+    private fun readPlaceholders(): Pair<Set<String>, Set<String>>? = runCatching {
+        val res = android.content.res.Resources.getSystem()
+        fun read(name: String): String? {
+            @Suppress("DiscouragedApi") val id = res.getIdentifier(name, "string", "android")
+            return if (id == 0) null else res.getString(id)
+        }
+        val message = read("redacted_notification_message") ?: return@runCatching null
+        setOf(message) to setOfNotNull(read("redacted_notification_action_title"))
+    }.getOrNull()
 
     /** MC-1 health gate, S1: a failed save holds relays until three saves land and read back (or the next connect). */
     private val ingestHold = com.riyo.app.domain.engine.IngestHold()
@@ -400,6 +502,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         }
 
         sbn.notification.contentIntent?.let { ActiveNotificationCache.put(sbn.key, it) }
+        if (originalIsSecret(sbn)) ActiveNotificationCache.markSecret(sbn.key)
         // Does this app still ping? (Its importance, from Android's ranking.) Shown for apps sent straight to Riyo.
         runCatching {
             val r = Ranking()
@@ -515,6 +618,14 @@ class RiyoNotificationListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return false
         if (n.category in IGNORED_CATEGORIES) return false
         return true
+    }
+
+    /** A14 §2.6: the original is hidden on the lock screen (its own visibility, or the channel's / user's override). */
+    private fun originalIsSecret(sbn: StatusBarNotification): Boolean {
+        if (sbn.notification.visibility == Notification.VISIBILITY_SECRET) return true
+        if (android.os.Build.VERSION.SDK_INT < 31) return false
+        val r = Ranking()
+        return runCatching { currentRanking?.getRanking(sbn.key, r) == true && r.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET }.getOrDefault(false)
     }
 
     /** Tests only: one post through [handle], awaited ([live] false = the reconnect backfill). */

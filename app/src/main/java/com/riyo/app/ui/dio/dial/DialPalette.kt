@@ -38,6 +38,10 @@ object DialPalette {
     /** The warm "what changed" wedge and its dashed edge. */
     fun wedgeFill(c: RiyoColors): Color = tone(DialTone.SAND, c).copy(alpha = if (c.isDark) 0.11f else 0.14f)
     fun wedgeEdge(c: RiyoColors): Color = tone(DialTone.SAND, c).copy(alpha = 0.8f)
-    /** Rim notch marking the centre of a fog window. */
-    fun notch(c: RiyoColors): Color = c.textSecondary
+    /** Rim notch and marker dot at the centre of a fog window: the sand/brown token, distinct from the grey hatch. */
+    fun notch(c: RiyoColors): Color = tone(DialTone.SAND, c)
+    /** The four guide circles (44/77/108/130): decor, but findable (>= 1.6:1 in both themes, measured in DialPaletteTest). */
+    fun guide(c: RiyoColors): Color = c.textPrimary.copy(alpha = if (c.isDark) 0.19f else 0.30f)
+    /** The fainter per-lane guides. */
+    fun laneGuide(c: RiyoColors): Color = c.textPrimary.copy(alpha = if (c.isDark) 0.05f else 0.10f)
 }

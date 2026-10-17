@@ -81,13 +81,17 @@ class DialScreensUiTest {
     private fun spec(arcs: List<DialArc>, fog: List<DialFog> = emptyList(), head: String = "", sub: String = "") =
         DialSpec(0L, 14.67f, null, fog, arcs, head, sub)
 
-    private fun ui(s: DialSpec) = DialHomeUi(DioWorldUi(loaded = true, zone = ZoneId.of("UTC")), s)
+    private fun ui(s: DialSpec, gaps: List<LongRange> = emptyList()) = DialHomeUi(
+        DioWorldUi(loaded = true, zone = ZoneId.of("UTC"), now = NOW,
+            world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, gaps)), s)
+
+    private val NOW = 1_760_000_000_000L
 
     private fun show(
-        s: DialSpec, visibility: VisibilityState = VisibilityState.OBSERVING, selected: String? = null,
+        s: DialSpec, gaps: List<LongRange> = emptyList(), visibility: VisibilityState = VisibilityState.OBSERVING, selected: String? = null,
         onSelect: (String?) -> Unit = {}, onNavigate: (String) -> Unit = {},
     ) = compose.setContent {
-        RiyoTheme(dark = false) { DialHomeContent(ui(s), visibility, selected, onSelect, onNavigate) }
+        RiyoTheme(dark = false) { DialHomeContent(ui(s, gaps), visibility, selected, onSelect, onNavigate) }
     }
 
     private val full get() = spec(listOf(hdfc, amma, review, parcel, old), head = "Three things need you.", sub = "Three more are on their way.")
@@ -141,10 +145,17 @@ class DialScreensUiTest {
         compose.onNodeWithText(DialText.FOG_HEADLINE).assertIsDisplayed()
     }
 
+    @Test fun shortGapIsFogWithALegendAndNoBannerOrAction() {
+        show(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 5.3f)), head = "One thing needs you."), gaps = listOf((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * 60_000L)))
+        compose.onNodeWithText(DialText.FOG_LEGEND).assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText(DialText.FOG_ACTION)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText(DialText.FOG_EXPLAIN)).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun fogStateShowsHatchLegendAndAccessActionNeverCalm() {
         val routes = ArrayList<String>()
         val fogged = spec(emptyList(), fog = listOf(DialFog(8.48f, 21f)))
-        show(fogged, onNavigate = { routes += it })
+        show(fogged, gaps = listOf((NOW - 3_600_000L)..NOW), onNavigate = { routes += it })
         assertTrue(compose.onAllNodes(hasText(DialText.EMPTY_HEADLINE)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText(DialText.FOG_HEADLINE).assertIsDisplayed()
         compose.onNodeWithText(DialText.FOG_LEGEND).assertIsDisplayed()
@@ -313,5 +324,68 @@ class DialScreensUiTest {
             .single().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
         assertEquals("Ordered, reached, 16 Oct, 6:30 pm. Shipped, reached, 9:02 am. In transit, now, Not seen directly. Delivered, ahead.", said)
         assertTrue(!said.contains("17 Oct"))
+    }
+
+    // ------------------------------------------------------------------ fix wave 3
+
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-420dpi")
+    @Test fun c2_headlineDialAndFirstRowAreInViewAtFontScale16OnAFoggyDay() {
+        val foggy = spec(
+            listOf(hdfc, amma, review, parcel),
+            fog = listOf(DialFog(5.22f, 6.92f), DialFog(11f, 12.4f)),
+            head = "Three things need you.",
+            sub = "Three more are on their way. Riyo saw your whole day except 5:13 to 6:55 am and 11:00 am to 12:24 pm.",
+        )
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 1.6f)) {
+                RiyoTheme(dark = false) {
+                    // 914dp screen minus the tab bar (about 80dp at this scale)
+                    DialHomeContent(ui(foggy, listOf((NOW - 3_600_000L)..NOW)), VisibilityState.NO_ACCESS, null, {}, {}, modifier = androidx.compose.ui.Modifier.height(830.dp))
+                }
+            }
+        }
+        compose.onNodeWithText("Three things need you.").assertIsDisplayed()
+        compose.onNodeWithContentDescription(DialText.describe(foggy)).assertIsDisplayed()
+        compose.onNodeWithText("HDFC card payment").assertIsDisplayed()
+    }
+
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-420dpi")
+    @Test fun c2_bannersAreBelowTheDialAndTheFirstGroup() {
+        val foggy = spec(listOf(hdfc, amma), fog = listOf(DialFog(5.22f, 6.92f)), head = "Two things need you.")
+        show(foggy, gaps = listOf((NOW - 3_600_000L)..NOW), visibility = VisibilityState.NO_ACCESS)
+        val dialTop = compose.onNodeWithContentDescription(DialText.describe(foggy)).getUnclippedBoundsInRoot().top
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(DialText.FOG_ACTION))
+        val bannerTop = compose.onNodeWithText(DialText.FOG_ACTION).getUnclippedBoundsInRoot().top
+        assertTrue(bannerTop > dialTop)
+    }
+
+    @Test fun c4_tappingAnArcsDueDotSelectsItAndBringsItsRowIntoView() {
+        val many = List(12) { i -> arc("n$i", DialBand.NEEDS_YOU, "Thing number $i", "Status $i").copy(lane = i, dueHour = if (i == 11) 20f else null) }
+        val s = spec(many, head = "Twelve things need you.")
+        var selected by mutableStateOf<String?>(null)
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                DialHomeContent(ui(s), VisibilityState.OBSERVING, selected, { selected = it }, {}, modifier = androidx.compose.ui.Modifier.height(640.dp))
+            }
+        }
+        val dial = compose.onNode(androidx.compose.ui.test.hasContentDescription(DialText.describe(s)))
+        val size = dial.fetchSemanticsNode().size
+        val laneCount = com.riyo.app.ui.dio.dial.DialGeometry.laneCounts(s)
+        val r = com.riyo.app.ui.dio.dial.DialGeometry.laneRadius(DialBand.NEEDS_YOU, 11, laneCount[0])
+        val pt = com.riyo.app.ui.dio.dial.DialGeometry.pointAt(20f, r)
+        val unit = size.width / 2f / com.riyo.app.ui.dio.dial.DialGeometry.EXTENT
+        dial.performTouchInput { click(Offset(size.width / 2f + pt.x * unit, size.height / 2f + pt.y * unit)) }
+        compose.waitForIdle()
+        assertEquals("n11", selected)
+        compose.onNodeWithContentDescription(DialText.rowDescription(many[11], true)).assertIsDisplayed()
+    }
+
+    @Test fun c3_samplesRowInSettingsOpensTheGallery() {
+        val routes = ArrayList<String>()
+        compose.setContent { RiyoTheme(dark = false) { com.riyo.app.ui.dio.freeze.screens.apps.DioSettingsContent(go = { routes += it }, back = {}) } }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Dial samples (prototype)"))
+        compose.onNodeWithText("Dial samples (prototype)").performClick()
+        assertEquals(listOf(com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY), routes)
     }
 }

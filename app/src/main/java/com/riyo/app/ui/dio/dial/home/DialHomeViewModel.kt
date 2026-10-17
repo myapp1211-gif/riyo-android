@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
 /** What the dial home draws: the existing world pipeline's output and the dial projected from it. */
 data class DialHomeUi(val world: DioWorldUi = DioWorldUi(), val spec: DialSpec = DialSpec.EMPTY) {
     val loaded: Boolean get() = world.loaded
+
+    /** Gaps that earn a banner (DioWorldModel.bannerGaps: still open, or 10 minutes or more). Shorter ones are fog only. */
+    val bannerGaps: List<LongRange> get() = world.world?.let { com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(it.coverageGaps, world.now) }.orEmpty()
 }
 
 /**

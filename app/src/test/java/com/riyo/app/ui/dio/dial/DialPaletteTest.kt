@@ -34,4 +34,13 @@ class DialPaletteTest {
 
     @Test fun darkMarksHoldThreeToOne() = check("dark", DarkRiyoColors)
     @Test fun lightMarksHoldThreeToOne() = check("light", LightRiyoColors)
+
+    private fun guides(name: String, c: RiyoColors) {
+        val r = DioContrast.ratio(DialPalette.guide(c), c.background)
+        println("DIAL CONTRAST $name guide circles = ${"%.2f".format(r)}")
+        assertTrue("$name guide circles = $r", r >= 1.6)
+    }
+
+    @Test fun guideCirclesAreFindableInDark() = guides("dark", DarkRiyoColors)
+    @Test fun guideCirclesAreFindableInLight() = guides("light", LightRiyoColors)
 }

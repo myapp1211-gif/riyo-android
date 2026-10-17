@@ -9,6 +9,7 @@ import com.riyo.app.domain.engine.dio.world.DioSituation
 import com.riyo.app.domain.engine.dio.world.DioSituationType
 import com.riyo.app.domain.engine.dio.world.DioWorld
 import com.riyo.app.ui.dio.freeze.DioChangeStyle
+import com.riyo.app.ui.dio.freeze.dioDistinctChanges
 import com.riyo.app.ui.dio.freeze.DioGrammarStyle
 import com.riyo.app.ui.dio.freeze.DioIntent
 import com.riyo.app.ui.dio.freeze.DioIntentKind
@@ -106,7 +107,7 @@ object DioRecordChanges {
 
     /** Changes with from < at <= now, newest first (the model's order: at desc, then situationId, then type). */
     fun window(all: List<DioChange>, from: Long, now: Long): List<DioChange> =
-        all.filter { it.at > from && it.at <= now }
+        dioDistinctChanges(all.filter { it.at > from && it.at <= now })
             .sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId }.thenBy { it.type.ordinal })
 
     /** Day groups, newest first: Today, Yesterday, Earlier this week (the last 7 days), Earlier. */

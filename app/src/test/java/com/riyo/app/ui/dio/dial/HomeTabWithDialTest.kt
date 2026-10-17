@@ -142,6 +142,8 @@ class HomeTabWithDialTest {
         start()
         tab("Dio")
         compose.waitUntil(30_000) { onDial() }
+        // the content (entries, rows) only exists once the world has loaded
+        compose.waitUntil(60_000) { compose.onAllNodes(hasText(DialText.LOADING)).fetchSemanticsNodes().isEmpty() }
         compose.onNode(hasText(DialText.INFO_LABEL)).performClick()                 // the guide sheet
         compose.waitUntil(30_000) { compose.onAllNodes(hasText("Done")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("Done")).onLast().performClick()

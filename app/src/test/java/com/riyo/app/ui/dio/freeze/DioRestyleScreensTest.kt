@@ -332,7 +332,7 @@ class DioRestyleScreensTest {
 
     @Test fun anAppRiyoSawButCouldNotInterpretIsNeverCalledNothing() {
         val t = appCtx("tidewell", "Tidewell", kept = 4)
-        val sawLine = "Riyo saw 4 notifications from this source and couldn't tell what they are about."
+        val sawLine = "Riyo couldn't tell what 4 notifications from this source are about."
         show { DioAppsContent(DioAppsState(true, listOf(t), emptyList(), SpioPeriod.TODAY, null, false, now, zone), VisibilityState.OBSERVING, {}, go = {}, back = {}) }
         compose.waitForIdle()
         assertTrue(has(sawLine)); assertTrue(has("Unfamiliar source"))
@@ -344,7 +344,7 @@ class DioRestyleScreensTest {
         val busy = com.riyo.app.domain.engine.dio.busy.DioBusyApp("tidewell", "Tidewell", "OTHER", 4, 0, 0, listOf("News"), "Mostly evenings", 0.07f, null)
         show { DioAppDetailContent(DioAppDetailState(true, t, busy, busy, emptyMap(), { it }, null, false, now, zone), VisibilityState.OBSERVING, go = {}, back = {}) }
         compose.waitForIdle()
-        assertTrue(has("Riyo saw 4 notifications from this source and couldn't tell what they are about."))
+        assertTrue(has("Riyo couldn't tell what 4 notifications from this source are about."))
         assertFalse(has("Nothing from Tidewell"))
         assertFalse("no percentage / volume share", has("%"))
         assertFalse(has("of what Riyo kept"))
@@ -423,6 +423,80 @@ class DioRestyleScreensTest {
         assertTrue(r.layout(listOf((now - 3 * day)..(now - 2 * day)), now, zone).gaps.isEmpty())
         // an open gap ends at now
         assertEquals(r.layout(null, now, zone).nowFraction, r.layout(listOf((now - hour)..Long.MAX_VALUE), now, zone).gaps.single().endInclusive, 0.0001f)
+    }
+
+    // ------------------------------------------------------------------ fix wave 3
+
+    private val shortGap = (now - 3 * hour)..(now - 3 * hour + 329_000L)          // 5 min 29 s: a fog mark, never a banner
+
+    @Test fun aShortGapIsInTheSearchListTheCountAndTheTextAndNeverABanner() {
+        val w = world(gaps = listOf(shortGap))
+        show { DioSearchContent(rec(w), "", DioSearchChip.ALL, null, true, {}, {}, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertEquals(1, count("Riyo couldn't see "))
+        assertFalse(has("Your digital world may be incomplete."))
+    }
+
+    @Test fun theAsksCountMatchesTheListedGaps() {
+        val w = world(gaps = listOf(shortGap, (now - 9 * hour)..(now - 9 * hour + 90_000L)))
+        show { DioSearchContent(rec(w), "", DioSearchChip.ALL, null, true, {}, {}, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertEquals(2, count("Riyo couldn't see "))
+    }
+
+    @Test fun aShortGapIsListedOnChangesAndGroupedArchiveToo() {
+        val w = world(gaps = listOf(shortGap))
+        show { DioChangesContent(rec(w), null, DioChangeFilter.ALL, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertEquals(1, count("Riyo couldn't see ")); assertFalse(has("Your digital world may be incomplete."))
+    }
+
+    @Test fun aTenMinuteGapStillEarnsABanner() {
+        val ten = (now - 3 * hour)..(now - 3 * hour + 11 * 60_000L)
+        show { DioChangesContent(rec(world(gaps = listOf(ten))), null, DioChangeFilter.ALL, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("Your digital world may be incomplete."))
+    }
+
+    @Test fun aShortRecentGapKeepsAVisibleMinimumWidthAndNeverPastNow() {
+        val g = (now - 15 * 60_000L)..(now - 10 * 60_000L)                 // 5 minutes, 10 minutes ago
+        val l = DioDayRibbonRules.layout(listOf(g), now, zone)
+        val r = l.gaps.single()
+        assertTrue("width ${r.endInclusive - r.start}", r.endInclusive - r.start >= DioDayRibbonRules.MIN_FRACTION - 1e-6f)
+        assertTrue(r.endInclusive <= l.nowFraction)
+        assertTrue(r.start >= 0f)
+    }
+
+    @Test fun oneSituationAppearsOnceInTheRecord() {
+        val a1 = DioChange("trip", DioChangeType.NEEDS_YOU, "Trip", "Gate changed", now - 2 * hour, "TRAVEL_DELIVERY")
+        val a2 = DioChange("trip", DioChangeType.CHANGED, "Trip", "Boarding -> Gate changed", now - 3 * hour, "TRAVEL_DELIVERY")
+        val b = DioChange("lamp", DioChangeType.SETTLED, "Lamp", "Delivered", now - hour, "SHOPPING")
+        assertEquals(listOf(a1, b), dioDistinctChanges(listOf(a1, a2, b)))
+        // same instant: the most significant type wins
+        val tie = DioChange("trip", DioChangeType.CHANGED, "Trip", "x", a1.at, "TRAVEL_DELIVERY")
+        assertEquals(listOf(a1), dioDistinctChanges(listOf(tie, a1)))
+        val w = world(changes = listOf(a1, a2, b))
+        show { DioAwayContent(ui(w), VisibilityState.OBSERVING, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("2 things changed while you were away."))
+        assertEquals(1, count("Gate changed"))
+    }
+
+    @Test fun theChangesScreenAlsoListsASituationOnce() {
+        val a1 = DioChange("trip", DioChangeType.NEEDS_YOU, "Trip", "Gate changed", now - 2 * hour, "TRAVEL_DELIVERY")
+        val a2 = DioChange("trip", DioChangeType.CHANGED, "Trip", "Boarding -> Gate changed", now - 3 * hour, "TRAVEL_DELIVERY")
+        show { DioChangesContent(rec(world(changes = listOf(a1, a2))), null, DioChangeFilter.ALL, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertEquals(1, count("Gate changed"))
+    }
+
+    @Test fun theUnfamiliarSentenceIsShortAndTheBusiestHeadingIsNotAVerdict() {
+        val t = appCtx("tidewell", "Tidewell", kept = 4)
+        val busy = com.riyo.app.domain.engine.dio.busy.DioBusyApp("tidewell", "Tidewell", "OTHER", 4, 0, 0, listOf("News"), null, 0.5f, null)
+        show { DioAppsContent(DioAppsState(true, listOf(t), listOf(busy), SpioPeriod.TODAY, null, false, now, zone, emptyList()), VisibilityState.OBSERVING, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("Riyo couldn't tell what 4 notifications from this source are about."))
+        assertTrue(has("BUSIEST APPS")); assertFalse(has("WHO SENT"))
     }
 
     private fun appCtx(pkg: String, label: String, needs: Int = 0, happening: Int = 0, settled: Int = 0, unknown: Int = 0, kept: Int = 0,

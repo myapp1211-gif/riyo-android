@@ -229,6 +229,8 @@ fun DioSmallCaps(text: String, modifier: Modifier = Modifier, color: Color = Dio
  */
 object DioDayRibbonRules {
     private const val DAY = 86_400_000L
+    /** The least width (a fraction of the 24-hour bar) a gap is drawn with: 1.5%, about 3.6 degrees on the dial. */
+    const val MIN_FRACTION = 0.015f
 
     data class Layout(val dayStart: Long, val nowFraction: Float, val gaps: List<ClosedFloatingPointRange<Float>>, val unknown: Boolean)
 
@@ -242,7 +244,14 @@ object DioDayRibbonRules {
         val len = (end - start).coerceAtLeast(1L).toFloat()
         val frac = gaps.orEmpty().mapNotNull { g ->
             val a = maxOf(g.first, start); val b = minOf(g.last, now)
-            if (b > a) ((a - start) / len)..((b - start) / len) else null
+            if (b > a) {
+                // The dial's own rule (DialGeometry.fogSpanOnBar): wide windows unchanged, narrow ones widened to a minimum,
+                // a window that has already ended anchored at its end, never past now.
+                val nowH = ((now - start) / len) * 24f
+                val (lo, hi) = com.riyo.app.ui.dio.dial.DialGeometry.fogSpanOnBar(
+                    ((a - start) / len) * 24f, ((b - start) / len) * 24f, nowH, MIN_FRACTION)
+                lo.coerceAtLeast(0f)..hi
+            } else null
         }.sortedBy { it.start }
         return Layout(start, ((now - start) / len).coerceIn(0f, 1f), frac, unknown = gaps == null)
     }
@@ -276,6 +285,8 @@ fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modi
             // The whole day as a faint track (the hours after now make no claim).
             drawRoundRect(c.hairline, Offset(0f, barTop), androidx.compose.ui.geometry.Size(w, barH), round)
             val seenTo = w * layout.nowFraction
+            // The now tick is drawn FIRST (under), then the fog, so the tick never hides a gap.
+            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, h), strokeWidth = 2.dp.toPx())
             if (layout.unknown) {
                 hatch(c.fogHatch, 0f, seenTo, barTop, barH)
             } else {
@@ -287,7 +298,6 @@ fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modi
                     hatch(c.fogHatch, x0, x1, barTop, barH)
                 }
             }
-            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, h), strokeWidth = 2.dp.toPx())
         }
         Text(text, style = DioFreezeType.meta, color = c.inkSoft, modifier = Modifier.padding(top = 2.dp))
     }

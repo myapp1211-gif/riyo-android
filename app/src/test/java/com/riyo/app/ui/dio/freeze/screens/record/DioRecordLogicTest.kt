@@ -94,13 +94,14 @@ class DioRecordLogicTest {
         val starts = listOf(now - 10 * MIN, now - 25 * MIN, now - HOUR, now - DAY, now - 7 * DAY, now - 3 * HOUR)
         starts.forEach { from ->
             val asked = DioWorldModel.of(s, now, zone, from, observing).changesSince
-            assertEquals("lastLooked = $from", asked, DioRecordChanges.window(retained, from, now))
+            // A situation appears once in the record: the window is the model's list with one row per situation (the latest).
+            assertEquals("lastLooked = $from", com.riyo.app.ui.dio.freeze.dioDistinctChanges(asked), DioRecordChanges.window(retained, from, now))
         }
         // and through the view, for each scope
         val ll = now - 25 * MIN
         DioChangeScope.entries.forEach { sc ->
             val v = DioRecordChanges.view(retained, sc, DioChangeFilter.ALL, ll, now, zone, VisibilityState.OBSERVING, emptyList(), 7)
-            assertEquals(sc.name, DioWorldModel.of(s, now, zone, v.from, observing).changesSince, v.inWindow)
+            assertEquals(sc.name, com.riyo.app.ui.dio.freeze.dioDistinctChanges(DioWorldModel.of(s, now, zone, v.from, observing).changesSince), v.inWindow)
         }
     }
 

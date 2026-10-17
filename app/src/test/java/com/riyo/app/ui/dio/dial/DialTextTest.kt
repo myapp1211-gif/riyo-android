@@ -33,6 +33,9 @@ class DialTextTest {
         assertEquals("12:00 am", DialText.clock(0f))
         assertEquals("12:00 pm", DialText.clock(12f))
         assertEquals("12:00 am", DialText.clock(24f))
+        // A-5: floor to the minute, like the situation timeline (11:55:40 is 11:55, never 11:56).
+        assertEquals("11:55 am", DialText.clock(11f + 55f / 60f))
+        assertEquals("11:55 am", DialText.clock(11f + 55f / 60f + 40f / 3600f))
         assertEquals("5:13 to 6:55 am", DialText.range(5f + 13f / 60f, 6f + 55f / 60f))
         assertEquals("11:40 am to 1:05 pm", DialText.range(11f + 40f / 60f, 13f + 5f / 60f))
     }
@@ -93,10 +96,48 @@ class DialTextTest {
         assertEquals(DialText.EMPTY_HEADLINE, ok.headline)
     }
 
-    @Test fun fogAddsLegendAndAction() {
-        val ui = DialHomeUi(DioWorldUi(loaded = true), spec(fog = listOf(DialFog(1f, 5f))))
-        val items = HomeItems.build(ui, VisibilityState.OBSERVING, false)
+    private fun gapUi(vararg gaps: LongRange, fog: List<DialFog> = listOf(DialFog(1f, 5f))) = DialHomeUi(
+        DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, gaps.toList())),
+        spec(fog = fog),
+    )
+
+    @Test fun anyFogShowsTheLegendButShortGapsNeverRaiseABanner() {
+        val min = 60_000L
+        val short = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * min))
+        val items = HomeItems.build(short, VisibilityState.OBSERVING, false)
         assertTrue(items.filterIsInstance<HomeItem.Legend>().single().fog)
-        assertTrue(items.any { it is HomeItem.FogCard })
+        assertFalse("a 5 minute gap is fog only", items.any { it is HomeItem.FogCard })
+        assertFalse(items.any { it is HomeItem.Visibility })
     }
+
+    @Test fun longOrOpenGapsRaiseTheBanner() {
+        val min = 60_000L
+        val long = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 10 * min))
+        assertTrue(HomeItems.build(long, VisibilityState.OBSERVING, false).any { it is HomeItem.FogCard })
+        val open = gapUi((NOW - 2 * min)..NOW)
+        assertTrue(HomeItems.build(open, VisibilityState.OBSERVING, false).any { it is HomeItem.FogCard })
+    }
+
+    @Test fun blindNowRaisesTheBannerEvenForAShortGap() {
+        val short = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * 60_000L))
+        val items = HomeItems.build(short, VisibilityState.NO_ACCESS, false)
+        assertTrue(items.any { it is HomeItem.FogCard } && items.any { it is HomeItem.Visibility })
+    }
+
+    @Test fun bannersSitBelowTheDialAndTheFirstGroup() {
+        val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY)), fog = listOf(DialFog(1f, 5f)))
+        val ui = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, listOf((NOW - 2 * 60_000L)..NOW))), s)
+        val keys = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).map { it.key }
+        assertEquals(listOf("header", "notices", "hero", "dial", "legend", "section:need", "row:n", "visibility", "fog", "section:way", "row:w", "entries"), keys)
+    }
+
+    @Test fun stageWordingForAReachedButUndatedStage() {
+        val zone = java.time.ZoneId.of("UTC")
+        val undated = com.riyo.app.domain.engine.dio.world.DioStage("In transit", true, true, null)
+        assertEquals("Not seen directly", com.riyo.app.ui.dio.dial.detail.DialStageText.whenText(undated, com.riyo.app.ui.dio.freeze.StageMark.CURRENT, NOW, zone))
+        assertEquals("Not seen directly", com.riyo.app.ui.dio.dial.detail.DialStageText.whenText(undated.copy(current = false), com.riyo.app.ui.dio.freeze.StageMark.DONE, NOW, zone))
+        assertEquals(null, com.riyo.app.ui.dio.dial.detail.DialStageText.whenText(undated.copy(reached = false, current = false), com.riyo.app.ui.dio.freeze.StageMark.AHEAD, NOW, zone))
+    }
+
+    private companion object { const val NOW = 1_760_000_000_000L }
 }

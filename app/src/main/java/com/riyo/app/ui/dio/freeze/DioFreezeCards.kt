@@ -104,7 +104,7 @@ fun WhileAwayCard(
 ) {
     if (lastLooked == null || changes.isEmpty()) return
     val c = DioFreezeTheme.colors
-    val ordered = changes.sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId })
+    val ordered = dioDistinctChanges(changes).sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId })
     GlassSurface(modifier.fillMaxWidth(), strong = !compact) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (compact) headline ?: "While you were away" else "While you were away",

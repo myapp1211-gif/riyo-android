@@ -234,4 +234,33 @@ class DialModelTest {
         assertEquals("Four things need you that Riyo could see.", spec(w).headline)
         assertEquals("One thing needs you that Riyo could see.", spec(blind(world(sit("a", DioGrammar.NEEDS_ME, t(9))), 0L)).headline)
     }
+
+    @Test fun grantedMidDayIsFogUntilThenAndSaysSo() {
+        val s = spec(world().copy(observingSince = t(11, 52)))
+        assertEquals(listOf(0f to 11f + 52f / 60f), s.fog.map { it.fromHour to it.toHour }.map { it.first to it.second })
+        assertEquals("Nothing needs you that Riyo could see.", s.headline)
+        assertEquals("Riyo has been watching since 11:52 am.", s.subline)
+        assertFalse(s.subline.contains("all of today"))
+    }
+
+    @Test fun watchedSinceBeforeTodayAddsNoFog() {
+        val s = spec(world().copy(observingSince = yesterday(8)))
+        assertTrue(s.fog.isEmpty()); assertEquals("", s.subline); assertEquals("Nothing needs you right now.", s.headline)
+        assertTrue(spec(world().copy(observingSince = null)).fog.isEmpty())
+    }
+
+    @Test fun touchingGapsReadAsOne() {
+        val s = spec(world(gaps = listOf(t(8, 50)..t(13, 40), t(14, 30)..t(14, 57), t(14, 57)..t(15, 0))))
+        assertEquals(listOf(8f + 50f / 60f, 14.5f), s.fog.map { it.fromHour })
+        assertTrue(s.subline, s.subline.contains("Riyo couldn't see 8:50 am to 1:40 pm and 2:30 to 3:00 pm."))
+        val adjacent = spec(world(gaps = listOf(t(14, 30)..t(14, 56), t(14, 57)..t(15, 0))))
+        assertEquals(1, adjacent.fog.size)
+    }
+
+    @Test fun midnightAndNoonAlwaysCarryAmPm() {
+        val s = spec(world(gaps = listOf(t(0)..t(11, 51))))
+        assertTrue(s.subline, s.subline.contains("Riyo couldn't see 12:00 am to 11:51 am."))
+        val noon = spec(world(gaps = listOf(t(12)..t(13, 5))))
+        assertTrue(noon.subline, noon.subline.contains("12:00 pm to 1:05 pm."))
+    }
 }

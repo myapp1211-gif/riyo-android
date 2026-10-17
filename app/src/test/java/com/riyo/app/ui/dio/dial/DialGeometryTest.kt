@@ -198,4 +198,68 @@ class DialGeometryTest {
         assertEquals(3, spec.needsYou.size); assertEquals(3, spec.onItsWay.size); assertEquals(4, spec.settled.size)
         assertTrue(DialSamples.all().any { it.first == "spreadDay" })
     }
+
+    // ---- wave 3: recent fog, bar helper, marker separation
+
+    @Test fun fogThatEndedMinutesAgoIsAnchoredAtNowNotCentredAheadOfIt() {
+        // a 5-minute gap that ended 1 minute ago: centred widening would reach past now
+        val now = 15.417f
+        val (lo, hi) = DialGeometry.fogSpan(15.30f, 15.40f, now)
+        assertEquals(now, hi, 0.0001f)
+        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertTrue(lo < 15.30f)                       // it still covers the real window
+    }
+
+    @Test fun fogWidensOnBothSidesOfItsCentreWhenThereIsRoom() {
+        val (lo, hi) = DialGeometry.fogSpan(10.0f, 10.05f, 15.0f)
+        assertEquals(10.025f, (lo + hi) / 2f, 0.001f)
+        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertTrue(lo < 10.0f && hi > 10.05f)
+    }
+
+    @Test fun fogThatEndsExactlyAtNowStaysAnchoredAtNow() {
+        val (lo, hi) = DialGeometry.fogSpan(15.40f, 15.417f, 15.417f)
+        assertEquals(15.417f, hi, 0.0001f)
+        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+    }
+
+    @Test fun barHelperReturnsFractionsAndHonoursTheMinimumAndNow() {
+        val minF = 3f / 360f
+        val (lo, hi) = DialGeometry.fogSpanOnBar(15.30f, 15.40f, 15.417f, minF)
+        assertEquals(15.417f / 24f, hi, 0.0001f)
+        assertEquals(minF, hi - lo, 0.0005f)
+        // a wide window is returned as plain fractions
+        assertEquals(5.217f / 24f, DialGeometry.fogSpanOnBar(5.217f, 6.917f, 15f, minF).first, 0.0001f)
+        assertEquals(6.917f / 24f, DialGeometry.fogSpanOnBar(5.217f, 6.917f, 15f, minF).second, 0.0001f)
+        // a short one mid-day is centred
+        val (a, b) = DialGeometry.fogSpanOnBar(12.0f, 12.02f, 15f, minF)
+        assertEquals(12.01f / 24f, (a + b) / 2f, 0.0005f)
+    }
+
+    @Test fun headsOfNeighbouringLanesAtTheSameTimeArePushedApart() {
+        val ms = listOf(DialGeometry.Marker(0, 15.4f, 50.5f), DialGeometry.Marker(1, 15.41f, 56.0f), DialGeometry.Marker(2, 15.42f, 61.5f))
+        val n = DialGeometry.separateMarkers(ms)
+        val r = ms.indices.map { ms[it].radius + n[it] }.sorted()
+        assertTrue("gaps ${r}", r.zipWithNext { a, b -> b - a }.all { it > 5.5f })
+        n.forEach { assertTrue(kotlin.math.abs(it) <= DialGeometry.MAX_NUDGE + 0.001f) }
+    }
+
+    @Test fun separationIsDeterministicAndLeavesFarOrSameArcMarkersAlone() {
+        val ms = listOf(DialGeometry.Marker(0, 9.0f, 50f), DialGeometry.Marker(1, 12.0f, 55f), DialGeometry.Marker(0, 9.0f, 50f))
+        val n = DialGeometry.separateMarkers(ms)
+        assertEquals(listOf(0f, 0f, 0f), n.toList())
+        val busy = listOf(DialGeometry.Marker(0, 15.4f, 50.5f), DialGeometry.Marker(1, 15.4f, 54f))
+        assertEquals(DialGeometry.separateMarkers(busy).toList(), DialGeometry.separateMarkers(busy.reversed()).toList().reversed())
+    }
+
+    @Test fun spreadDayHeadsEndUpApartWhenSeveralArcsEndAtNow() {
+        val spec = DialSamples.spreadDay()
+        val counts = DialGeometry.laneCounts(spec)
+        val heads = spec.arcs.filter { DialGeometry.isOpen(it, spec.nowHour) }.mapIndexed { i, a ->
+            DialGeometry.Marker(i, spec.nowHour, DialGeometry.laneRadius(a.band, a.lane, counts[a.band.ordinal]))
+        }
+        val n = DialGeometry.separateMarkers(heads)
+        val rs = heads.indices.map { heads[it].radius + n[it] }.sorted()
+        assertTrue(rs.zipWithNext { a, b -> b - a }.all { it >= 4.5f })
+    }
 }

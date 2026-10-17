@@ -241,17 +241,23 @@ internal object HomeItems {
         val out = ArrayList<HomeItem>()
         out += HomeItem.Header
         out += HomeItem.Notices
-        if (visibility != VisibilityState.OBSERVING) out += HomeItem.Visibility
         if (!ui.loaded) { out += HomeItem.Loading; return out }
         val calmWrongly = !visibility.allClearAllowed && DialText.isEmptyAndObserved(spec)
         out += if (calmWrongly) HomeItem.Hero(DialText.FOG_HEADLINE, "") else HomeItem.Hero(DialText.headline(spec), DialText.subline(spec))
         out += HomeItem.Dial
         out += HomeItem.Legend(fog = DialText.hasFog(spec))
-        if (DialText.hasFog(spec)) out += HomeItem.FogCard
+        // Banners (Riyo is blind now; a gap that is open or lasted 10 minutes or more) sit BELOW the dial and the first
+        // group, so a large font never pushes the dial off the first screen. Short gaps are fog only: the legend above.
+        val banners = ArrayList<HomeItem>()
+        if (visibility != VisibilityState.OBSERVING) banners += HomeItem.Visibility
+        if (DialText.hasFog(spec) && (ui.bannerGaps.isNotEmpty() || visibility != VisibilityState.OBSERVING)) banners += HomeItem.FogCard
         val knows = DialText.mostlyFog(spec)
-        spec.needsYou.takeIf { it.isNotEmpty() }?.let { l ->
+        val needs = spec.needsYou
+        if (needs.isEmpty()) out += banners
+        needs.takeIf { it.isNotEmpty() }?.let { l ->
             out += HomeItem.Section("need", if (knows) "What Riyo knows" else DialText.bandLabel(DialBand.NEEDS_YOU), l.size)
             l.forEach { out += HomeItem.Row(it) }
+            out += banners
         }
         spec.onItsWay.takeIf { it.isNotEmpty() }?.let { l ->
             out += HomeItem.Section("way", DialText.bandLabel(DialBand.ON_ITS_WAY), l.size)
@@ -305,8 +311,24 @@ private fun Hero(headline: String, subline: String) {
             headline, color = c.ink,
             style = DioFreezeType.display.copy(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.5).sp),
         )
-        if (subline.isNotBlank()) Text(subline, style = DioFreezeType.tagline, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.tight))
+        if (subline.isNotBlank()) Subline(subline)
     }
+}
+
+/** Two lines at most while they would crowd the dial (large fonts); a tap shows the rest. The full text is always what is spoken. */
+@Composable
+private fun Subline(text: String) {
+    val c = DioFreezeTheme.colors
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var overflows by remember { mutableStateOf(false) }
+    Text(
+        text, style = DioFreezeType.tagline, color = c.inkSoft,
+        maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+        modifier = Modifier.padding(top = DioFreezeSpace.tight).then(
+            if (overflows || expanded) Modifier.clickable(role = Role.Button, onClickLabel = if (expanded) "Show less" else "Show the whole line") { expanded = !expanded } else Modifier,
+        ),
+    )
 }
 
 @Composable

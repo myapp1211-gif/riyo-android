@@ -1,8 +1,13 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.domain.model.AttentionState
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.RiyoNotification
+import com.riyo.app.domain.model.ShadeReaction
+import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /*
  * RIYO CENTRE MODEL (task DIO-RC-UX-001; owner-approved plan RIYO_CENTRE_IMPLEMENTATION_PLAN_2026-10-17.md and the owner's
@@ -74,25 +79,94 @@ enum class CentreFilter { ALL, UNSEEN, NEED_AWARENESS }
 data class CentreDayGroup(val label: String, val items: List<RiyoNotification>)
 
 /**
- * STREAM R1 OWNS THIS (stub on the base branch). Pure and deterministic: no clock, no I/O, no Android types
- * (the zone and "now" are arguments).
+ * Pure and deterministic: no clock, no I/O, no Android types (the zone and "now" are arguments).
+ *
+ * SEEN RULE (the facts the repository writes): [RiyoNotification.isRead] (markOpened and markAllSeen write isRead = 1) OR
+ * shadeReaction in {OPENED, RELAY_DISMISSED, SEEN_IN_APP} (reactedToRelay writes OPENED or RELAY_DISMISSED via markSeenById,
+ * which does NOT set isRead; reconcileSeenInApp writes SEEN_IN_APP). Other reactions (DISMISSED, CLEARED_*, RELAYED_BY_RIYO,
+ * NONE) are not "seen": Android's own shade events say nothing about Riyo's Centre.
  */
 object CentreModel {
-    /** Builds the Centre from the stored notifications. */
-    fun of(items: List<RiyoNotification>, now: Long, retentionDays: Int): CentreData = CentreData.EMPTY
+    private const val DAY = 86_400_000L
+    private val SEEN_REACTIONS = setOf(ShadeReaction.OPENED, ShadeReaction.RELAY_DISMISSED, ShadeReaction.SEEN_IN_APP)
+    private val NEWEST_FIRST = compareByDescending<RiyoNotification> { it.postedAt }.thenByDescending { it.id }
+
+    /** Builds the Centre from the stored notifications: not demo, posted within [retentionDays] of [now]. */
+    fun of(items: List<RiyoNotification>, now: Long, retentionDays: Int): CentreData {
+        val from = now - retentionDays.toLong() * DAY
+        val inWindow = items.filter { !it.isDemo && it.postedAt >= from }.sortedWith(NEWEST_FIRST)
+        val apps = appsOf(inWindow, now)
+        val categories = Category.entries.mapNotNull { cat ->
+            val subset = inWindow.filter { it.category == cat }
+            if (subset.isEmpty()) null
+            else CentreCategoryEntry(cat, subset.size, subset.count { !isSeen(it) }, appsOf(subset, now))
+        }
+        val dashboard = CentreDashboard(
+            total = inWindow.size,
+            unseen = inWindow.count { !isSeen(it) },
+            appCount = apps.size,
+            categoryCount = categories.size,
+            needAwareness = inWindow.count { needsAwareness(it, now) },
+        )
+        return CentreData(apps, categories, dashboard, inWindow, retentionDays)
+    }
+
+    /** [sorted] is newest first. */
+    private fun appsOf(sorted: List<RiyoNotification>, now: Long): List<CentreApp> =
+        sorted.groupBy { it.packageName }.map { (pkg, list) ->
+            val unseen = list.filter { !isSeen(it) }
+            CentreApp(
+                pkg = pkg,
+                appName = list.first().appName,
+                total = list.size,
+                unseen = unseen.size,
+                needAwareness = list.count { needsAwareness(it, now) },
+                latestAt = list.first().postedAt,
+                ids = list.map { it.id },
+                unseenIds = unseen.map { it.id },
+            )
+        }.sortedWith(compareByDescending<CentreApp> { it.latestAt }.thenBy { it.pkg })
 
     /** Seen in Riyo: read, opened, or retired from the relay (same facts markOpened/markAllSeen/reactedToRelay write). */
-    fun isSeen(n: RiyoNotification): Boolean = false
+    fun isSeen(n: RiyoNotification): Boolean = n.isRead || n.reaction in SEEN_REACTIONS
 
-    /** The Attention Engine's own verdict, nothing new. */
-    fun needsAwareness(n: RiyoNotification, now: Long): Boolean = false
+    /** The Attention Engine's own verdict, nothing new: still open and its stored level needs attention. */
+    fun needsAwareness(n: RiyoNotification, now: Long): Boolean =
+        AttentionLifecycle.effectiveState(n, now) == AttentionState.OPEN && n.level.needsAttention
 
     /** One app's notifications (optionally limited to a category and a filter), newest first. */
-    fun notificationsOf(data: CentreData, pkg: String, category: Category? = null, filter: CentreFilter = CentreFilter.ALL, now: Long = 0L): List<RiyoNotification> = emptyList()
+    fun notificationsOf(data: CentreData, pkg: String, category: Category? = null, filter: CentreFilter = CentreFilter.ALL, now: Long = 0L): List<RiyoNotification> =
+        data.items.asSequence()
+            .filter { it.packageName == pkg }
+            .filter { category == null || it.category == category }
+            .filter {
+                when (filter) {
+                    CentreFilter.ALL -> true
+                    CentreFilter.UNSEEN -> !isSeen(it)
+                    CentreFilter.NEED_AWARENESS -> needsAwareness(it, now)
+                }
+            }
+            .sortedWith(NEWEST_FIRST)
+            .toList()
 
-    /** Groups newest-first items under Today / Yesterday / "17 Oct" headings in [zone]. */
-    fun dayGroups(items: List<RiyoNotification>, now: Long, zone: ZoneId): List<CentreDayGroup> = emptyList()
+    /** Groups newest-first items under Today / Yesterday / "17 Oct" headings in [zone] (calendar dates, so DST-safe). */
+    fun dayGroups(items: List<RiyoNotification>, now: Long, zone: ZoneId): List<CentreDayGroup> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val fmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+        return items.sortedWith(NEWEST_FIRST)
+            .groupBy { Instant.ofEpochMilli(it.postedAt).atZone(zone).toLocalDate() }
+            .map { (date, list) ->
+                val label = when (date) {
+                    today -> "Today"
+                    today.minusDays(1) -> "Yesterday"
+                    else -> date.format(fmt)
+                }
+                CentreDayGroup(label, list)
+            }
+    }
 
-    /** Search inside the Centre window: app name, who, title or text (same matching as History.select). Results newest first, capped. */
-    fun search(data: CentreData, query: String, now: Long): List<RiyoNotification> = emptyList()
+    /** Search inside the Centre window: app name, who, title or text (History.select matching). Results newest first, capped. */
+    fun search(data: CentreData, query: String, now: Long): List<RiyoNotification> =
+        if (query.isBlank()) emptyList()
+        else History.select(data.items, HistoryFilter.ALL, query, now).sortedWith(NEWEST_FIRST).take(NotificationCentre.RESULTS_MAX)
 }

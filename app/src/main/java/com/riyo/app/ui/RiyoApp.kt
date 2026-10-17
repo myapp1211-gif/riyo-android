@@ -133,6 +133,16 @@ class Nav(private val controller: NavHostController) {
             launchSingleTop = true
             restoreState = true
         }
+        // Screens open tabs with nav.to (a link from Home to Fio, from Fio to Lio), so the stack can hold two tab
+        // destinations ([home, fio, lio]). The pop above then saves both as ONE state keyed by the lower tab, and restoring
+        // it puts the upper one on top: tapping Fio landed on Lio. A tab tap must show that tab, so when the restore left
+        // another destination on top, rebuild this tab fresh (the stale saved stack is dropped by the pop).
+        if (controller.currentBackStackEntry?.destination?.route != route) {
+            controller.navigate(route) {
+                popUpTo(controller.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        }
     }
 
     /** Decision 12: an external entry (Riyo's own notification, a relay fallback) opens above Home; Back goes to Home, then exits. */

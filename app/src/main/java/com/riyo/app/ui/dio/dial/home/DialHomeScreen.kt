@@ -168,7 +168,7 @@ fun DialHomeContent(
         ) {
             items(items, key = { it.key }) { item ->
                 when (item) {
-                    HomeItem.Header -> Header(spec, ui.world.zone, ui.loaded, onInfo = { showRead = true })
+                    HomeItem.Header -> Header(spec, ui.world.zone, ui.loaded, onInfo = { showRead = true }, onRiyo = { onNavigate(Routes.CENTRE) })
                     HomeItem.Notices -> notices()
                     HomeItem.Visibility -> VisibilityCard(visibility, onNavigate)
                     HomeItem.Loading -> Text(DialText.LOADING, style = DioFreezeType.body, color = DioFreezeTheme.colors.inkSoft,
@@ -278,22 +278,25 @@ internal object HomeItems {
 fun DialTone.color(): Color = com.riyo.app.ui.theme.RiyoTheme.colors.let { com.riyo.app.ui.dio.dial.DialPalette.tone(this, it) }
 
 @Composable
-private fun Header(spec: DialSpec, zone: java.time.ZoneId, loaded: Boolean, onInfo: () -> Unit) {
+private fun Header(spec: DialSpec, zone: java.time.ZoneId, loaded: Boolean, onInfo: () -> Unit, onRiyo: () -> Unit) {
     val c = DioFreezeTheme.colors
     Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Dio", style = DioFreezeType.title, color = c.ink, modifier = Modifier.semantics { heading() })
-            if (loaded) {
-                Spacer(Modifier.width(DioFreezeSpace.gap))
-                Text(DialText.dayAndTime(spec, zone), style = DioFreezeType.meta, color = c.inkFaint)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text("Dio", style = DioFreezeType.title, color = c.ink, modifier = Modifier.semantics { heading() })
+                if (loaded) {
+                    Spacer(Modifier.width(DioFreezeSpace.gap))
+                    Text(DialText.dayAndTime(spec, zone), style = DioFreezeType.meta, color = c.inkFaint)
+                }
             }
-            Spacer(Modifier.weight(1f))
             Text(
                 DialText.INFO_LABEL, style = DioFreezeType.chip, color = c.energyInk, maxLines = 1,
                 modifier = Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch).clip(DioFreezeShape.pill)
                     .clickable(role = Role.Button, onClickLabel = "Open the guide to reading the dial", onClick = onInfo)
                     .padding(horizontal = DioFreezeSpace.gap, vertical = 14.dp),
             )
+            // The same Riyo glyph every tab header carries: one tap to the Riyo Centre.
+            com.riyo.app.ui.screens.RiyoGlyphButton(false, onRiyo)
         }
         // Beyond signed rev 2.6 (the dial, "needs you"): the same small marker the freeze surfaces carry.
         PrototypeMarker(label = DialText.PROTOTYPE_LABEL)

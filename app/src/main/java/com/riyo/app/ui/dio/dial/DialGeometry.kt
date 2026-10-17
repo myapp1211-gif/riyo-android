@@ -1,0 +1,135 @@
+package com.riyo.app.ui.dio.dial
+
+import com.riyo.app.domain.engine.dio.dial.DialArc
+import com.riyo.app.domain.engine.dio.dial.DialBand
+import com.riyo.app.domain.engine.dio.dial.DialSpec
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
+
+/** A point in dial units (y grows downward, like a canvas). */
+data class DialPoint(val x: Float, val y: Float)
+
+/**
+ * DIO DAY DIAL geometry (PROTOTYPE ONLY). Pure maths, no Compose, no Android: unit-tested in DialGeometryTest.
+ *
+ * Everything is in DIAL UNITS: the dial's centre is (0, 0), the outer lane circle is [OUTER] = 130 units, and the canvas scales
+ * units to pixels. Angle is real time: hour 0 at the top, clockwise, 24 h per turn (the mockup generator's exact geometry).
+ */
+object DialGeometry {
+    const val OUTER = 130f
+    /** The now hand starts here; the centre hole (nothing drawn, nothing tappable) is inside it. */
+    const val HAND_START = 40f
+    const val HAND_END = 133f
+    const val GUIDE_INNER = 44f
+    const val TICK_FROM = 134f
+    const val TICK_MINOR_TO = 137f
+    const val TICK_MAJOR_TO = 142f
+    const val LABEL_RADIUS = 155f
+    /** Half the extent the canvas must show: labels at 155 plus room for their height. */
+    const val EXTENT = 168f
+    val GUIDES = floatArrayOf(44f, 77f, 108f, 130f)
+
+    /** Inner and outer radius of a band; lanes live strictly inside it. */
+    fun bandInner(band: DialBand): Float = when (band) { DialBand.NEEDS_YOU -> 44f; DialBand.ON_ITS_WAY -> 77f; DialBand.SETTLED -> 108f }
+    fun bandOuter(band: DialBand): Float = when (band) { DialBand.NEEDS_YOU -> 77f; DialBand.ON_ITS_WAY -> 108f; DialBand.SETTLED -> 130f }
+    /** Lane spacing at rest (units): 10 for the two inner bands (50/60/70, 84/93/102), 6 for the settled band (114/120/126). */
+    private fun restSpacing(band: DialBand): Float = if (band == DialBand.SETTLED) 6f else 10f
+    /** Stroke width at rest (units): 4.4 needs you, 3.4 on its way, 2.4 settled. */
+    private fun restWidth(band: DialBand): Float = when (band) { DialBand.NEEDS_YOU -> 4.4f; DialBand.ON_ITS_WAY -> 3.4f; DialBand.SETTLED -> 2.4f }
+    private const val BAND_MARGIN = 5.5f
+
+    fun hourToAngleRad(hour: Float): Float = hour / 24f * 2f * PI.toFloat()
+    /** Compose/Android canvas degrees (0 = 3 o'clock, clockwise) for an hour: the top of the dial is -90. */
+    fun hourToCanvasDeg(hour: Float): Float = hour / 24f * 360f - 90f
+    fun sweepDeg(fromHour: Float, toHour: Float): Float = (toHour - fromHour) / 24f * 360f
+    /** The SVG large-arc flag of the generator: true when the span is more than half a day. */
+    fun isLargeArc(fromHour: Float, toHour: Float): Boolean = (toHour - fromHour) / 24f > 0.5f
+
+    /** Point at [hour] on a circle of [radius] units. */
+    fun pointAt(hour: Float, radius: Float): DialPoint {
+        val a = hourToAngleRad(hour)
+        return DialPoint(radius * sin(a), -radius * cos(a))
+    }
+
+    /** The hour (0 until 24) of a point; the inverse of [pointAt]. */
+    fun hourOf(x: Float, y: Float): Float {
+        var a = atan2(x, -y)                       // 0 at the top, clockwise
+        if (a < 0f) a += 2f * PI.toFloat()
+        return a / (2f * PI.toFloat()) * 24f
+    }
+
+    fun radiusOf(x: Float, y: Float): Float = hypot(x, y)
+
+    /** The now hand: from [HAND_START] to [HAND_END]. */
+    fun handStart(nowHour: Float): DialPoint = pointAt(nowHour, HAND_START)
+    fun handEnd(nowHour: Float): DialPoint = pointAt(nowHour, HAND_END)
+
+    /**
+     * Radius of a lane. [laneCount] lanes (1..n) are centred in the band at the resting spacing, and the spacing shrinks so
+     * that all of them stay inside the band with a margin, however many there are. [lane] is clamped into 0 until [laneCount].
+     */
+    fun laneRadius(band: DialBand, lane: Int, laneCount: Int): Float {
+        val n = laneCount.coerceAtLeast(1)
+        val i = lane.coerceIn(0, n - 1)
+        val lo = bandInner(band) + BAND_MARGIN
+        val hi = bandOuter(band) - BAND_MARGIN
+        val mid = (lo + hi) / 2f
+        if (n == 1) return mid
+        val spacing = min(restSpacing(band), (hi - lo) / (n - 1))
+        return mid + (i - (n - 1) / 2f) * spacing
+    }
+
+    /** Lane spacing actually used for [laneCount] lanes. */
+    fun laneSpacing(band: DialBand, laneCount: Int): Float {
+        val n = laneCount.coerceAtLeast(1)
+        if (n == 1) return restSpacing(band)
+        return min(restSpacing(band), (bandOuter(band) - bandInner(band) - 2 * BAND_MARGIN) / (n - 1))
+    }
+
+    /** Stroke width of an arc, shrunk when crowded so neighbouring lanes never touch. [selected] makes it thicker. */
+    fun strokeWidth(band: DialBand, laneCount: Int, selected: Boolean): Float {
+        val base = restWidth(band)
+        val fit = if (laneCount <= 1) base else min(base, laneSpacing(band, laneCount) * 0.7f)
+        return if (selected) fit * 1.36f else fit
+    }
+
+    /** Lane counts per band of a spec (the highest lane + 1, at least 1). Index = DialBand ordinal. */
+    fun laneCounts(spec: DialSpec): IntArray {
+        val out = IntArray(3) { 1 }
+        for (a in spec.arcs) out[a.band.ordinal] = maxOf(out[a.band.ordinal], a.lane + 1)
+        return out
+    }
+
+    /** Smallest distance (units) from the point to the arc's drawn span, or [Float.MAX_VALUE] when degenerate. */
+    fun distanceToArc(arc: DialArc, laneCount: Int, x: Float, y: Float): Float {
+        val r = laneRadius(arc.band, arc.lane, laneCount)
+        val h = hourOf(x, y)
+        val pr = radiusOf(x, y)
+        val from = minOf(arc.fromHour, arc.toHour)
+        val to = maxOf(arc.fromHour, arc.toHour)
+        if (h in from..to) return kotlin.math.abs(pr - r)
+        val a = pointAt(from, r); val b = pointAt(to, r)
+        return min(hypot(x - a.x, y - a.y), hypot(x - b.x, y - b.y))
+    }
+
+    /**
+     * Which arc a tap at ([x], [y]) (dial units, centre = 0,0) hits: the nearest arc within [toleranceUnits] (callers pass at
+     * least 24 dp converted to units), or null for empty space, the centre hole and anything outside the dial.
+     */
+    fun hitTest(spec: DialSpec, x: Float, y: Float, toleranceUnits: Float): String? {
+        val r = radiusOf(x, y)
+        if (r < HAND_START || r > TICK_MAJOR_TO + toleranceUnits) return null
+        val counts = laneCounts(spec)
+        var best: String? = null
+        var bestD = Float.MAX_VALUE
+        for (arc in spec.arcs) {
+            val d = distanceToArc(arc, counts[arc.band.ordinal], x, y)
+            if (d <= toleranceUnits && d < bestD) { bestD = d; best = arc.id }
+        }
+        return best
+    }
+}

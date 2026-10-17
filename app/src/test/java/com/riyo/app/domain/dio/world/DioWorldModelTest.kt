@@ -339,4 +339,28 @@ class DioWorldModelTest {
     @Test fun lastLookedKeyIsDisclosedInTheInventory() {
         assertTrue(com.riyo.app.data.local.DataInventory.settings.any { "dio_last_looked_at" in it.keys })
     }
+
+    /** A-2: the dial's NEEDS_YOU band is exactly the set behind Home's HERO count (urgent threads when any, else needs-you objects). */
+    @Test fun dialNeedsYouEqualsHomeHeroCount() {
+        val bill4 = Fixtures.note(title = "Card bill", text = "Card bill of Rs 800 due", pkg = "com.synthetic.card", app = "CardCo",
+            event = Fixtures.event(EventType.BILL_DUE, amount = 800.0, dueAt = endOf(today.plusDays(4))), minutesAgo = 90).uniq()
+        val slack = Msg.run(Msg.app("com.Slack", "Slack", "Meeting moved", "Standup moved to 4 pm", 25)).uniq()
+        val all = listOf(
+            flight("Booking confirmed", "PNR K7LM2Q, 6E 2134 BLR to DEL", 2 * 24 * 60),
+            flight("Boarding", "Now boarding 6E 2134 at gate 14", 5),
+        ) + billDueToday(120) + bill4 + slack
+        val s = source(all)
+        val p = s.prefs
+        val snap = Dashboard.build(s.all, now, zone, catalog = s.catalog, mode = p.mode, reminders = s.reminders,
+            billLinks = AttentionInputs.billLinks(p), known = AttentionInputs.known(s.rules))
+        val ui = HomeUiModel.build(snap, s.all, now, { "t" }, "Good morning", "", p.mode.mode, Protection.ON, null,
+            model = AttentionInputs.model(s.all, now, p), moment = Moment(p.mode.mode), lastSeenAt = p.lastSeenAt, rules = s.rules,
+            declined = p.noticedDeclined, zone = zone, snoozed = AttentionInputs.activeSnoozes(s.reminders, now), billLinks = AttentionInputs.billLinks(p))
+        val bands = homeBands(s)
+        val hero = if (ui.urgent.isNotEmpty()) ui.urgent.size else HomeFlow.needsYou(bands)
+        val spec = com.riyo.app.domain.engine.dio.dial.DialModel.project(world(s), now, zone)
+        val detail = "hero=$hero urgent=${ui.urgent.map { it.thread.ids }} dial=${spec.needsYou.map { it.title + "/" + it.id }} all=${spec.arcs.map { it.title + ":" + it.band }}"
+        assertTrue("fixture has something that needs you: $detail", hero > 0)
+        assertEquals(detail, hero, spec.needsYou.size)
+    }
 }

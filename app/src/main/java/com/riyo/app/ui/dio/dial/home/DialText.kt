@@ -19,7 +19,8 @@ object DialText {
 
     /** Local clock text for an hour-of-day in [0, 24]: 14.5 -> "2:30 pm", 0 -> "12:00 am". */
     fun clock(hour: Float): String {
-        val m = Math.round(hour * 60f).coerceIn(0, 1440)
+        // Floor to the minute (what DateTimeFormatter shows for the same instant); the epsilon absorbs float error (11:55 = 714.99997).
+        val m = Math.floor(hour * 60.0 + 0.001).toInt().coerceIn(0, 1440)
         val h24 = (m / 60) % 24
         val mm = m % 60
         val h12 = if (h24 % 12 == 0) 12 else h24 % 12

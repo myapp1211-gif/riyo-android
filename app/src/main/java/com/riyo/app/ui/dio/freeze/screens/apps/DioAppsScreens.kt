@@ -129,13 +129,15 @@ data class DioAppsState(
     val paused: Boolean = false,
     val now: Long = 0,
     val zone: ZoneId = ZoneId.systemDefault(),
+    /** Every observation gap the model reports (for the day ribbon); null = not read. */
+    val gaps: List<LongRange>? = null,
 )
 
 class DioAppsViewModel(c: AppContainer) : ViewModel() {
     val visibility = MutableStateFlow<VisibilityState?>(null)
     val busyPeriod = MutableStateFlow(SpioPeriod.TODAY)
     val state: StateFlow<DioAppsState> = combine(dioAppsWorld(c, visibility), busyPeriod) { (s, w), p ->
-        DioAppsState(true, DioAppsModel.of(s, w), DioAppsModel.busy(s, p), p, recentGap(w.coverageGaps, s.now), s.paused, s.now, s.zone)
+        DioAppsState(true, DioAppsModel.of(s, w), DioAppsModel.busy(s, p), p, recentGap(w.coverageGaps, s.now), s.paused, s.now, s.zone, w.coverageGaps)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppsState())
 
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioAppsViewModel(it) } }
@@ -161,6 +163,7 @@ internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusy
         item(key = "head") {
             Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, back, action = "Dio settings" to { go(DioAppsRoutes.SETTINGS) })
         }
+        if (st.now > 0) item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(st.gaps ?: listOfNotNull(st.gap).takeIf { st.gap != null }, st.now, st.zone, Modifier.padding(top = DioFreezeSpace.gap), observing) }
         coverageItems(coverage, st.gap, st.now, st.zone, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         item(key = "filters") {
@@ -239,7 +242,7 @@ private fun AppInContextRow(a: DioAppInContext, observing: Boolean, onOpen: () -
 private fun BusyRow(b: DioBusyApp, onOpen: () -> Unit) {
     val c = DioFreezeTheme.colors
     val counts = DioBusyWords.counts(b)
-    val detail = DioBusyWords.detail(b)
+    val detail = DioAppsWords.busyDetail(b)
     Column(Modifier.fillMaxWidth().clip(DioFreezeShape.row)
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open ${b.label}", onClick = onOpen)
         .semantics { contentDescription = "${b.label}. $counts. $detail" }.padding(vertical = DioFreezeSpace.tight)) {
@@ -249,22 +252,11 @@ private fun BusyRow(b: DioBusyApp, onOpen: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(b.label, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(counts, style = DioFreezeType.meta, color = c.inkSoft, maxLines = 1)
-                Text(detail, style = DioFreezeType.meta, color = c.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                ShareRule(b.share)
+                if (detail.isNotEmpty()) Text(detail, style = DioFreezeType.meta, color = c.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(DioFreezeSpace.tight))
             Chevron()
         }
-    }
-}
-
-/** The share of what Riyo kept, as a hairline track with a fine energy rule. Decorative: the words carry the meaning. */
-@Composable
-private fun ShareRule(share: Float) {
-    val c = DioFreezeTheme.colors
-    Box(Modifier.fillMaxWidth().height(2.dp).clip(DioFreezeShape.pill).background(c.hairline).clearAndSetSemantics { }) {
-        Box(Modifier.fillMaxWidth(share.coerceIn(0.02f, 1f)).height(2.dp).clip(DioFreezeShape.pill).background(c.energy))
     }
 }
 
@@ -340,7 +332,7 @@ internal fun DioAppDetailContent(st: DioAppDetailState, coverage: VisibilityStat
         }
         val open: (com.riyo.app.domain.engine.dio.world.DioSituation) -> Unit = { s -> go(DioAppsRoutes.situation(s.id)) }
         if (app.situations.isEmpty()) {
-            item(key = "no-sit") { Muted(DioAppsWords.detailNoSituations(app.label, observing)) }
+            item(key = "no-sit") { Muted(DioAppsWords.detailNoSituations(app.label, observing, app.kept)) }
         } else {
             item(key = "needs") { NeedsMeSection(app.situations, st.label, st.now, st.zone, open, limit = Int.MAX_VALUE) }
             item(key = "happening") { HappeningSection(app.situations, st.label, st.now, st.zone, open, limit = Int.MAX_VALUE) }
@@ -382,9 +374,7 @@ private fun Figures(period: String, b: DioBusyApp?, none: String) {
         Text(period, style = DioFreezeType.overline, color = c.inkSoft)
         if (b == null) { Text(none, style = DioFreezeType.body, color = c.inkSoft); return@Column }
         Text(DioBusyWords.counts(b), style = DioFreezeType.rowTitle, color = c.ink)
-        Text(DioBusyWords.detail(b), style = DioFreezeType.meta, color = c.inkSoft)
-        Spacer(Modifier.height(6.dp))
-        ShareRule(b.share)
+        DioAppsWords.busyDetail(b).takeIf { it.isNotEmpty() }?.let { Text(it, style = DioFreezeType.meta, color = c.inkSoft) }
     }
 }
 

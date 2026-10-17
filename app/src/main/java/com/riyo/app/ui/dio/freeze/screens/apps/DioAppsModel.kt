@@ -66,6 +66,7 @@ fun DioAppInContext.state(): DioAppState = when {
     needsMe > 0 -> DioAppState.NEEDS
     happening > 0 -> DioAppState.OPEN
     unknown > 0 -> DioAppState.UNFAMILIAR
+    settled == 0 && kept > 0 -> DioAppState.UNFAMILIAR
     settled > 0 -> DioAppState.SETTLED
     else -> DioAppState.NONE
 }
@@ -167,6 +168,16 @@ object DioAppsWords {
 
     private fun plural(n: Int, one: String, many: String = one + "s") = if (n == 1) "1 $one" else "$n $many"
 
+    /** Riyo's kinds and the part of the day, with NO share of volume (apps are described by open situations, never volume). */
+    fun busyDetail(b: DioBusyApp): String = buildList {
+        if (b.topKinds.isNotEmpty()) add(b.topKinds.joinToString(", "))
+        b.peakLabel?.let(::add)
+    }.joinToString(" · ")
+
+    /** Riyo kept notifications from this source but built no situation from them: said as what happened, never as "nothing". */
+    fun sawButUnclear(kept: Int): String =
+        "Riyo saw $kept notification${if (kept == 1) "" else "s"} from this source and couldn't tell what ${if (kept == 1) "it is" else "they are"} about."
+
     fun noun(t: DioSituationType): Pair<String, String> = when (t) {
         DioSituationType.DELIVERY -> "order" to "orders"
         DioSituationType.FOOD_ORDER -> "food order" to "food orders"
@@ -191,6 +202,7 @@ object DioAppsWords {
         val live = app.situations.filter { it.grammar == DioGrammar.NEEDS_ME || it.grammar == DioGrammar.HAPPENING }
         val parts = mutableListOf<String>()
         when {
+            live.isEmpty() && app.settled == 0 && app.unknown == 0 && app.kept > 0 -> parts += sawButUnclear(app.kept)
             live.isEmpty() -> parts += if (observing) NOTHING_IN_PROGRESS else NOTHING_SEEN_IN_PROGRESS
             live.size == 1 -> { val s = live.first(); parts += "1 ${noun(s.type).first}"; parts += s.statusLine }
             else -> live.groupingBy { it.type }.eachCount().entries
@@ -221,8 +233,8 @@ object DioAppsWords {
     // Detail
     const val DETAIL_FIGURES = "What this app sent"
     fun detailNone(label: String, p: SpioPeriod) = "Riyo kept no notifications from $label ${if (p == SpioPeriod.TODAY) "today" else "in the last 7 days"}."
-    fun detailNoSituations(label: String, observing: Boolean) =
-        if (observing) "Nothing from $label is in progress or settled right now." else "Nothing from $label that Riyo saw is in progress or settled."
+    fun detailNoSituations(label: String, observing: Boolean, kept: Int = 0) =
+        if (kept > 0) sawButUnclear(kept) else if (observing) "Nothing from $label is in progress or settled right now." else "Nothing from $label that Riyo saw is in progress or settled."
     fun keptIn(label: String, areaLabel: String) = "What Riyo kept from $label in $areaLabel"
     fun rulesFor(label: String) = "Riyo's rules for $label"
     const val RULES_BODY = "Attention, area and Don't collect, in Apps & notifications"

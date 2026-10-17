@@ -168,7 +168,7 @@ class DioAppsModelTest {
         assertEquals("Quiet", DioAppsWords.filterLabel(DioAppsFilter.QUIET, observing = true))
         val unobserved = DioAppsWords.filterLabel(DioAppsFilter.QUIET, observing = false)
         assertEquals("Nothing in progress", unobserved)
-        val idle = DioAppInContext("p", "P", DioAppProvenance.Item("p", 0, 0), 0, 0, 0, emptyList(), listOf("NEWS"), 4)
+        val idle = DioAppInContext("p", "P", DioAppProvenance.Item("p", 0, 0), 0, 0, 0, emptyList(), listOf("NEWS"), 0)
         assertEquals("Nothing in progress", DioAppsWords.context(idle, observing = true))
         assertEquals("Nothing in progress that Riyo saw", DioAppsWords.context(idle, observing = false))
         val notObserving = DioAppsFilter.entries.flatMap { f ->

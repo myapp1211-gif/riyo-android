@@ -1,0 +1,102 @@
+package com.riyo.app.ui.dio.dial
+
+import com.riyo.app.domain.engine.dio.dial.DialArc
+import com.riyo.app.domain.engine.dio.dial.DialBand
+import com.riyo.app.domain.engine.dio.dial.DialFog
+import com.riyo.app.domain.engine.dio.dial.DialMoment
+import com.riyo.app.domain.engine.dio.dial.DialSpec
+import com.riyo.app.domain.engine.dio.dial.DialTone
+import com.riyo.app.ui.dio.dial.home.DialHomeUi
+import com.riyo.app.ui.dio.dial.home.DialText
+import com.riyo.app.ui.dio.dial.home.HomeItem
+import com.riyo.app.ui.dio.dial.home.HomeItems
+import com.riyo.app.domain.engine.VisibilityState
+import com.riyo.app.ui.dio.freeze.screens.world.DioWorldUi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Pure rules of the dial screens' copy and list (no Compose). */
+class DialTextTest {
+    internal fun arc(id: String, band: DialBand, lane: Int = 0, title: String = "Title $id", status: String = "Status $id") = DialArc(
+        id = id, title = title, band = band, lane = lane, fromHour = 9.03f, continuesFromYesterday = false, toHour = 14.67f, dueHour = null,
+        moments = listOf(DialMoment(9.03f, "Statement ready"), DialMoment(13.25f)), aheadMoments = emptyList(),
+        statusLine = status, tone = DialTone.AMBER, partiallyObserved = false,
+    )
+
+    internal fun spec(arcs: List<DialArc> = emptyList(), fog: List<DialFog> = emptyList(), now: Float = 14.67f, head: String = "", sub: String = "") =
+        DialSpec(0L, now, null, fog, arcs, head, sub)
+
+    @Test fun clockAndRange() {
+        assertEquals("2:30 pm", DialText.clock(14.5f))
+        assertEquals("12:00 am", DialText.clock(0f))
+        assertEquals("12:00 pm", DialText.clock(12f))
+        assertEquals("12:00 am", DialText.clock(24f))
+        assertEquals("5:13 to 6:55 am", DialText.range(5f + 13f / 60f, 6f + 55f / 60f))
+        assertEquals("11:40 am to 1:05 pm", DialText.range(11f + 40f / 60f, 13f + 5f / 60f))
+    }
+
+    @Test fun describeIsTheSpecSentence() {
+        val s = spec(
+            arcs = List(3) { arc("n$it", DialBand.NEEDS_YOU) } + List(3) { arc("w$it", DialBand.ON_ITS_WAY) } + List(9) { arc("s$it", DialBand.SETTLED) },
+            fog = listOf(DialFog(5f + 13f / 60f, 6f + 55f / 60f)),
+        )
+        assertEquals("Day dial. Three things need you, three on their way, nine settled. Fog from 5:13 to 6:55 am.", DialText.describe(s))
+    }
+
+    @Test fun describeSingularAndEmpty() {
+        assertEquals("Day dial. One thing needs you, one on its way, none settled.",
+            DialText.describe(spec(listOf(arc("a", DialBand.NEEDS_YOU), arc("b", DialBand.ON_ITS_WAY)))))
+        assertEquals("Day dial. Nothing needs you, none on their way, none settled.", DialText.describe(spec()))
+    }
+
+    @Test fun mostlyFogIsHalfOrMoreOfTodaySoFar() {
+        assertTrue(DialText.mostlyFog(spec(fog = listOf(DialFog(8.5f, 21f)), now = 21.23f)))
+        assertFalse(DialText.mostlyFog(spec(fog = listOf(DialFog(5.2f, 6.9f)), now = 14.67f)))
+        assertFalse(DialText.mostlyFog(spec(now = 0f)))
+    }
+
+    @Test fun fogIsNeverQuiet() {
+        val fogged = spec(fog = listOf(DialFog(1f, 5f)))
+        assertFalse(DialText.isEmptyAndObserved(fogged))
+        assertFalse(DialText.headline(fogged).contains("Nothing is open"))
+        assertTrue(DialText.isEmptyAndObserved(spec()))
+        assertEquals(DialText.EMPTY_HEADLINE, DialText.headline(spec()))
+        // the spec's own words win
+        assertEquals("Mostly fog today.", DialText.headline(spec(head = "Mostly fog today.")))
+    }
+
+    @Test fun detailLineStatesOnlyWhatTheArcRecords() {
+        val line = DialText.detailLine(arc("a", DialBand.NEEDS_YOU).copy(partiallyObserved = true, continuesFromYesterday = true))
+        assertTrue(line.startsWith("Began before today."))
+        assertTrue(line.contains("Statement ready at 9:02 am.") || line.contains("Statement ready at 9:01 am."))
+        assertTrue(line.contains("Activity at 1:15 pm."))
+        assertTrue(line.contains("fell in fog"))
+        listOf("awaiting", "calm", "peace", "streak", "score").forEach { assertFalse(it, line.lowercase().contains(it)) }
+    }
+
+    @Test fun listGroupsByBandAndKeepsSettledCollapsedUntilAsked() {
+        val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), head = "H")
+        val ui = DialHomeUi(DioWorldUi(loaded = true), s)
+        val closed = HomeItems.build(ui, VisibilityState.OBSERVING, settledShown = false).map { it.key }
+        assertEquals(listOf("header", "notices", "hero", "dial", "legend", "section:need", "row:n", "section:way", "row:w", "settled-toggle", "entries"), closed)
+        assertTrue(HomeItems.build(ui, VisibilityState.OBSERVING, true).any { it is HomeItem.Row && it.arc.id == "s" })
+    }
+
+    @Test fun notObservingNeverReadsAsCalm() {
+        val ui = DialHomeUi(DioWorldUi(loaded = true), spec())
+        val hero = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).filterIsInstance<HomeItem.Hero>().single()
+        assertFalse(hero.headline.contains("Nothing is open"))
+        assertTrue(HomeItems.build(ui, VisibilityState.NO_ACCESS, false).any { it is HomeItem.Visibility })
+        val ok = HomeItems.build(ui, VisibilityState.OBSERVING, false).filterIsInstance<HomeItem.Hero>().single()
+        assertEquals(DialText.EMPTY_HEADLINE, ok.headline)
+    }
+
+    @Test fun fogAddsLegendAndAction() {
+        val ui = DialHomeUi(DioWorldUi(loaded = true), spec(fog = listOf(DialFog(1f, 5f))))
+        val items = HomeItems.build(ui, VisibilityState.OBSERVING, false)
+        assertTrue(items.filterIsInstance<HomeItem.Legend>().single().fog)
+        assertTrue(items.any { it is HomeItem.FogCard })
+    }
+}

@@ -220,7 +220,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SPIO) {
                 when {
                     !com.riyo.app.ui.dio.DioPrototype.LANDING_ENABLED -> SpioScreen(nav)
-                    com.riyo.app.ui.dio.home.PrototypeHome.defaultOn() -> com.riyo.app.ui.dio.freeze.screens.world.DioWorldHome(nav)
+                    com.riyo.app.ui.dio.home.PrototypeHome.defaultOn() -> com.riyo.app.ui.dio.dial.home.DialHome(nav)
                     else -> com.riyo.app.ui.dio.DioLandingScreen(nav)
                 }
             }

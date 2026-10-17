@@ -9,6 +9,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,21 +84,28 @@ data class DioFreezeColors(
     val sceneCool: Color,
     // per-area hues (index = DioAreaHue.ordinal)
     val areaHues: List<Color>,
+    // DAY DIAL language (restyle): the three states as dots/bars, and the fog ("Riyo couldn't see") hatch.
+    val stateNeeds: Color,
+    val stateWay: Color,
+    val stateSettled: Color,
+    val fogHatch: Color,
+    val fogFill: Color,
 )
 
 /** The per-area colour families (warm, tuned to the mockup). Custom areas take a stable hue from their id. */
 enum class DioAreaHue { MONEY, WORK, PERSONAL, SHOPPING, TRAVEL, SOCIAL, ENTERTAINMENT, NEWS, CALENDAR, OTHER }
 
 object DioFreezePalette {
-    private val NightCanvas = Color(0xFF070D14)
-    private val NightCanvasTop = Color(0xFF0C1824)
+    // The dark teal ground of Riyo itself (DarkRiyoColors.background) with a deeper teal sky at the top edge.
+    private val NightCanvas = DarkRiyoColors.background
+    private val NightCanvasTop = Color(0xFF0A1C22)
 
     val Night = DioFreezeColors(
         isDark = true,
         canvas = NightCanvas,
         canvasTop = NightCanvasTop,
-        glowCool = RiyoPalette.Aqua.copy(alpha = 0.10f),
-        glowWarm = DarkRiyoColors.sun.copy(alpha = 0.07f),
+        glowCool = RiyoPalette.Aqua.copy(alpha = 0.06f),
+        glowWarm = DarkRiyoColors.sun.copy(alpha = 0.03f),
         glass = Color.White.copy(alpha = 0.06f),
         glassStrong = Color.White.copy(alpha = 0.10f),
         glassSheen = Color.White.copy(alpha = 0.05f),
@@ -105,7 +113,7 @@ object DioFreezePalette {
         hairlineStrong = Color.White.copy(alpha = 0.18f),
         ink = DarkRiyoColors.textPrimary,            // Riyo cream
         inkSoft = Color(0xFFBCC6C8),
-        inkFaint = Color(0xFF909DA2),
+        inkFaint = Color(0xFFA1AEB3),
         energy = RiyoPalette.Aqua,
         energyInk = Color(0xFF7FDCD8),
         energyContainer = RiyoPalette.Aqua.copy(alpha = 0.14f),
@@ -144,6 +152,11 @@ object DioFreezePalette {
             Color(0xFF9DB7EC), // Calendar: periwinkle
             Color(0xFFA2ACB2), // Other: grey
         ),
+        stateNeeds = Color(0xFFF2A860),                 // amber: needs me
+        stateWay = Color(0xFF52B5B1),                   // teal: on its way
+        stateSettled = Color(0xFFF3EBDD).copy(alpha = 0.30f),   // faint sand: settled
+        fogHatch = Color(0xFFC9D6D2).copy(alpha = 0.42f),
+        fogFill = Color(0xFFC9D6D2).copy(alpha = 0.07f),
     )
 
     /** "Dawn": the light variant. Riyo's warm cream ground, deepened hues so icons and text keep contrast. */
@@ -199,6 +212,11 @@ object DioFreezePalette {
             Color(0xFF465FA5), // Calendar
             Color(0xFF5C666B), // Other
         ),
+        stateNeeds = Color(0xFFB9651F),
+        stateWay = Color(0xFF1F7F7D),
+        stateSettled = Color(0xFF7D6F58).copy(alpha = 0.45f),
+        fogHatch = Color(0xFF4A5557).copy(alpha = 0.40f),
+        fogFill = Color(0xFF4A5557).copy(alpha = 0.07f),
     )
 }
 
@@ -271,6 +289,13 @@ object DioFreezeType {
     val overline = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.4.sp)
     val badge = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, lineHeight = 13.sp, fontFeatureSettings = "tnum")
     val chip = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp)
+
+    // DAY DIAL language. FontFamily.Serif stands in for Instrument Serif (bundling it needs the owner's approval).
+    /** The hero line of a screen: serif, calm, sentence case. */
+    val serifHero = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp)
+    val serifTitle = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp)
+    /** Small-caps section label (spaced capitals). */
+    val sectionLabel = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.8.sp)
 }
 
 /** Motion constants (ms). One entrance; the only repeating motion is the gated HAPPENING breath in [DigitalWorld]. */

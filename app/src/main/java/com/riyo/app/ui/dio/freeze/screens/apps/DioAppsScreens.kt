@@ -1,6 +1,7 @@
 package com.riyo.app.ui.dio.freeze.screens.apps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +72,9 @@ import com.riyo.app.ui.dio.freeze.Chevron
 import com.riyo.app.ui.dio.freeze.CoverageBanner
 import com.riyo.app.ui.dio.freeze.DioFilter
 import com.riyo.app.ui.dio.freeze.DioFreezePage
+import com.riyo.app.ui.dio.freeze.DioCalmRow
+import com.riyo.app.ui.dio.freeze.DioFogMark
+import com.riyo.app.ui.dio.freeze.DioHeroHeader
 import com.riyo.app.ui.dio.freeze.DioFreezeSectionHeader
 import com.riyo.app.ui.dio.freeze.DioFreezeShape
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
@@ -143,13 +147,21 @@ fun DioAppsScreen(nav: Nav) {
     val st by vm.state.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = st.paused, now = st.now.takeIf { it > 0 } ?: System.currentTimeMillis())
     LaunchedEffect(coverage) { vm.visibility.value = coverage }
+    DioAppsContent(st, coverage, setBusyPeriod = { vm.busyPeriod.value = it }, go = { nav.to(it) }, back = nav::back)
+}
+
+/** The Apps page for a given state (the screen without its ViewModel and NavController: shown by tests). */
+@Composable
+internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusyPeriod: (SpioPeriod) -> Unit, go: (String) -> Unit, back: () -> Unit) {
     val observing = coverage == VisibilityState.OBSERVING
     var filter by rememberSaveable { mutableStateOf(DioAppsFilter.ALL) }
     val c = DioFreezeTheme.colors
 
     AppsPage {
-        item(key = "head") { Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, nav, action = "Dio settings" to { nav.to(DioAppsRoutes.SETTINGS) }) }
-        coverageItems(coverage, st.gap, st.now, st.zone, nav)
+        item(key = "head") {
+            Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, back, action = "Dio settings" to { go(DioAppsRoutes.SETTINGS) })
+        }
+        coverageItems(coverage, st.gap, st.now, st.zone, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         item(key = "filters") {
             FilterChips(
@@ -161,17 +173,18 @@ fun DioAppsScreen(nav: Nav) {
         if (shown.isEmpty()) {
             item(key = "empty") {
                 val (title, body) = DioAppsWords.empty(filter, observing)
-                GlassSurface(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap)) {
+                Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap)) {
                     Text(title, style = DioFreezeType.rowTitle, color = c.ink)
                     if (body != null) Text(body, style = DioFreezeType.body, color = c.inkSoft)
                 }
             }
         } else {
-            item(key = "list-h") { DioFreezeSectionHeader("Your apps", count = shown.size) }
+            item(key = "list-h") { Spacer(Modifier.height(DioFreezeSpace.gap)) }
             items(shown, key = { "app:${it.pkg}" }) { a ->
-                AppInContextRow(a, observing, onOpen = { nav.to(DioAppsRoutes.app(a.pkg)) }, Modifier.padding(bottom = DioFreezeSpace.tight))
+                AppInContextRow(a, observing, onOpen = { go(DioAppsRoutes.app(a.pkg)) })
             }
         }
+        item(key = "hidden") { Text(DioAppsWords.HIDDEN_NOTE, style = DioFreezeType.meta, color = c.inkFaint, modifier = Modifier.padding(top = DioFreezeSpace.gap)) }
 
         // SUPPORTING information only: who sent the most. Never the ordering of the page above.
         item(key = "busy-h") {
@@ -180,15 +193,15 @@ fun DioAppsScreen(nav: Nav) {
                 Text(DioAppsWords.busyCaption(st.busyPeriod), style = DioFreezeType.meta, color = c.inkSoft)
                 FilterChips(
                     listOf(DioFilter(SpioPeriod.TODAY.name, DioAppsWords.BUSY_PERIOD_TODAY), DioFilter(SpioPeriod.WEEK.name, DioAppsWords.BUSY_PERIOD_WEEK)),
-                    st.busyPeriod.name, { vm.busyPeriod.value = SpioPeriod.valueOf(it) }, Modifier.padding(top = DioFreezeSpace.hair),
+                    st.busyPeriod.name, { setBusyPeriod(SpioPeriod.valueOf(it)) }, Modifier.padding(top = DioFreezeSpace.hair),
                 )
             }
         }
         if (st.busy.isEmpty()) item(key = "busy-none") { Muted(DioAppsWords.busyNone(st.busyPeriod, observing)) }
-        else items(st.busy, key = { "busy:${it.pkg}" }) { b -> BusyRow(b) { nav.to(DioAppsRoutes.app(b.pkg)) } }
+        else items(st.busy, key = { "busy:${it.pkg}" }) { b -> BusyRow(b) { go(DioAppsRoutes.app(b.pkg)) } }
         item(key = "busy-all") {
             Column(Modifier.padding(top = DioFreezeSpace.tight)) {
-                ViewAllButton(DioAppsWords.BUSY_ALL, { nav.to(DioBusyRoutes.BUSY) })
+                ViewAllButton(DioAppsWords.BUSY_ALL, { go(DioBusyRoutes.BUSY) })
                 Spacer(Modifier.height(DioFreezeSpace.tight))
                 Muted(DioBusyWords.SCOPE)
                 Muted(DioBusyWords.NOT_COLLECTED)
@@ -197,20 +210,28 @@ fun DioAppsScreen(nav: Nav) {
     }
 }
 
-/** One app as provenance: the component row (icon, name, situation count) and its situations in context below it. */
+/** One app as a source: icon, name, one state tag in words, and its situations in context. A calm row with the state bar. */
 @Composable
 private fun AppInContextRow(a: DioAppInContext, observing: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
     val context = DioAppsWords.context(a, observing)
-    val spoken = "${a.label}. ${DioAppProvenance.line(a.item)}. $context"
-    GlassSurface(modifier.fillMaxWidth().semantics { contentDescription = spoken }, padding = DioFreezeSpace.tight, onClick = onOpen,
-        clickLabel = "Open ${a.label}") {
-        Column(Modifier.clearAndSetSemantics { }) {
-            AppProvenanceRow(a.item, a.label, onOpen = null)
-            Text(context, style = DioFreezeType.body, color = if (a.active) c.energyInk else c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 48.dp, end = DioFreezeSpace.tight, bottom = DioFreezeSpace.hair))
-        }
-    }
+    val state = a.state()
+    val tag = DioAppsWords.stateTag(state)
+    val spoken = "${a.label}. ${tag?.let { "$it. " } ?: ""}${DioAppProvenance.line(a.item)}. $context"
+    DioCalmRow(
+        title = a.label, line = context, lineColor = if (a.active) c.energyInk else c.inkSoft,
+        barColor = when (state) {
+            DioAppState.NEEDS -> c.stateNeeds; DioAppState.OPEN -> c.stateWay; DioAppState.SETTLED -> c.stateSettled
+            DioAppState.UNFAMILIAR -> c.unknown; DioAppState.NONE -> null
+        },
+        spoken = spoken, modifier = modifier, onClick = onOpen, clickLabel = "Open ${a.label}",
+        leading = { AppIcon(a.pkg, a.label, 32.dp) },
+        trailing = {
+            if (tag != null) Text(tag, style = DioFreezeType.meta, maxLines = 2, color = when (state) {
+                DioAppState.NEEDS -> c.needsInk; DioAppState.OPEN -> c.energyInk; DioAppState.UNFAMILIAR -> c.unknownInk; else -> c.inkSoft
+            })
+        },
+    )
 }
 
 /** A busiest-apps row: counts, Riyo's kinds and the part of the day; the share as a fine rule (never a chart). */
@@ -219,8 +240,9 @@ private fun BusyRow(b: DioBusyApp, onOpen: () -> Unit) {
     val c = DioFreezeTheme.colors
     val counts = DioBusyWords.counts(b)
     val detail = DioBusyWords.detail(b)
-    GlassSurface(Modifier.fillMaxWidth().padding(bottom = DioFreezeSpace.tight).semantics { contentDescription = "${b.label}. $counts. $detail" },
-        padding = DioFreezeSpace.tight, onClick = onOpen, clickLabel = "Open ${b.label}") {
+    Column(Modifier.fillMaxWidth().clip(DioFreezeShape.row)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open ${b.label}", onClick = onOpen)
+        .semantics { contentDescription = "${b.label}. $counts. $detail" }.padding(vertical = DioFreezeSpace.tight)) {
         Row(Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             AppIcon(b.pkg, b.label, 28.dp)
             Spacer(Modifier.width(DioFreezeSpace.gap))
@@ -286,16 +308,22 @@ fun DioAppDetailScreen(nav: Nav, pkg: String) {
     val st by vm.state.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = st.paused, now = st.now.takeIf { it > 0 } ?: System.currentTimeMillis())
     LaunchedEffect(coverage) { vm.visibility.value = coverage }
+    DioAppDetailContent(st, coverage, go = { nav.to(it) }, back = nav::back)
+}
+
+/** The app detail page for a given state (shown by tests without a ViewModel or NavController). */
+@Composable
+internal fun DioAppDetailContent(st: DioAppDetailState, coverage: VisibilityState, go: (String) -> Unit, back: () -> Unit) {
     val observing = coverage == VisibilityState.OBSERVING
     val c = DioFreezeTheme.colors
     val app = st.app
 
     AppsPage {
         item(key = "head") {
-            Header(app?.label ?: DioAppsWords.TITLE, DioAppsWords.DETAIL_SUBTITLE, nav,
+            Header(app?.label ?: DioAppsWords.TITLE, DioAppsWords.DETAIL_SUBTITLE, back,
                 leading = app?.let { a -> { AppIcon(a.pkg, a.label, 40.dp) } })
         }
-        coverageItems(coverage, st.gap, st.now, st.zone, nav)
+        coverageItems(coverage, st.gap, st.now, st.zone, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         if (app == null) {
             item(key = "none") {
@@ -304,13 +332,13 @@ fun DioAppDetailScreen(nav: Nav, pkg: String) {
                     Text(DioAppsWords.NOT_FOUND_BODY, style = DioFreezeType.body, color = c.inkSoft)
                 }
             }
-            item(key = "rules") { LinkRow(RiyoGlyphs.Spaces, "Apps & notifications", DioAppsWords.RULES_BODY) { nav.to(Routes.APPS) } }
+            item(key = "rules") { LinkRow(RiyoGlyphs.Spaces, "Apps & notifications", DioAppsWords.RULES_BODY) { go(Routes.APPS) } }
             return@AppsPage
         }
         item(key = "context") {
             Text(DioAppsWords.context(app, observing), style = DioFreezeType.title, color = c.ink, modifier = Modifier.padding(top = DioFreezeSpace.gap))
         }
-        val open: (com.riyo.app.domain.engine.dio.world.DioSituation) -> Unit = { s -> nav.to(DioAppsRoutes.situation(s.id)) }
+        val open: (com.riyo.app.domain.engine.dio.world.DioSituation) -> Unit = { s -> go(DioAppsRoutes.situation(s.id)) }
         if (app.situations.isEmpty()) {
             item(key = "no-sit") { Muted(DioAppsWords.detailNoSituations(app.label, observing)) }
         } else {
@@ -329,7 +357,7 @@ fun DioAppDetailScreen(nav: Nav, pkg: String) {
         item(key = "figures") {
             Column {
                 DioFreezeSectionHeader(DioAppsWords.DETAIL_FIGURES)
-                GlassSurface(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth()) {
                     Figures(DioAppsWords.BUSY_PERIOD_TODAY, st.today, DioAppsWords.detailNone(app.label, SpioPeriod.TODAY))
                     Spacer(Modifier.height(DioFreezeSpace.gap))
                     Figures(DioAppsWords.BUSY_PERIOD_WEEK, st.week, DioAppsWords.detailNone(app.label, SpioPeriod.WEEK))
@@ -341,9 +369,9 @@ fun DioAppDetailScreen(nav: Nav, pkg: String) {
         item(key = "links-h") { DioFreezeSectionHeader("More from Riyo") }
         items(app.areaIds, key = { "kept:$it" }) { area ->
             LinkRow(RiyoGlyphs.Spaces, DioAppsWords.keptIn(app.label, st.areaLabels[area] ?: area), "Each notification, newest first",
-                Modifier.padding(bottom = DioFreezeSpace.tight)) { nav.to(DioAreaRoutes.item(area, DioAreaModel.appKey(app.pkg))) }
+                Modifier.padding(bottom = DioFreezeSpace.tight)) { go(DioAreaRoutes.item(area, DioAreaModel.appKey(app.pkg))) }
         }
-        item(key = "rules") { LinkRow(RiyoGlyphs.Privacy, DioAppsWords.rulesFor(app.label), DioAppsWords.RULES_BODY) { nav.to(Routes.APPS) } }
+        item(key = "rules") { LinkRow(RiyoGlyphs.Privacy, DioAppsWords.rulesFor(app.label), DioAppsWords.RULES_BODY) { go(Routes.APPS) } }
     }
 }
 
@@ -363,19 +391,23 @@ private fun Figures(period: String, b: DioBusyApp?, none: String) {
 // ------------------------------------------------------------------------------------------------ Settings
 
 @Composable
-fun DioSettingsScreen(nav: Nav) {
+fun DioSettingsScreen(nav: Nav) = DioSettingsContent(go = { nav.to(it) }, back = nav::back)
+
+/** The Dio settings page (shown by tests without a NavController). */
+@Composable
+internal fun DioSettingsContent(go: (String) -> Unit, back: () -> Unit) {
     AppsPage {
-        item(key = "head") { Header(DioAppsWords.SETTINGS_TITLE, DioAppsWords.SETTINGS_SUBTITLE, nav) }
+        item(key = "head") { Header(DioAppsWords.SETTINGS_TITLE, DioAppsWords.SETTINGS_SUBTITLE, back) }
         item(key = "gap") { Spacer(Modifier.height(DioFreezeSpace.gap)) }
         items(DioAppsSettings.rows, key = { it.key }) { r ->
-            LinkRow(glyphOf(r.key), r.title, r.body, Modifier.padding(bottom = DioFreezeSpace.tight)) { nav.to(r.route) }
+            LinkRow(glyphOf(r.key), r.title, r.body) { go(r.route) }
         }
     }
 }
 
 private fun glyphOf(key: String): RiyoGlyph = when (key) {
     "apps" -> RiyoGlyphs.Spaces
-    "areas" -> RiyoGlyphs.Tree
+    "areas" -> RiyoGlyphs.Spaces
     "attention" -> RiyoGlyphs.Notification
     "privacy" -> RiyoGlyphs.Privacy
     "notifications" -> RiyoGlyphs.Notification
@@ -397,63 +429,38 @@ private fun AppsPage(content: LazyListScope.() -> Unit) {
 }
 
 @Composable
-private fun Header(title: String, subtitle: String, nav: Nav, leading: (@Composable () -> Unit)? = null, action: Pair<String, () -> Unit>? = null) {
+private fun Header(title: String, subtitle: String, back: () -> Unit, leading: (@Composable () -> Unit)? = null, action: Pair<String, () -> Unit>? = null) {
     val c = DioFreezeTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The same round 48dp back button as every other freeze screen.
-            com.riyo.app.ui.dio.freeze.DioIconButton(com.riyo.app.ui.design.RiyoGlyphs.Back, "Back", nav::back)
-            Spacer(Modifier.weight(1f))
-            if (action != null) CardAction(action.first, action.second, c.energyInk)
-            PrototypeMarker()
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (leading != null) { leading(); Spacer(Modifier.width(DioFreezeSpace.gap)) }
-            Text(title, style = DioFreezeType.display, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() })
-        }
-        Text(subtitle, style = DioFreezeType.tagline, color = c.inkSoft)
-    }
+    DioHeroHeader(title, subtitle, back, leading = leading, trailing = {
+        if (action != null) CardAction(action.first, action.second, c.energyInk)
+        PrototypeMarker()
+    })
 }
 
-/** Coverage first: the current visibility state (with the existing way to fix it) and the latest observation gap. */
-private fun LazyListScope.coverageItems(coverage: VisibilityState, gap: LongRange?, now: Long, zone: ZoneId, nav: Nav) {
+/** Coverage first: the current visibility state (with the existing way to fix it) and the latest observation gap, as fog marks. */
+private fun LazyListScope.coverageItems(coverage: VisibilityState, gap: LongRange?, now: Long, zone: ZoneId, go: (String) -> Unit) {
     Visibility.headline(coverage)?.let { (title, body) ->
         item(key = "coverage-state") {
             val c = DioFreezeTheme.colors
-            GlassSurface(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap), tint = c.coverageContainer) {
-                Text(title, style = DioFreezeType.rowTitle, color = c.ink)
-                Text(body, style = DioFreezeType.body, color = c.inkSoft)
-                when (coverage) {
-                    VisibilityState.NO_ACCESS -> CardAction("Turn on notification access", { nav.to(Routes.ACCESS) }, c.coverageInk)
-                    VisibilityState.PAUSED -> CardAction("Open privacy settings", { nav.to(Routes.PRIVACY) }, c.coverageInk)
-                    else -> Unit
-                }
-            }
+            DioFogMark(title, body, Modifier.padding(top = DioFreezeSpace.gap), action = when (coverage) {
+                VisibilityState.NO_ACCESS -> ({ CardAction("Turn on notification access", { go(Routes.ACCESS) }, c.coverageInk) })
+                VisibilityState.PAUSED -> ({ CardAction("Open privacy settings", { go(Routes.PRIVACY) }, c.coverageInk) })
+                else -> null
+            })
         }
     }
     if (gap != null && now > 0) item(key = "coverage-gap") {
-        CoverageBanner(gap, now, zone, onReview = { nav.to(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.gap))
+        CoverageBanner(gap, now, zone, onReview = { go(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.gap))
     }
 }
 
 @Composable
 private fun LinkRow(glyph: RiyoGlyph, title: String, body: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = DioFreezeTheme.colors
-    GlassSurface(modifier.fillMaxWidth(), padding = DioFreezeSpace.gap, onClick = onClick, clickLabel = "Open $title") {
-        Row(Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch - DioFreezeSpace.tight), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(DioFreezeShape.pill).background(c.energyContainer), contentAlignment = Alignment.Center) {
-                Icon(glyph.vector, contentDescription = null, tint = c.energyInk, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(DioFreezeSpace.gap))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(title, style = DioFreezeType.rowTitle, color = c.ink)
-                Text(body, style = DioFreezeType.meta, color = c.inkSoft)
-            }
-            Spacer(Modifier.width(DioFreezeSpace.tight))
-            Chevron()
-        }
-    }
+    DioCalmRow(
+        title = title, line = body, barColor = null, spoken = "$title. $body", modifier = modifier, onClick = onClick, clickLabel = "Open $title",
+        leading = { Icon(glyph.vector, contentDescription = null, tint = c.energyInk, modifier = Modifier.size(22.dp)) },
+    )
 }
 
 @Composable

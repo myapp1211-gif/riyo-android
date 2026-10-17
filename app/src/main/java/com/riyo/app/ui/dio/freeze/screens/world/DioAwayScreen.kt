@@ -24,7 +24,9 @@ import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
 import com.riyo.app.ui.dio.freeze.DioTime
-import com.riyo.app.ui.dio.freeze.GlassSurface
+import com.riyo.app.ui.dio.freeze.DioFogMark
+import com.riyo.app.ui.dio.freeze.DioHeroHeader
+import com.riyo.app.ui.dio.freeze.DioStateLegend
 import com.riyo.app.ui.dio.freeze.tone
 import com.riyo.app.ui.dio.freeze.DioChangeStyle
 
@@ -41,14 +43,19 @@ fun DioAwayScreen(nav: Nav, sinceArg: String?) {
     val vm: DioAwayViewModel = viewModel(factory = DioAwayViewModel.factory(since))
     val ui by vm.ui.collectAsStateWithLifecycle()
     val visibility = PushVisibility(vm, ui)
-    val c = DioFreezeTheme.colors
     // Came from the home (it passes `since`): go back to it; otherwise open it.
     val enter: () -> Unit = if (since != null) ({ nav.back() }) else ({ nav.to(DioWorldRoutes.HOME) })
+    DioAwayContent(ui, visibility, go = { nav.to(it) }, back = nav::back, enter = enter)
+}
 
+/** The away page for a given state (the screen without its ViewModel and NavController: shown by tests). */
+@Composable
+internal fun DioAwayContent(ui: DioWorldUi, visibility: VisibilityState, go: (String) -> Unit, back: () -> Unit, enter: () -> Unit) {
+    val c = DioFreezeTheme.colors
     WorldPage {
-        item(key = "top") { WorldTopBar(nav::back) { PrototypeMarker() } }
         val world = ui.world
         if (!ui.loaded || world == null) {
+            item(key = "top") { DioHeroHeader(DioAwayText.TITLE, null, back, trailing = { PrototypeMarker() }) }
             item(key = "loading") {
                 Text(DioWorldHomeText.LOADING, style = DioFreezeType.body, color = c.inkSoft,
                     modifier = Modifier.padding(top = DioFreezeSpace.section).semantics { liveRegion = LiveRegionMode.Polite })
@@ -56,39 +63,26 @@ fun DioAwayScreen(nav: Nav, sinceArg: String?) {
             return@WorldPage
         }
         val lastLooked = world.lastLooked
-        item(key = "greeting") {
-            Text(DioAwayText.greeting(ui.now, ui.zone), style = DioFreezeType.display, color = c.ink,
-                modifier = Modifier.padding(top = DioFreezeSpace.gap).semantics { heading() })
-        }
         if (lastLooked == null) {
-            item(key = "first") {
-                Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight)) {
-                    Text(DioAwayText.FIRST_VISIT, style = DioFreezeType.title, color = c.ink)
-                    Text(DioAwayText.FIRST_VISIT_DETAIL, style = DioFreezeType.body, color = c.inkSoft)
-                }
-            }
-            if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, nav, Modifier.padding(top = DioFreezeSpace.gap)) }
+            item(key = "top") { DioHeroHeader(DioAwayText.greeting(ui.now, ui.zone), DioAwayText.FIRST_VISIT, back, trailing = { PrototypeMarker() }) }
+            item(key = "first") { Text(DioAwayText.FIRST_VISIT_DETAIL, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.gap)) }
+            if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
         } else {
             val coverage = DioAwayText.coverage(lastLooked, ui.now, world.coverageGaps, ui.visibility, ui.retentionDays)
             val n = world.changesSince.size
-            item(key = "headline") {
-                Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight)) {
-                    Text(DioAwayText.headline(n, coverage), style = DioFreezeType.title, color = c.ink,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    Text("Since you left Dio at ${DioTime.point(lastLooked, ui.now, ui.zone)}", style = DioFreezeType.meta, color = c.inkFaint)
-                }
+            item(key = "top") {
+                DioHeroHeader(DioAwayText.headline(n, coverage), "Since you left Dio at ${DioTime.point(lastLooked, ui.now, ui.zone)}", back,
+                    trailing = { PrototypeMarker() },
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, nav, Modifier.padding(top = DioFreezeSpace.gap)) }
+            item(key = "legend") { DioStateLegend("Needs me", "Moved or changed", "Settled", Modifier.padding(top = DioFreezeSpace.gap)) }
+            if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
             coverage.gaps.forEachIndexed { i, gap ->
-                item(key = "gap-$i-${gap.first}") { CoverageBanner(gap, ui.now, ui.zone, onReview = { nav.to(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.tight)) }
+                item(key = "gap-$i-${gap.first}") { CoverageBanner(gap, ui.now, ui.zone, onReview = { go(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.tight)) }
             }
             // The Visibility notice above already says Riyo isn't observing now; don't say it twice.
-            DioAwayText.limits(if (visibility != VisibilityState.OBSERVING) coverage.copy(notObservingNow = false) else coverage, ui.retentionDays).takeIf { it.isNotEmpty() }?.let { lines ->
-                item(key = "limits") {
-                    GlassSurface(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight), tint = c.coverageContainer) {
-                        lines.forEach { Text(it, style = DioFreezeType.body, color = c.inkSoft) }
-                    }
-                }
+            DioAwayText.limits(if (visibility != VisibilityState.OBSERVING) coverage.copy(notObservingNow = false) else coverage, ui.retentionDays).forEachIndexed { i, line ->
+                item(key = "limit-$i") { DioFogMark(line, null, Modifier.padding(top = DioFreezeSpace.tight)) }
             }
             DioAwayText.groups(world.changesSince).forEach { g ->
                 item(key = "h-${g.type}") {
@@ -96,13 +90,15 @@ fun DioAwayScreen(nav: Nav, sinceArg: String?) {
                 }
                 g.changes.forEach { ch ->
                     item(key = "c-${g.type}-${ch.situationId}-${ch.at}") {
-                        ChangeCard(ch, ui.now, ui.zone, onOpen = { nav.to(DioWorldRoutes.situation(it.situationId)) })
+                        ChangeCard(ch, ui.now, ui.zone, onOpen = { go(DioWorldRoutes.situation(it.situationId)) })
                     }
                 }
             }
             DioAwayText.quietLine(n, coverage)?.let { q ->
                 item(key = "quiet") { Text(q, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.section)) }
             }
+            // The honest closing line, said only when Riyo observed the whole away period (the same rule as the quiet line).
+            if (coverage.full) item(key = "whole") { Text(DioAwayText.WHOLE_WINDOW, style = DioFreezeType.meta, color = c.inkFaint, modifier = Modifier.padding(top = DioFreezeSpace.tight)) }
         }
         item(key = "enter") { com.riyo.app.ui.dio.freeze.DioPrimaryButton(DioAwayText.ENTER, enter, Modifier.padding(top = DioFreezeSpace.section)) }
     }

@@ -5,6 +5,7 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -23,6 +24,13 @@ private fun manrope(weight: Int) = Font(
 )
 
 val Manrope = FontFamily(manrope(300), manrope(400), manrope(500), manrope(600), manrope(700), manrope(800))
+
+/** Instrument Serif (SIL OFL 1.1, bundled; licence in assets/licenses): the headline face of DIO and the Riyo Centre. Regular + Italic only. */
+internal val RiyoSerifFonts = listOf(
+    Font(R.font.instrument_serif_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic),
+)
+val RiyoSerif = FontFamily(RiyoSerifFonts)
 
 private const val TABULAR = "tnum"
 

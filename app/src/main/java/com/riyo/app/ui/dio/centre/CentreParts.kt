@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -352,7 +351,7 @@ internal fun CentreClearSheet(req: ClearRequest, onConfirm: () -> Unit, onDismis
         Column(Modifier.fillMaxWidth().padding(horizontal = DioFreezeSpace.gutter).padding(bottom = DioFreezeSpace.section)) {
             Text(
                 req.title ?: "Clear ${CentreText.plural(req.count, "unseen notification")}${req.where}?", color = c.ink,
-                style = DioFreezeType.headline.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
+                style = DioFreezeType.serifSheetTitle,
                 modifier = Modifier.semantics { heading() },
             )
             Text(CentreText.CLEAR_BODY, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.tight))

@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,7 +148,7 @@ private fun Story(
             Column(gutter.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = m.headerDescription; heading() }) {
                 if (m.sources.isNotEmpty()) Text(m.sources.joinToString(" · ").uppercase(), style = DioFreezeType.overline, color = c.inkSoft)
                 Text(m.title, color = c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    style = DioFreezeType.display.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp),
+                    style = DioFreezeType.serifSituationTitle,
                     modifier = Modifier.padding(top = DioFreezeSpace.hair))
                 Text(m.statusLine, style = DioFreezeType.tagline, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.hair))
             }

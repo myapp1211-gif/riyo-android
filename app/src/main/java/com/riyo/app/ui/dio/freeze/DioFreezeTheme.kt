@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import com.riyo.app.ui.theme.RiyoSerif
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -290,10 +291,14 @@ object DioFreezeType {
     val badge = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, lineHeight = 13.sp, fontFeatureSettings = "tnum")
     val chip = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp)
 
-    // DAY DIAL language. FontFamily.Serif stands in for Instrument Serif (bundling it needs the owner's approval).
+    // DAY DIAL language. RiyoSerif = Instrument Serif (SIL OFL, bundled; owner approved 2026-10-17).
     /** The hero line of a screen: serif, calm, sentence case. */
-    val serifHero = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp)
-    val serifTitle = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp)
+    val serifHero = TextStyle(fontFamily = RiyoSerif, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp)
+    val serifTitle = TextStyle(fontFamily = RiyoSerif, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp)
+    /** Serif variants of the shared headline/display styles (Instrument Serif has Regular only). */
+    val serifSheetTitle = headline.copy(fontFamily = RiyoSerif, fontWeight = FontWeight.Normal)
+    val serifDialHeadline = display.copy(fontFamily = RiyoSerif, fontWeight = FontWeight.Normal, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.5).sp)
+    val serifSituationTitle = display.copy(fontFamily = RiyoSerif, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp)
     /** Small-caps section label (spaced capitals). */
     val sectionLabel = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.8.sp)
 }

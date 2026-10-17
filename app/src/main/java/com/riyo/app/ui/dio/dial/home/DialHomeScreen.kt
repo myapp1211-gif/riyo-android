@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -278,8 +277,6 @@ internal object HomeItems {
 @Composable
 fun DialTone.color(): Color = com.riyo.app.ui.theme.RiyoTheme.colors.let { com.riyo.app.ui.dio.dial.DialPalette.tone(this, it) }
 
-private val Serif = FontFamily.Serif
-
 @Composable
 private fun Header(spec: DialSpec, zone: java.time.ZoneId, loaded: Boolean, onInfo: () -> Unit) {
     val c = DioFreezeTheme.colors
@@ -309,7 +306,7 @@ private fun Hero(headline: String, subline: String) {
     Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.section).semantics(mergeDescendants = true) { heading() }) {
         if (headline.isNotBlank()) Text(
             headline, color = c.ink,
-            style = DioFreezeType.display.copy(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.5).sp),
+            style = DioFreezeType.serifDialHeadline,
         )
         if (subline.isNotBlank()) Subline(subline)
     }
@@ -454,7 +451,7 @@ private fun ReadSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = DioFreezeSpace.gutter).padding(bottom = DioFreezeSpace.section)) {
             Text(DialText.INFO_TITLE, color = c.ink, modifier = Modifier.semantics { heading() },
-                style = DioFreezeType.headline.copy(fontFamily = Serif, fontWeight = FontWeight.Normal))
+                style = DioFreezeType.serifSheetTitle)
             DialText.READ_POINTS.forEachIndexed { i, (head, body) ->
                 Row(Modifier.padding(top = DioFreezeSpace.gap).semantics(mergeDescendants = true) {}) {
                     Text("${i + 1}", style = DioFreezeType.badge, color = c.energyInk, modifier = Modifier.width(24.dp).padding(top = 3.dp))

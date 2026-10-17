@@ -119,15 +119,60 @@ object DialGeometry {
      * The span a fog window is DRAWN with: the real window when it is at least [minDeg] wide, otherwise [minDeg] centred on it
      * (shifted to stay inside the day). Wider windows are never altered, so the hatch stays honest.
      */
-    fun fogSpan(from: Float, to: Float, minDeg: Float = MIN_FOG_DEG): Pair<Float, Float> {
+    fun fogSpan(from: Float, to: Float, nowHour: Float = 24f, minDeg: Float = MIN_FOG_DEG): Pair<Float, Float> {
         val minH = degToHours(minDeg)
         if (to - from >= minH) return from to to
         val c = (from + to) / 2f
         var lo = c - minH / 2f
         var hi = c + minH / 2f
+        // A window that has already ended is never drawn past now: it is anchored at now instead of centred ahead of it.
+        if (hi > nowHour && to <= nowHour + 0.001f) { hi = nowHour; lo = hi - minH }
         if (lo < 0f) { hi -= lo; lo = 0f }
         if (hi > 24f) { lo -= hi - 24f; hi = 24f }
         return lo to hi
+    }
+
+    /**
+     * The same rule for a horizontal day bar (the ribbon): the span as FRACTIONS of the bar (0..1) where [minFraction] is the
+     * smallest visible width as a fraction of the day (e.g. 3 degrees = 3/360). Never past now; wider windows unchanged.
+     */
+    fun fogSpanOnBar(fromHour: Float, toHour: Float, nowHour: Float, minFraction: Float): Pair<Float, Float> {
+        val (lo, hi) = fogSpan(fromHour, toHour, nowHour, minFraction * 360f)
+        return (lo / 24f) to (hi / 24f)
+    }
+
+    /** A marker on the dial (a head or a moment dot) for radial separation. [key] identifies the arc it belongs to. */
+    data class Marker(val key: Int, val hour: Float, val radius: Float)
+
+    const val SEPARATE_DEG = 4f
+    const val MIN_MARKER_GAP = 7f
+    const val MAX_NUDGE = 3f
+
+    /**
+     * Radial nudges (units, + = outward) for markers of DIFFERENT arcs that sit within [SEPARATE_DEG] of each other and closer
+     * than [MIN_MARKER_GAP] in radius: each pair is pushed apart by half the shortfall, at most [MAX_NUDGE] per marker. Only
+     * dots move, never an arc. Deterministic (stable order by hour, radius, key); markers of one arc never move each other.
+     */
+    fun separateMarkers(markers: List<Marker>): FloatArray {
+        val nudge = FloatArray(markers.size)
+        val order = markers.indices.sortedWith(compareBy({ markers[it].hour }, { markers[it].radius }, { markers[it].key }, { it }))
+        val gapH = degToHours(SEPARATE_DEG)
+        for (ai in order.indices) for (bi in ai + 1 until order.size) {
+            val a = order[ai]; val b = order[bi]
+            val ma = markers[a]; val mb = markers[b]
+            if (mb.hour - ma.hour >= gapH) break
+            if (ma.key == mb.key) continue
+            val lowIsA = ma.radius + nudge[a] <= mb.radius + nudge[b]
+            val lo = if (lowIsA) a else b
+            val hi = if (lowIsA) b else a
+            val gap = (markers[hi].radius + nudge[hi]) - (markers[lo].radius + nudge[lo])
+            if (gap < MIN_MARKER_GAP) {
+                val push = (MIN_MARKER_GAP - gap) / 2f
+                nudge[hi] = (nudge[hi] + push).coerceAtMost(MAX_NUDGE)
+                nudge[lo] = (nudge[lo] - push).coerceAtLeast(-MAX_NUDGE)
+            }
+        }
+        return nudge
     }
 
     /** Where the rim notch of a fog window sits: the centre of the real window. */

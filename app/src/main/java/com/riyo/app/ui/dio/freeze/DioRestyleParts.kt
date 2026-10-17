@@ -229,6 +229,8 @@ fun DioSmallCaps(text: String, modifier: Modifier = Modifier, color: Color = Dio
  */
 object DioDayRibbonRules {
     private const val DAY = 86_400_000L
+    /** The least width (a fraction of the 24-hour bar) a gap is drawn with: 1.5%, about 3.6 degrees on the dial. */
+    const val MIN_FRACTION = 0.015f
 
     data class Layout(val dayStart: Long, val nowFraction: Float, val gaps: List<ClosedFloatingPointRange<Float>>, val unknown: Boolean)
 
@@ -242,7 +244,11 @@ object DioDayRibbonRules {
         val len = (end - start).coerceAtLeast(1L).toFloat()
         val frac = gaps.orEmpty().mapNotNull { g ->
             val a = maxOf(g.first, start); val b = minOf(g.last, now)
-            if (b > a) ((a - start) / len)..((b - start) / len) else null
+            if (b > a) {
+                val e = (b - start) / len
+                // A short gap keeps a visible minimum width, anchored at its end so it never extends past now.
+                minOf((a - start) / len, (e - MIN_FRACTION).coerceAtLeast(0f))..e
+            } else null
         }.sortedBy { it.start }
         return Layout(start, ((now - start) / len).coerceIn(0f, 1f), frac, unknown = gaps == null)
     }
@@ -287,7 +293,8 @@ fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modi
                     hatch(c.fogHatch, x0, x1, barTop, barH)
                 }
             }
-            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, h), strokeWidth = 2.dp.toPx())
+            // The now tick stops at the bar's top edge, so it can never hide a gap that ends just before now.
+            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, barTop), strokeWidth = 2.dp.toPx())
         }
         Text(text, style = DioFreezeType.meta, color = c.inkSoft, modifier = Modifier.padding(top = 2.dp))
     }

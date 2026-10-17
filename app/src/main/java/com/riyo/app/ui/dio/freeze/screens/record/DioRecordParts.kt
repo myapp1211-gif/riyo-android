@@ -81,16 +81,27 @@ internal fun LazyListScope.recordObservingNotice(state: VisibilityState?, go: (S
     }
 }
 
-/** Up to three CoverageBanners (most recent first) for the gaps in a window; "Review coverage" opens the Centre's gap log. */
+/**
+ * EVERY recorded gap in a window (DioWorld.coverageGaps: 1 minute or more), most recent first. Only gaps that earn a
+ * BANNER (still open, or 10 minutes or more: DioWorldModel.bannerGaps) are drawn as banners (up to three); every other
+ * gap is a fog mark. So a list, its count and its text always agree, and a short gap never produces a banner.
+ */
 internal fun LazyListScope.recordGaps(gaps: List<LongRange>, now: Long, zone: ZoneId, go: (String) -> Unit) {
-    val recent = com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(gaps, now).sortedByDescending { it.first }
-    recent.take(3).forEach { g ->
-        item(key = "gap:${g.first}") { CoverageBanner(g, now, zone, onReview = { go(Routes.CENTRE) }) }
+    val all = gaps.sortedByDescending { it.first }
+    val banners = com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(all, now).take(3)
+    banners.forEach { g -> item(key = "gap:${g.first}") { CoverageBanner(g, now, zone, onReview = { go(Routes.CENTRE) }) } }
+    val rest = all.filter { it !in banners }
+    rest.take(GAP_LIST_CAP).forEach { g ->
+        item(key = "gap:${g.first}") {
+            com.riyo.app.ui.dio.freeze.DioFogMark(DioRecordArchive.fogTitle(g, now, zone), DioRecordArchive.FOG_BODY)
+        }
     }
-    if (recent.size > 3) item(key = "gap-more") {
-        RecordCaption("Riyo also couldn't observe ${recent.size - 3} other time${if (recent.size - 3 == 1) "" else "s"} in this period.")
+    if (rest.size > GAP_LIST_CAP) item(key = "gap-more") {
+        RecordCaption("Riyo also couldn't observe ${rest.size - GAP_LIST_CAP} other time${if (rest.size - GAP_LIST_CAP == 1) "" else "s"} in this period.")
     }
 }
+
+private const val GAP_LIST_CAP = 12
 
 @Composable
 internal fun RecordCaption(text: String, modifier: Modifier = Modifier) {

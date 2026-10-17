@@ -84,7 +84,7 @@ internal fun DioSearchContent(
                     val count = when (a) {
                         DioAsk.NEEDS -> world.situations.count { it.grammar == DioGrammar.NEEDS_ME }
                         DioAsk.WAY -> world.situations.count { it.grammar == DioGrammar.HAPPENING }
-                        DioAsk.CHANGED -> if (w.lastLooked == null) null else world.changesSince.size
+                        DioAsk.CHANGED -> if (w.lastLooked == null) null else com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince).size
                         DioAsk.FOG -> w.gaps?.size
                     }
                     DioCalmRow(

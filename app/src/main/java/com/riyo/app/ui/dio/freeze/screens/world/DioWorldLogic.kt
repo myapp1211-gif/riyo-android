@@ -147,7 +147,7 @@ object DioWorldHomeText {
 
     /** The compact entry to the away page; null when there is nothing to enter (no lastLooked or no change). */
     fun awayEntry(world: DioWorld): String? =
-        if (world.lastLooked == null || world.changesSince.isEmpty()) null else DioAwayText.headline(world.changesSince.size, AwayCoverage.FULL)
+        if (world.lastLooked == null || world.changesSince.isEmpty()) null else DioAwayText.headline(com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince).size, AwayCoverage.FULL)
 
     /** The latest observation gap that touches the last 24 h (the tree's period), if any. */
     fun treeGap(world: DioWorld, now: Long): LongRange? =
@@ -208,7 +208,7 @@ object DioAwayText {
 
     /** The four groups in a fixed order (NEEDS_YOU, PROGRESSED, CHANGED, SETTLED), empty ones dropped, newest first. */
     fun groups(changes: List<DioChange>): List<AwayGroup> = DioChangeType.entries.mapNotNull { t ->
-        val mine = changes.filter { it.type == t }.sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId })
+        val mine = com.riyo.app.ui.dio.freeze.dioDistinctChanges(changes).filter { it.type == t }.sortedWith(compareByDescending<DioChange> { it.at }.thenBy { it.situationId })
         if (mine.isEmpty()) null else AwayGroup(t, groupTitle(t), mine)
     }
 
@@ -311,7 +311,7 @@ object DioAreaText {
             dominantType = dominant,
             lead = open.filter { it.stages.isNotEmpty() }.sortedWith(byRecent).firstOrNull(),
             apps = DioAppProvenance.of(mine),
-            changes = world.changesSince.filter { it.areaId == areaId }.sortedWith(CHANGE_ORDER),
+            changes = com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince.filter { it.areaId == areaId }).sortedWith(CHANGE_ORDER),
             earlier = world.changes.filter { it.areaId == areaId && (world.lastLooked == null || it.at <= world.lastLooked) }.sortedWith(CHANGE_ORDER),
         )
     }

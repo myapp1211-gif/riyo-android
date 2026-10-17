@@ -176,7 +176,7 @@ object DioAppsWords {
 
     /** Riyo kept notifications from this source but built no situation from them: said as what happened, never as "nothing". */
     fun sawButUnclear(kept: Int): String =
-        "Riyo saw $kept notification${if (kept == 1) "" else "s"} from this source and couldn't tell what ${if (kept == 1) "it is" else "they are"} about."
+        "Riyo couldn't tell what $kept notification${if (kept == 1) "" else "s"} from this source ${if (kept == 1) "is" else "are"} about."
 
     fun noun(t: DioSituationType): Pair<String, String> = when (t) {
         DioSituationType.DELIVERY -> "order" to "orders"
@@ -221,7 +221,7 @@ object DioAppsWords {
         else -> "Every app here has something in progress" to null
     }
 
-    const val BUSY_TITLE = "Who sent the most"
+    const val BUSY_TITLE = "Busiest apps"
     fun busyCaption(p: SpioPeriod) = "Supporting detail: notifications Riyo kept, by app, ${if (p == SpioPeriod.TODAY) "today" else "in the last 7 days"}."
     const val BUSY_ALL = "See every app by notifications"
     const val BUSY_PERIOD_TODAY = "Today"

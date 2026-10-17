@@ -236,6 +236,20 @@ object DioCoverageText {
     }
 }
 
+// ------------------------------------------------------------------ one situation, once
+
+/**
+ * A situation appears ONCE in a record of changes. The model can hold two change rows for one situationId (e.g. "Now in
+ * Needs me" and "Boarding -> Gate changed"); presentation keeps the latest, and on a tie the most significant type
+ * (Needs me > Moved forward > Changed > Settled). Counts of "things that changed" are counts of the result. Order is kept.
+ */
+fun dioDistinctChanges(changes: List<com.riyo.app.domain.engine.dio.world.DioChange>): List<com.riyo.app.domain.engine.dio.world.DioChange> {
+    val keep = changes.groupBy { it.situationId }.mapValues { (_, l) ->
+        l.sortedWith(compareByDescending<com.riyo.app.domain.engine.dio.world.DioChange> { it.at }.thenBy { it.type.ordinal }).first()
+    }
+    return changes.filter { it === keep[it.situationId] }
+}
+
 // ------------------------------------------------------------------ change wording
 
 object DioChangeStyle {

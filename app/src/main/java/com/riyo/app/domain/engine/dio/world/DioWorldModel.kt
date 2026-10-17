@@ -679,13 +679,25 @@ object DioWorldModel {
     fun gapsIn(gaps: List<LongRange>?, from: Long, to: Long): List<LongRange> =
         gaps.orEmpty().filter { it.first <= to && it.last >= from }.sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })
 
+    /** Recorded periods shorter than this are treated as noise (sub-minute flaps) and are not fog. */
+    const val MIN_FOG_MS = 60_000L
+
     /**
-     * Gaps that surface under Decision 9 (10 min or more) or are still open, clipped to retention, oldest first;
-     * null = periods not provided (Riyo can't vouch).
+     * BANNER rule (unchanged Decision 9 ladder): a gap earns a banner only when it is still open (reaches [now]) or lasted
+     * 10 minutes or more. Shorter gaps stay in [coverageGaps] as fog marks, hatch, ribbon and search text, never as a banner.
+     */
+    fun bannerGaps(gaps: List<LongRange>, now: Long): List<LongRange> =
+        gaps.filter { it.last >= now || it.last - it.first >= Visibility.NOTICE_AFTER_MS }
+
+    /**
+     * Every recorded gap (fog), clipped to retention, oldest first: open periods always, closed ones when they lasted at
+     * least [MIN_FOG_MS] (shorter flaps are ignored as noise). DIO is where "missing data is never quiet" is made visible,
+     * so the 10-minute notice ladder (Visibility.level) does NOT filter fog; it only governs notices and notifications
+     * (see [bannerGaps]). null = periods not provided (Riyo can't vouch).
      */
     fun coverageGaps(periods: List<BlindPeriod>?, now: Long, retentionDays: Int): List<LongRange>? = periods?.let { ps ->
         val from = now - retentionDays * DAY
-        ps.filter { it.end == null || Visibility.level(it.duration(now)) != GapLevel.RECORD_ONLY }
+        ps.filter { it.end == null || it.duration(now) >= MIN_FOG_MS }
             .map { maxOf(it.start, from)..minOf(it.end ?: now, now) }
             .filter { it.last >= from && it.first <= it.last }
             .sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })

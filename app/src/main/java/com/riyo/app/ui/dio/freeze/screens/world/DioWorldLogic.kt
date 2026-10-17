@@ -151,7 +151,7 @@ object DioWorldHomeText {
 
     /** The latest observation gap that touches the last 24 h (the tree's period), if any. */
     fun treeGap(world: DioWorld, now: Long): LongRange? =
-        world.coverageGaps.filter { it.last >= now - DAY }.maxWithOrNull(compareBy<LongRange> { it.last }.thenBy { it.first })
+        com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(world.coverageGaps, now).filter { it.last >= now - DAY }.maxWithOrNull(compareBy<LongRange> { it.last }.thenBy { it.first })
 
     /** The tree is drawn as incomplete when there is a gap in its period or any area is not COVERED. */
     fun coverageIncomplete(world: DioWorld, now: Long): Boolean =

@@ -116,7 +116,7 @@ internal fun dioAppsWorld(c: AppContainer, visibility: Flow<VisibilityState?>): 
 }
 
 /** The latest observation gap worth a banner: still open or ended within the last day. */
-internal fun recentGap(gaps: List<LongRange>, now: Long): LongRange? = gaps.filter { it.last >= now - DAY }.maxByOrNull { it.last }
+internal fun recentGap(gaps: List<LongRange>, now: Long): LongRange? = com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(gaps, now).filter { it.last >= now - DAY }.maxByOrNull { it.last }
 
 // ------------------------------------------------------------------------------------------------ Apps
 

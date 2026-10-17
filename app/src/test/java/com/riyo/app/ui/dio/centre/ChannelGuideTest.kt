@@ -17,6 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import com.riyo.app.domain.engine.ChannelCount
 import com.riyo.app.domain.engine.ChannelCountSource
 import com.riyo.app.domain.engine.NoisyChannelGuide
+import com.riyo.app.service.AppIdentityResolver
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
 class ChannelGuideTest {
+    private companion object { val counter = java.util.concurrent.atomic.AtomicInteger() }
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private class FakeSource(var counts: List<ChannelCount>) : ChannelCountSource {
@@ -67,8 +70,10 @@ class ChannelGuideTest {
         return out
     }
 
-    private val title = ChannelGuideText.title("Chatty")
-    private val noisy = ChannelCount("com.example.chatty", "ongoing_sync", 14)
+    // The settings store lives on across tests in one run, so each test gets its own package: a dismissal in one never hides another's card.
+    private val pkg = "com.example.chatty" + counter.incrementAndGet()
+    private val title = ChannelGuideText.title(AppIdentityResolver.fallbackName(pkg))
+    private val noisy = ChannelCount(pkg, "ongoing_sync", 14)
 
     private fun waitForCard() = compose.waitUntil(15_000) { compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty() }
 
@@ -78,7 +83,7 @@ class ChannelGuideTest {
         compose.onNodeWithText(title).assertExists()
         val t = shown()
         assertTrue(t.any { it.contains(ChannelGuideText.CHOICE) && it.contains("14 updates in the last day") })
-        compose.onNodeWithText(ChannelGuideText.action("Chatty")).assertExists()
+        compose.onNodeWithText(ChannelGuideText.action(AppIdentityResolver.fallbackName(pkg))).assertExists()
         // The count never reads as a score, and no Dio-family concept names appear.
         val all = t.joinToString(" | ")
         assertTrue(!Regex("""(?i)\b(scores?|streaks?|productivity)\b""").containsMatchIn(all))
@@ -88,25 +93,25 @@ class ChannelGuideTest {
     @Test fun theCardCarriesNoNotificationContent() {
         open(noisy)
         waitForCard()
-        val allowed = setOf(title, ChannelGuideText.action("Chatty"), ChannelGuideText.NEVER_CHANGES, "Not now", "Why", "Less")
-        shown().filter { it.contains("Chatty") || it.contains("update") }.forEach {
+        val allowed = setOf(title, ChannelGuideText.action(AppIdentityResolver.fallbackName(pkg)), ChannelGuideText.NEVER_CHANGES, "Not now", "Why", "Less")
+        shown().filter { it.contains(AppIdentityResolver.fallbackName(pkg)) || it.contains("update") }.forEach {
             assertTrue("unexpected text on the guide: $it", it in allowed || it.startsWith("14 updates in the last day"))
         }
     }
 
     @Test fun belowTheThresholdThereIsNoCard() {
-        open(ChannelCount("com.example.chatty", "ongoing_sync", NoisyChannelGuide.THRESHOLD_UPDATES - 1))
+        open(ChannelCount(pkg, "ongoing_sync", NoisyChannelGuide.THRESHOLD_UPDATES - 1))
         compose.waitForIdle()
         Thread.sleep(500); compose.waitForIdle()
         assertTrue(compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun theOpenButtonCallsTheLauncherWithThatPackageAndChannelThenRetiresTheCard() {
-        open(noisy, ChannelCount("com.example.chatty", "other_channel", 20))
+        open(noisy, ChannelCount(pkg, "other_channel", 20))
         waitForCard()
         assertEquals(2, compose.onAllNodes(hasText(title)).fetchSemanticsNodes().size)       // two channels of one app, two cards
-        compose.onAllNodesWithText(ChannelGuideText.action("Chatty")).onFirst().performClick()   // most updates first: other_channel
-        assertEquals(listOf("com.example.chatty" to "other_channel"), opened)
+        compose.onAllNodesWithText(ChannelGuideText.action(AppIdentityResolver.fallbackName(pkg))).onFirst().performClick()   // most updates first: other_channel
+        assertEquals(listOf(pkg to "other_channel"), opened)
         compose.waitUntil(15_000) { compose.onAllNodes(hasText(title)).fetchSemanticsNodes().size == 1 }
     }
 

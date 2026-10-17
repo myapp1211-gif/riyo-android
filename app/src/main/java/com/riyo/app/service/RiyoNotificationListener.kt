@@ -512,7 +512,11 @@ class RiyoNotificationListener : NotificationListenerService() {
                 summariesLeft(emptySet(), setOf(sbn.packageName)).takeIf { it.isNotEmpty() }?.let { dismiss(it) }
             // S1: a live post skipped here is tallied by class (Don't collect: "Ignored by policy" only). Backfill: nothing.
             if (live && sbn.packageName != packageName) runCatching {
-                container.repository.recordSkippedPost(sbn.packageName, sbn.key, sbn.postTime, packageName) { captureInput(sbn) }
+                val verdict = container.repository.recordSkippedPost(sbn.packageName, sbn.key, sbn.postTime, packageName) { captureInput(sbn) }
+                // A14 §2.11: one more update of an ongoing channel, counted in memory only (package + channel id + time; no content).
+                if (verdict.ignoreReason == null && com.riyo.app.domain.engine.NoisyChannelGuide.isOngoingKind(sbn.isOngoing, sbn.notification.flags) &&
+                    com.riyo.app.domain.engine.NoisyChannelGuide.isCountable(verdict.captureClass))
+                    sbn.notification.channelId?.let { OngoingChannelCounts.record(sbn.packageName, it, System.currentTimeMillis()) }
             }
             return
         }

@@ -51,8 +51,9 @@ internal object SuggestionRules {
 internal fun suggestionCount(
     priorityOffer: Boolean, riyoOnlyOffer: Boolean, shadeOffer: Boolean, relayNotice: Boolean, dndGuide: Boolean,
     noticed: Boolean, digestOffer: Boolean, billQuestion: Boolean, prioritySuggestions: Int, moveSuggestions: Int,
+    channelGuides: Int = 0,
 ): Int = listOf(priorityOffer, riyoOnlyOffer, shadeOffer, relayNotice, dndGuide, noticed, !noticed && digestOffer, billQuestion).count { it } +
-    prioritySuggestions + moveSuggestions
+    prioritySuggestions + moveSuggestions + channelGuides
 
 /** The count for the Centre header, from the same view models and state the cards use. Also refreshes the chat-app offer on return. */
 @Composable
@@ -68,9 +69,10 @@ internal fun rememberSuggestionCount(): Int {
     val moveSuggestions by learning.suggestions.collectAsStateWithLifecycle()
     // The offer for a chat app is worked out from what you did (usage access); refreshed whenever you come here.
     LifecycleResumeEffect(Unit) { home.reconcileSeen(); onPauseOrDispose { } }
+    val channelGuides = rememberChannelGuides(prefs)
     return suggestionCount(
         priorityOffer, riyoOnlyOffer != null, SuggestionRules.shadeOffer(prefs), SuggestionRules.relayNotice(prefs), SuggestionRules.dndGuide(prefs),
-        homeUi.noticed != null, homeUi.digestOffer != null, homeUi.billQuestion != null, prioritySuggestions.size, moveSuggestions.size,
+        homeUi.noticed != null, homeUi.digestOffer != null, homeUi.billQuestion != null, prioritySuggestions.size, moveSuggestions.size, channelGuides.size,
     )
 }
 
@@ -96,9 +98,12 @@ fun CentreSuggestionsScreen(nav: Nav) {
     val shadeOffer = SuggestionRules.shadeOffer(prefs)
     val relayNotice = SuggestionRules.relayNotice(prefs)
     val dndGuide = SuggestionRules.dndGuide(prefs)
+    val channelGuides = rememberChannelGuides(prefs)
+    val guideLabels = rememberGuideLabels(channelGuides)
+    val guideContext = androidx.compose.ui.platform.LocalContext.current
     val count = suggestionCount(
         priorityOffer, riyoOnlyOffer != null, shadeOffer, relayNotice, dndGuide, homeUi.noticed != null, homeUi.digestOffer != null,
-        homeUi.billQuestion != null, prioritySuggestions.size, moveSuggestions.size,
+        homeUi.billQuestion != null, prioritySuggestions.size, moveSuggestions.size, channelGuides.size,
     )
 
     /** One suggestion card with a little air above it. */
@@ -138,6 +143,14 @@ fun CentreSuggestionsScreen(nav: Nav) {
                 onAccept = { home.declineNoticedKey("relay_dnd_guide")
                     com.riyo.app.service.AccessReader.openChannelSettings(ctx, ctx.packageName, com.riyo.app.service.RelayPoster.CHANNEL_ALERT) },
                 onDecline = { home.declineNoticedKey("relay_dnd_guide") })
+        }
+        // A14 §2.11: a noisy ongoing channel, once per channel; the tap opens that app's own page, Riyo changes nothing.
+        channelGuides.forEach { g ->
+            card("channel-guide-${g.key}") {
+                ChannelGuideCard(g, guideLabels[g.packageName] ?: g.packageName.substringAfterLast('.'),
+                    onOpen = { home.declineNoticedKey(g.key); ChannelGuideSeams.launcher.open(guideContext, g.packageName, g.channelId) },
+                    onDismiss = { home.declineNoticedKey(g.key) })
+            }
         }
         if (priorityOffer) card("priority-offer") {
             SuggestionCompact("Who should reach you at once?", "Riyo moves your notifications out of the shade and tells you about them. " +

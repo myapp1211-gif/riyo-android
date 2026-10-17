@@ -418,6 +418,7 @@ private fun Entries(ui: DialHomeUi, go: (String) -> Unit) {
         Entry(DioIcons.Changes, "Changes since you last looked") { go(DioWorldRoutes.away(lastLooked)) }
         Entry(DioIcons.Archive, "Archive") { go(DioWorldRoutes.ARCHIVE) }
         Entry(RiyoGlyphs.Search, "Search") { go(DioWorldRoutes.SEARCH) }
+        Entry(RiyoGlyphs.Notification, "Riyo Centre") { go(com.riyo.app.ui.dio.centre.CentreRoutes.HOME) }
     }
 }
 

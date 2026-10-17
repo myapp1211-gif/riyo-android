@@ -17,6 +17,7 @@ import com.riyo.app.ui.dio.freeze.screens.detail.dioFreezeSituationDetailRoutes
 import com.riyo.app.ui.dio.freeze.screens.record.dioFreezeRecordRoutes
 import com.riyo.app.ui.dio.freeze.screens.apps.dioFreezeAppsSettingsRoutes
 import com.riyo.app.ui.dio.dial.dioDialRoutes
+import com.riyo.app.ui.dio.centre.dioCentreRoutes
 import com.riyo.app.ui.screens.SpioScreen
 
 /*
@@ -43,4 +44,6 @@ fun NavGraphBuilder.dioPrototypeGraph(nav: Nav) {
     dioFreezeAppsSettingsRoutes(nav)
     // DIO day dial (PROTOTYPE): dio/dial and dio/dial/situation/{id}; the Dio tab itself shows the dial home.
     dioDialRoutes(nav)
+    // RIYO CENTRE (PROTOTYPE; DIO-RC-UX-001): dio/centre/... ; Routes.CENTRE renders the same home.
+    dioCentreRoutes(nav)
 }

@@ -113,7 +113,7 @@ object DioFreezePalette {
         hairlineStrong = Color.White.copy(alpha = 0.18f),
         ink = DarkRiyoColors.textPrimary,            // Riyo cream
         inkSoft = Color(0xFFBCC6C8),
-        inkFaint = Color(0xFF909DA2),
+        inkFaint = Color(0xFFA1AEB3),
         energy = RiyoPalette.Aqua,
         energyInk = Color(0xFF7FDCD8),
         energyContainer = RiyoPalette.Aqua.copy(alpha = 0.14f),

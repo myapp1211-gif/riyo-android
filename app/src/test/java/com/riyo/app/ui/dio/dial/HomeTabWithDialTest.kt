@@ -1,0 +1,128 @@
+package com.riyo.app.ui.dio.dial
+
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import com.riyo.app.ui.RiyoApp
+import com.riyo.app.ui.dio.dial.home.DialText
+import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+
+/**
+ * C1, in the real app with the real bottom bar and the device configuration: on a device the Dio tab shows the dial home
+ * (PrototypeHome.defaultOn() is true unless the build fingerprint is "robolectric"), Home shows the calm Home. Tapping Home
+ * from any tab, after the dial's own state was changed, must show Home and not the dial.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class HomeTabWithDialTest {
+    val compose = createAndroidComposeRule<ComponentActivity>()
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
+    private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
+    private var fingerprint: String? = null
+
+    @Before fun asDevice() {
+        fingerprint = android.os.Build.FINGERPRINT
+        ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", "google/emulator/generic:14/test-keys")
+    }
+
+    @After fun restore() { ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", fingerprint) }
+
+    private fun start() {
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true, System.currentTimeMillis())
+        runBlocking {
+            app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com")
+            app.container.repository.loadDemoData()
+            kotlinx.coroutines.withTimeout(30_000) { app.container.settings.settings.first { it.processingEnabled } }
+        }
+        compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
+        compose.mainClock.advanceTimeBy(1_500)
+    }
+
+    private fun tab(label: String) {
+        compose.onAllNodes(hasText(label)).onLast().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+    }
+
+    private fun texts(): String = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().flatMap { r ->
+        fun w(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+            (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.map { it.text }.orEmpty()) + n.children.flatMap { w(it) }
+        w(r)
+    }.take(60).joinToString(" | ")
+
+    private fun onDial() = compose.onAllNodes(hasText(DialText.INFO_LABEL)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun homeTabShowsHomeNotTheDial() {
+        start()
+        assertTrue("Home first", !onDial())
+        tab("Dio")
+        compose.waitUntil(10_000) { onDial() }
+        // change the dial's own screen state (the emulator run kept this state): scroll down and open the settled group
+        compose.mainClock.advanceTimeBy(2_000)
+        runCatching {
+            compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasText("Settled today", substring = true))
+            compose.onNode(hasText("Settled today", substring = true)).performClick()
+        }
+        listOf("Fio", "Lio", "Mio", "Dio").forEach { other ->
+            tab(other)
+            tab("Home")
+            assertEquals("Home from $other still shows the dial: ${texts()}", false, onDial())
+            tab("Dio")
+            assertTrue("Dio tab shows the dial again after $other: ${texts()}", onDial())
+        }
+        tab("Home")
+        assertEquals("Home straight from Dio", false, onDial())
+    }
+
+    private fun back() { compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500) }
+
+    private fun scrollTo(label: String) {
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasText(label))
+    }
+
+    /** The emulator route: go deep inside the Dio tab, come back, hop through other tabs, then Home. */
+    @Test fun homeTabAfterDeepWalkInsideDio() {
+        start()
+        tab("Dio")
+        compose.waitUntil(10_000) { onDial() }
+        compose.onNode(hasText(DialText.INFO_LABEL)).performClick()                 // the guide sheet
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodes(hasText("Done")).onLast().performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        scrollTo("Areas"); compose.onNode(hasText("Areas")).performClick(); compose.mainClock.advanceTimeBy(1_500)
+        back()
+        scrollTo("Search"); compose.onNode(hasText("Search")).performClick(); compose.mainClock.advanceTimeBy(1_500)
+        back()
+        listOf("Fio", "Lio", "Mio", "Dio", "Fio").forEach { tab(it) }
+        tab("Home")
+        assertEquals("Home after a deep walk: ${texts()}", false, onDial())
+        back()
+        assertEquals("Back from Home leaves the app, never Dio: ${texts()}", false, onDial())
+    }
+}

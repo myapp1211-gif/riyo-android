@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +72,7 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.Routes
 import com.riyo.app.ui.design.RiyoGlyph
 import com.riyo.app.ui.design.RiyoGlyphs
+import com.riyo.app.ui.design.RiyoIcons
 import com.riyo.app.ui.dio.DioIcons
 import com.riyo.app.ui.dio.PrototypeMarker
 import com.riyo.app.ui.dio.dial.DayDial
@@ -149,12 +152,13 @@ fun DialHomeContent(
 
     val items = remember(ui, visibility, settledShown) { HomeItems.build(ui, visibility, settledShown) }
     val listState = rememberLazyListState()
-    // An arc tapped on the dial brings its row into view when it is off screen.
-    LaunchedEffect(selected?.id) {
+    // An arc tapped on the dial brings its row into view when it is off screen: the row lands second from the top
+    // (its section header or the row before it stays above it). A plain index scroll, no negative offsets.
+    LaunchedEffect(selected?.id, items.size) {
         val id = selected?.id ?: return@LaunchedEffect
         val index = items.indexOfFirst { it.key == "row:$id" }
         if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-            listState.animateScrollToItem(index, scrollOffset = -(listState.layoutInfo.viewportSize.height / 2))
+            listState.animateScrollToItem((index - 1).coerceAtLeast(0))
         }
     }
 
@@ -349,16 +353,21 @@ private fun SectionHeader(title: String, count: Int) {
     }
 }
 
+/** The settled group's door: a pill button with a chevron; collapsed or expanded is shown by the chevron and spoken as state. */
 @Composable
 private fun SettledToggle(count: Int, open: Boolean, onToggle: () -> Unit) {
     val c = DioFreezeTheme.colors
-    val label = "Settled today · $count"
-    Text(
-        (if (open) "Hide settled · $count" else label), style = DioFreezeType.chip, color = c.inkSoft,
-        modifier = Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap).defaultMinSize(minHeight = DioFreezeSpace.touch)
+    Row(
+        Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap).defaultMinSize(minHeight = DioFreezeSpace.touch)
+            .clip(DioFreezeShape.pill).background(c.glass).border(1.dp, c.hairline, DioFreezeShape.pill)
             .clickable(role = Role.Button, onClickLabel = if (open) "Hide the settled situations" else "Show the settled situations", onClick = onToggle)
-            .padding(vertical = 14.dp),
-    )
+            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .padding(horizontal = DioFreezeSpace.inset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Settled today · $count", style = DioFreezeType.chip, color = c.inkSoft, modifier = Modifier.weight(1f))
+        Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(20.dp))
+    }
 }
 
 /** A needs-you / on-its-way / settled row: colour bar, title, statusLine; selected expands one honest detail line. */

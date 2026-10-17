@@ -29,7 +29,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /**
  * C1, in the real app with the real bottom bar and the device configuration: on a device the Dio tab shows the dial home
- * (PrototypeHome.defaultOn() is true unless the build fingerprint is "robolectric"), Home shows the calm Home. Tapping Home
+ * (PrototypeHome.defaultOn() is true unless the build fingerprint is "robolectric"), Home shows the calm Home (owner decision OWNER-CALM-HOME-1017). Tapping Home
  * from any tab, after the dial's own state was changed, must show Home and not the dial.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -157,5 +157,20 @@ class HomeTabWithDialTest {
         assertEquals("Home after a deep walk: ${texts()}", false, onDial())
         back()
         assertEquals("Back from Home leaves the app, never Dio: ${texts()}", false, onDial())
+    }
+
+    /**
+     * Pins the CURRENT device behaviour so a later change is deliberate: with a device fingerprint the Home tab is the Calm
+     * Home (with its way-back link to the signed Home) and the Dio tab is the Day Dial home.
+     */
+    @Test fun deviceBehaviourIsPinned_homeIsTheCalmHome_dioIsTheDial() {
+        start()
+        compose.waitUntil(60_000) { compose.onAllNodes(hasText(com.riyo.app.ui.dio.home.CalmHome.SHOW_SIGNED)).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodes(hasText(com.riyo.app.ui.dio.home.CalmHome.MARKER)).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("Home tab = Calm Home: ${texts()}", !onDial())
+        tab("Dio")
+        compose.waitUntil(30_000) { onDial() }
+        tab("Home")
+        assertTrue("Home tab is still the Calm Home after Dio", compose.onAllNodes(hasText(com.riyo.app.ui.dio.home.CalmHome.MARKER)).fetchSemanticsNodes().isNotEmpty() ||
+            compose.onAllNodes(hasText(com.riyo.app.ui.dio.home.CalmHome.SHOW_SIGNED)).fetchSemanticsNodes().isNotEmpty())
     }
 }

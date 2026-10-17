@@ -26,9 +26,9 @@ import com.riyo.app.ui.screens.HomeScreen
 /*
  * HOME BOUNDARY — owned by the HOME-CALM stream (docs/prototype/FILES.md, docs/prototype/streams/home.md). RiyoApp's
  * Home route calls [PrototypeHomeEntry]. It shows either the calm-NOW prototype ([CalmHomeScreen], AM-4) or the shipped
- * Home (HomeScreen.kt, untouched), switched by an in-memory prototype flag:
+ * Home (HomeScreen.kt, untouched; reachable through the way-back link), switched by an in-memory prototype flag:
  *
- *  - [PrototypeHome.CALM_NOW_ENABLED] is the branch-wide master switch (true on this branch).
+ *  - [PrototypeHome.CALM_NOW_ENABLED] is the branch-wide master switch (true: the Calm Home is the Home tab on devices, owner decision OWNER-CALM-HOME-1017, see docs/master/DECISION_LEDGER.md).
  *  - The flag lives in memory only (process lifetime): no new persistent store, so the DataInventory (cloud-readiness
  *    G1) is unchanged. It is set by the visible toggles: "Show the signed Home (rev 2.6)" at the bottom of the calm
  *    Home, and "Prototype · back to the prototype Home" under the shipped Home once someone switched to it.

@@ -75,7 +75,7 @@ internal fun DioAwayContent(ui: DioWorldUi, visibility: VisibilityState, go: (St
             }
             item(key = "legend") { DioStateLegend("Needs me", "Moved or changed", "Settled", Modifier.padding(top = DioFreezeSpace.gap)) }
             if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
-            coverage.gaps.forEachIndexed { i, gap ->
+            com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(coverage.gaps, ui.now).forEachIndexed { i, gap ->
                 item(key = "gap-$i-${gap.first}") { CoverageBanner(gap, ui.now, ui.zone, onReview = { go(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.tight)) }
             }
             // The Visibility notice above already says Riyo isn't observing now; don't say it twice.

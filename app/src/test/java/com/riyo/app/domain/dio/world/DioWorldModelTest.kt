@@ -278,7 +278,7 @@ class DioWorldModelTest {
     @Test fun coverageComesFromVisibilityPeriods_neverCoveredWhenNotObserved() {
         val s = mixed()
         val gap = BlindPeriod(1, now - 3 * HOUR, now - 2 * HOUR, "ACCESS_LOST")
-        val tiny = BlindPeriod(2, now - 5 * HOUR, now - 5 * HOUR + 2 * MIN, "UNEXPLAINED")       // record only: not a gap
+        val tiny = BlindPeriod(2, now - 5 * HOUR, now - 5 * HOUR + 30_000L, "UNEXPLAINED")   // under a minute: noise, not a gap (D-6)
         val w = world(s, obs = DioObservation(VisibilityState.OBSERVING, listOf(gap, tiny)))
         assertEquals(listOf(gap.start..gap.end!!), w.coverageGaps)
         w.areas.forEach { assertEquals(DioCoverage.PARTIAL, it.coverage) }

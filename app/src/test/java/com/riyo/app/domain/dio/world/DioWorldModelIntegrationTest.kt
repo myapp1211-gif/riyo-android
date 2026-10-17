@@ -130,14 +130,15 @@ class DioWorldModelIntegrationTest {
         assertEquals(needsYou.size, w.situations.count { it.grammar == com.riyo.app.domain.engine.dio.world.DioGrammar.NEEDS_ME })
     }
 
-    @Test fun coverageGapsDropShortClosedGapsAndKeepOpenOnes() {
+    @Test fun coverageGapsDropSubMinuteFlapsAndKeepEverythingElse() {
         val periods = listOf(
-            BlindPeriod(1, now - 5 * HOUR, now - 5 * HOUR + 2 * MIN, "test"),       // short, closed: record only
+            BlindPeriod(1, now - 5 * HOUR, now - 5 * HOUR + 2 * MIN, "test"),       // 2 min, closed: fog (D-6)
             BlindPeriod(2, now - 3 * HOUR, now - 2 * HOUR, "test"),                 // surfaces
             BlindPeriod(3, now - 2 * MIN, null, "test"),                            // open: always surfaces
         )
         val gaps = DioWorldModel.coverageGaps(periods, now, 7)!!
-        assertEquals(listOf((now - 3 * HOUR)..(now - 2 * HOUR), (now - 2 * MIN)..now), gaps)
+        assertEquals(listOf((now - 5 * HOUR)..(now - 5 * HOUR + 2 * MIN), (now - 3 * HOUR)..(now - 2 * HOUR), (now - 2 * MIN)..now), gaps)
+        assertEquals(emptyList<LongRange>(), DioWorldModel.coverageGaps(listOf(BlindPeriod(9, now - 5 * HOUR, now - 5 * HOUR + 59_000, "test")), now, 7))
         assertNull(DioWorldModel.coverageGaps(null, now, 7))
         // The world reports the same gaps.
         val w = DioWorldModel.of(source(), now, zone, null, DioObservation(VisibilityState.OBSERVING, periods))
@@ -176,11 +177,19 @@ class DioWorldModelIntegrationTest {
     }
 
     /**
-     * A4 root cause, pinned: a recorded unobserved period shorter than 10 minutes (Decision 9 "record only", e.g. the
-     * emulator's 09:25:26-09:30:55 revoke) is dropped by coverageGaps, so after reconnect every surface says no gaps.
+     * D-6 (prototype): fog shows EVERY recorded gap of a minute or more, closed or open; the 10-minute ladder only
+     * decides banners/notices (bannerGaps). Sub-minute flaps are noise.
      */
-    @Test fun aShortClosedPeriodIsNotASurfacedGap() {
+    @Test fun everyRecordedGapOfAMinuteOrMoreIsFogButOnlyLongOrOpenOnesAreBanners() {
         val revoke = BlindPeriod(1, now - 3 * HOUR, now - 3 * HOUR + 5 * MIN + 29_000, "DISCONNECTED")
-        assertEquals(emptyList<LongRange>(), DioWorldModel.coverageGaps(listOf(revoke), now, 7))
+        val flap = BlindPeriod(2, now - 4 * HOUR, now - 4 * HOUR + 30_000, "DISCONNECTED")
+        val nine = BlindPeriod(3, now - 2 * HOUR, now - 2 * HOUR + 9 * MIN, "DISCONNECTED")
+        val gaps = DioWorldModel.coverageGaps(listOf(revoke, flap, nine), now, 7)!!
+        assertEquals(listOf(revoke.start..revoke.end!!, nine.start..nine.end!!), gaps)
+        assertEquals(emptyList<LongRange>(), DioWorldModel.bannerGaps(gaps, now))
+        val long = BlindPeriod(4, now - 6 * HOUR, now - 6 * HOUR + 10 * MIN, "DISCONNECTED")
+        val open = BlindPeriod(5, now - 2 * MIN, null, "DISCONNECTED")
+        val all = DioWorldModel.coverageGaps(listOf(revoke, nine, long, open), now, 7)!!
+        assertEquals(listOf(long.start..long.end!!, (now - 2 * MIN)..now), DioWorldModel.bannerGaps(all, now))
     }
 }

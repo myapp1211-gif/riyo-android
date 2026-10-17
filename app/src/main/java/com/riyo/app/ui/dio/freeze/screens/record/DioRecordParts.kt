@@ -83,7 +83,7 @@ internal fun LazyListScope.recordObservingNotice(state: VisibilityState?, go: (S
 
 /** Up to three CoverageBanners (most recent first) for the gaps in a window; "Review coverage" opens the Centre's gap log. */
 internal fun LazyListScope.recordGaps(gaps: List<LongRange>, now: Long, zone: ZoneId, go: (String) -> Unit) {
-    val recent = gaps.sortedByDescending { it.first }
+    val recent = com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(gaps, now).sortedByDescending { it.first }
     recent.take(3).forEach { g ->
         item(key = "gap:${g.first}") { CoverageBanner(g, now, zone, onReview = { go(Routes.CENTRE) }) }
     }

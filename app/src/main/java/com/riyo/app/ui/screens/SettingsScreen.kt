@@ -473,7 +473,7 @@ private fun About(vm: SettingsViewModel, nav: Nav) {
  */
 internal object RelayNotice {
     const val TITLE = "Move new notifications into Riyo?"
-    const val STAYS = "Codes, notifications whose content Android hides, ones with safety buttons such as Approve or Block card, calls, " +
+    const val STAYS = "Codes, notifications whose content Android hides, ones with safety buttons such as Approve, Retry on a failed payment, Block card, or Confirm on a friend request, calls, " +
         "alarms, bills for now, and emergency or system alerts stay on your phone."
     const val BODY = "From now on, new notifications from every app leave your phone's shade and wait in Riyo. Riyo can't put a " +
         "notification it moved back on the shade. What is on your shade now stays where it is. " + STAYS +

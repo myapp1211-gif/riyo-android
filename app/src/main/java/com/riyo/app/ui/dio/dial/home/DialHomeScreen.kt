@@ -85,7 +85,7 @@ import com.riyo.app.ui.dio.freeze.GlassSurface
 import com.riyo.app.ui.dio.freeze.screens.world.DioWorldAnchor
 import com.riyo.app.ui.dio.freeze.screens.world.DioWorldRoutes
 import com.riyo.app.ui.dio.freeze.screens.world.EntryPill
-import com.riyo.app.ui.dio.freeze.screens.world.PushVisibility
+import com.riyo.app.ui.dio.freeze.screens.world.pushVisibility
 import com.riyo.app.domain.engine.Visibility
 import com.riyo.app.ui.screens.StorageNotices
 
@@ -104,7 +104,7 @@ import com.riyo.app.ui.screens.StorageNotices
 fun DialHome(nav: Nav) {
     val vm: DialHomeViewModel = viewModel(factory = DialHomeViewModel.Factory)
     val dial by vm.dial.collectAsStateWithLifecycle()
-    val visibility = PushVisibility(vm, dial.world)
+    val visibility = pushVisibility(vm, dial.world)
 
     val owner = LocalLifecycleOwner.current
     val current by rememberUpdatedState(dial)

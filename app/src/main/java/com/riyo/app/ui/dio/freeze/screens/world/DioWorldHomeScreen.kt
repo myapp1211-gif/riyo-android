@@ -66,7 +66,7 @@ import com.riyo.app.ui.screens.StorageNotices
 fun DioWorldHome(nav: Nav) {
     val vm: DioWorldHomeViewModel = viewModel(factory = DioWorldHomeViewModel.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val visibility = PushVisibility(vm, ui)
+    val visibility = pushVisibility(vm, ui)
 
     // lastLooked: leaving marks the moment; the anchor keeps what this page showed (for the area and away pages).
     val owner = LocalLifecycleOwner.current

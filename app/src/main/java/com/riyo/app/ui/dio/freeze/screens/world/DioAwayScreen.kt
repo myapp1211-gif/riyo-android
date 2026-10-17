@@ -42,7 +42,7 @@ fun DioAwayScreen(nav: Nav, sinceArg: String?) {
     val since = DioWorldRoutes.parseSince(sinceArg)
     val vm: DioAwayViewModel = viewModel(factory = DioAwayViewModel.factory(since))
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val visibility = PushVisibility(vm, ui)
+    val visibility = pushVisibility(vm, ui)
     // Came from the home (it passes `since`): go back to it; otherwise open it.
     val enter: () -> Unit = if (since != null) ({ nav.back() }) else ({ nav.to(DioWorldRoutes.HOME) })
     DioAwayContent(ui, visibility, go = { nav.to(it) }, back = nav::back, enter = enter)

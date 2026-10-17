@@ -54,7 +54,7 @@ import java.time.ZoneId
 
 /** Pushes Riyo's current Visibility state into the screen's ViewModel (the model needs it for coverage). */
 @Composable
-internal fun PushVisibility(vm: DioWorldScreenViewModel, ui: DioWorldUi): VisibilityState {
+internal fun pushVisibility(vm: DioWorldScreenViewModel, ui: DioWorldUi): VisibilityState {
     val coverage = rememberDioCoverage(paused = ui.paused, now = if (ui.now > 0) ui.now else System.currentTimeMillis())
     LaunchedEffect(coverage) { vm.visibility.value = coverage }
     return coverage

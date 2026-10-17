@@ -89,7 +89,7 @@ import java.time.ZoneId
 fun DioAreaWorldScreen(nav: Nav, areaId: String) {
     val vm: DioAreaWorldViewModel = viewModel(factory = DioAreaWorldViewModel.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    PushVisibility(vm, ui)
+    pushVisibility(vm, ui)
     DioAreaWorldContent(ui, areaId, go = { nav.to(it) }, back = nav::back, modifier = Modifier.worldEnter())
 }
 

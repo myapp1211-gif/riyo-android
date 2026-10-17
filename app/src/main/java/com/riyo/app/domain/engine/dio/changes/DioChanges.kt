@@ -61,8 +61,8 @@ data class DioChangeDay(val label: String, val changes: List<DioChange>)
 
 object DioChanges {
     private const val DAY = 86_400_000L
-    private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    private val DAY_HEADER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+    private val DATE: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+    private val DAY_HEADER: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
 
     /** Every change recorded within the last [days] days (1 = the last 24 hours, Riyo's "Today"), newest first. */
     fun of(

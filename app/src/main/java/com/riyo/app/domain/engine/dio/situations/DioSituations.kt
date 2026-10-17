@@ -100,7 +100,7 @@ data class DioSituation(
 )
 
 object DioSituations {
-    private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private val TIME: DateTimeFormatter get() = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
     /** The same paths LiveEvents uses on Home (LiveLayer.kt), kept here so Home's engine is not touched. */
     val PATHS: Map<EventKind, List<EventStage>> = mapOf(

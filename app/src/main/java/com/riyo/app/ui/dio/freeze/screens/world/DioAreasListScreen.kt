@@ -126,7 +126,7 @@ object DioAreasText {
 fun DioAreasListScreen(nav: Nav) {
     val vm: DioAreaWorldViewModel = viewModel(factory = DioAreaWorldViewModel.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val visibility = PushVisibility(vm, ui)
+    val visibility = pushVisibility(vm, ui)
     DioAreasListContent(ui, observing = visibility == VisibilityState.OBSERVING, go = { nav.to(it) }, back = nav::back)
 }
 

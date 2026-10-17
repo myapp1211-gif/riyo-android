@@ -101,7 +101,12 @@ internal fun EntryPill(glyph: RiyoGlyph, label: String, onClick: () -> Unit, mod
 
 /** Riyo's current Visibility headline (paused, no access, disconnected, checking), with the existing screen to fix it. */
 @Composable
-internal fun VisibilityNotice(state: VisibilityState, nav: Nav, modifier: Modifier = Modifier) {
+internal fun VisibilityNotice(state: VisibilityState, nav: Nav, modifier: Modifier = Modifier) =
+    VisibilityNotice(state, { nav.to(it) }, modifier)
+
+/** Same, navigating through [go] (a route string), so the screen bodies can be shown without a NavController. */
+@Composable
+internal fun VisibilityNotice(state: VisibilityState, go: (String) -> Unit, modifier: Modifier = Modifier) {
     val (title, body) = Visibility.headline(state) ?: return
     val c = DioFreezeTheme.colors
     val action = when (state) {
@@ -109,11 +114,8 @@ internal fun VisibilityNotice(state: VisibilityState, nav: Nav, modifier: Modifi
         VisibilityState.PAUSED -> "Open privacy settings" to Routes.PRIVACY
         else -> null
     }
-    GlassSurface(modifier.fillMaxWidth(), tint = c.coverageContainer) {
-        Text(title, style = DioFreezeType.rowTitle, color = c.ink)
-        Text(body, style = DioFreezeType.body, color = c.inkSoft)
-        if (action != null) com.riyo.app.ui.dio.freeze.CardAction(action.first, { nav.to(action.second) }, c.coverageInk)
-    }
+    com.riyo.app.ui.dio.freeze.DioFogMark(title, body, modifier,
+        action = if (action != null) ({ com.riyo.app.ui.dio.freeze.CardAction(action.first, { go(action.second) }, c.coverageInk) }) else null)
 }
 
 /**

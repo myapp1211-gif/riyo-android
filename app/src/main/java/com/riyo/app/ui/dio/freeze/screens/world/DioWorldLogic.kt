@@ -185,6 +185,9 @@ data class AwayGroup(val type: DioChangeType, val title: String, val changes: Li
 
 object DioAwayText {
     const val QUIET = "Everything else is quiet."
+    const val TITLE = "While you were away"
+    /** Said only when Riyo observed the whole away period ([AwayCoverage.full]). */
+    const val WHOLE_WINDOW = "Riyo could see your notifications for this whole window."
     const val ENTER = "Enter digital world"
     const val FIRST_VISIT = "This is your first look at your digital world here."
     const val FIRST_VISIT_DETAIL = "Next time, this page shows what changed after you last left Dio. Riyo doesn't compare with anything before today's first look."
@@ -272,6 +275,18 @@ object DioAreaText {
     const val FIRST_VISIT_CHANGES = "Changes appear here after you have left Dio once; Riyo compares with that moment."
     const val NO_CHANGES = "No changes in this area since you last looked."
     const val NO_CHANGES_UNSEEN = "Riyo recorded no changes here since you last looked, but it couldn't observe all of that time."
+
+    const val LOADING_TITLE = "Area"
+    /** The three state words of the dots legend (the grammar titles Dio already uses). */
+    const val LEGEND_NEEDS = "Needs me"
+    const val LEGEND_WAY = "Happening"
+    const val LEGEND_SETTLED = "Settled"
+    /** Under a fog mark on an area that was not fully observed. */
+    const val FOG_BODY = "A short list here is not a quiet one."
+
+    /** The archive filter's empty line: "nothing" only when Riyo observed this area throughout. */
+    fun archiveEmpty(coverage: DioCoverage?): String =
+        if (coverage == DioCoverage.COVERED) EMPTY_ARCHIVE else "Nothing settled here that Riyo could see."
 
     const val EARLIER = "Earlier, within what Riyo keeps"
     const val EARLIER_LIMIT = 20

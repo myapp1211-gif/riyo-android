@@ -112,6 +112,20 @@ class CentreClearTest {
         assertTrue(seen(ids2[0]))
     }
 
+    @Test fun clearIds_marksExactlyThoseSeen_viaTheSameCalls_nothingElse() = runBlocking {
+        val ids = fixture()
+        repo.markRelayed("w1"); repo.markRelayed("t1")
+        val before = behaviour()
+        actions.clear(CentreClearScope.Ids(listOf(ids[0], ids[2])), data(), now)
+        assertEquals(listOf(true, false, true, false), ids.map { seen(it) })
+        assertEquals("relay-held rows retire like any Clear", ShadeReaction.RELAY_DISMISSED, repo.get(ids[0])!!.reaction)
+        assertEquals(4, data().dashboard.total)
+        assertEquals(4, db.notifications().getSince(0).size)
+        assertEquals("teaches nothing", before, behaviour())
+        assertEquals("already seen ids are not targets", emptyList<Long>(), actions.targets(CentreClearScope.Ids(listOf(ids[0])), data()).map { it.id })
+        assertEquals("unknown ids are ignored", emptyList<Long>(), actions.targets(CentreClearScope.Ids(listOf(99_999L)), data()).map { it.id })
+    }
+
     @Test fun targets_appCategoryAndCategoryScope_arePureAndExact() = runBlocking {
         val ids = fixture()
         val d = data()

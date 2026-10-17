@@ -149,6 +149,34 @@ object CentreModel {
             .sortedWith(NEWEST_FIRST)
             .toList()
 
+    /** Whether [n] belongs to [filter] (ALL, still unseen, or the Attention Engine's own "needs awareness"). */
+    fun matches(n: RiyoNotification, filter: CentreFilter, now: Long): Boolean = when (filter) {
+        CentreFilter.ALL -> true
+        CentreFilter.UNSEEN -> !isSeen(n)
+        CentreFilter.NEED_AWARENESS -> needsAwareness(n, now)
+    }
+
+    /** Every item in the window that belongs to [filter], newest first. */
+    fun itemsFor(data: CentreData, filter: CentreFilter, now: Long): List<RiyoNotification> =
+        if (filter == CentreFilter.ALL) data.items else data.items.filter { matches(it, filter, now) }
+
+    /**
+     * The apps that have items in [filter], each counted over ONLY those items (total = items in the filter, unseen = the
+     * unseen among them), so a tile's count equals the rows on its page under the same filter. ALL returns [CentreData.apps].
+     */
+    fun appsFor(data: CentreData, filter: CentreFilter, now: Long): List<CentreApp> =
+        if (filter == CentreFilter.ALL) data.apps else appsOf(itemsFor(data, filter, now), now)
+
+    /** The categories that have items in [filter], with filtered counts and filtered apps (same rule as [appsFor]). */
+    fun categoriesFor(data: CentreData, filter: CentreFilter, now: Long): List<CentreCategoryEntry> =
+        if (filter == CentreFilter.ALL) data.categories
+        else itemsFor(data, filter, now).let { f ->
+            Category.entries.mapNotNull { cat ->
+                val subset = f.filter { it.category == cat }
+                if (subset.isEmpty()) null else CentreCategoryEntry(cat, subset.size, subset.count { !isSeen(it) }, appsOf(subset, now))
+            }
+        }
+
     /** Groups newest-first items under Today / Yesterday / "17 Oct" headings in [zone] (calendar dates, so DST-safe). */
     fun dayGroups(items: List<RiyoNotification>, now: Long, zone: ZoneId): List<CentreDayGroup> {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()

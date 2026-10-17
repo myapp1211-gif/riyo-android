@@ -45,11 +45,11 @@ fun CentreMoreContent(gaps: List<BlindPeriod>, onBack: () -> Unit, onNavigate: (
         item(key = "modes") { MoreRow("Modes", "Normal, Work, Focus, Sleep, Weekend") { onNavigate(Routes.MODES) } }
         item(key = "settings") { MoreRow("Settings", "Everything you can change, in one place") { onNavigate(Routes.SETTINGS) } }
         // Decision 9: when Riyo couldn't see (30 minutes or more). The interval only, never what was missed.
-        if (gaps.isNotEmpty()) {
-            item(key = "gaps-label") { DioSmallCaps("${CentreText.GAPS} · ${gaps.size}") }
-            gaps.take(10).forEach { p ->
-                item(key = "gap${p.id}") { DioFogMark(Visibility.noticeText(p, ::dayAndTime), null, Modifier.padding(top = 8.dp)) }
-            }
+        // Always present, so More never looks like it lacks the log; empty says so plainly.
+        item(key = "gaps-label") { DioSmallCaps(if (gaps.isEmpty()) CentreText.GAPS else "${CentreText.GAPS} · ${gaps.size}") }
+        if (gaps.isEmpty()) item(key = "gaps-none") { CentreNote(CentreText.GAPS_NONE, Modifier.padding(top = 0.dp)) }
+        gaps.take(10).forEach { p ->
+            item(key = "gap${p.id}") { DioFogMark(Visibility.noticeText(p, ::dayAndTime), null, Modifier.padding(top = 8.dp)) }
         }
     }
 }

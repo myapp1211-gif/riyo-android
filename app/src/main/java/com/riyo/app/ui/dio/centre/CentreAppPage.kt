@@ -25,7 +25,6 @@ import com.riyo.app.ui.components.AppIcon
 import com.riyo.app.ui.dio.freeze.DioFilter
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioSmallCaps
-import com.riyo.app.ui.dio.freeze.FilterChips
 import java.time.ZoneId
 
 /*
@@ -87,11 +86,20 @@ fun CentreAppPageContent(
             app.appName, sub, onBack,
             leading = { AppIcon(app.pkg, app.appName, 48.dp) },
             trailing = {
-                if (app.unseen > 0) CentreClearButton({ pending = ClearRequest(CentreClearScope.App(app.pkg, category), app.unseen, " from ${app.appName}" + (category?.let { " in ${it.label}" } ?: "")) })
+                // Clear acts on the whole app; under a chip it is "Mark these seen" and acts on exactly the rows shown.
+                if (filter == CentreFilter.ALL) {
+                    if (app.unseen > 0) CentreClearButton({ pending = ClearRequest(CentreClearScope.App(app.pkg, category), app.unseen, " from ${app.appName}" + (category?.let { " in ${it.label}" } ?: "")) })
+                } else {
+                    val shownUnseen = groups.flatMap { g -> g.items.map { it.id } }.filter { it in unseenIds }
+                    if (shownUnseen.isNotEmpty()) CentreClearButton(
+                        { pending = ClearRequest(CentreClearScope.Ids(shownUnseen), shownUnseen.size, "", "Mark ${CentreText.plural(shownUnseen.size, "notification")} seen?") },
+                        label = CentreText.MARK_THESE_SEEN,
+                    )
+                }
             },
         )
         item(key = "filters") {
-            FilterChips(
+            CentreChips(
                 listOf(
                     DioFilter(CentreFilter.ALL.name, CentreText.filterLabel(CentreFilter.ALL), app.total),
                     DioFilter(CentreFilter.UNSEEN.name, CentreText.filterLabel(CentreFilter.UNSEEN), app.unseen),

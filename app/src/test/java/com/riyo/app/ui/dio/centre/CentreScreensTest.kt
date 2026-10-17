@@ -68,10 +68,10 @@ class CentreScreensTest {
 
     private val now = 1_760_000_000_000L
 
-    private fun note(id: Long, pkg: String, app: String, category: Category, title: String, text: String, sender: String?, at: Long = now - id * 60_000) =
+    private fun note(id: Long, pkg: String, app: String, category: Category, title: String, text: String, sender: String?, at: Long = now - id * 60_000, level: PriorityLevel = PriorityLevel.NORMAL, read: Boolean = false) =
         RiyoNotification(
             id = id, key = "k$id", packageName = pkg, appName = app, title = title, text = text, sender = sender, postedAt = at, category = category,
-            score = 0, level = PriorityLevel.NORMAL, reasons = emptyList(), isRead = false, isPinned = false, feedback = 0, isDemo = false,
+            score = 0, level = level, reasons = emptyList(), isRead = read, isPinned = false, feedback = 0, isDemo = false,
         )
 
     private val secret = note(1, "com.whatsapp", "WhatsApp", Category.PERSONAL, "SECRET-TITLE", "SECRET-BODY", "Priya")
@@ -213,17 +213,18 @@ class CentreScreensTest {
     @Test fun appPageDistinguishesNewSeenAndNeedAwareness() {
         appPage()
         val t = shown()
-        assertTrue("New row | $t", t.any { it.startsWith("Priya, ") && it.endsWith(", New") })
-        assertTrue("New and Need awareness row | $t", t.any { it.startsWith("Amma, ") && it.endsWith(", New · Need awareness") })
-        assertTrue("Seen row stays listed | $t", t.any { it.startsWith("Dev, ") && it.endsWith(", Seen") })
+        assertTrue("New row | $t", t.any { it.startsWith("Message, Priya, ") && it.endsWith(", New") })
+        assertTrue("New and Need awareness row | $t", t.any { it.startsWith("Message, Amma, ") && it.endsWith(", New · Need awareness") })
+        assertTrue("Seen row stays listed | $t", t.any { it.startsWith("Message, Dev, ") && it.endsWith(", Seen") })
     }
 
     @Test fun hideNamesSwapsThePersonForTheApp() {
         appPage(state(hide = true))
         assertTrue(compose.onAllNodes(hasText("Priya")).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText("Amma")).fetchSemanticsNodes().isEmpty())
-        // every row's who is now the app
-        assertTrue(compose.onAllNodes(hasText("WhatsApp")).fetchSemanticsNodes().size >= 3)
+        // the app is already the header, and with Hide names a row names no person either
+        assertTrue(shown().none { it.contains("Priya") || it.contains("Amma") || it.contains("Dev") })
+        compose.onNodeWithText("WhatsApp").assertIsDisplayed()
         assertNoSecrets()
     }
 
@@ -308,7 +309,10 @@ class CentreScreensTest {
                         var tab by rememberSaveable { mutableStateOf(CentreTab.APPS) }
                         CentreHomeContent(s, 0, CentreFilter.ALL, {}, tab, { tab = it }, {}, {}, { nc.navigate(CentreRoutes.category(it)) }, {}, {})
                     }
-                    composable(CentreRoutes.CATEGORY_PATTERN, arguments = listOf(navArgument(CentreRoutes.ARG_NAME) { type = NavType.StringType })) { e ->
+                    composable(CentreRoutes.CATEGORY_PATTERN, arguments = listOf(
+                        navArgument(CentreRoutes.ARG_NAME) { type = NavType.StringType },
+                        navArgument(CentreRoutes.ARG_FILTER) { type = NavType.StringType; nullable = true; defaultValue = null },
+                    )) { e ->
                         val cat = parseCategory(e.arguments?.getString(CentreRoutes.ARG_NAME))
                         CentreCategoryAppsContent(s, cat, { nc.popBackStack() }, { a -> nc.navigate(CentreRoutes.app(a.pkg, cat)) }, {})
                     }
@@ -400,9 +404,11 @@ class CentreScreensTest {
         }
     }
 
-    @Test fun moreWithoutGapsHasNoGapsLog() {
+    @Test fun moreWithoutGapsStillShowsTheLogSayingThereAreNone() {
         compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(emptyList(), {}, {}) } }
-        assertTrue(compose.onAllNodes(hasText(CentreText.GAPS, substring = true)).fetchSemanticsNodes().isEmpty())
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(CentreText.GAPS_NONE))
+        compose.onNodeWithText(CentreText.GAPS.uppercase()).assertExists()   // small-caps label
+        compose.onNodeWithText("No gaps of 30 minutes or more in the last 30 days.").assertExists()
     }
 
     // ------------------------------------------------------------------ every screen: dark / light / large font, copy
@@ -440,7 +446,8 @@ class CentreScreensTest {
             if (i != 6 && i != 7) assertNoSecrets()
             // Nothing the user can press runs off the edge of the screen (large text must wrap, not clip).
             val width = compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot.width
-            compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach { n ->
+            val doorLabels = listOf("Open Search", "Open Dashboard", "Open Suggestions", "Open More")   // the doors scroll sideways with a fade on purpose
+            compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label !in doorLabels }.forEach { n ->
                 assertTrue("$where: a control runs off the screen (${n.boundsInRoot})", n.boundsInRoot.left >= -1f && n.boundsInRoot.right <= width + 1f)
             }
         }
@@ -486,5 +493,128 @@ class CentreScreensTest {
         compose.onAllNodesWithText(RelayNotice.ACCEPT).onFirst().performClick()
         compose.waitUntil(15_000) { compose.onAllNodes(hasText(RelayNotice.DND_TITLE)).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(compose.onAllNodes(hasText(RelayNotice.TITLE)).fetchSemanticsNodes().isEmpty())
+    }
+
+    // ------------------------------------------------------------------ filters (fix wave 1)
+
+    private fun note2(id: Long, pkg: String, app: String, level: PriorityLevel, read: Boolean, cat: Category = Category.PERSONAL) =
+        note(id, pkg, app, cat, "SECRET-TITLE $id", "SECRET-BODY $id", null, level = level, read = read)
+
+    /** WhatsApp: 3 items, 2 need awareness (1 of them unseen); Revolut: 1 unseen, not flagged; Shop: seen. Built by the real model. */
+    private val filterState: CentreState get() = CentreState(
+        loaded = true, now = now,
+        data = com.riyo.app.domain.engine.CentreModel.of(
+            listOf(
+                note2(1, "com.whatsapp", "WhatsApp", PriorityLevel.IMPORTANT, false), note2(2, "com.whatsapp", "WhatsApp", PriorityLevel.NORMAL, false),
+                note2(3, "com.whatsapp", "WhatsApp", PriorityLevel.IMPORTANT, true), note2(4, "com.bank", "Revolut", PriorityLevel.NORMAL, false, Category.FINANCE),
+                note2(5, "com.shop", "Shop", PriorityLevel.NORMAL, true, Category.SHOPPING),
+            ),
+            now, 7,
+        ),
+    )
+
+    private fun homeFiltered(filter: CentreFilter, tab: CentreTab = CentreTab.APPS, onClear: (CentreClearScope) -> Unit = {}) = compose.setContent {
+        RiyoTheme(dark = false) { CentreHomeContent(filterState, 0, filter, {}, tab, {}, {}, {}, {}, {}, onClear) }
+    }
+
+    @Test fun needAwarenessChipShowsOnlyThoseAppsWithFilteredCounts() {
+        homeFiltered(CentreFilter.NEED_AWARENESS)
+        compose.onNodeWithContentDescription("WhatsApp, 2 notifications, 1 unseen, 2 need awareness").assertIsDisplayed()
+        assertTrue(shown().none { it.startsWith("Revolut") || it.startsWith("Shop") })
+        compose.onNodeWithText("2 notifications in 1 app").assertIsDisplayed()
+    }
+
+    @Test fun unseenChipShowsOnlyUnseenCounts() {
+        homeFiltered(CentreFilter.UNSEEN)
+        compose.onNodeWithContentDescription("WhatsApp, 2 notifications, 2 unseen, 1 need awareness").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Revolut, 1 notification, 1 unseen").assertIsDisplayed()
+        assertTrue(shown().none { it.startsWith("Shop") })
+    }
+
+    @Test fun aTileCountEqualsTheRowsOnItsPageUnderTheSameFilter() {
+        val s = filterState
+        for (f in CentreFilter.entries) for (a in com.riyo.app.domain.engine.CentreModel.appsFor(s.data, f, now)) {
+            assertEquals("$f ${a.pkg}", a.total, com.riyo.app.domain.engine.CentreModel.notificationsOf(s.data, a.pkg, null, f, now).size)
+        }
+    }
+
+    @Test fun clearAllIsOnlyUnderAllAndMarkTheseSeenActsOnExactlyTheFilteredIds() {
+        val scopes = ArrayList<CentreClearScope>()
+        homeFiltered(CentreFilter.NEED_AWARENESS, onClear = { scopes += it })
+        assertTrue(compose.onAllNodes(hasText("Clear all")).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText(CentreText.MARK_THESE_SEEN).performClick()
+        compose.onNodeWithText("Mark 1 notification seen?").assertIsDisplayed()
+        compose.onNodeWithText(CentreText.CLEAR_BODY).assertIsDisplayed()
+        confirmClear()
+        assertEquals(listOf<CentreClearScope>(CentreClearScope.Ids(listOf(1L))), scopes)
+    }
+
+    @Test fun allChipKeepsClearAllForTheWholeCentre() {
+        homeFiltered(CentreFilter.ALL)
+        compose.onNodeWithText("Clear all").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText(CentreText.MARK_THESE_SEEN)).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun categoriesViewFollowsTheFilter() {
+        homeFiltered(CentreFilter.NEED_AWARENESS, tab = CentreTab.CATEGORIES)
+        compose.onNodeWithContentDescription("Personal, 2 notifications, 1 unseen, 1 app").assertIsDisplayed()
+        assertTrue(shown().none { it.startsWith("Money") || it.startsWith("Shopping") })
+    }
+
+    @Test fun appPageUnderAFilterOffersMarkTheseSeenForTheRowsShown() {
+        val scopes = ArrayList<CentreClearScope>()
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                val s = filterState
+                val rows = com.riyo.app.domain.engine.CentreModel.notificationsOf(s.data, "com.whatsapp", null, CentreFilter.NEED_AWARENESS, now)
+                CentreAppPageContent(s, "com.whatsapp", null, group(rows), CentreFilter.NEED_AWARENESS, {}, {}, {}, {}, { scopes += it })
+            }
+        }
+        compose.onNodeWithText(CentreText.MARK_THESE_SEEN).performClick()
+        confirmClear()
+        assertEquals(listOf<CentreClearScope>(CentreClearScope.Ids(listOf(1L))), scopes)
+    }
+
+    // ------------------------------------------------------------------ rows, header and chips (fix wave 1)
+
+    @Test fun appPageRowsLeadWithTheKindAndRepeatNoAppName() {
+        val plain = note(7, "com.amazon", "Amazon", Category.SHOPPING, "SECRET-TITLE", "SECRET-BODY", null)
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                val s = state(listOf(CentreApp("com.amazon", "Amazon", 1, 1, 0, now, listOf(7), listOf(7))))
+                CentreAppPageContent(s, "com.amazon", null, group(listOf(plain)), CentreFilter.ALL, {}, {}, {}, {}, {})
+            }
+        }
+        assertEquals(1, compose.onAllNodes(hasText("Amazon")).fetchSemanticsNodes().size)
+        assertTrue(shown().none { it.contains("Amazon ·") })
+        compose.onNodeWithText("Notification").assertIsDisplayed()
+        assertNoSecrets()
+    }
+
+    @Test fun searchRowsKeepTheAppAndKind() {
+        compose.setContent { RiyoTheme(dark = false) { CentreSearchContent(state(), "x", {}, listOf(bank), {}, {}) } }
+        compose.onNodeWithText("Revolut · Notification").assertIsDisplayed()
+    }
+
+    @Test fun headerDoorsAreOneRowAndChipsDoNotClipAtLargeFont() {
+        var fontScale by mutableStateOf(1.0f)
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    CentreHomeContent(state(), 2, CentreFilter.ALL, {}, CentreTab.APPS, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val tops = listOf("Open Search", "Open Dashboard", "Open Suggestions", "Open More").map { l ->
+            compose.onNode(androidx.compose.ui.test.SemanticsMatcher("door $l") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == l }).fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals("the doors share one row at normal size: $tops", 1, tops.map { it.toInt() }.toSet().size)
+        compose.runOnUiThread { fontScale = 1.6f }
+        compose.waitForIdle()
+        val width = compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot.width
+        listOf(CentreText.NEED_AWARENESS, "New", "All").forEach { label ->
+            val b = compose.onAllNodes(hasText(label)).onFirst().fetchSemanticsNode().boundsInRoot
+            assertTrue("$label chip is whole on screen at 1.6: $b", b.left >= 0f && b.right <= width + 1f)
+        }
     }
 }

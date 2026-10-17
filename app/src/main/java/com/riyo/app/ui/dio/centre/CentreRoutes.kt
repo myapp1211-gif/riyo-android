@@ -17,7 +17,7 @@ object CentreRoutes {
     const val HOME_PATTERN = "dio/centre?filter={filter}"
     const val APP_PATTERN = "dio/centre/app/{pkg}?category={category}&filter={filter}"
     const val CATEGORIES = "dio/centre/categories"
-    const val CATEGORY_PATTERN = "dio/centre/cat/{name}"
+    const val CATEGORY_PATTERN = "dio/centre/cat/{name}?filter={filter}"
     const val DASHBOARD = "dio/centre/dashboard"
     const val SEARCH = "dio/centre/search"
     const val SUGGESTIONS = "dio/centre/suggestions"
@@ -38,7 +38,7 @@ object CentreRoutes {
     }
 
     /** One category: its apps. */
-    fun category(c: Category) = "dio/centre/cat/${c.name}"
+    fun category(c: Category, filter: CentreFilter = CentreFilter.ALL) = "dio/centre/cat/${c.name}" + if (filter == CentreFilter.ALL) "" else "?filter=${filter.name}"
 }
 
 internal fun parseFilter(name: String?): CentreFilter = CentreFilter.entries.firstOrNull { it.name == name } ?: CentreFilter.ALL
@@ -60,8 +60,11 @@ fun NavGraphBuilder.dioCentreRoutes(nav: Nav) {
         )
     }
     composable(CentreRoutes.CATEGORIES) { CentreCategoriesScreen(nav) }
-    composable(CentreRoutes.CATEGORY_PATTERN, arguments = listOf(navArgument(CentreRoutes.ARG_NAME) { type = NavType.StringType })) { e ->
-        CentreCategoryAppsScreen(parseCategory(e.arguments?.getString(CentreRoutes.ARG_NAME)), nav)
+    composable(CentreRoutes.CATEGORY_PATTERN, arguments = listOf(
+        navArgument(CentreRoutes.ARG_NAME) { type = NavType.StringType },
+        navArgument(CentreRoutes.ARG_FILTER) { type = NavType.StringType; nullable = true; defaultValue = null },
+    )) { e ->
+        CentreCategoryAppsScreen(parseCategory(e.arguments?.getString(CentreRoutes.ARG_NAME)), parseFilter(e.arguments?.getString(CentreRoutes.ARG_FILTER)), nav)
     }
     composable(CentreRoutes.DASHBOARD) { CentreDashboardScreen(nav) }
     composable(CentreRoutes.SEARCH) { CentreSearchScreen(nav) }

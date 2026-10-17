@@ -219,14 +219,11 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
                 OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)
             }
             composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
-            // DIO PROTOTYPE (branch dio-prototype only, OWNER-DIO-PROTOTYPE-1015): Home goes through the Home-boundary entry
-            // (today the shipped Home), the Dio tab shows the prototype landing, and every prototype route is registered
-            // once by dioPrototypeGraph. The rev 2.6 Dio screen stays at dio/classic.
+            // HOME TAB: PrototypeHomeEntry. On a device or emulator it is the Calm Home (owner decision, see
+            // docs/master/DECISION_LEDGER.md), with a way-back link to the signed Home (rev 2.6); under Robolectric
+            // (Build.FINGERPRINT "robolectric") it keeps the signed Home, which RiyoUiTest pins. Every Dio prototype route
+            // is registered once by dioPrototypeGraph; the rev 2.6 Dio screen stays at dio/classic.
             composable(Routes.HOME) { com.riyo.app.ui.dio.home.PrototypeHomeEntry(nav) }
-            // DIO design freeze (OWNER-DIO-FINAL-IMPL-1015): the Dio tab shows the Digital World home on devices/emulator.
-            // Under Robolectric (Build.FINGERPRINT "robolectric", the PrototypeHome mechanism) it keeps the previous
-            // landing, which RiyoUiTest pins ("Your digital world, at a glance."). The previous landing stays at
-            // dio/landing and the rev 2.6 screen at dio/classic, both linked from the new home's footer.
             composable(Routes.SPIO) {
                 when {
                     !com.riyo.app.ui.dio.DioPrototype.LANDING_ENABLED -> SpioScreen(nav)

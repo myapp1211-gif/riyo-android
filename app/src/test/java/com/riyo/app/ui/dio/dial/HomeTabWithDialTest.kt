@@ -29,7 +29,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /**
  * C1, in the real app with the real bottom bar and the device configuration: on a device the Dio tab shows the dial home
- * (PrototypeHome.defaultOn() is true unless the build fingerprint is "robolectric"), Home shows the calm Home (owner decision). Tapping Home
+ * (PrototypeHome.defaultOn() is true unless the build fingerprint is "robolectric"), Home shows the calm Home (owner decision OWNER-CALM-HOME-1017). Tapping Home
  * from any tab, after the dial's own state was changed, must show Home and not the dial.
  */
 @RunWith(RobolectricTestRunner::class)

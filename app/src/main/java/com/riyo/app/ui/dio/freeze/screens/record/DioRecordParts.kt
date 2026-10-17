@@ -60,47 +60,32 @@ internal fun RecordPage(content: LazyListScope.() -> Unit) {
     }
 }
 
-/** Back (≥48dp, labelled), the Prototype marker (every record screen can show Needs me), title and subtitle. */
-internal fun LazyListScope.recordHeader(nav: Nav, title: String, subtitle: String) {
+/** Back (≥48dp, round, labelled), the Prototype marker (every record screen can show Needs me), a serif title and subtitle. */
+internal fun LazyListScope.recordHeader(back: () -> Unit, title: String, subtitle: String) {
     item(key = "header") {
-        val c = DioFreezeTheme.colors
-        Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight), verticalAlignment = Alignment.CenterVertically) {
-            // The same round 48dp back button as every other freeze screen.
-            com.riyo.app.ui.dio.freeze.DioIconButton(RiyoGlyphs.Back, DioRecordWords.BACK, nav::back)
-            Spacer(Modifier.weight(1f))
-            PrototypeMarker()
-        }
-        Text(title, style = DioFreezeType.headline, color = c.ink, modifier = Modifier.padding(top = DioFreezeSpace.hair).semantics { heading() })
-        Text(subtitle, style = DioFreezeType.body, color = c.inkSoft)
-        Spacer(Modifier.height(DioFreezeSpace.tight))
-        }
+        com.riyo.app.ui.dio.freeze.DioHeroHeader(title, subtitle, back, backLabel = DioRecordWords.BACK, trailing = { PrototypeMarker() })
     }
 }
 
 /** When Riyo isn't observing now: Riyo's existing headline + body (Visibility.headline) and the existing way to fix it. */
-internal fun LazyListScope.recordObservingNotice(state: VisibilityState?, nav: Nav) {
+internal fun LazyListScope.recordObservingNotice(state: VisibilityState?, go: (String) -> Unit) {
     val (title, body) = state?.let(Visibility::headline) ?: return
     if (state == VisibilityState.UNKNOWN) return       // the coverage lines already say Riyo can't vouch
     item(key = "observing") {
         val c = DioFreezeTheme.colors
-        GlassSurface(Modifier.fillMaxWidth(), tint = c.coverageContainer) {
-            Text(title, style = DioFreezeType.rowTitle, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            Text(body, style = DioFreezeType.body, color = c.inkSoft)
-            when (state) {
-                VisibilityState.NO_ACCESS -> CardAction("Turn on notification access", { nav.to(Routes.ACCESS) }, c.coverageInk)
-                VisibilityState.PAUSED -> CardAction("Open privacy settings", { nav.to(Routes.PRIVACY) }, c.coverageInk)
-                else -> Unit
-            }
-        }
+        com.riyo.app.ui.dio.freeze.DioFogMark(title, body, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, action = when (state) {
+            VisibilityState.NO_ACCESS -> ({ CardAction("Turn on notification access", { go(Routes.ACCESS) }, c.coverageInk) })
+            VisibilityState.PAUSED -> ({ CardAction("Open privacy settings", { go(Routes.PRIVACY) }, c.coverageInk) })
+            else -> null
+        })
     }
 }
 
 /** Up to three CoverageBanners (most recent first) for the gaps in a window; "Review coverage" opens the Centre's gap log. */
-internal fun LazyListScope.recordGaps(gaps: List<LongRange>, now: Long, zone: ZoneId, nav: Nav) {
+internal fun LazyListScope.recordGaps(gaps: List<LongRange>, now: Long, zone: ZoneId, go: (String) -> Unit) {
     val recent = gaps.sortedByDescending { it.first }
     recent.take(3).forEach { g ->
-        item(key = "gap:${g.first}") { CoverageBanner(g, now, zone, onReview = { nav.to(Routes.CENTRE) }) }
+        item(key = "gap:${g.first}") { CoverageBanner(g, now, zone, onReview = { go(Routes.CENTRE) }) }
     }
     if (recent.size > 3) item(key = "gap-more") {
         RecordCaption("Riyo also couldn't observe ${recent.size - 3} other time${if (recent.size - 3 == 1) "" else "s"} in this period.")
@@ -116,9 +101,8 @@ internal fun RecordCaption(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun RecordEmpty(text: String) {
     val c = DioFreezeTheme.colors
-    GlassSurface(Modifier.fillMaxWidth()) {
-        Text(text, style = DioFreezeType.body, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    }
+    Text(text, style = DioFreezeType.body, color = c.ink,
+        modifier = Modifier.fillMaxWidth().padding(vertical = DioFreezeSpace.gap).semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 internal fun LazyListScope.recordLoading() {

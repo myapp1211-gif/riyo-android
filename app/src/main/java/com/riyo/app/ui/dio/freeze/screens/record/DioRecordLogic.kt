@@ -247,6 +247,45 @@ object DioRecordArchive {
         return DioArchiveView(filter, items, groups, DioWindowCoverage.of(state, gaps, from, now), DioWindowCoverage.gapsIn(gaps, from, now))
     }
 
+    /** One thing in the Archive's chronological list: a period/day header, a settled situation, or a fog mark (a gap). */
+    sealed interface Entry {
+        data class Header(val key: String, val label: String) : Entry
+        data class Item(val situation: DioSituation) : Entry
+        data class Fog(val gap: LongRange, val title: String, val body: String) : Entry
+    }
+
+    const val FOG_BODY = "Anything that settled in these hours may be missing."
+
+    /** "Riyo couldn't see 5:13 to 6:55 am" (an open gap reads "from 5:13 am until now"). */
+    fun fogTitle(gap: LongRange, now: Long, zone: ZoneId): String =
+        if (gap.last >= now) "Riyo couldn't see from ${com.riyo.app.ui.dio.freeze.DioTime.point(gap.first, now, zone)} until now"
+        else "Riyo couldn't see ${com.riyo.app.ui.dio.freeze.DioTime.point(gap.first, now, zone)} to ${com.riyo.app.ui.dio.freeze.DioTime.point(gap.last, now, zone)}"
+
+    /**
+     * The chronological list (All and Dates): settled situations and the gaps in the window merged newest first, with a
+     * header whenever the period (All) or the day (Dates) changes. A gap sits at its END, so the fog is read between the
+     * things that settled before and after it. Other filters group by app or area and have no timeline (their gaps are
+     * shown above the list).
+     */
+    fun timeline(v: DioArchiveView, now: Long, zone: ZoneId): List<Entry> {
+        val byDay = v.filter == DioArchiveFilter.DATES
+        data class At(val at: Long, val entry: Entry, val order: Int)
+        val points = v.items.map { At(it.updatedAt, Entry.Item(it), 1) } +
+            v.gaps.map { g -> At(minOf(g.last, now), Entry.Fog(g, fogTitle(g, now, zone), FOG_BODY), 0) }
+        val ordered = points.sortedWith(compareByDescending<At> { it.at }.thenBy { it.order })
+        val out = mutableListOf<Entry>()
+        var lastKey: String? = null
+        ordered.forEach { p ->
+            val key = if (byDay) "d:${dayOf(p.at, zone)}" else periodKey(p.at, now, zone)
+            if (key != lastKey) {
+                out += Entry.Header(key, if (byDay) dateLabel(p.at, now, zone) else periodLabel(key, p.at, zone))
+                lastKey = key
+            }
+            out += p.entry
+        }
+        return out
+    }
+
     const val UNKNOWN_SOURCE = "App not recorded"
 
     /**
@@ -291,7 +330,33 @@ data class DioSearchView(
     val count: Int get() = groups.sumOf { it.second.size }
 }
 
+/** The four fixed questions Search offers before the user types (deterministic; each is a filter or a link, never a model). */
+enum class DioAsk(val label: String) {
+    NEEDS("What needs me"), WAY("What's on its way"), CHANGED("What changed since I looked"), FOG("What Riyo couldn't see");
+}
+
 object DioRecordSearch {
+    const val OR_ASK = "Or ask"
+    /** Focus targets of the two asks that narrow the list (the same predicates the phrase intents use). */
+    const val T_WAY = "grammar:HAPPENING"
+
+    fun askFocus(a: DioAsk): DioSearchFocus? = when (a) {
+        DioAsk.NEEDS -> DioSearchFocus(a.label, T_NEEDS)
+        DioAsk.WAY -> DioSearchFocus(a.label, T_WAY)
+        DioAsk.CHANGED, DioAsk.FOG -> null
+    }
+
+    /** What the "couldn't see" ask says when there is no gap to list, or the gap list could not be read. Null = list the gaps. */
+    fun fogLine(gaps: List<LongRange>?, state: VisibilityState?, retentionDays: Int): String? {
+        val d = retentionDays.coerceIn(1, 30)
+        return when {
+            gaps == null -> "Riyo couldn't read its list of unobserved times, so it can't say what it missed."
+            gaps.isEmpty() && state == VisibilityState.OBSERVING -> "Riyo recorded no gaps in the last $d day${if (d == 1) "" else "s"}, and it is observing now."
+            gaps.isEmpty() -> "Riyo recorded no gaps in the last $d day${if (d == 1) "" else "s"}, but it can't confirm it is observing now."
+            else -> null
+        }
+    }
+
     const val NEEDS_PHRASE = "Show me what needs my attention"
     const val TRAVEL_PHRASE = "My upcoming travel"
     const val T_NEEDS = "phrase:NEEDS_ME"

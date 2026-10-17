@@ -34,7 +34,15 @@ fun DioRecordChangesScreen(nav: Nav) {
     val filter by vm.filter.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = w.paused, now = w.now.takeIf { it > 0 } ?: System.currentTimeMillis())
     LaunchedEffect(coverage) { vm.visibility.value = coverage }
+    DioChangesContent(w, scopeChoice, filter, { vm.scope.value = it }, { vm.filter.value = it }, go = { nav.to(it) }, back = nav::back)
+}
 
+/** The Changes page for a given state (the screen without its ViewModel and NavController: shown by tests). */
+@Composable
+internal fun DioChangesContent(
+    w: DioRecordWorld, scopeChoice: DioChangeScope?, filter: DioChangeFilter,
+    setScope: (DioChangeScope) -> Unit, setFilter: (DioChangeFilter) -> Unit, go: (String) -> Unit, back: () -> Unit,
+) {
     val world = w.world
     val scope = scopeChoice ?: DioRecordChanges.defaultScope(w.lastLooked)
     val view = remember(world, scope, filter, w.lastLooked, w.now, w.state, w.gaps, w.retentionDays) {
@@ -42,16 +50,16 @@ fun DioRecordChangesScreen(nav: Nav) {
     }
 
     RecordPage {
-        recordHeader(nav, DioRecordWords.CHANGES_TITLE, DioRecordWords.CHANGES_SUBTITLE)
+        recordHeader(back, DioRecordWords.CHANGES_TITLE, DioRecordWords.CHANGES_SUBTITLE)
         if (!w.loaded || view == null) { recordLoading(); return@RecordPage }
 
         item(key = "scope") {
             val scopes = DioChangeScope.entries.filter { it != DioChangeScope.SINCE || w.lastLooked != null }
-            FilterChips(scopes.map { DioFilter(it.name, it.label) }, view.scope.name, { vm.scope.value = DioChangeScope.valueOf(it) })
+            FilterChips(scopes.map { DioFilter(it.name, it.label) }, view.scope.name, { setScope(DioChangeScope.valueOf(it)) })
         }
         item(key = "filter") {
             FilterChips(DioChangeFilter.entries.map { DioFilter(it.name, it.label, view.count(it)) }, filter.name,
-                { vm.filter.value = DioChangeFilter.valueOf(it) })
+                { setFilter(DioChangeFilter.valueOf(it)) })
         }
         item(key = "window") {
             val line = when {
@@ -64,8 +72,8 @@ fun DioRecordChangesScreen(nav: Nav) {
                 if (view.limitedByRetention) RecordCaption(DioRecordWords.RETENTION_WEEK)
             }
         }
-        recordObservingNotice(w.state, nav)
-        recordGaps(view.gaps, w.now, w.zone, nav)
+        recordObservingNotice(w.state, go)
+        recordGaps(view.gaps, w.now, w.zone, go)
 
         if (view.isEmpty) {
             item(key = "empty") { RecordEmpty(DioRecordChanges.emptyLine(view, w.state)) }
@@ -74,9 +82,7 @@ fun DioRecordChangesScreen(nav: Nav) {
                 item(key = "h:${g.key}") { DioFreezeSectionHeader(g.label, count = g.changes.size) }
                 g.changes.forEach { ch ->
                     item(key = "c:${ch.situationId}:${ch.type}:${ch.at}") {
-                        GlassSurface(Modifier.fillMaxWidth(), padding = 4.dp) {
-                            ChangeCard(ch, w.now, w.zone, onOpen = { nav.to(DioRecordRoutes.situation(it.situationId)) })
-                        }
+                        ChangeCard(ch, w.now, w.zone, onOpen = { go(DioRecordRoutes.situation(it.situationId)) })
                     }
                 }
             }

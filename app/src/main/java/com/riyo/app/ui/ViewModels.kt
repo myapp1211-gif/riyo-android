@@ -92,6 +92,7 @@ object RiyoViewModels {
         initializer { SignalViewModel(container()) }
         initializer { LearnedViewModel(container()) }
         initializer { CentreViewModel(container()) }
+        initializer { com.riyo.app.ui.dio.centre.RiyoCentreViewModel(container()) }
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }

@@ -91,6 +91,7 @@ private const val TAP_TOLERANCE_DP = 24f
 private const val MAX_LABEL_FONT_SCALE = 1.3f
 private const val DIM_ALPHA = 0.35f
 private const val FOG_NOTCH_TO = 147f
+private const val FOG_MARK_AT = 150.5f
 
 /** Everything that depends only on the spec, in dial units, built once per spec. */
 internal class DialScene private constructor(
@@ -101,6 +102,8 @@ internal class DialScene private constructor(
     val fogPaths: List<Path>,
     /** Rim notch (inner, outer) at the centre of each fog window. */
     val fogNotches: List<Pair<Offset, Offset>>,
+    /** A small dot just outside each notch. */
+    val fogMarks: List<Offset>,
     val lastPath: Path?,
     val lastLine: Pair<Offset, Offset>?,
     val handStart: Offset,
@@ -156,31 +159,53 @@ internal class DialScene private constructor(
         fun build(spec: DialSpec): DialScene {
             val counts = DialGeometry.laneCounts(spec)
             val now = spec.nowHour
-            val arcs = spec.arcs.map { a ->
+            // Pass 1: lanes, clusters and the markers (heads and dots) that may need to be pulled apart.
+            class Pre(val a: DialArc, val n: Int, val r: Float, val span: Pair<Float, Float>, val open: Boolean,
+                      val mom: List<DialGeometry.DotCluster>, val ahead: List<DialGeometry.DotCluster>)
+            val pre = spec.arcs.map { a ->
                 val n = counts[a.band.ordinal]
-                val r = DialGeometry.laneRadius(a.band, a.lane, n)
-                val (from, to) = DialGeometry.arcSpan(a.fromHour, a.toHour, DialGeometry.isOpen(a, now))
                 val open = DialGeometry.isOpen(a, now)
+                Pre(a, n, DialGeometry.laneRadius(a.band, a.lane, n), DialGeometry.arcSpan(a.fromHour, a.toHour, open), open,
+                    DialGeometry.clusterDots(a.moments.map { it.hour }), DialGeometry.clusterDots(a.aheadMoments.map { it.hour }))
+            }
+            val markers = ArrayList<DialGeometry.Marker>()
+            // marker slots per arc: heads, moments, ahead (in this order), recorded as start indices
+            val slot = IntArray(pre.size)
+            pre.forEachIndexed { i, p ->
+                slot[i] = markers.size
+                if (p.open) markers += DialGeometry.Marker(i, p.span.second, p.r)
+                p.mom.forEach { markers += DialGeometry.Marker(i, it.hour, p.r) }
+                p.ahead.forEach { markers += DialGeometry.Marker(i, it.hour, p.r) }
+            }
+            val nudge = DialGeometry.separateMarkers(markers)
+            val arcs = pre.mapIndexed { i, p ->
+                val a = p.a
+                var k = slot[i]
+                val headNudge = if (p.open) nudge[k++] else 0f
+                val moms = p.mom.map { Dot(off(it.hour, p.r + nudge[k++]), it.count) }
+                val aheads = p.ahead.map { Dot(off(it.hour, p.r + nudge[k++]), it.count) }
+                val (from, to) = p.span
                 val due = a.dueHour?.takeIf { it > now }
-                val path = arcPath(r, from, to)
+                val path = arcPath(p.r, from, to)
                 SceneArc(
                     arc = a,
-                    restWidth = DialGeometry.strokeWidth(a.band, n, false),
-                    selectedWidth = DialGeometry.strokeWidth(a.band, n, true),
-                    path = path, dot = if (path == null) off(from, r) else null,
-                    duePath = due?.let { arcPath(r, now, it) }, dueDot = due?.let { off(it, r) },
-                    moments = dots(a.moments.map { it.hour }, r), ahead = dots(a.aheadMoments.map { it.hour }, r),
-                    head = if (open) off(to, r) else null,
+                    restWidth = DialGeometry.strokeWidth(a.band, p.n, false),
+                    selectedWidth = DialGeometry.strokeWidth(a.band, p.n, true),
+                    path = path, dot = if (path == null) off(from, p.r) else null,
+                    duePath = due?.let { arcPath(p.r, now, it) }, dueDot = due?.let { off(it, p.r) },
+                    moments = moms, ahead = aheads,
+                    head = if (p.open) off(to, p.r + headNudge) else null,
                 )
             }
             val guides = DialBand.entries.flatMap { b -> (0 until counts[b.ordinal]).map { DialGeometry.laneRadius(b, it, counts[b.ordinal]) } }
             val fogWindows = spec.fog.filter { it.toHour > it.fromHour }
-            val fog = fogWindows.map { f -> DialGeometry.fogSpan(f.fromHour, f.toHour).let { sector(it.first, it.second, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) } }
+            val fog = fogWindows.map { f -> DialGeometry.fogSpan(f.fromHour, f.toHour, now).let { sector(it.first, it.second, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) } }
             val notches = fogWindows.map { f -> DialGeometry.fogCentre(f.fromHour, f.toHour).let { off(it, DialGeometry.TICK_FROM) to off(it, FOG_NOTCH_TO) } }
+            val marks = fogWindows.map { f -> off(DialGeometry.fogCentre(f.fromHour, f.toHour), FOG_MARK_AT) }
             val last = spec.lastLookedHour?.takeIf { it < now }
             val he = off(now, DialGeometry.HAND_END)
             return DialScene(
-                spec, arcs.sortedByDescending { it.arc.band.ordinal }, guides, fog, notches,
+                spec, arcs.sortedByDescending { it.arc.band.ordinal }, guides, fog, notches, marks,
                 last?.let { sector(it, now, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) },
                 last?.let { off(it, DialGeometry.GUIDE_INNER) to off(it, DialGeometry.TICK_FROM) },
                 off(now, DialGeometry.HAND_START), he,
@@ -199,19 +224,20 @@ private fun DrawScope.drawDial(scene: DialScene, selectedId: String?, c: RiyoCol
 
     withTransform({ translate(size.width / 2f, size.height / 2f); scale(unit, unit, Offset.Zero) }) {
         // guides
-        for (g in DialGeometry.GUIDES) drawCircle(ink.copy(alpha = 0.07f), g, Offset.Zero, style = Stroke(1f))
-        for (g in scene.laneGuides) drawCircle(ink.copy(alpha = 0.04f), g, Offset.Zero, style = Stroke(1f))
+        for (g in DialGeometry.GUIDES) drawCircle(DialPalette.guide(c), g, Offset.Zero, style = Stroke(1f))
+        for (g in scene.laneGuides) drawCircle(DialPalette.laneGuide(c), g, Offset.Zero, style = Stroke(1f))
         // last looked: the warm wedge, dashed edge
         scene.lastPath?.let { drawPath(it, DialPalette.wedgeFill(c)) }
         scene.lastLine?.let { (a, b) ->
             drawLine(DialPalette.wedgeEdge(c), a, b, 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 3f)))
         }
+        // the now hand's line sits UNDER the fog so it never hides a gap that just ended
+        drawLine(ink.copy(alpha = 0.9f), scene.handStart, scene.handEnd, 1.2f)
         // fog: faint fill, then diagonal hatch clipped to the sector. Never drawn as quiet.
         for (f in scene.fogPaths) {
             drawPath(f, DialPalette.fogFill(c))
             clipPath(f) { drawPath(DialScene.hatch, DialPalette.hatch(c), style = Stroke(1f)) }
         }
-        for ((a, b) in scene.fogNotches) drawLine(DialPalette.notch(c), a, b, 1.8f, cap = StrokeCap.Round)
         // hour ticks
         for (h in 0 until 24) {
             val major = h % 6 == 0
@@ -223,10 +249,11 @@ private fun DrawScope.drawDial(scene: DialScene, selectedId: String?, c: RiyoCol
         val ordered = scene.arcs
         for (sa in ordered) if (sa.arc.id != selectedId) drawArc(sa, c, selected = false, alpha = if (hasSel) DIM_ALPHA else DialPalette.restAlpha(sa.arc.band, c.isDark))
         for (sa in ordered) if (sa.arc.id == selectedId) drawArc(sa, c, selected = true, alpha = 1f)
-        // the now hand
-        drawLine(ink.copy(alpha = 0.9f), scene.handStart, scene.handEnd, 1.2f)
+        // the now hand's head, then the fog notches and markers on top of everything so any gap is findable
         drawCircle(Brush.radialGradient(listOf(ink.copy(alpha = 0.9f), Color.Transparent), center = scene.handEnd, radius = 9f), 9f, scene.handEnd)
         drawCircle(ink, 2.8f, scene.handEnd)
+        for ((a, b) in scene.fogNotches) drawLine(DialPalette.notch(c), a, b, 2.5f, cap = StrokeCap.Round)
+        for (m in scene.fogMarks) drawCircle(DialPalette.notch(c), 2.2f, m)
     }
 
     // hour labels (outside the unit transform so text keeps its own size), clamped inside the canvas

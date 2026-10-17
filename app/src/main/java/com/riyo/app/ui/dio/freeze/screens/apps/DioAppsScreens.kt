@@ -392,6 +392,13 @@ internal fun DioSettingsContent(go: (String) -> Unit, back: () -> Unit) {
         items(DioAppsSettings.rows, key = { it.key }) { r ->
             LinkRow(glyphOf(r.key), r.title, r.body) { go(r.route) }
         }
+        // PROTOTYPE: the day dial's sample days (spread, rest, fog, empty, crowded; dark and light) live in the component gallery.
+        item(key = "dial-samples") {
+            Column(Modifier.padding(top = DioFreezeSpace.gap)) {
+                LinkRow(RiyoGlyphs.Data, "Dial samples (prototype)", "Realistic sample days to review the day dial.") { go(com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY) }
+                PrototypeMarker(Modifier.padding(start = DioFreezeSpace.inset, top = DioFreezeSpace.hair))
+            }
+        }
     }
 }
 

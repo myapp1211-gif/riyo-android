@@ -64,7 +64,7 @@ object DialText {
     // ---- headline fallbacks (the spec's own headline wins whenever it has one)
 
     const val EMPTY_HEADLINE = "Nothing is open."
-    const val EMPTY_SUBLINE = "Riyo saw all of today so far."
+    const val EMPTY_SUBLINE = "Riyo is watching your notifications now."
     const val FOG_HEADLINE = "Riyo couldn't see all of today."
     const val FOG_NOTHING_SUBLINE = "Nothing is open in the hours Riyo could see."
 

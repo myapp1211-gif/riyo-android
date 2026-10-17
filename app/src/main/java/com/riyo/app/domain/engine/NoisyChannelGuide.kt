@@ -35,15 +35,27 @@ object NoisyChannelGuide {
     fun isOngoingKind(isOngoing: Boolean, flags: Int): Boolean =
         isOngoing || flags and CaptureInput.FLAG_NO_CLEAR != 0 || flags and CaptureInput.FLAG_FOREGROUND_SERVICE != 0
 
-    /** Media playback and download progress are in progress by nature, not noisy by choice: they are not counted. */
-    fun isCountable(captureClass: CaptureClass?): Boolean = captureClass != CaptureClass.MEDIA && captureClass != CaptureClass.PROGRESS
+    /**
+     * Media playback and download progress are in progress by nature, not noisy by choice: they are not counted. Neither is a
+     * group summary (Android's auto-group summary of an ongoing child is ONGOING|GROUP_SUMMARY|AUTOGROUP_SUMMARY and every
+     * re-post would otherwise count as an "update").
+     */
+    fun isCountable(captureClass: CaptureClass?): Boolean =
+        captureClass != CaptureClass.MEDIA && captureClass != CaptureClass.PROGRESS && captureClass != CaptureClass.GROUP_SUMMARY
+
+    /**
+     * A14 §2.2(e) protected sources (cell broadcast / emergency alerts, Android System, Find My Device, Google Play services):
+     * a source boundary, so the guide never invites switching their channels off. Same set the relay uses.
+     */
+    fun isGuidable(packageName: String): Boolean =
+        packageName !in RelayPolicy.KEEP_PACKAGES && !packageName.startsWith("com.google.android.gms.")
 
     /**
      * The channels to guide: at or above [threshold], not already shown or dismissed ([declined] holds [key]s), most
      * updates first (ties by package then channel, so the order is stable). Two channels of one app are separate.
      */
     fun qualifying(counts: List<ChannelCount>, declined: Set<String>, threshold: Int = THRESHOLD_UPDATES): List<ChannelGuide> =
-        counts.filter { it.updates >= threshold && it.channelId.isNotBlank() && key(it.packageName, it.channelId) !in declined }
+        counts.filter { it.updates >= threshold && it.channelId.isNotBlank() && isGuidable(it.packageName) && key(it.packageName, it.channelId) !in declined }
             .distinctBy { it.packageName to it.channelId }
             .map { ChannelGuide(it.packageName, it.channelId, it.updates) }
             .sortedWith(compareByDescending<ChannelGuide> { it.updates }.thenBy { it.packageName }.thenBy { it.channelId })

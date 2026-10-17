@@ -40,6 +40,7 @@ import com.riyo.app.ui.dio.freeze.screens.world.DioAreasListContent
 import com.riyo.app.ui.dio.freeze.screens.world.DioAwayContent
 import com.riyo.app.ui.dio.freeze.screens.world.DioWorldUi
 import com.riyo.app.ui.theme.RiyoTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -130,7 +131,7 @@ class DioRestyleScreensTest {
 
     @Test fun awayComposesInEveryMode() {
         val w = world()
-        show { DioAwayContent(ui(w), VisibilityState.OBSERVING, go = {}, back = {}, enter = {}) }
+        show { DioAwayContent(ui(w), VisibilityState.OBSERVING, go = {}, back = {}) }
         inEveryMode { assertTrue(has("2 things changed while you were away.")); assertTrue(has("Change a")) }
     }
 
@@ -199,7 +200,7 @@ class DioRestyleScreensTest {
 
     @Test fun awayShowsEveryGapAndNeverSaysQuietOrNothingOverOne() {
         val w = world(changes = emptyList(), gaps = listOf(gap))
-        show { DioAwayContent(ui(w), VisibilityState.OBSERVING, go = {}, back = {}, enter = {}) }
+        show { DioAwayContent(ui(w), VisibilityState.OBSERVING, go = {}, back = {}) }
         inEveryMode {
             assertTrue(has("Your digital world may be incomplete."))
             assertFalse(has("Everything else is quiet."))
@@ -211,7 +212,7 @@ class DioRestyleScreensTest {
 
     @Test fun awayOnlyClaimsTheWholeWindowWhenItWasObserved() {
         val w = world()
-        show { DioAwayContent(ui(w).copy(visibility = VisibilityState.OBSERVING), VisibilityState.OBSERVING, go = {}, back = {}, enter = {}) }
+        show { DioAwayContent(ui(w).copy(visibility = VisibilityState.OBSERVING), VisibilityState.OBSERVING, go = {}, back = {}) }
         compose.waitForIdle()
         assertTrue(has("Everything else is quiet."))
         assertTrue(has("Riyo could see your notifications for this whole window."))
@@ -219,7 +220,7 @@ class DioRestyleScreensTest {
 
     @Test fun awayNotObservingNowShowsTheNoticeAndDoesNotClaimQuiet() {
         val w = world()
-        show { DioAwayContent(ui(w).copy(visibility = VisibilityState.PAUSED), VisibilityState.PAUSED, go = {}, back = {}, enter = {}) }
+        show { DioAwayContent(ui(w).copy(visibility = VisibilityState.PAUSED), VisibilityState.PAUSED, go = {}, back = {}) }
         compose.waitForIdle()
         assertFalse(has("Everything else is quiet."))
         assertFalse(has("whole window"))
@@ -323,6 +324,105 @@ class DioRestyleScreensTest {
         val unfamiliar = appCtx("odd.app", "Tidewell Journal", unknown = 1, kept = 3, situations = listOf(sit("u", DioGrammar.UNKNOWN, type = DioSituationType.OTHER, status = "Not sure yet")))
         show { DioAppsContent(DioAppsState(true, listOf(unfamiliar), emptyList(), SpioPeriod.TODAY, null, false, now, zone), VisibilityState.OBSERVING, {}, go = {}, back = {}) }
         inEveryMode { assertTrue(has("Unfamiliar source")) }
+    }
+
+    private fun count(text: String): Int = compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    // ------------------------------------------------------------------ fix wave 1
+
+    @Test fun anAppRiyoSawButCouldNotInterpretIsNeverCalledNothing() {
+        val t = appCtx("tidewell", "Tidewell", kept = 4)
+        val sawLine = "Riyo saw 4 notifications from this source and couldn't tell what they are about."
+        show { DioAppsContent(DioAppsState(true, listOf(t), emptyList(), SpioPeriod.TODAY, null, false, now, zone), VisibilityState.OBSERVING, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has(sawLine)); assertTrue(has("Unfamiliar source"))
+        assertFalse(has("Nothing in progress."))
+    }
+
+    @Test fun appDetailSaysWhatRiyoSawAndShowsNoVolumeShare() {
+        val t = appCtx("tidewell", "Tidewell", kept = 4)
+        val busy = com.riyo.app.domain.engine.dio.busy.DioBusyApp("tidewell", "Tidewell", "OTHER", 4, 0, 0, listOf("News"), "Mostly evenings", 0.07f, null)
+        show { DioAppDetailContent(DioAppDetailState(true, t, busy, busy, emptyMap(), { it }, null, false, now, zone), VisibilityState.OBSERVING, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("Riyo saw 4 notifications from this source and couldn't tell what they are about."))
+        assertFalse(has("Nothing from Tidewell"))
+        assertFalse("no percentage / volume share", has("%"))
+        assertFalse(has("of what Riyo kept"))
+    }
+
+    @Test fun searchChipCountsFollowTheQueryAndTheEmptyLineNamesTheChip() {
+        val w = world()
+        val r = rec(w)
+        show { DioSearchContent(r, "amazon", DioSearchChip.CONVERSATIONS, null, false, {}, {}, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("No conversations match \"amazon\"; 2 other results are under All."))
+        assertFalse(has("Nothing in your digital world matches"))
+        assertEquals("the scope footnote is printed once", 1, count("never reads message text"))
+    }
+
+    @Test fun searchChipCountsAreTheQueryCounts() {
+        val w = world()
+        val lbl: (String) -> String = { it }
+        assertEquals(2, com.riyo.app.ui.dio.freeze.screens.record.DioRecordSearch.chipCount(w, "amazon", null, DioSearchChip.ALL, lbl))
+        assertEquals(0, com.riyo.app.ui.dio.freeze.screens.record.DioRecordSearch.chipCount(w, "amazon", null, DioSearchChip.CONVERSATIONS, lbl))
+        assertEquals(2, com.riyo.app.ui.dio.freeze.screens.record.DioRecordSearch.chipCount(w, "amazon", null, DioSearchChip.ORDERS, lbl))
+        assertEquals(3, com.riyo.app.ui.dio.freeze.screens.record.DioRecordSearch.chipCount(w, "", null, DioSearchChip.ALL, lbl))
+    }
+
+    @Test fun theAreaScreenShowsThePrototypeMarkerOnce() {
+        val w = world()
+        show { DioAreaWorldContent(ui(w), "FINANCE", go = {}, back = {}) }
+        inEveryMode { assertEquals(1, count("Prototype")) }
+    }
+
+    @Test fun awayHasNoLeftoverEnterButton() {
+        show { DioAwayContent(ui(world()), VisibilityState.OBSERVING, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertFalse(has("Enter digital world"))
+    }
+
+    @Test fun theDayRibbonOnAreasAppsChangesAndArchiveNamesTheGap() {
+        val w = world(gaps = listOf(gap))
+        val said = "Today: Riyo could not see"
+        show { DioAreasListContent(ui(w), observing = true, go = {}, back = {}) }
+        compose.waitForIdle(); assertTrue(has(said))
+        compose.runOnUiThread { }
+    }
+
+    @Test fun theDayRibbonOnChangesNamesTheGapAndNeverClaimsAllSeen() {
+        val w = world(gaps = listOf(gap))
+        show { DioChangesContent(rec(w), null, DioChangeFilter.ALL, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("Today: Riyo could not see")); assertFalse(has("Riyo saw all of it so far"))
+    }
+
+    @Test fun theDayRibbonOnArchiveAndAppsComposes() {
+        val w = world(gaps = listOf(gap))
+        show { DioArchiveContent(rec(w), DioArchiveFilter.ALL, {}, go = {}, back = {}) }
+        inEveryMode { assertTrue(has("Today: Riyo could not see")) }
+    }
+
+    @Test fun theDayRibbonOnAppsComposes() {
+        val st = DioAppsState(true, emptyList(), emptyList(), SpioPeriod.TODAY, gap, false, now, zone, listOf(gap))
+        show { DioAppsContent(st, VisibilityState.OBSERVING, {}, go = {}, back = {}) }
+        inEveryMode { assertTrue(has("Today: Riyo could not see")) }
+    }
+
+    @Test fun theDayRibbonRulesHatchExactlyWhenThereIsAGap() {
+        val r = DioDayRibbonRules
+        assertTrue(r.layout(emptyList(), now, zone).gaps.isEmpty())
+        assertFalse(r.layout(emptyList(), now, zone).unknown)
+        assertEquals(1, r.layout(listOf(gap), now, zone).gaps.size)
+        assertTrue("an unreadable gap list is drawn hatched, never calm", r.layout(null, now, zone).unknown)
+        assertEquals("Today: Riyo saw all of it so far.", r.describe(emptyList(), true, now, zone))
+        assertFalse(r.describe(emptyList(), false, now, zone).contains("saw all"))
+        assertTrue(r.describe(listOf(gap), true, now, zone).startsWith("Today: Riyo could not see "))
+        assertFalse(r.describe(listOf(gap), true, now, zone).contains("saw all"))
+        assertEquals("Today: Riyo can't say what it saw.", r.describe(null, true, now, zone))
+        // a gap from before today, or after now, is not today's
+        assertTrue(r.layout(listOf((now - 3 * day)..(now - 2 * day)), now, zone).gaps.isEmpty())
+        // an open gap ends at now
+        assertEquals(r.layout(null, now, zone).nowFraction, r.layout(listOf((now - hour)..Long.MAX_VALUE), now, zone).gaps.single().endInclusive, 0.0001f)
     }
 
     private fun appCtx(pkg: String, label: String, needs: Int = 0, happening: Int = 0, settled: Int = 0, unknown: Int = 0, kept: Int = 0,

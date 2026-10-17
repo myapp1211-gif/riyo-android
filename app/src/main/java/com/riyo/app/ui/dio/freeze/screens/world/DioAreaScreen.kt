@@ -247,7 +247,6 @@ private fun AreaHero(areaId: String, v: DioAreaView, zone: ZoneId, back: () -> U
             title = label, subtitle = DioAreaText.summary(v), onBack = back,
             leading = { Icon(dioAreaGlyph(areaId).vector, contentDescription = null, tint = hue, modifier = Modifier.size(28.dp)) },
             trailing = {
-                if (v.needsMe.isNotEmpty()) { PrototypeMarker(); Spacer(Modifier.width(DioFreezeSpace.tight)) }
                 DioIconButton(RiyoGlyphs.Search, "Search your digital world", { go(DioWorldRoutes.SEARCH) })
             },
         )

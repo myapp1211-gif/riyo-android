@@ -220,3 +220,83 @@ fun DioSmallCaps(text: String, modifier: Modifier = Modifier, color: Color = Dio
     Text(text.uppercase(), style = DioFreezeType.sectionLabel, color = color,
         modifier = modifier.padding(top = DioFreezeSpace.section, bottom = DioFreezeSpace.tight).semantics { heading() })
 }
+
+/**
+ * The day ribbon: today as one slim 24-hour bar. Solid where Riyo observed, hatched where it could not, a small tick at
+ * now, the hours after now left as a plain track (no claim about them). Built only from the coverage gaps the screen
+ * already holds: no new data, no animation. [gaps] == null means the screen could not read them: the bar is drawn all
+ * hatched and says so (never calm). Spoken and captioned by [DioDayRibbonRules.describe].
+ */
+object DioDayRibbonRules {
+    private const val DAY = 86_400_000L
+
+    data class Layout(val dayStart: Long, val nowFraction: Float, val gaps: List<ClosedFloatingPointRange<Float>>, val unknown: Boolean)
+
+    fun dayStart(now: Long, zone: java.time.ZoneId): Long =
+        java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /** The gaps clipped to [start of today, now] as fractions of the 24-hour day (an open gap ends at now). */
+    fun layout(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId): Layout {
+        val start = dayStart(now, zone)
+        val end = java.time.Instant.ofEpochMilli(start).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val len = (end - start).coerceAtLeast(1L).toFloat()
+        val frac = gaps.orEmpty().mapNotNull { g ->
+            val a = maxOf(g.first, start); val b = minOf(g.last, now)
+            if (b > a) ((a - start) / len)..((b - start) / len) else null
+        }.sortedBy { it.start }
+        return Layout(start, ((now - start) / len).coerceIn(0f, 1f), frac, unknown = gaps == null)
+    }
+
+    /** The clipped gaps as real clock ranges (for words). */
+    fun todaysGaps(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId): List<LongRange> {
+        val start = dayStart(now, zone)
+        return gaps.orEmpty().mapNotNull { g -> val a = maxOf(g.first, start); val b = minOf(g.last, now); if (b > a) a..b else null }.sortedBy { it.first }
+    }
+
+    /** "Today: Riyo could not see 5:13 to 6:55 am." / "Today: Riyo saw all of it so far." / unreadable and not-observing variants. */
+    fun describe(gaps: List<LongRange>?, observing: Boolean, now: Long, zone: java.time.ZoneId): String {
+        if (gaps == null) return "Today: Riyo can't say what it saw."
+        val today = todaysGaps(gaps, now, zone)
+        if (today.isEmpty()) return if (observing) "Today: Riyo saw all of it so far." else "Today: no gap recorded, but Riyo can't confirm it is observing now."
+        val shown = today.take(2).joinToString(" and ") { "${DioTime.point(it.first, now, zone)} to ${DioTime.point(it.last, now, zone)}" }
+        val more = today.size - 2
+        return "Today: Riyo could not see $shown" + (if (more > 0) " and $more more time${if (more == 1) "" else "s"}" else "") + "."
+    }
+}
+
+@Composable
+fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modifier: Modifier = Modifier, observing: Boolean = true) {
+    val c = DioFreezeTheme.colors
+    val text = DioDayRibbonRules.describe(gaps, observing, now, zone)
+    val layout = DioDayRibbonRules.layout(gaps, now, zone)
+    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = text }) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp).clearAndSetSemantics { }) {
+            val w = size.width; val h = size.height; val barTop = h * 0.3f; val barH = h * 0.4f
+            val round = androidx.compose.ui.geometry.CornerRadius(barH / 2f)
+            // The whole day as a faint track (the hours after now make no claim).
+            drawRoundRect(c.hairline, Offset(0f, barTop), androidx.compose.ui.geometry.Size(w, barH), round)
+            val seenTo = w * layout.nowFraction
+            if (layout.unknown) {
+                hatch(c.fogHatch, 0f, seenTo, barTop, barH)
+            } else {
+                drawRoundRect(c.stateWay.copy(alpha = 0.55f), Offset(0f, barTop), androidx.compose.ui.geometry.Size(seenTo, barH), round)
+                layout.gaps.forEach { g ->
+                    val x0 = w * g.start; val x1 = w * g.endInclusive
+                    drawRect(c.canvas, Offset(x0, barTop), androidx.compose.ui.geometry.Size(x1 - x0, barH))
+                    drawRect(c.fogFill, Offset(x0, barTop), androidx.compose.ui.geometry.Size(x1 - x0, barH))
+                    hatch(c.fogHatch, x0, x1, barTop, barH)
+                }
+            }
+            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, h), strokeWidth = 2.dp.toPx())
+        }
+        Text(text, style = DioFreezeType.meta, color = c.inkSoft, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.hatch(color: Color, x0: Float, x1: Float, top: Float, height: Float) {
+    clipRect(x0, top, x1, top + height) {
+        var x = x0 - height
+        val step = 4.dp.toPx()
+        while (x < x1) { drawLine(color, Offset(x, top + height), Offset(x + height, top), strokeWidth = 1.dp.toPx()); x += step }
+    }
+}

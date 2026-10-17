@@ -144,8 +144,11 @@ data class DioFilter(val key: String, val label: String, val count: Int? = null)
 @Composable
 fun FilterChips(options: List<DioFilter>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
+    val scroll = rememberScrollState()
+    // A chip row wider than the screen scrolls; a fade at the clipped edge says there is more (no hidden text without a cue).
+    Box(modifier.fillMaxWidth()) {
     Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -169,6 +172,11 @@ fun FilterChips(options: List<DioFilter>, selected: String, onSelect: (String) -
                 }
             }
         }
+    }
+    if (scroll.canScrollForward) Box(Modifier.align(Alignment.CenterEnd).width(28.dp).height(DioFreezeSpace.touch).clearAndSetSemantics { }
+        .background(Brush.horizontalGradient(listOf(Color.Transparent, c.canvas))))
+    if (scroll.canScrollBackward) Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(DioFreezeSpace.touch).clearAndSetSemantics { }
+        .background(Brush.horizontalGradient(listOf(c.canvas, Color.Transparent))))
     }
 }
 

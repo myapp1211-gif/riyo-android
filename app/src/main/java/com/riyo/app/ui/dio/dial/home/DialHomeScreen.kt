@@ -264,14 +264,15 @@ internal object HomeItems {
 
 // ------------------------------------------------------------------------------------------------ pieces
 
+/** The same Riyo tokens the dial itself draws with (DayDial), so a row's bar always matches its arc. */
 @Composable
 fun DialTone.color(): Color {
-    val c = DioFreezeTheme.colors
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
     return when (this) {
-        DialTone.AMBER -> c.areaHues[DioAreaHue.MONEY.ordinal]
-        DialTone.CORAL -> c.areaHues[DioAreaHue.SHOPPING.ordinal]
-        DialTone.TEAL -> c.energy
-        DialTone.SAND -> c.areaHues[DioAreaHue.NEWS.ordinal]
+        DialTone.AMBER -> c.sun
+        DialTone.CORAL -> c.coral
+        DialTone.TEAL -> c.teal
+        DialTone.SAND -> c.sand
     }
 }
 
@@ -411,7 +412,7 @@ private fun Entries(ui: DialHomeUi, go: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight),
         verticalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight),
     ) {
-        Entry(RiyoGlyphs.Insight, "Areas") { go(DioWorldRoutes.HOME) }
+        Entry(RiyoGlyphs.Insight, "Areas") { go(com.riyo.app.ui.dio.freeze.screens.world.DioAreasRoutes.AREAS) }
         Entry(RiyoGlyphs.Phone, "Apps") { go(DioWorldRoutes.APPS) }
         Entry(DioIcons.Changes, "Changes since you last looked") { go(DioWorldRoutes.away(lastLooked)) }
         Entry(DioIcons.Archive, "Archive") { go(DioWorldRoutes.ARCHIVE) }

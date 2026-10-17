@@ -12,6 +12,7 @@ import com.riyo.app.ui.dio.threads.dioThreadsRoutes
 import com.riyo.app.ui.dio.busy.dioBusyRoutes
 import com.riyo.app.ui.dio.freeze.dioFreezeRoutes
 import com.riyo.app.ui.dio.freeze.screens.world.dioFreezeWorldRoutes
+import com.riyo.app.ui.dio.freeze.screens.world.dioFreezeAreasListRoute
 import com.riyo.app.ui.dio.freeze.screens.detail.dioFreezeSituationDetailRoutes
 import com.riyo.app.ui.dio.freeze.screens.record.dioFreezeRecordRoutes
 import com.riyo.app.ui.dio.freeze.screens.apps.dioFreezeAppsSettingsRoutes
@@ -36,6 +37,7 @@ fun NavGraphBuilder.dioPrototypeGraph(nav: Nav) {
     // DIO design freeze (OWNER-DIO-DESIGN-FREEZE-1015): components gallery + wave 2 screen hooks, one per stream.
     dioFreezeRoutes(nav)
     dioFreezeWorldRoutes(nav)
+    dioFreezeAreasListRoute(nav)
     dioFreezeSituationDetailRoutes(nav)
     dioFreezeRecordRoutes(nav)
     dioFreezeAppsSettingsRoutes(nav)

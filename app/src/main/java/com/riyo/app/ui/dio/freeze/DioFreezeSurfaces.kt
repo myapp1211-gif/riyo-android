@@ -76,8 +76,9 @@ fun GlassSurface(
 }
 
 /**
- * The organic canvas behind every freeze screen: a navy (night) / cream (dawn) vertical gradient, two very soft glows
- * (cool top-left, warm bottom-right) and a faint fern of leaf strokes at the bottom. Static: drawn once per size.
+ * The canvas behind every freeze screen (DAY DIAL language): Riyo's dark teal ground (a warm cream "dawn" in light) with
+ * a deeper sky at the top edge and two very soft glows. No drawing of any kind below that (the old tree-fern is gone).
+ * Static: drawn once per size.
  */
 @Composable
 fun OrganicBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
@@ -85,24 +86,11 @@ fun OrganicBackground(modifier: Modifier = Modifier, content: @Composable BoxSco
     Box(
         modifier.background(c.canvas).drawBehind {
             val w = size.width; val h = size.height
-            drawRect(Brush.verticalGradient(listOf(c.canvasTop, c.canvas), endY = h * 0.6f))
-            drawCircle(Brush.radialGradient(listOf(c.glowCool, Color.Transparent), center = Offset(w * 0.15f, h * 0.12f), radius = w * 0.9f),
-                radius = w * 0.9f, center = Offset(w * 0.15f, h * 0.12f))
-            drawCircle(Brush.radialGradient(listOf(c.glowWarm, Color.Transparent), center = Offset(w * 0.95f, h * 0.92f), radius = w * 0.8f),
-                radius = w * 0.8f, center = Offset(w * 0.95f, h * 0.92f))
-            // A faint fern at the foot of the page: three curved fronds.
-            val fern = c.barkLit.copy(alpha = if (c.isDark) 0.10f else 0.14f)
-            for (i in 0 until 3) {
-                val bx = w * (0.06f + 0.05f * i); val by = h
-                val tip = Offset(bx + w * (0.10f + 0.04f * i), h * (0.80f - 0.04f * i))
-                val p = Path().apply {
-                    moveTo(bx, by)
-                    quadraticTo(bx - w * 0.02f, (by + tip.y) / 2f, tip.x, tip.y)
-                    quadraticTo(bx + w * 0.06f, (by + tip.y) / 2f, bx + w * 0.02f, by)
-                    close()
-                }
-                drawPath(p, fern)
-            }
+            drawRect(Brush.verticalGradient(listOf(c.canvasTop, c.canvas), endY = h * 0.22f))
+            drawCircle(Brush.radialGradient(listOf(c.glowCool, Color.Transparent), center = Offset(w * 0.15f, h * 0.06f), radius = w * 0.9f),
+                radius = w * 0.9f, center = Offset(w * 0.15f, h * 0.06f))
+            drawCircle(Brush.radialGradient(listOf(c.glowWarm, Color.Transparent), center = Offset(w * 0.95f, h * 0.95f), radius = w * 0.8f),
+                radius = w * 0.8f, center = Offset(w * 0.95f, h * 0.95f))
         },
         content = content,
     )
@@ -123,8 +111,8 @@ fun DioFreezeSectionHeader(title: String, modifier: Modifier = Modifier, count: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (accent != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(accent)); Spacer(Modifier.width(DioFreezeSpace.tight)) }
-        Text(title.uppercase(), style = DioFreezeType.overline, color = c.inkSoft)
-        if (count != null) { Spacer(Modifier.width(6.dp)); Text("$count", style = DioFreezeType.overline, color = c.inkFaint) }
+        Text(title.uppercase(), style = DioFreezeType.sectionLabel, color = c.inkSoft)
+        if (count != null) { Spacer(Modifier.width(6.dp)); Text("$count", style = DioFreezeType.sectionLabel, color = c.inkFaint) }
         if (prototype) { Spacer(Modifier.width(DioFreezeSpace.tight)); PrototypeMarker() }
     }
 }
@@ -184,25 +172,17 @@ fun FilterChips(options: List<DioFilter>, selected: String, onSelect: (String) -
     }
 }
 
-/** One app as provenance (mockup "Apps"): icon, name, and how many situations Riyo built from it. */
+/** One app as provenance: icon, name, and how many situations Riyo built from it. A calm row. */
 @Composable
 fun AppProvenanceRow(item: DioAppProvenance.Item, label: String, onOpen: (() -> Unit)?, modifier: Modifier = Modifier, line: String? = null) {
     val c = DioFreezeTheme.colors
     val line = line ?: DioAppProvenance.line(item)
-    Row(
-        modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch + 8.dp).clip(DioFreezeShape.row)
-            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onOpen) else Modifier)
-            .semantics(mergeDescendants = true) { contentDescription = "$label. $line" }
-            .padding(horizontal = DioFreezeSpace.hair, vertical = DioFreezeSpace.tight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(item.pkg, label, size = 32.dp)
-        Spacer(Modifier.width(DioFreezeSpace.gap))
-        Text(label, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(DioFreezeSpace.tight))
-        Text(line, style = DioFreezeType.meta, color = if (item.needsMe > 0) c.needsInk else c.inkSoft, maxLines = 1)
-        if (onOpen != null) { Spacer(Modifier.width(DioFreezeSpace.tight)); Chevron() }
-    }
+    DioCalmRow(
+        title = label, line = line, lineColor = if (item.needsMe > 0) c.needsInk else c.inkSoft,
+        barColor = if (item.needsMe > 0) c.stateNeeds else null,
+        spoken = "$label. $line", modifier = modifier, onClick = onOpen, clickLabel = "Open $label", lineMaxLines = 1,
+        leading = { AppIcon(item.pkg, label, size = 32.dp) },
+    )
 }
 
 /** A small chevron (decorative). */

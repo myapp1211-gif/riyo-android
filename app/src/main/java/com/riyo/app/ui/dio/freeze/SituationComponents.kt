@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -102,23 +103,23 @@ fun SituationCard(
 ) {
     val c = DioFreezeTheme.colors
     val tone = c.tone(DioGrammarStyle.tone(situation.grammar))
+    val bar = when (DioGrammarStyle.tone(situation.grammar)) {
+        DioTone.NEEDS -> c.stateNeeds; DioTone.LIVE -> c.stateWay; DioTone.SETTLED -> c.stateSettled; DioTone.NEUTRAL -> c.unknown
+    }
+    // A calm row (DAY DIAL language): hairline above, a colour bar for the state, no thumbnail art.
     Column(
         modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.row).clip(DioFreezeShape.row)
-            .background(c.glass).border(1.dp, c.hairline, DioFreezeShape.row)
+            .drawBehind { drawLine(c.hairline, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
             .clickable(role = Role.Button, onClickLabel = "Open ${situation.title}") { onOpen(situation) }
             .semantics(mergeDescendants = true) { contentDescription = dioSituationDescription(situation, appLabel, now, zone) }
-            .padding(DioFreezeSpace.tight),
+            .padding(vertical = DioFreezeSpace.tight),
     ) {
-    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.row - DioFreezeSpace.tight * 2), verticalAlignment = Alignment.CenterVertically) {
-        SituationScene(situation.type, Modifier.size(52.dp).clip(DioFreezeShape.thumb), compact = true)
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(32.dp).clip(DioFreezeShape.pill).background(bar))
         Spacer(Modifier.width(DioFreezeSpace.gap))
         Column(Modifier.weight(1f)) {
-            Text(situation.title, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(tone.accent))
-                Spacer(Modifier.width(6.dp))
-                Text(situation.statusLine, style = DioFreezeType.body, color = tone.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(situation.title, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(situation.statusLine, style = DioFreezeType.body, color = tone.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (situation.sources.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 SourceBadge(dioSourceLabel(situation, 0, appLabel), packageName = situation.packageOf(0), more = situation.sources.size - 1)
@@ -276,23 +277,11 @@ fun SettledSection(situations: List<DioSituation>, appLabel: (String) -> String,
 fun ArchiveItem(situation: DioSituation, appLabel: (String) -> String, zone: ZoneId, onOpen: (DioSituation) -> Unit, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
     val line = "${situation.statusLine} · ${DioTime.date(situation.updatedAt, zone)}"
-    Row(
-        modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch + 8.dp).clip(DioFreezeShape.row)
-            .clickable(role = Role.Button, onClickLabel = "Open ${situation.title}") { onOpen(situation) }
-            .semantics(mergeDescendants = true) {
-                contentDescription = "${situation.title}. $line." + (if (situation.sources.isNotEmpty()) " From ${dioSourceLabel(situation, 0, appLabel)}." else "")
-            }
-            .padding(horizontal = DioFreezeSpace.hair, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SituationScene(situation.type, Modifier.size(36.dp).clip(DioFreezeShape.pill), compact = true)
-        Spacer(Modifier.width(DioFreezeSpace.gap))
-        Text(situation.title, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(DioFreezeSpace.tight))
-        Text(line, style = DioFreezeType.meta, color = c.inkSoft, maxLines = 1, modifier = Modifier.widthIn(max = 160.dp), overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.width(DioFreezeSpace.tight))
-        Chevron()
-    }
+    DioCalmRow(
+        title = situation.title, line = line, barColor = c.stateSettled,
+        spoken = "${situation.title}. $line." + (if (situation.sources.isNotEmpty()) " From ${dioSourceLabel(situation, 0, appLabel)}." else ""),
+        modifier = modifier, onClick = { onOpen(situation) }, clickLabel = "Open ${situation.title}", lineMaxLines = 1,
+    )
 }
 
 /** A quiet glass button ("View all", "Review coverage"), ≥48dp. */

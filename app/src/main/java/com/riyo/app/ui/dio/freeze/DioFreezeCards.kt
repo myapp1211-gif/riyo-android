@@ -67,29 +67,20 @@ fun ChangeSign(type: DioChangeType, modifier: Modifier = Modifier, diameter: and
     }
 }
 
-/** One change since the user last looked: sign, title, what changed, the change label and time. */
+/** One change since the user last looked: a calm row with the state bar, title, what changed, the label and time. */
 @Composable
 fun ChangeCard(change: DioChange, now: Long, zone: ZoneId, onOpen: ((DioChange) -> Unit)?, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
     val label = DioChangeStyle.label(change.type)
     val tone = c.tone(DioChangeStyle.tone(change.type))
-    Row(
-        modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch + 8.dp).clip(DioFreezeShape.row)
-            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${change.title}") { onOpen(change) } else Modifier)
-            .semantics(mergeDescendants = true) { contentDescription = "$label: ${change.title}. ${change.line}. ${DioTime.point(change.at, now, zone)}." }
-            .padding(horizontal = DioFreezeSpace.hair, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChangeSign(change.type)
-        Spacer(Modifier.width(DioFreezeSpace.gap))
-        Column(Modifier.weight(1f)) {
-            Text(change.title, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(change.line, style = DioFreezeType.body, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(label, style = DioFreezeType.meta, color = tone.ink, maxLines = 1)
-        }
-        Spacer(Modifier.width(DioFreezeSpace.tight))
-        Text(DioTime.ago(change.at, now, zone), style = DioFreezeType.meta, color = c.inkFaint, maxLines = 1)
-    }
+    DioCalmRow(
+        title = change.title, line = change.line,
+        barColor = when (DioChangeStyle.tone(change.type)) { DioTone.NEEDS -> c.stateNeeds; DioTone.LIVE -> c.stateWay; else -> c.stateSettled },
+        spoken = "$label: ${change.title}. ${change.line}. ${DioTime.point(change.at, now, zone)}.",
+        modifier = modifier, onClick = onOpen?.let { f -> { f(change) } }, clickLabel = "Open ${change.title}", lineMaxLines = 1,
+        trailing = { Text(DioTime.ago(change.at, now, zone), style = DioFreezeType.meta, color = c.inkFaint, maxLines = 1) },
+        extra = { Text(label, style = DioFreezeType.meta, color = tone.ink, maxLines = 1) },
+    )
 }
 
 /**
@@ -191,31 +182,44 @@ fun UnknownCard(
 
 const val UNKNOWN_TITLE = "Riyo isn't sure what this means yet"
 
-/** An observation interruption in the period: a sign, the exact window, and a way to review coverage. */
+/** An observation interruption in the period: a fog mark (hatched), the exact window, and a way to review coverage. */
 @Composable
 fun CoverageBanner(gap: LongRange, now: Long, zone: ZoneId, onReview: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
     val text = DioCoverageText.banner(gap, now, zone)
-    Column(
-        modifier.fillMaxWidth().clip(DioFreezeShape.card).background(c.coverageContainer.compositeOver(c.canvas))
-            .border(1.dp, c.coverage.copy(alpha = 0.45f), DioFreezeShape.card)
-            .padding(DioFreezeSpace.inset),
+    DioFogMark(
+        title = DioCoverageText.TITLE,
+        body = text.removePrefix(DioCoverageText.TITLE).trim(),
+        modifier = modifier,
+        action = if (onReview != null) ({ CardAction(DioCoverageText.ACTION, onReview, c.coverageInk, Modifier.padding(start = 22.dp)) }) else null,
+    )
+}
+
+/** The search field alone (DAY DIAL language: a quiet outlined pill). Nothing typed is stored by this component. */
+@Composable
+fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = DioFreezeTheme.colors
+    Row(
+        modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(DioFreezeShape.pill).background(c.glass)
+            .border(1.dp, c.hairlineStrong, DioFreezeShape.pill).padding(horizontal = DioFreezeSpace.inset),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = text }) {
-            Icon(RiyoGlyphs.Offline.vector, contentDescription = null, tint = c.coverageInk, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(DioFreezeSpace.gap))
-            Column(Modifier.weight(1f)) {
-                Text(DioCoverageText.TITLE, style = DioFreezeType.rowTitle, color = c.ink)
-                Text(text.removePrefix(DioCoverageText.TITLE).trim(), style = DioFreezeType.body, color = c.inkSoft)
-            }
+        Icon(RiyoGlyphs.Search.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(DioFreezeSpace.gap))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(DioSearchIntents.PLACEHOLDER, style = DioFreezeType.body, color = c.inkFaint, modifier = Modifier.clearAndSetSemantics { })
+            BasicTextField(
+                value = query, onValueChange = onQueryChange, singleLine = true,
+                textStyle = DioFreezeType.body.copy(color = c.ink), cursorBrush = SolidColor(c.energy),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = DioSearchIntents.PLACEHOLDER },
+            )
         }
-        if (onReview != null) CardAction(DioCoverageText.ACTION, onReview, c.coverageInk, Modifier.padding(start = 22.dp))
     }
 }
 
 /**
- * Search: a glass field ("Search your digital world…") and deterministic intent rows (DioSearchIntents). Nothing is
- * stored; no recent searches.
+ * Search: the field and deterministic intent rows (DioSearchIntents). Nothing is stored; no recent searches.
  */
 @Composable
 fun SearchSurface(
@@ -225,26 +229,9 @@ fun SearchSurface(
     onIntent: (DioIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val c = DioFreezeTheme.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight)) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(DioFreezeShape.pill).background(c.glassStrong)
-                .border(1.dp, c.hairlineStrong, DioFreezeShape.pill).padding(horizontal = DioFreezeSpace.inset),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(RiyoGlyphs.Search.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(DioFreezeSpace.gap))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text(DioSearchIntents.PLACEHOLDER, style = DioFreezeType.body, color = c.inkFaint, modifier = Modifier.clearAndSetSemantics { })
-                BasicTextField(
-                    value = query, onValueChange = onQueryChange, singleLine = true,
-                    textStyle = DioFreezeType.body.copy(color = c.ink), cursorBrush = SolidColor(c.energy),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = DioSearchIntents.PLACEHOLDER },
-                )
-            }
-        }
-        intents.forEach { i -> IntentRow(i) { onIntent(i) } }
+        SearchField(query, onQueryChange)
+        Column { intents.forEach { i -> IntentRow(i) { onIntent(i) } } }
     }
 }
 
@@ -255,20 +242,9 @@ private fun IntentRow(intent: DioIntent, onClick: () -> Unit) {
         DioIntentKind.GRAMMAR -> "Section"; DioIntentKind.TYPE -> "Kind"; DioIntentKind.AREA -> "Area"
         DioIntentKind.APP -> "App"; DioIntentKind.SITUATION -> "Situation"
     }
-    Row(
-        Modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch).clip(DioFreezeShape.row)
-            .clickable(role = Role.Button, onClickLabel = "Show ${intent.label}", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "$kind: ${intent.label}, ${intent.count}" }
-            .padding(horizontal = DioFreezeSpace.tight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(RiyoGlyphs.Search.vector, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(DioFreezeSpace.gap))
-        Text(intent.label, style = DioFreezeType.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(kind, style = DioFreezeType.meta, color = c.inkFaint)
-        Spacer(Modifier.width(DioFreezeSpace.tight))
-        Text("${intent.count}", style = DioFreezeType.meta, color = c.inkSoft)
-        Spacer(Modifier.width(DioFreezeSpace.tight))
-        Chevron()
-    }
+    DioCalmRow(
+        title = intent.label, line = null, barColor = null, spoken = "$kind: ${intent.label}, ${intent.count}",
+        onClick = onClick, clickLabel = "Show ${intent.label}",
+        trailing = { Text("$kind · ${intent.count}", style = DioFreezeType.meta, color = c.inkSoft, maxLines = 1) },
+    )
 }

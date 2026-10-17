@@ -245,9 +245,12 @@ object DioDayRibbonRules {
         val frac = gaps.orEmpty().mapNotNull { g ->
             val a = maxOf(g.first, start); val b = minOf(g.last, now)
             if (b > a) {
-                val e = (b - start) / len
-                // A short gap keeps a visible minimum width, anchored at its end so it never extends past now.
-                minOf((a - start) / len, (e - MIN_FRACTION).coerceAtLeast(0f))..e
+                // The dial's own rule (DialGeometry.fogSpanOnBar): wide windows unchanged, narrow ones widened to a minimum,
+                // a window that has already ended anchored at its end, never past now.
+                val nowH = ((now - start) / len) * 24f
+                val (lo, hi) = com.riyo.app.ui.dio.dial.DialGeometry.fogSpanOnBar(
+                    ((a - start) / len) * 24f, ((b - start) / len) * 24f, nowH, MIN_FRACTION)
+                lo.coerceAtLeast(0f)..hi
             } else null
         }.sortedBy { it.start }
         return Layout(start, ((now - start) / len).coerceIn(0f, 1f), frac, unknown = gaps == null)
@@ -282,6 +285,8 @@ fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modi
             // The whole day as a faint track (the hours after now make no claim).
             drawRoundRect(c.hairline, Offset(0f, barTop), androidx.compose.ui.geometry.Size(w, barH), round)
             val seenTo = w * layout.nowFraction
+            // The now tick is drawn FIRST (under), then the fog, so the tick never hides a gap.
+            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, h), strokeWidth = 2.dp.toPx())
             if (layout.unknown) {
                 hatch(c.fogHatch, 0f, seenTo, barTop, barH)
             } else {
@@ -293,8 +298,6 @@ fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modi
                     hatch(c.fogHatch, x0, x1, barTop, barH)
                 }
             }
-            // The now tick stops at the bar's top edge, so it can never hide a gap that ends just before now.
-            drawLine(c.ink, Offset(seenTo, 0f), Offset(seenTo, barTop), strokeWidth = 2.dp.toPx())
         }
         Text(text, style = DioFreezeType.meta, color = c.inkSoft, modifier = Modifier.padding(top = 2.dp))
     }

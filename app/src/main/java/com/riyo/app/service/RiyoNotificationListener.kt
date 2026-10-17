@@ -108,11 +108,15 @@ class RiyoNotificationListener : NotificationListenerService() {
 
     /**
      * D-8 (OWNER-D8-1017): records, once, when Riyo first began watching notifications: the first moment the listener is
-     * connected AND capture is allowed (a connect while capture is locked, before setup finishes, observes nothing, so it does
-     * not count; setup completion calls this through [reconcileNow]). Write-once in SettingsRepository; no polling.
+     * connected AND capture is running (not paused: [com.riyo.app.domain.engine.CaptureClassifier.isPaused], the expression
+     * Visibility.state uses). A connect while paused by the user or locked before setup finishes observes nothing, so it does
+     * not count; setup completion calls this through [reconcileNow]. Write-once in SettingsRepository; no polling.
      */
     private suspend fun markObservingSince(at: Long) {
-        runCatching { if (!container.settings.current().captureLocked) container.settings.recordObservingSince(at) }
+        runCatching {
+            val st = container.settings.current()
+            if (!com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)) container.settings.recordObservingSince(at)
+        }
     }
 
     /**

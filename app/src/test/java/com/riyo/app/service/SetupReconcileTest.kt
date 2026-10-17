@@ -190,4 +190,25 @@ class SetupReconcileTest {
         assertEquals("a later connect never overwrites it", first, runBlocking { c.settings.current().observingSince })
         runBlocking { c.settings.eraseAll() }                         // leave the shared settings as setUp expects
     }
+
+    // D8-1: the gate is the effective pause (!processingEnabled || captureLocked), the same expression Visibility.state uses.
+    @Test fun d8_1_observingSince_isNotRecordedWhileThePauseIsOn_andIsRecordedOnceWhenCaptureRuns() {
+        runBlocking { c.settings.eraseAll(); c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(false) }
+        listener.onListenerConnected()
+        idleUntil { !RiyoNotificationListener.reconciling.value }
+        assertEquals("paused by the user: nothing is captured, nothing recorded", 0L, runBlocking { c.settings.current().observingSince })
+        runBlocking { c.settings.setCaptureLocked(true); c.settings.setProcessingEnabled(true) }
+        listener.onListenerConnected()
+        idleUntil { !RiyoNotificationListener.reconciling.value }
+        assertEquals("capture locked still blocks", 0L, runBlocking { c.settings.current().observingSince })
+        runBlocking { c.settings.setCaptureLocked(false) }
+        listener.onListenerConnected()
+        idleUntil { !RiyoNotificationListener.reconciling.value }
+        val first = runBlocking { c.settings.current().observingSince }
+        assertTrue("capture running: recorded", first > 0L)
+        listener.onListenerConnected()
+        idleUntil { !RiyoNotificationListener.reconciling.value }
+        assertEquals("exactly once", first, runBlocking { c.settings.current().observingSince })
+        runBlocking { c.settings.eraseAll() }
+    }
 }

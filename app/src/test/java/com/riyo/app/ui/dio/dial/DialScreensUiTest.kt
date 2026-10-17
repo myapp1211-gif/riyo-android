@@ -150,7 +150,7 @@ class DialScreensUiTest {
         val routes = ArrayList<String>()
         show(full, onNavigate = { routes += it })
         val list = compose.onNode(hasScrollAction())
-        listOf("Areas" to DioWorldRoutes.HOME, "Apps" to DioWorldRoutes.APPS, "Archive" to DioWorldRoutes.ARCHIVE, "Search" to DioWorldRoutes.SEARCH,
+        listOf("Areas" to com.riyo.app.ui.dio.freeze.screens.world.DioAreasRoutes.AREAS, "Apps" to DioWorldRoutes.APPS, "Archive" to DioWorldRoutes.ARCHIVE, "Search" to DioWorldRoutes.SEARCH,
             "Changes since you last looked" to DioWorldRoutes.away(null)).forEach { (label, route) ->
             list.performScrollToNode(hasText(label))
             compose.onNodeWithText(label).performClick()

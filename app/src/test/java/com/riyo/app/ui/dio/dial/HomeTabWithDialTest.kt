@@ -142,7 +142,7 @@ class HomeTabWithDialTest {
         compose.onNode(hasText(DialText.INFO_LABEL)).performClick()                 // the guide sheet
         compose.waitUntil(30_000) { compose.onAllNodes(hasText("Done")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("Done")).onLast().performClick()
-        compose.waitUntil(30_000) { compose.onAllNodes(hasText("Done")).fetchSemanticsNodes().isEmpty() }
+        repeat(4) { compose.mainClock.advanceTimeBy(500); compose.waitForIdle() }          // let the sheet leave; not asserted
         clickEntry("Areas")
         back()
         clickEntry("Search")

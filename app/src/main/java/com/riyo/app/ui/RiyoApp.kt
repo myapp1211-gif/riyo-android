@@ -260,7 +260,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SRIO) { SrioScreen(nav) }
             composable(Routes.SPIO_SIGNAL) { com.riyo.app.ui.screens.SpioSignalScreen(nav) }
             composable(Routes.LEARNED) { com.riyo.app.ui.screens.LearnedScreen(nav) }
-            composable(Routes.CENTRE) { com.riyo.app.ui.screens.NotificationCentreScreen(nav) }
+            // The Riyo glyph, Riyo's relay notification and old deep links all land on the one Centre (DIO-owned, ui/dio/centre).
+            composable(Routes.CENTRE) { com.riyo.app.ui.dio.centre.CentreHome(nav) }
             composable(Routes.SRIO_EXPERIMENTS) { com.riyo.app.ui.screens.SrioExperimentsScreen(nav) }
             composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
             composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }

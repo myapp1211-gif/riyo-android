@@ -161,7 +161,7 @@ class RiyoUiTest {
             tab(t); assertTrue("$t has no settings icon", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings")).fetchSemanticsNodes().isEmpty())
         }
         tab("Home"); settings(); assertTrue(allText().contains("How Riyo behaves. Everything you see lives on its own page."))
-        repeat(2) { compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500) }   // Settings → Centre → Home
+        repeat(3) { compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500) }   // Settings → More → Centre → Home
         tab("Home"); assertTrue(allText().joinToString(" | "), allText().contains("NOW"))
         assertFalse(allText().any { it.contains("last 24 hours") })   // Home V3: no Spaces grid on Home
     }
@@ -176,7 +176,7 @@ class RiyoUiTest {
         tab("Home")
         compose.openCentre()
         val centre = allText()
-        listOf("Riyo Centre", "IN RIYO", "TODAY").forEach { assertTrue("$it | ${centre.joinToString(" | ")}", centre.contains(it)) }
+        listOf("Riyo Centre", "Search", "Dashboard", "Suggestions", "More").forEach { assertTrue("$it | ${centre.joinToString(" | ")}", centre.contains(it)) }
         fun visit(row: String, title: String) {
             compose.centreRow(row)
             runCatching { compose.waitUntil(5_000) { allText().contains(title) } }
@@ -189,7 +189,7 @@ class RiyoUiTest {
         visit("Rules", "Learning & preferences")
         visit("Modes", "Attention & modes")
         visit("Settings", "Settings")
-        compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500)
+        repeat(2) { compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500) }   // More → Centre → Home
         assertTrue("back from the Centre is Home", allText().contains("NOW"))
     }
 

@@ -250,7 +250,7 @@ class CentreScreensTest {
         appPage(onClear = { scopes += it })
         compose.onNodeWithText(CentreText.CLEAR).performClick()
         compose.onNodeWithText("Clear 2 unseen notifications from WhatsApp?").assertIsDisplayed()
-        compose.onNodeWithText("This marks them seen in Riyo. They stay in History. Your phone's own notifications aren't touched.").assertIsDisplayed()
+        compose.onNodeWithText("This marks them seen in Riyo and removes Riyo's own notifications for them. They stay in History. Your phone's own notifications aren't touched.").assertIsDisplayed()
         assertTrue("nothing is cleared before the answer", scopes.isEmpty())
         compose.onNodeWithText(CentreText.CANCEL).performClick()
         assertTrue(scopes.isEmpty())

@@ -55,6 +55,21 @@ data class DioAppInContext(
 
 enum class DioAppsFilter { ALL, ACTIVE, QUIET }
 
+/**
+ * The one state a row of the Apps list speaks, from the model's own counts: Needs me first, then Happening, then an
+ * unfamiliar source (situations Riyo isn't sure about and nothing else open), then Settled. [NONE] draws no tag (the
+ * context line already says "Nothing in progress ..."; "Quiet" is only ever the chip label while Riyo is observing).
+ */
+enum class DioAppState { NEEDS, OPEN, UNFAMILIAR, SETTLED, NONE }
+
+fun DioAppInContext.state(): DioAppState = when {
+    needsMe > 0 -> DioAppState.NEEDS
+    happening > 0 -> DioAppState.OPEN
+    unknown > 0 -> DioAppState.UNFAMILIAR
+    settled > 0 -> DioAppState.SETTLED
+    else -> DioAppState.NONE
+}
+
 object DioAppsModel {
 
     /**
@@ -122,13 +137,23 @@ object DioAppsModel {
  */
 object DioAppsWords {
     const val TITLE = "Apps"
-    const val SUBTITLE = "All your apps, in context."
+    const val SUBTITLE = "Apps are sources. They're ordered by what is open, never by how loud they are."
+    const val UNFAMILIAR = "Unfamiliar source"
+    const val HIDDEN_NOTE = "Apps set to Don't collect aren't listed here. Riyo says nothing about them."
+
+    fun stateTag(s: DioAppState): String? = when (s) {
+        DioAppState.NEEDS -> DioGrammarStyle.title(DioGrammar.NEEDS_ME)
+        DioAppState.OPEN -> DioGrammarStyle.title(DioGrammar.HAPPENING)
+        DioAppState.UNFAMILIAR -> UNFAMILIAR
+        DioAppState.SETTLED -> DioGrammarStyle.title(DioGrammar.SETTLED)
+        DioAppState.NONE -> null
+    }
     const val DETAIL_SUBTITLE = "Where Riyo saw it, in context."
     const val SETTINGS_TITLE = "Dio settings"
     const val SETTINGS_SUBTITLE = "Each row opens a Riyo setting that already exists."
 
     const val ALL = "All"
-    const val ACTIVE = "Active"
+    const val ACTIVE = "Open now"
     /** Owner's chip label, used only while Riyo is observing; otherwise the chip says what Riyo can vouch for. */
     const val QUIET = "Quiet"
     const val NOTHING_IN_PROGRESS = "Nothing in progress"

@@ -82,7 +82,7 @@ class ChannelGuideTest {
         waitForCard()
         compose.onNodeWithText(title).assertExists()
         val t = shown()
-        assertTrue(t.any { it.contains(ChannelGuideText.CHOICE) && it.contains("14 updates in the last day") })
+        assertTrue(t.any { it.contains(ChannelGuideText.CHOICE) && it.contains("14 updates seen recently") })
         compose.onNodeWithText(ChannelGuideText.action(AppIdentityResolver.fallbackName(pkg))).assertExists()
         // The count never reads as a score, and no Dio-family concept names appear.
         val all = t.joinToString(" | ")
@@ -95,7 +95,7 @@ class ChannelGuideTest {
         waitForCard()
         val allowed = setOf(title, ChannelGuideText.action(AppIdentityResolver.fallbackName(pkg)), ChannelGuideText.NEVER_CHANGES, "Not now", "Why", "Less")
         shown().filter { it.contains(AppIdentityResolver.fallbackName(pkg)) || it.contains("update") }.forEach {
-            assertTrue("unexpected text on the guide: $it", it in allowed || it.startsWith("14 updates in the last day"))
+            assertTrue("unexpected text on the guide: $it", it in allowed || it.startsWith("14 updates seen recently"))
         }
     }
 

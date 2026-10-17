@@ -27,7 +27,7 @@ internal object ChannelGuideText {
     fun title(app: String) = "A noisy notification from $app"
     /** The signed line (A14 §2.11), verbatim. */
     const val CHOICE = "Silent: stays in the shade quietly and still reaches Riyo. Off: gone everywhere, Riyo too."
-    fun count(n: Int) = if (n == 1) "1 update in the last day" else "$n updates in the last day"
+    fun count(n: Int) = if (n == 1) "1 update seen recently" else "$n updates seen recently"
     fun action(app: String) = "Open $app's notification settings"
     const val NEVER_CHANGES = "Riyo never changes another app's settings. You choose on that page."
 }

@@ -33,6 +33,9 @@ class DialTextTest {
         assertEquals("12:00 am", DialText.clock(0f))
         assertEquals("12:00 pm", DialText.clock(12f))
         assertEquals("12:00 am", DialText.clock(24f))
+        // A-5: floor to the minute, like the situation timeline (11:55:40 is 11:55, never 11:56).
+        assertEquals("11:55 am", DialText.clock(11f + 55f / 60f))
+        assertEquals("11:55 am", DialText.clock(11f + 55f / 60f + 40f / 3600f))
         assertEquals("5:13 to 6:55 am", DialText.range(5f + 13f / 60f, 6f + 55f / 60f))
         assertEquals("11:40 am to 1:05 pm", DialText.range(11f + 40f / 60f, 13f + 5f / 60f))
     }

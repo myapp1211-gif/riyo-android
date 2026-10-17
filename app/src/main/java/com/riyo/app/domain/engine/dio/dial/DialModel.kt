@@ -21,6 +21,8 @@ import java.time.ZoneId
  *  - Nothing here reads message text: labels are stage labels, status lines are the situation's own hedged lines.
  */
 object DialModel {
+    /** Gaps at most this far apart read (and draw) as one. */
+    private const val MERGE_MS = 60_000L
     private val MAX_HOUR = Math.nextDown(24f)
 
     fun project(world: DioWorld, now: Long, zone: ZoneId): DialSpec {
@@ -38,7 +40,10 @@ object DialModel {
         // Fog: gaps clipped to [dayStart, now], merged (touching or overlapping), kept in epoch millis for the intersections.
         // A1: while Riyo cannot see now, the stretch with no recorded period is fog too (from the open period's start, or the
         // start of the day when nothing was ever observed). The dial never looks quiet when Riyo is blind.
-        val gaps = if (world.blindNow) world.coverageGaps + listOf((world.blindSince ?: 0L)..now) else world.coverageGaps
+        // A-1: before observingSince (when it falls today) Riyo did not watch; that is fog and the subline says so.
+        val since = world.observingSince?.takeIf { it in (dayStart + 1)..now }
+        var gaps = if (world.blindNow) world.coverageGaps + listOf((world.blindSince ?: 0L)..now) else world.coverageGaps
+        if (since != null) gaps = gaps + listOf(dayStart..since)
         val fogMs = gaps
             .mapNotNull { g ->
                 val from = maxOf(g.first, dayStart)
@@ -48,7 +53,7 @@ object DialModel {
             .sortedWith(compareBy({ it.first }, { it.second }))
             .fold(mutableListOf<Pair<Long, Long>>()) { acc, g ->
                 val last = acc.lastOrNull()
-                if (last != null && g.first <= last.second) acc[acc.lastIndex] = last.first to maxOf(last.second, g.second) else acc.add(g)
+                if (last != null && g.first <= last.second + MERGE_MS) acc[acc.lastIndex] = last.first to maxOf(last.second, g.second) else acc.add(g)
                 acc
             }
         val fog = fogMs.map { (a, b) -> DialFog(hourOf(a), maxOf(hourOf(a), hourOf(b))) }
@@ -57,9 +62,10 @@ object DialModel {
         val drawn = ArrayList<Draft>()
         var unknown = 0
         for (s in world.situations) {
+            // A-2: the NEEDS_YOU band is the set behind Home's hero count (world.heroIds); hand-built worlds fall back to grammar.
+            val hero = world.heroIds?.let { s.id in it } ?: (s.grammar == DioGrammar.NEEDS_ME)
             val band = when (s.grammar) {
-                DioGrammar.NEEDS_ME -> DialBand.NEEDS_YOU
-                DioGrammar.HAPPENING -> DialBand.ON_ITS_WAY
+                DioGrammar.NEEDS_ME, DioGrammar.HAPPENING -> if (hero) DialBand.NEEDS_YOU else DialBand.ON_ITS_WAY
                 DioGrammar.SETTLED -> DialBand.SETTLED
                 DioGrammar.UNKNOWN -> { unknown++; continue }
             }
@@ -114,7 +120,10 @@ object DialModel {
             else -> "Nothing needs you right now."
         }
         val parts = ArrayList<String>()
-        if (fogMs.isNotEmpty()) parts += "Riyo couldn't see ${windows(fogMs, zone)}."
+        // The synthetic "before watching" window is worded by the watching-since sentence instead.
+        val wording = fogMs.filterNot { since != null && it.first == dayStart && it.second == since }
+        if (wording.isNotEmpty()) parts += "Riyo couldn't see ${windows(wording, zone)}."
+        if (since != null) parts += "Riyo has been watching since ${clock(Instant.ofEpochMilli(since).atZone(zone))}."
         val way = if (onWay > 0) "${word(onWay).cap()} ${if (onWay == 1) "is" else "are"} on ${if (onWay == 1) "its" else "their"} way" else null
         val unk = if (unknown > 0) "${word(unknown)} ${if (unknown == 1) "thing" else "things"} Riyo couldn't make sense of" else null
         when {
@@ -145,16 +154,21 @@ object DialModel {
     private fun word(n: Int) = WORDS.getOrNull(n) ?: n.toString()
     private fun String.cap() = replaceFirstChar { it.uppercase() }
 
-    /** "5:13 to 6:55 am", "11:40 am to 1:10 pm"; several joined "a, b and c". The meridiem is dropped from the start when it matches. */
+    private fun clock(z: java.time.ZonedDateTime, meridiem: Boolean = true): String {
+        val h = if (z.hour % 12 == 0) 12 else z.hour % 12
+        return "$h:${z.minute.toString().padStart(2, '0')}" + if (meridiem) (if (z.hour < 12) " am" else " pm") else ""
+    }
+
+    /**
+     * "5:13 to 6:55 am", "11:40 am to 1:10 pm", "12:00 am to 11:51 am"; several joined "a, b and c". The meridiem is dropped from
+     * the start only when it matches the end's and the start is not a bare 12 (midnight and noon always carry am/pm).
+     */
     private fun windows(fog: List<Pair<Long, Long>>, zone: ZoneId): String {
         val parts = fog.map { (a, b) ->
             val za = Instant.ofEpochMilli(a).atZone(zone)
             val zb = Instant.ofEpochMilli(b).atZone(zone)
-            val ma = if (za.hour < 12) "am" else "pm"
-            val mb = if (zb.hour < 12) "am" else "pm"
-            fun clock(h: Int, m: Int) = "${if (h % 12 == 0) 12 else h % 12}:${m.toString().padStart(2, '0')}"
-            val start = clock(za.hour, za.minute) + if (ma != mb) " $ma" else ""
-            "$start to ${clock(zb.hour, zb.minute)} $mb"
+            val same = (za.hour < 12) == (zb.hour < 12) && za.hour % 12 != 0
+            "${clock(za, meridiem = !same)} to ${clock(zb)}"
         }
         return if (parts.size <= 1) parts.joinToString() else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
     }

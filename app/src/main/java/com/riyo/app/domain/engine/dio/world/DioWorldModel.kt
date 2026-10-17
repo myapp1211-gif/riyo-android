@@ -170,6 +170,17 @@ data class DioWorld(
     val blindNow: Boolean = false,
     /** ADDITIVE: when the current unobserved stretch began (the open period's start); 0 when blind with no recorded period (never observed). */
     val blindSince: Long? = null,
+    /**
+     * ADDITIVE (A-1): the earliest instant Riyo can honestly say it has been observing from, null = not known (then no claim
+     * about the hours before is possible). Today no stored source exists (see the Stream A report), so callers pass null.
+     */
+    val observingSince: Long? = null,
+    /**
+     * ADDITIVE (A-2): the objects behind Home's HERO count, per situation. Home's hero says "N things need you" with N =
+     * the urgent threads when there are any (Horizon.of(urgent,...)), else HomeFlow.needsYou. True = this situation is one
+     * of them. Null (hand-built worlds) = fall back to grammar == NEEDS_ME.
+     */
+    val heroIds: Set<String>? = null,
 )
 
 /**
@@ -177,7 +188,7 @@ data class DioWorld(
  * state the screen observes (rememberDioCoverage, c.visibility.observePeriods). Not provided = Riyo can't vouch, so
  * coverage is PARTIAL (never COVERED by default).
  */
-data class DioObservation(val state: VisibilityState?, val periods: List<BlindPeriod>?) {
+data class DioObservation(val state: VisibilityState?, val periods: List<BlindPeriod>?, val observingSince: Long? = null) {
     companion object { val NOT_PROVIDED = DioObservation(null, null) }
 }
 
@@ -229,7 +240,8 @@ object DioWorldModel {
         val cov = Cov(observation, now, retentionDays)
 
         // ---- engines (read-only)
-        val bands = homeBands(source, now, zone)
+        val parts = homeParts(source, now, zone)
+        val bands = parts.bands
         val open = DioSituations.of(all, now, zone, inputs, place)
         val conversations = CommunicationThreads.derive(all, now, inputs.known)
         val convState = conversations.associate { it.id to it.state }
@@ -355,9 +367,14 @@ object DioWorldModel {
                 lastChanged = mine.maxOfOrNull { it.updatedAt },
             )
         }
+        // A-2: Home's hero count is the urgent threads when there are any (HomeScreen: Horizon.of(ui.urgent.size, ...)), else HomeFlow.needsYou.
+        val heroIds: Set<String> = ordered.filter { b ->
+            if (parts.urgentIds.isNotEmpty()) b.s.grammar != DioGrammar.SETTLED && b.s.grammar != DioGrammar.UNKNOWN && b.memberIds.any { it in parts.urgentIds }
+            else b.s.grammar == DioGrammar.NEEDS_ME
+        }.map { it.s.id }.toSet()
         val blind = observation.state.let { it == VisibilityState.PAUSED || it == VisibilityState.NO_ACCESS || it == VisibilityState.DISCONNECTED }
         val blindSince = if (blind) observation.periods.orEmpty().filter { it.end == null }.minOfOrNull { it.start } ?: 0L else null
-        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince)
+        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince, observation.observingSince, heroIds)
     }
 
     // ------------------------------------------------------------------------------------------------ Home parity
@@ -367,7 +384,11 @@ object DioWorldModel {
      * (HomeScreen.kt:187-200) build them. Invites and routines are left out: they are never needs-you
      * (HomeScreen.kt:191-196, HomeFlow.kt:160-163), so the needs-you set is unchanged.
      */
-    fun homeBands(s: DioSource, now: Long, zone: ZoneId): List<FlowBand> {
+    fun homeBands(s: DioSource, now: Long, zone: ZoneId): List<FlowBand> = homeParts(s, now, zone).bands
+
+    private class HomeParts(val bands: List<FlowBand>, val urgentIds: Set<Long>)
+
+    private fun homeParts(s: DioSource, now: Long, zone: ZoneId): HomeParts {
         val prefs = s.prefs
         val snap = Dashboard.build(s.all, now, zone, catalog = s.catalog, mode = prefs.mode, reminders = s.reminders,
             billLinks = AttentionInputs.billLinks(prefs), known = AttentionInputs.known(s.rules))
@@ -376,8 +397,9 @@ object DioWorldModel {
             model = AttentionInputs.model(s.all, now, prefs), moment = Moment(prefs.mode.mode),
             lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone,
             snoozed = AttentionInputs.activeSnoozes(s.reminders, now), billLinks = AttentionInputs.billLinks(prefs))
-        return HomeFlow.of(ui.live.filter { Horizon.isNow(it) }, ui.live.filter { !Horizon.isNow(it) }, ui.urgent, ui.waiting, ui.people,
+        val bands = HomeFlow.of(ui.live.filter { Horizon.isNow(it) }, ui.live.filter { !Horizon.isNow(it) }, ui.urgent, ui.waiting, ui.people,
             ui.upcoming, ui.asks, now = now, zone = zone)
+        return HomeParts(bands, ui.urgent.flatMap { it.thread.ids }.toSet())
     }
 
     /** Home's needs-you objects (HomeFlow.needsYou counts exactly these). */

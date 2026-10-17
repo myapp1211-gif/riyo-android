@@ -103,4 +103,39 @@ class NoisyChannelGuideTest {
     }
 
     private fun assertNotEquals(a: Any, b: Any) = assertTrue(a != b)
+
+    // ---- G-1: Android's auto-group summary of an ongoing child is not an update
+
+    private val autogroupSummary = 0x400   // Notification.FLAG_AUTOGROUP_SUMMARY
+    private fun verdict(isOngoing: Boolean, flags: Int) = CaptureClassifier().classify(
+        CaptureInput("com.oyo", isOngoing, flags, null, "t", "x"), "com.riyo.app", paused = false)
+
+    @Test fun anAutogroupSummaryOfAnOngoingChildIsNotCounted() {
+        val flags = CaptureInput.FLAG_ONGOING_EVENT or CaptureInput.FLAG_GROUP_SUMMARY or autogroupSummary
+        assertTrue(NoisyChannelGuide.isOngoingKind(true, flags))          // it passes the kind check, as seen on the phone
+        val v = verdict(true, flags)
+        assertEquals(CaptureClass.GROUP_SUMMARY, v.captureClass)
+        assertFalse(NoisyChannelGuide.isCountable(v.captureClass))
+    }
+
+    @Test fun aPlainOngoingChildPostIsStillCounted() {
+        val v = verdict(true, CaptureInput.FLAG_ONGOING_EVENT)
+        assertTrue(NoisyChannelGuide.isOngoingKind(true, CaptureInput.FLAG_ONGOING_EVENT))
+        assertTrue(NoisyChannelGuide.isCountable(v.captureClass))
+    }
+
+    // ---- G-2: A14 2.2(e) protected sources are never guided
+
+    @Test fun protectedSourcesNeverQualifyAtAnyCount() {
+        val pkgs = RelayPolicy.KEEP_PACKAGES + listOf("com.google.android.gms.persistent", "com.google.android.gms.location")
+        pkgs.forEach { p ->
+            assertTrue("$p must not be guided", NoisyChannelGuide.qualifying(listOf(c(p, "ch", 500)), emptySet()).isEmpty())
+        }
+    }
+
+    @Test fun eachProtectedFamilyIsNamed() {
+        listOf("com.android.cellbroadcastreceiver", "com.google.android.cellbroadcastreceiver", "android", "com.google.android.apps.adm", "com.google.android.gms")
+            .forEach { assertFalse(it, NoisyChannelGuide.isGuidable(it)) }
+        assertTrue(NoisyChannelGuide.isGuidable("com.oyo"))
+    }
 }

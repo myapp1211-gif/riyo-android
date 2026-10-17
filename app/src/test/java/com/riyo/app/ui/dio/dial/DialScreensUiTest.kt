@@ -1,0 +1,213 @@
+package com.riyo.app.ui.dio.dial
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import com.riyo.app.domain.engine.VisibilityState
+import com.riyo.app.domain.engine.dio.dial.DialArc
+import com.riyo.app.domain.engine.dio.dial.DialBand
+import com.riyo.app.domain.engine.dio.dial.DialFog
+import com.riyo.app.domain.engine.dio.dial.DialMoment
+import com.riyo.app.domain.engine.dio.dial.DialSpec
+import com.riyo.app.domain.engine.dio.dial.DialTone
+import com.riyo.app.domain.engine.dio.world.DioCoverage
+import com.riyo.app.domain.engine.dio.world.DioGrammar
+import com.riyo.app.domain.engine.dio.world.DioSituation
+import com.riyo.app.domain.engine.dio.world.DioSituationType
+import com.riyo.app.domain.engine.dio.world.DioStage
+import com.riyo.app.ui.Routes
+import com.riyo.app.ui.dio.dial.detail.DialSituationContent
+import com.riyo.app.ui.dio.dial.home.DialHomeContent
+import com.riyo.app.ui.dio.dial.home.DialHomeUi
+import com.riyo.app.ui.dio.dial.home.DialText
+import com.riyo.app.ui.dio.freeze.DioTone
+import com.riyo.app.ui.dio.freeze.screens.detail.DetailAction
+import com.riyo.app.ui.dio.freeze.screens.detail.DetailFact
+import com.riyo.app.ui.dio.freeze.screens.detail.SituationDetailScreenModel
+import com.riyo.app.ui.dio.freeze.screens.detail.SituationDetailState
+import com.riyo.app.ui.dio.freeze.screens.world.DioWorldRoutes
+import com.riyo.app.ui.dio.freeze.screens.world.DioWorldUi
+import com.riyo.app.ui.theme.RiyoTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class DialScreensUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun arc(id: String, band: DialBand, title: String, status: String, tone: DialTone = DialTone.AMBER) = DialArc(
+        id = id, title = title, band = band, lane = 0, fromHour = 9.03f, continuesFromYesterday = false, toHour = 14.67f, dueHour = null,
+        moments = listOf(DialMoment(9.03f, "Statement ready")), aheadMoments = emptyList(), statusLine = status, tone = tone, partiallyObserved = false,
+    )
+
+    private val hdfc = arc("d:1", DialBand.NEEDS_YOU, "HDFC card payment", "Due today, 11:59 pm")
+    private val amma = arc("c:2", DialBand.NEEDS_YOU, "Amma", "Appears to be trying to reach you", DialTone.CORAL)
+    private val review = arc("e:3", DialBand.NEEDS_YOU, "Design review", "Moved twice, now 4:30 pm", DialTone.TEAL)
+    private val parcel = arc("e:4", DialBand.ON_ITS_WAY, "Parcel from the shop", "Out for delivery", DialTone.SAND)
+    private val old = arc("e:5", DialBand.SETTLED, "Cab to the airport", "Ride ended")
+
+    private fun spec(arcs: List<DialArc>, fog: List<DialFog> = emptyList(), head: String = "", sub: String = "") =
+        DialSpec(0L, 14.67f, null, fog, arcs, head, sub)
+
+    private fun ui(s: DialSpec) = DialHomeUi(DioWorldUi(loaded = true, zone = ZoneId.of("UTC")), s)
+
+    private fun show(
+        s: DialSpec, visibility: VisibilityState = VisibilityState.OBSERVING, selected: String? = null,
+        onSelect: (String?) -> Unit = {}, onNavigate: (String) -> Unit = {},
+    ) = compose.setContent {
+        RiyoTheme(dark = false) { DialHomeContent(ui(s), visibility, selected, onSelect, onNavigate) }
+    }
+
+    private val full get() = spec(listOf(hdfc, amma, review, parcel, old), head = "Three things need you.", sub = "Three more are on their way.")
+
+    @Test fun homeRendersTheSpecAsRows() {
+        show(full)
+        compose.onNodeWithText("Three things need you.").assertIsDisplayed()
+        compose.onNodeWithText("Three more are on their way.").assertIsDisplayed()
+        compose.onNodeWithText("HDFC card payment").assertIsDisplayed()
+        compose.onNodeWithText("Due today, 11:59 pm").assertIsDisplayed()
+        compose.onNodeWithText("Amma").assertIsDisplayed()
+        compose.onNodeWithText(DialText.SCALE_LEGEND).assertIsDisplayed()
+        compose.onNodeWithText(DialText.PROTOTYPE_LABEL).assertIsDisplayed()
+    }
+
+    @Test fun rowTapSelectsAndStateSelectsTheRow() {
+        var selected by mutableStateOf<String?>(null)
+        val picked = ArrayList<String?>()
+        compose.setContent {
+            RiyoTheme(dark = false) { DialHomeContent(ui(full), VisibilityState.OBSERVING, selected, { picked += it; selected = it }, {}) }
+        }
+        compose.onNodeWithText("Amma").performClick()
+        assertEquals(listOf<String?>("c:2"), picked)
+        compose.onNodeWithText(DialText.detailLine(amma), substring = true).assertIsDisplayed()
+        // an arc tapped on the dial arrives as plain state: the other row opens, the first closes
+        compose.runOnIdle { selected = "d:1" }
+        compose.onNodeWithText(DialText.detailLine(hdfc), substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(DialText.rowDescription(hdfc, true)).assertIsSelected()
+        compose.onNodeWithContentDescription(DialText.rowDescription(amma, false)).assertIsNotSelected()
+        // tapping the selected row again clears it
+        compose.onNodeWithContentDescription(DialText.rowDescription(hdfc, true)).performClick()
+        assertEquals(null, picked.last())
+    }
+
+    @Test fun openDetailsGoesToTheSituationRoute() {
+        val routes = ArrayList<String>()
+        show(full, selected = "d:1", onNavigate = { routes += it })
+        compose.onNodeWithContentDescription("Open details of HDFC card payment").performClick()
+        assertEquals(listOf(DialRoutes.situation("d:1")), routes)
+    }
+
+    @Test fun nothingOpenAndFullyObservedMaySaySo() {
+        show(spec(emptyList()))
+        compose.onNodeWithText(DialText.EMPTY_HEADLINE).assertIsDisplayed()
+        compose.onNodeWithText(DialText.EMPTY_SUBLINE).assertIsDisplayed()
+    }
+
+    @Test fun emptyWhileNotObservingIsNeverCalm() {
+        show(spec(emptyList()), visibility = VisibilityState.NO_ACCESS)
+        assertTrue(compose.onAllNodes(hasText(DialText.EMPTY_HEADLINE)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText(DialText.FOG_HEADLINE).assertIsDisplayed()
+    }
+
+    @Test fun fogStateShowsHatchLegendAndAccessActionNeverCalm() {
+        val routes = ArrayList<String>()
+        val fogged = spec(emptyList(), fog = listOf(DialFog(8.48f, 21f)))
+        show(fogged, onNavigate = { routes += it })
+        assertTrue(compose.onAllNodes(hasText(DialText.EMPTY_HEADLINE)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText(DialText.FOG_HEADLINE).assertIsDisplayed()
+        compose.onNodeWithText(DialText.FOG_LEGEND).assertIsDisplayed()
+        compose.onNodeWithText(DialText.FOG_ACTION).performClick()
+        assertEquals(listOf(Routes.ACCESS), routes)
+    }
+
+    @Test fun infoSheetOpensWithTheSixPoints() {
+        show(full)
+        compose.onNodeWithText(DialText.INFO_LABEL).performClick()
+        compose.onNodeWithText(DialText.INFO_TITLE).assertIsDisplayed()
+        compose.onNodeWithText("The dial is a day.").assertIsDisplayed()
+        DialText.READ_POINTS.forEach { (head, _) -> compose.onNodeWithText(head).assertExists() }
+    }
+
+    @Test fun entriesNavigateToTheExistingRoutes() {
+        val routes = ArrayList<String>()
+        show(full, onNavigate = { routes += it })
+        val list = compose.onNode(hasScrollAction())
+        listOf("Areas" to DioWorldRoutes.HOME, "Apps" to DioWorldRoutes.APPS, "Archive" to DioWorldRoutes.ARCHIVE, "Search" to DioWorldRoutes.SEARCH,
+            "Changes since you last looked" to DioWorldRoutes.away(null)).forEach { (label, route) ->
+            list.performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).performClick()
+            assertEquals(route, routes.last())
+        }
+    }
+
+    @Test fun settledOpensOnRequest() {
+        show(full)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Settled today · 1"))
+        assertTrue(compose.onAllNodes(hasText("Cab to the airport")).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Settled today · 1").performClick()
+        compose.onNodeWithText("Cab to the airport").assertExists()
+    }
+
+    // ------------------------------------------------------------------ detail
+
+    private fun model(unknown: Boolean = false): SituationDetailScreenModel {
+        val sit = DioSituation(
+            "d:1", "HDFC card payment", DioSituationType.BILL, "FINANCE", "ACTIVE", DioGrammar.NEEDS_ME, "Due today, 11:59 pm", null,
+            listOf("HDFC Bank"), 2, 0L, 0L, null, null, 1f, DioCoverage.COVERED, emptyList(), emptyList(),
+        )
+        return SituationDetailScreenModel(
+            id = "d:1", type = DioSituationType.BILL, areaId = "FINANCE", grammar = DioGrammar.NEEDS_ME, unknown = unknown, prototypeMarked = true,
+            pill = "Needs me", pillTone = DioTone.NEEDS, title = "HDFC card payment", statusLine = "Due today, 11:59 pm", next = null,
+            stages = listOf(DioStage("Statement ready", true, false, 1L), DioStage("Due", false, true, null)), interpretation = null, callout = null,
+            sources = listOf("HDFC Bank"), sourcePackages = emptyMap(), facts = listOf(DetailFact("Evidence", "2 notifications")),
+            coverage = DioCoverage.COVERED,
+            actions = listOf(DetailAction.OpenSource("Open HDFC Bank", "k", "com.bank"), DetailAction.Handled("Handled", 7L)),
+            unknownOpenSource = null, omitted = emptyList(), evidenceCount = 2, updatedAt = 0L, situation = sit,
+        )
+    }
+
+    @Test fun detailComposesWithDialHeroStoryAndActions() {
+        val actions = ArrayList<DetailAction>()
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                DialSituationContent(
+                    SituationDetailState.Ready(model(), 0L, ZoneId.of("UTC"), false), spec(listOf(hdfc)), opened = null, onBack = {}, onAction = { actions += it },
+                )
+            }
+        }
+        compose.onNodeWithText("HDFC card payment").assertIsDisplayed()
+        compose.onNodeWithText("Due today, 11:59 pm").assertIsDisplayed()
+        compose.onNodeWithText(DialText.PROTOTYPE_LABEL).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Open HDFC Bank"))
+        compose.onNodeWithText("Open HDFC Bank").performClick()
+        compose.onNodeWithText("Handled").performClick()
+        assertEquals(2, actions.size)
+        assertTrue(actions[0] is DetailAction.OpenSource && actions[1] is DetailAction.Handled)
+    }
+
+    @Test fun detailNotFoundAndLoadingCompose() {
+        var state by mutableStateOf<SituationDetailState>(SituationDetailState.NotFound("x"))
+        compose.setContent { RiyoTheme(dark = false) { DialSituationContent(state, DialSpec.EMPTY, null, {}, {}) } }
+        compose.onNodeWithText("Riyo no longer has this").assertIsDisplayed()
+        compose.runOnIdle { state = SituationDetailState.Loading }
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+}

@@ -1,10 +1,12 @@
 package com.riyo.app.ui.dio.centre
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -58,8 +60,9 @@ internal fun rememberChannelGuides(prefs: RiyoSettings?): List<ChannelGuide> {
 internal fun rememberGuideLabels(guides: List<ChannelGuide>): Map<String, String> {
     val ctx = LocalContext.current.applicationContext
     val pkgs = guides.map { it.packageName }.distinct()
-    val labels by produceState(emptyMap<String, String>(), pkgs) {
-        value = withContext(Dispatchers.IO) { pkgs.associateWith { AppIdentityResolver.label(ctx, it) } }
+    var labels by remember(pkgs) { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(pkgs) {
+        labels = withContext(Dispatchers.IO) { pkgs.associateWith { AppIdentityResolver.label(ctx, it) } }
     }
     return labels
 }

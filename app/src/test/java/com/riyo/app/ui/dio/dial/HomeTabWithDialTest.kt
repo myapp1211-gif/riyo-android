@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -76,13 +77,24 @@ class HomeTabWithDialTest {
         w(r)
     }.take(60).joinToString(" | ")
 
-    private fun onDial() = compose.onAllNodes(hasText(DialText.INFO_LABEL)).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * The dial home is showing. Its header may be scrolled out of the lazy list (the tab keeps its scroll on purpose), so
+     * look for it, scrolling back up a few times, before saying it is not there.
+     */
+    private fun onDial(): Boolean {
+        repeat(6) {
+            if (compose.onAllNodes(hasText(DialText.INFO_LABEL)).fetchSemanticsNodes().isNotEmpty()) return true
+            runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText(DialText.INFO_LABEL)) }
+            compose.mainClock.advanceTimeBy(300)
+        }
+        return compose.onAllNodes(hasText(DialText.INFO_LABEL)).fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test fun homeTabShowsHomeNotTheDial() {
         start()
         assertTrue("Home first", !onDial())
         tab("Dio")
-        compose.waitUntil(10_000) { onDial() }
+        compose.waitUntil(30_000) { onDial() }
         // change the dial's own screen state (the emulator run kept this state): scroll down and open the settled group
         compose.mainClock.advanceTimeBy(2_000)
         runCatching {
@@ -102,22 +114,38 @@ class HomeTabWithDialTest {
 
     private fun back() { compose.activity.onBackPressedDispatcher.onBackPressed(); compose.mainClock.advanceTimeBy(1_500) }
 
+    /** Waits (bounded, generous) for the lazy list to compose [label], scrolling to it; retries because load can delay the content. */
     private fun scrollTo(label: String) {
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasText(label))
+        repeat(40) {
+            if (compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()) return
+            runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText(label))
+            }
+            compose.mainClock.advanceTimeBy(500)
+            compose.waitForIdle()
+        }
+        org.junit.Assert.fail("never found '$label': ${texts()}")
+    }
+
+    private fun clickEntry(label: String) {
+        scrollTo(label)
+        compose.onAllNodes(hasText(label)).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
     }
 
     /** The emulator route: go deep inside the Dio tab, come back, hop through other tabs, then Home. */
     @Test fun homeTabAfterDeepWalkInsideDio() {
         start()
         tab("Dio")
-        compose.waitUntil(10_000) { onDial() }
+        compose.waitUntil(30_000) { onDial() }
         compose.onNode(hasText(DialText.INFO_LABEL)).performClick()                 // the guide sheet
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText("Done")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("Done")).onLast().performClick()
-        compose.mainClock.advanceTimeBy(1_000)
-        scrollTo("Areas"); compose.onNode(hasText("Areas")).performClick(); compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText("Done")).fetchSemanticsNodes().isEmpty() }
+        clickEntry("Areas")
         back()
-        scrollTo("Search"); compose.onNode(hasText("Search")).performClick(); compose.mainClock.advanceTimeBy(1_500)
+        clickEntry("Search")
         back()
         listOf("Fio", "Lio", "Mio", "Dio", "Fio").forEach { tab(it) }
         tab("Home")

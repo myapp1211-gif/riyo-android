@@ -39,6 +39,8 @@ sealed interface CentreClearScope {
     data class App(val pkg: String, val category: Category? = null) : CentreClearScope
     /** Every notification of one category. */
     data class CategoryScope(val category: Category) : CentreClearScope
+    /** Exactly these notifications (the filtered view: "Mark these seen"). Only unseen ones are marked. */
+    data class Ids(val ids: List<Long>) : CentreClearScope
     /** Everything in the Centre. */
     data object All : CentreClearScope
 }

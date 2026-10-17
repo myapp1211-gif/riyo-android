@@ -24,6 +24,7 @@ class CentreActions(private val repo: NotificationRepository) {
         is CentreClearScope.One -> data.items.filter { it.id == scope.id && !CentreModel.isSeen(it) }
         is CentreClearScope.App -> data.items.filter { it.packageName == scope.pkg && (scope.category == null || it.category == scope.category) && !CentreModel.isSeen(it) }
         is CentreClearScope.CategoryScope -> data.items.filter { it.category == scope.category && !CentreModel.isSeen(it) }
+        is CentreClearScope.Ids -> scope.ids.toSet().let { ids -> data.items.filter { it.id in ids && !CentreModel.isSeen(it) } }
         CentreClearScope.All -> data.items.filter { !CentreModel.isSeen(it) }
     }
 

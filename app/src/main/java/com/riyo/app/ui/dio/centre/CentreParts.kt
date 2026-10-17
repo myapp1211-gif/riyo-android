@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.riyo.app.ui.design.RiyoGlyph
+import com.riyo.app.ui.dio.freeze.DioFilter
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,6 +88,8 @@ object CentreText {
     const val APPS = "Apps"
     const val CATEGORIES = "Categories"
     const val CLEAR = "Clear"
+    const val MARK_THESE_SEEN = "Mark these seen"
+    const val GAPS_NONE = "No gaps of 30 minutes or more in the last 30 days."
     const val CLEAR_CONFIRM = "Mark them seen"
     const val CANCEL = "Cancel"
     const val MARK_SEEN = "Mark seen"
@@ -107,7 +122,7 @@ object CentreText {
 }
 
 /** A Clear the user asked for and has not confirmed yet. [where] reads after the count: " from WhatsApp", " in Money" or "". */
-internal data class ClearRequest(val scope: CentreClearScope, val count: Int, val where: String)
+internal data class ClearRequest(val scope: CentreClearScope, val count: Int, val where: String, val title: String? = null)
 
 /** The page behind every Centre screen: organic background and one scrolling column. */
 @Composable
@@ -215,8 +230,11 @@ internal fun LazyListScope.appTileRows(apps: List<CentreApp>, columns: Int, onOp
 internal fun tileColumns(): Int = if (LocalDensity.current.fontScale > 1.3f) 2 else 3
 
 /**
- * A notification, collapsed: who (or the app, with Hide names), what kind, when, and its state in words. NEVER the title or
- * the text: those exist only in the detail screen. [onMarkSeen] shows a quiet "Mark seen" at the end of an unseen row.
+ * A notification, collapsed. NEVER the title or the text: those exist only in the detail screen.
+ *  - On an app page ([showApp] false) the app is already the header, so the row leads with the KIND, adds the person or group
+ *    only when it differs from the app (and Hide names is off), and carries the time at the right.
+ *  - In search and cross-app lists ([showApp] true) it leads with who (or the app) and says "App · kind".
+ * [onMarkSeen] shows a quiet "Mark seen" at the end of an unseen row.
  */
 @Composable
 internal fun CentreNotificationRow(
@@ -235,21 +253,26 @@ internal fun CentreNotificationRow(
     val kind = PrivacyPresentationPolicy.kind(n)
     val whenText = if (showDay) dayAndTime(n.postedAt) else formatTime(n.postedAt)
     val state = listOfNotNull(if (seen) CentreText.SEEN else CentreText.NEW, if (awareness) CentreText.NEED_AWARENESS else null).joinToString(" · ")
-    val line = (if (showApp) "${n.appName} · " else "") + "$kind · $whenText"
+    val personDiffers = who != n.appName
+    val title = if (showApp) who else kind
+    val line = if (showApp) "${n.appName} · $kind" else if (personDiffers) who else null
+    val spoken = if (showApp) "$who, ${n.appName}, $kind, $whenText, $state" else "$kind, ${if (personDiffers) "$who, " else ""}$whenText, $state"
     Row(modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).defaultMinSize(minHeight = 56.dp)
                 .clickable(role = Role.Button, onClickLabel = "Open this notification", onClick = onOpen)
-                .semantics(mergeDescendants = true) { contentDescription = "$who, ${if (showApp) n.appName + ", " else ""}$kind, $whenText, $state" }
+                .semantics(mergeDescendants = true) { contentDescription = spoken }
                 .padding(vertical = DioFreezeSpace.tight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showApp) { Box(Modifier.clearAndSetSemantics { }) { AppIcon(n.packageName, n.appName, 32.dp) }; Spacer(Modifier.width(DioFreezeSpace.gap)) }
             Column(Modifier.weight(1f)) {
-                Text(who, style = DioFreezeType.rowTitle.copy(fontWeight = if (seen) FontWeight.Normal else FontWeight.SemiBold), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(line, style = DioFreezeType.body, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = DioFreezeType.rowTitle.copy(fontWeight = if (seen) FontWeight.Normal else FontWeight.SemiBold), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (line != null) Text(line, style = DioFreezeType.body, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(state, style = DioFreezeType.meta, color = if (awareness) c.needsInk else if (seen) c.inkFaint else c.energyInk)
             }
+            Spacer(Modifier.width(DioFreezeSpace.tight))
+            Text(whenText, style = DioFreezeType.meta, color = c.inkSoft, textAlign = TextAlign.End)
         }
         if (!seen && onMarkSeen != null) Box(
             Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch, minWidth = DioFreezeSpace.touch).clip(DioFreezeShape.pill)
@@ -260,6 +283,66 @@ internal fun CentreNotificationRow(
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
 }
 
+/** Filter or tab chips that WRAP onto a second line when the text is large: nothing is cut off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CentreChips(options: List<DioFilter>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = DioFreezeTheme.colors
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight)) {
+        options.forEach { o ->
+            val on = o.key == selected
+            Box(Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch).selectable(selected = on, role = Role.Tab, onClick = { onSelect(o.key) }), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.clip(DioFreezeShape.pill).background(if (on) c.energyContainer else c.glass)
+                        .border(1.dp, if (on) c.energy else c.hairline, DioFreezeShape.pill).padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(o.label, style = DioFreezeType.chip.copy(fontWeight = if (on) DioFreezeType.rowTitle.fontWeight else DioFreezeType.body.fontWeight), color = if (on) c.energyInk else c.inkSoft)
+                    if (o.count != null) { Spacer(Modifier.width(6.dp)); Text("${o.count}", style = DioFreezeType.meta, color = if (on) c.energyInk else c.inkFaint) }
+                }
+            }
+        }
+    }
+}
+
+internal data class CentreDoor(val label: String, val glyph: RiyoGlyph, val count: Int = 0, val onClick: () -> Unit)
+
+/**
+ * The header doors in ONE tidy row: a round icon with its label below. They keep a minimum width, and when the text is large the
+ * row scrolls sideways with a fade at the edge that says there is more (never wraps onto a second line, never cuts without a cue).
+ */
+@Composable
+internal fun CentreDoors(doors: List<CentreDoor>, modifier: Modifier = Modifier) {
+    val c = DioFreezeTheme.colors
+    val scroll = rememberScrollState()
+    Box(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight)) {
+            doors.forEach { d ->
+                Column(
+                    Modifier.widthIn(min = 76.dp).clip(DioFreezeShape.row)
+                        .clickable(role = Role.Button, onClickLabel = "Open ${d.label}", onClick = d.onClick)
+                        .semantics(mergeDescendants = true) { contentDescription = d.label + (if (d.count > 0) ", ${d.count} waiting" else "") }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box {
+                        Box(Modifier.size(DioFreezeSpace.touch).clip(CircleShape).background(c.glass).border(1.dp, c.hairline, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(d.glyph.vector, contentDescription = null, tint = c.energyInk, modifier = Modifier.size(22.dp))
+                        }
+                        if (d.count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).clip(DioFreezeShape.pill).background(c.badge).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                            Text(if (d.count > 99) "99+" else "${d.count}", style = DioFreezeType.badge, color = c.onBadge, maxLines = 1)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(d.label, style = DioFreezeType.meta, color = c.ink, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        if (scroll.canScrollForward) Box(Modifier.align(Alignment.CenterEnd).width(28.dp).height(DioFreezeSpace.touch).clearAndSetSemantics { }
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, c.canvas))))
+    }
+}
+
 /** The Clear confirmation: names the scope, says what it does and does not do. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -268,7 +351,7 @@ internal fun CentreClearSheet(req: ClearRequest, onConfirm: () -> Unit, onDismis
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = DioFreezeSpace.gutter).padding(bottom = DioFreezeSpace.section)) {
             Text(
-                "Clear ${CentreText.plural(req.count, "unseen notification")}${req.where}?", color = c.ink,
+                req.title ?: "Clear ${CentreText.plural(req.count, "unseen notification")}${req.where}?", color = c.ink,
                 style = DioFreezeType.headline.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
                 modifier = Modifier.semantics { heading() },
             )

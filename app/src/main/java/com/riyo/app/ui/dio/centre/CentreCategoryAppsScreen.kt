@@ -9,29 +9,32 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.CentreApp
+import com.riyo.app.domain.engine.CentreFilter
+import com.riyo.app.domain.engine.CentreModel
 import com.riyo.app.domain.model.Category
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 
 /** RIYO CENTRE: ONE CATEGORY. Its apps (counts restricted to this category); an app opens its page filtered to this category. */
 @Composable
-fun CentreCategoryAppsScreen(category: Category?, nav: Nav) {
+fun CentreCategoryAppsScreen(category: Category?, filter: CentreFilter, nav: Nav) {
     val vm: RiyoCentreViewModel = viewModel(factory = RiyoViewModels.Factory)
     val s by vm.state.collectAsStateWithLifecycle()
     CentreCategoryAppsContent(
         state = s, category = category, onBack = nav::back,
-        onOpenApp = { a -> category?.let { nav.to(CentreRoutes.app(a.pkg, it)) } },
-        onClear = vm::clear,
+        onOpenApp = { a -> category?.let { nav.to(CentreRoutes.app(a.pkg, it, filter)) } },
+        onClear = vm::clear, filter = filter,
     )
 }
 
 @Composable
 fun CentreCategoryAppsContent(
     state: CentreState, category: Category?, onBack: () -> Unit, onOpenApp: (CentreApp) -> Unit, onClear: (CentreClearScope) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, filter: CentreFilter = CentreFilter.ALL,
 ) {
     var pending by remember { mutableStateOf<ClearRequest?>(null) }
-    val entry = state.data.categories.firstOrNull { it.category == category }
+    // Under a filter the category and its apps are counted over the filtered items only (same as their pages).
+    val entry = CentreModel.categoriesFor(state.data, filter, state.now).firstOrNull { it.category == category }
     val columns = tileColumns()
     CentreFrame(modifier) {
         centreHeader(
@@ -39,7 +42,12 @@ fun CentreCategoryAppsContent(
             entry?.let { CentreText.plural(it.total, "notification") + (if (it.unseen > 0) ", ${it.unseen} unseen" else ", all seen") + " in " + CentreText.plural(it.apps.size, "app") },
             onBack,
             trailing = {
-                if (category != null && entry != null && entry.unseen > 0) CentreClearButton({ pending = ClearRequest(CentreClearScope.CategoryScope(category), entry.unseen, " in ${category.label}") })
+                if (category != null && entry != null && entry.unseen > 0) {
+                    if (filter == CentreFilter.ALL) CentreClearButton({ pending = ClearRequest(CentreClearScope.CategoryScope(category), entry.unseen, " in ${category.label}") })
+                    else entry.apps.flatMap { it.unseenIds }.let { ids ->
+                        CentreClearButton({ pending = ClearRequest(CentreClearScope.Ids(ids), ids.size, "", "Mark ${CentreText.plural(ids.size, "notification")} seen?") }, label = CentreText.MARK_THESE_SEEN)
+                    }
+                }
             },
         )
         when {

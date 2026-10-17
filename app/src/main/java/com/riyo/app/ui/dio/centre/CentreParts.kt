@@ -93,7 +93,7 @@ object CentreText {
     const val CLEAR_CONFIRM = "Mark them seen"
     const val CANCEL = "Cancel"
     const val MARK_SEEN = "Mark seen"
-    const val CLEAR_BODY = "This marks them seen in Riyo. They stay in History. Your phone's own notifications aren't touched."
+    const val CLEAR_BODY = "This marks them seen in Riyo and removes Riyo's own notifications for them. They stay in History. Your phone's own notifications aren't touched."
     const val LOADING = "Loading your notifications."
     const val EMPTY = "No notifications to show yet. When apps send some, they appear here."
     const val EMPTY_FILTER = "Nothing matches this filter."

@@ -108,8 +108,8 @@ object DialGeometry {
     /** Degrees to hours. */
     fun degToHours(deg: Float): Float = deg / 360f * 24f
 
-    /** Fog windows narrower than this are drawn this wide (centred on the real window) so any gap is findable. */
-    const val MIN_FOG_DEG = 3f
+    /** Fog windows narrower than this are drawn this wide (4.5 degrees = 18 minutes) (centred on the real window) so any gap is findable. */
+    const val MIN_FOG_DEG = 4.5f
     /** Arcs shorter than this are drawn this long, so a situation first seen minutes ago still reads as a pill. */
     const val MIN_ARC_DEG = 2.5f
     /** Dots on one arc closer than this merge into one. */
@@ -173,6 +173,78 @@ object DialGeometry {
             }
         }
         return nudge
+    }
+
+    /** Fog windows shorter than this many minutes also get the big rim marker. */
+    const val SHORT_FOG_MIN = 20f
+    /** The marker keeps at least this far from the now hand's head. */
+    const val MARKER_CLEAR_DEG = 5f
+    /** ...and is nudged at most this far from the real centre. */
+    const val MARKER_MAX_NUDGE_DEG = 6f
+    const val MARKER_TIP = 134f
+    const val MARKER_BASE = 146f
+    const val MARKER_HALF_WIDTH = 4.5f
+    /** Labels sit at [LABEL_RADIUS]; anything on the rim must stay inside this radius where it is near a label. */
+    const val LABEL_BOX_INNER = 148f
+    const val LABEL_HOURS_NEAR = 0.5f          // hours either side of 0/6/12/18 (7.5 degrees)
+
+    /** Rim marker of a short fog window: where its triangle points ([markerHour]) and the true centre ([centreHour]). */
+    data class FogMarker(val centreHour: Float, val markerHour: Float) {
+        val hasLeader: Boolean get() = abs(markerHour - centreHour) > 0.0005f
+    }
+
+    /**
+     * The big rim marker for a fog window shorter than [SHORT_FOG_MIN], else null (a wide hatch is findable by itself). When the
+     * centre is within [MARKER_CLEAR_DEG] of now the marker is moved towards earlier hours, so it clears the hand's head by
+     * [MARKER_CLEAR_DEG], never more than [MARKER_MAX_NUDGE_DEG] from the true centre (the leader line joins them).
+     */
+    fun fogMarker(from: Float, to: Float, nowHour: Float): FogMarker? {
+        if ((to - from) * 60f >= SHORT_FOG_MIN) return null
+        val c = fogCentre(from, to)
+        val clear = degToHours(MARKER_CLEAR_DEG)
+        val m = if (abs(nowHour - c) >= clear) c else maxOf(nowHour - clear, c - degToHours(MARKER_MAX_NUDGE_DEG)).coerceAtLeast(0f)
+        return FogMarker(c, m)
+    }
+
+    private fun nearLabel(hour: Float): Boolean = listOf(0f, 6f, 12f, 18f, 24f).any { abs(hour - it) < LABEL_HOURS_NEAR }
+
+    /** Radius of the small dot outside a fog notch: 150.5, but pulled inside the label boxes' radius near 12a/6a/12p/6p. */
+    fun fogDotRadius(hour: Float): Float = if (nearLabel(hour)) 144.5f else 150.5f
+
+    /** The three corners of the rim marker's triangle (tip inward at 134, base at 146), in dial units. */
+    fun markerTriangle(markerHour: Float): List<DialPoint> {
+        val tip = pointAt(markerHour, MARKER_TIP)
+        val base = pointAt(markerHour, MARKER_BASE)
+        val a = hourToAngleRad(markerHour)
+        val tx = cos(a); val ty = sin(a)
+        return listOf(tip, DialPoint(base.x + tx * MARKER_HALF_WIDTH, base.y + ty * MARKER_HALF_WIDTH), DialPoint(base.x - tx * MARKER_HALF_WIDTH, base.y - ty * MARKER_HALF_WIDTH))
+    }
+
+    const val BURST_MAX = 4
+    const val BURST_DEG = 15f
+
+    /**
+     * Collapses a burst: when more than [BURST_MAX] dots fall inside [BURST_DEG] (counted from the first dot of the run), the
+     * first and last real dots are kept and everything between them becomes ONE dot carrying the sum of their counts (drawn with a
+     * count ring). Deterministic; the data is untouched, only what is drawn.
+     */
+    fun collapseDots(dots: List<DotCluster>): List<DotCluster> {
+        val sorted = dots.sortedBy { it.hour }
+        val win = degToHours(BURST_DEG)
+        val out = ArrayList<DotCluster>()
+        var i = 0
+        while (i < sorted.size) {
+            var j = i
+            while (j + 1 < sorted.size && sorted[j + 1].hour - sorted[i].hour <= win) j++
+            if (j - i + 1 > BURST_MAX) {
+                val mid = sorted.subList(i + 1, j)
+                out += sorted[i]
+                out += DotCluster(mid.map { it.hour }.average().toFloat(), mid.sumOf { it.count })
+                out += sorted[j]
+                i = j + 1
+            } else { out += sorted[i]; i++ }
+        }
+        return out
     }
 
     /** Where the rim notch of a fog window sits: the centre of the real window. */

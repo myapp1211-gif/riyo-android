@@ -91,7 +91,6 @@ private const val TAP_TOLERANCE_DP = 24f
 private const val MAX_LABEL_FONT_SCALE = 1.3f
 private const val DIM_ALPHA = 0.35f
 private const val FOG_NOTCH_TO = 147f
-private const val FOG_MARK_AT = 150.5f
 
 /** Everything that depends only on the spec, in dial units, built once per spec. */
 internal class DialScene private constructor(
@@ -104,6 +103,8 @@ internal class DialScene private constructor(
     val fogNotches: List<Pair<Offset, Offset>>,
     /** A small dot just outside each notch. */
     val fogMarks: List<Offset>,
+    /** Big rim triangles (and their leader lines) for short fog windows. */
+    val fogTriangles: List<Pair<Path, Pair<Offset, Offset>?>>,
     val lastPath: Path?,
     val lastLine: Pair<Offset, Offset>?,
     val handStart: Offset,
@@ -166,7 +167,7 @@ internal class DialScene private constructor(
                 val n = counts[a.band.ordinal]
                 val open = DialGeometry.isOpen(a, now)
                 Pre(a, n, DialGeometry.laneRadius(a.band, a.lane, n), DialGeometry.arcSpan(a.fromHour, a.toHour, open), open,
-                    DialGeometry.clusterDots(a.moments.map { it.hour }), DialGeometry.clusterDots(a.aheadMoments.map { it.hour }))
+                    DialGeometry.collapseDots(DialGeometry.clusterDots(a.moments.map { it.hour })), DialGeometry.clusterDots(a.aheadMoments.map { it.hour }))
             }
             val markers = ArrayList<DialGeometry.Marker>()
             // marker slots per arc: heads, moments, ahead (in this order), recorded as start indices
@@ -201,11 +202,18 @@ internal class DialScene private constructor(
             val fogWindows = spec.fog.filter { it.toHour > it.fromHour }
             val fog = fogWindows.map { f -> DialGeometry.fogSpan(f.fromHour, f.toHour, now).let { sector(it.first, it.second, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) } }
             val notches = fogWindows.map { f -> DialGeometry.fogCentre(f.fromHour, f.toHour).let { off(it, DialGeometry.TICK_FROM) to off(it, FOG_NOTCH_TO) } }
-            val marks = fogWindows.map { f -> off(DialGeometry.fogCentre(f.fromHour, f.toHour), FOG_MARK_AT) }
+            val marks = fogWindows.map { f -> DialGeometry.fogCentre(f.fromHour, f.toHour).let { off(it, DialGeometry.fogDotRadius(it)) } }
+            val triangles = fogWindows.mapNotNull { f ->
+                DialGeometry.fogMarker(f.fromHour, f.toHour, now)?.let { m ->
+                    val t = DialGeometry.markerTriangle(m.markerHour)
+                    val path = Path().apply { moveTo(t[0].x, t[0].y); lineTo(t[1].x, t[1].y); lineTo(t[2].x, t[2].y); close() }
+                    path to (if (m.hasLeader) off(m.markerHour, DialGeometry.MARKER_TIP + 3f) to off(m.centreHour, DialGeometry.TICK_FROM) else null)
+                }
+            }
             val last = spec.lastLookedHour?.takeIf { it < now }
             val he = off(now, DialGeometry.HAND_END)
             return DialScene(
-                spec, arcs.sortedByDescending { it.arc.band.ordinal }, guides, fog, notches, marks,
+                spec, arcs.sortedByDescending { it.arc.band.ordinal }, guides, fog, notches, marks, triangles,
                 last?.let { sector(it, now, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) },
                 last?.let { off(it, DialGeometry.GUIDE_INNER) to off(it, DialGeometry.TICK_FROM) },
                 off(now, DialGeometry.HAND_START), he,
@@ -254,6 +262,10 @@ private fun DrawScope.drawDial(scene: DialScene, selectedId: String?, c: RiyoCol
         drawCircle(ink, 2.8f, scene.handEnd)
         for ((a, b) in scene.fogNotches) drawLine(DialPalette.notch(c), a, b, 2.5f, cap = StrokeCap.Round)
         for (m in scene.fogMarks) drawCircle(DialPalette.notch(c), 2.2f, m)
+        for ((tri, leader) in scene.fogTriangles) {
+            drawPath(tri, DialPalette.notch(c))
+            leader?.let { (a, b) -> drawLine(DialPalette.notch(c), a, b, 1.4f, cap = StrokeCap.Round) }
+        }
     }
 
     // hour labels (outside the unit transform so text keeps its own size), clamped inside the canvas

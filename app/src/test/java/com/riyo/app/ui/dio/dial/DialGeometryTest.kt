@@ -116,7 +116,7 @@ class DialGeometryTest {
 
     @Test fun shortFogWindowIsDrawnAtLeastThreeDegreesCentredOnTheRealWindow() {
         val (lo, hi) = DialGeometry.fogSpan(5.0f, 5.09f)      // 5.4 minutes
-        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertEquals(4.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
         assertEquals((5.0f + 5.09f) / 2f, (lo + hi) / 2f, 0.001f)
         assertEquals((5.0f + 5.09f) / 2f, DialGeometry.fogCentre(5.0f, 5.09f), 0.001f)
     }
@@ -128,9 +128,9 @@ class DialGeometryTest {
 
     @Test fun fogAtTheEdgesStaysInsideTheDay() {
         val a = DialGeometry.fogSpan(0f, 0.01f)
-        assertEquals(0f, a.first, 0f); assertEquals(3f, DialGeometry.sweepDeg(a.first, a.second), 0.01f)
+        assertEquals(0f, a.first, 0f); assertEquals(4.5f, DialGeometry.sweepDeg(a.first, a.second), 0.01f)
         val b = DialGeometry.fogSpan(23.99f, 24f)
-        assertEquals(24f, b.second, 0f); assertEquals(3f, DialGeometry.sweepDeg(b.first, b.second), 0.01f)
+        assertEquals(24f, b.second, 0f); assertEquals(4.5f, DialGeometry.sweepDeg(b.first, b.second), 0.01f)
     }
 
     @Test fun tinyOpenArcIsExtendedBackwardsAndStillEndsAtNow() {
@@ -206,25 +206,25 @@ class DialGeometryTest {
         val now = 15.417f
         val (lo, hi) = DialGeometry.fogSpan(15.30f, 15.40f, now)
         assertEquals(now, hi, 0.0001f)
-        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertEquals(4.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
         assertTrue(lo < 15.30f)                       // it still covers the real window
     }
 
     @Test fun fogWidensOnBothSidesOfItsCentreWhenThereIsRoom() {
         val (lo, hi) = DialGeometry.fogSpan(10.0f, 10.05f, 15.0f)
         assertEquals(10.025f, (lo + hi) / 2f, 0.001f)
-        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertEquals(4.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
         assertTrue(lo < 10.0f && hi > 10.05f)
     }
 
     @Test fun fogThatEndsExactlyAtNowStaysAnchoredAtNow() {
         val (lo, hi) = DialGeometry.fogSpan(15.40f, 15.417f, 15.417f)
         assertEquals(15.417f, hi, 0.0001f)
-        assertEquals(3f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+        assertEquals(4.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
     }
 
     @Test fun barHelperReturnsFractionsAndHonoursTheMinimumAndNow() {
-        val minF = 3f / 360f
+        val minF = 4.5f / 360f
         val (lo, hi) = DialGeometry.fogSpanOnBar(15.30f, 15.40f, 15.417f, minF)
         assertEquals(15.417f / 24f, hi, 0.0001f)
         assertEquals(minF, hi - lo, 0.0005f)
@@ -261,5 +261,73 @@ class DialGeometryTest {
         val n = DialGeometry.separateMarkers(heads)
         val rs = heads.indices.map { heads[it].radius + n[it] }.sorted()
         assertTrue(rs.zipWithNext { a, b -> b - a }.all { it >= 4.5f })
+    }
+
+    // ---- wave 4
+
+    private fun degBetween(a: Float, b: Float) = kotlin.math.abs(a - b) / 24f * 360f
+
+    @Test fun minimumFogWidthIsFourAndAHalfDegrees() {
+        assertEquals(4.5f, DialGeometry.MIN_FOG_DEG, 0f)
+        val (lo, hi) = DialGeometry.fogSpan(15.95f, 16.05f, 16.07f)     // a 6 minute window that just ended
+        assertEquals(16.07f, hi, 0.0001f)
+        assertEquals(4.5f, DialGeometry.sweepDeg(lo, hi), 0.01f)
+    }
+
+    @Test fun fiveMinuteGapThatEndedOneMinuteAgoGetsAMarkerClearOfTheHandWithALeader() {
+        val now = 16.05f                                            // 4:03 pm
+        val m = DialGeometry.fogMarker(15.967f, 16.05f - 0.0167f, now)!!   // 3:58 to 4:02
+        assertTrue(degBetween(m.markerHour, now) >= 4.99f)
+        assertTrue(m.markerHour < m.centreHour)                    // nudged towards earlier hours
+        assertTrue(degBetween(m.markerHour, m.centreHour) <= DialGeometry.MARKER_MAX_NUDGE_DEG + 0.01f)
+        assertTrue(m.hasLeader)
+    }
+
+    @Test fun fifteenMinuteGapFarFromNowIsMarkedAtItsTrueCentreWithoutALeader() {
+        val m = DialGeometry.fogMarker(10.0f, 10.25f, 15.0f)!!
+        assertEquals(10.125f, m.markerHour, 0.0001f)
+        assertEquals(false, m.hasLeader)
+    }
+
+    @Test fun fifteenMinuteGapJustBeforeNowIsStillNudgedAwayButByNoMoreThanSixDegrees() {
+        val now = 15.5f
+        val m = DialGeometry.fogMarker(15.2f, 15.45f, now)!!
+        assertTrue(degBetween(m.markerHour, now) >= 4.99f)
+        assertTrue(degBetween(m.markerHour, m.centreHour) <= 6.01f)
+    }
+
+    @Test fun fortyMinuteGapNeedsNoBigMarker() {
+        assertNull(DialGeometry.fogMarker(10.0f, 10.667f, 15.0f))
+        assertNull(DialGeometry.fogMarker(10.0f, 10.34f, 15.0f))     // 20.4 minutes
+    }
+
+    @Test fun markerTriangleIsAtLeastSevenUnitsTallOnTheOutsideOfTheRing() {
+        val t = DialGeometry.markerTriangle(12f)
+        assertEquals(134f, DialGeometry.radiusOf(t[0].x, t[0].y), 0.01f)           // tip points inward
+        assertTrue(t.drop(1).all { DialGeometry.radiusOf(it.x, it.y) >= 146f - 0.01f })
+        assertTrue(t.all { DialGeometry.radiusOf(it.x, it.y) < DialGeometry.LABEL_BOX_INNER + 0.5f })
+        assertTrue(DialGeometry.MARKER_BASE - DialGeometry.MARKER_TIP >= 7f)
+    }
+
+    @Test fun fogDotStaysOutOfTheLabelBoxesNearTheLabelHours() {
+        for (h in listOf(0.1f, 5.8f, 12.08f, 18.3f, 23.8f)) assertTrue("h=$h", DialGeometry.fogDotRadius(h) + 2.2f < DialGeometry.LABEL_BOX_INNER)
+        assertEquals(150.5f, DialGeometry.fogDotRadius(9f), 0f)
+    }
+
+    @Test fun burstOfMoreThanFourDotsCollapsesToFirstCountDotAndLast() {
+        val dots = listOf(13.0f, 13.1f, 13.2f, 13.3f, 13.4f, 13.5f).map { DialGeometry.DotCluster(it, 1) }
+        val out = DialGeometry.collapseDots(dots)
+        assertEquals(3, out.size)
+        assertEquals(13.0f, out.first().hour, 0f); assertEquals(13.5f, out.last().hour, 0f)
+        assertEquals(4, out[1].count)
+        assertEquals(dots.sumOf { it.count }, out.sumOf { it.count })
+        assertEquals(out, DialGeometry.collapseDots(dots.reversed()))
+    }
+
+    @Test fun fourOrFewerDotsInAWindowAreAllKeptAndSpreadOutOnesToo() {
+        val four = listOf(13.0f, 13.1f, 13.2f, 13.3f).map { DialGeometry.DotCluster(it, 1) }
+        assertEquals(four, DialGeometry.collapseDots(four))
+        val spread = listOf(6f, 8f, 10f, 12f, 14f, 16f).map { DialGeometry.DotCluster(it, 1) }
+        assertEquals(spread, DialGeometry.collapseDots(spread))
     }
 }

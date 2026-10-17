@@ -181,10 +181,18 @@ object RelayPolicy {
      */
     private val DISPUTE_FOOTER = Regex("""(?i)\b(not you\b|not (done|initiated|made|authori[sz]ed) by you|if (this|it) (was|is)n[’']?t you)""")
 
+    /**
+     * Where the dispute footer starts, or null. A footer follows the spend: it counts only after the first sentence ends. A
+     * message that LEADS with the question ("Not you? Your card was just used…", "Was this not you? Login from…") is read whole.
+     */
+    private fun footerStart(all: String): Int? =
+        DISPUTE_FOOTER.findAll(all).firstOrNull { SENTENCE_END.containsMatchIn(all.substring(0, it.range.first)) }?.range?.first
+    private val SENTENCE_END = Regex("""[.!?](\s|$)|\n""")
+
     /** The words before the dispute footer (the whole text when there is none). */
     private fun beforeFooter(n: RiyoNotification): String {
         val all = n.title + " " + n.text
-        return DISPUTE_FOOTER.find(all)?.let { all.substring(0, it.range.first) } ?: all
+        return footerStart(all)?.let { all.substring(0, it) } ?: all
     }
 
     /**
@@ -194,7 +202,7 @@ object RelayPolicy {
      */
     fun fraudLooking(n: RiyoNotification): Boolean {
         val all = n.title + " " + n.text
-        if (!DISPUTE_FOOTER.containsMatchIn(all)) return n.event?.type == EventType.SUSPICIOUS || TextSignals.extract(n.title, n.text).securityAlert
+        if (footerStart(all) == null) return n.event?.type == EventType.SUSPICIOUS || TextSignals.extract(n.title, n.text).securityAlert
         return TextSignals.extract("", beforeFooter(n)).securityAlert
     }
 

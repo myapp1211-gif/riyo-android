@@ -96,6 +96,19 @@ class Mc5SwitchOnRulingsTest {
         assertEquals(RelayKind.BUNDLE, decide(n).kind)
     }
 
+    /** Phase 2 note A: an alert that LEADS with the question is read whole, so its fraud wording still alerts. */
+    @Test fun r2_control_alertThatLeadsWithTheQuestion_stillAlerts() {
+        listOf(
+            Triple(hdfc, "HDFC Bank", "Not you? Suspicious transaction of Rs 50,000 on your card XX1234 at ELECTRO."),
+            Triple(icici, "ICICI Bank", "Was this not you? Unauthorised login from a new device on your account."),
+            Triple(sms, "AX-HDFCBK", "Not you? Fraud alert: unauthorized transaction on your card XX1234."),
+        ).forEach { (pkg, title, text) ->
+            val n = run(Msg.app(pkg, title, title, text))
+            assertTrue("$text: fraud wording is read", RelayPolicy.fraudLooking(n))
+            assertEquals(text, RelayKind.ALERT, decide(n).kind)
+        }
+    }
+
     // ---------------------------------------------------------------- ruling (3): Pay / Block / Accept
 
     private val waterBill = { run(Msg.app("net.one97.paytm", "Paytm", "Water bill", "Your water bill of Rs 640 is due on 20-Oct. Pay now to avoid a late fee.")) }

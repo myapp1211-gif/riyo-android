@@ -166,6 +166,10 @@ data class DioWorld(
      * Changes screen's periods, an area's earlier changes and a situation's change time. Same rules, one run.
      */
     val changes: List<DioChange> = emptyList(),
+    /** ADDITIVE (day dial): Riyo is NOT observing right now (paused, no access, disconnected). False when observing or not provided/unknown. */
+    val blindNow: Boolean = false,
+    /** ADDITIVE: when the current unobserved stretch began (the open period's start); 0 when blind with no recorded period (never observed). */
+    val blindSince: Long? = null,
 )
 
 /**
@@ -201,6 +205,7 @@ object DioWorldModel {
     /** PROTOTYPE copy (conflicts/freeze.md). */
     const val UNKNOWN_LINE = "Riyo can't tell what this is about."
     const val NO_RECENT_UPDATE = "No recent update"
+    private val BARE_CLOCK = Regex("""\d{1,2}:\d{2}(\s?[AaPp][Mm])?""")
 
     fun of(source: DioSource, now: Long, zone: ZoneId, lastLooked: Long?, observation: DioObservation = DioObservation.NOT_PROVIDED): DioWorld {
         val all = source.all
@@ -350,7 +355,9 @@ object DioWorldModel {
                 lastChanged = mine.maxOfOrNull { it.updatedAt },
             )
         }
-        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes)
+        val blind = observation.state.let { it == VisibilityState.PAUSED || it == VisibilityState.NO_ACCESS || it == VisibilityState.DISCONNECTED }
+        val blindSince = if (blind) observation.periods.orEmpty().filter { it.end == null }.minOfOrNull { it.start } ?: 0L else null
+        return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince)
     }
 
     // ------------------------------------------------------------------------------------------------ Home parity
@@ -489,7 +496,8 @@ object DioWorldModel {
         val status = when (o.kind) {
             FlowKind.WAITING -> o.meta
             FlowKind.ASK -> "Open request"
-            else -> o.detail?.takeIf { it.isNotBlank() } ?: o.meta
+            // A5: a thread's meta is its bare "9:03 AM" latest-activity time (HomeFlow.thread removes the prefix); never show a bare clock.
+            else -> (o.detail?.takeIf { it.isNotBlank() } ?: o.meta).let { if (BARE_CLOCK.matches(it)) "Latest activity at $it" else it }
         }
         val threadState = lead?.let { convState[ThreadResolver.threadId(it)] }
         val state = when {

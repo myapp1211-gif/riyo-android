@@ -205,4 +205,33 @@ class DialModelTest {
         val ahead = spec(world(sit("m", DioGrammar.HAPPENING, t(9), stages = listOf(DioStage("Boarding", false, false, t(17)))))).arcs.single()
         assertEquals(listOf(17f to "Boarding"), ahead.aheadMoments.map { it.hour to it.label })
     }
+
+    private fun blind(w: DioWorld, since: Long?) = w.copy(blindNow = true, blindSince = since)
+
+    @Test fun neverObservedShowsFogFromMidnightToNow() {
+        val s = spec(blind(world(), 0L))
+        assertEquals(listOf(0f to 15f), s.fog.map { it.fromHour to it.toHour })
+        assertEquals("Nothing needs you that Riyo could see.", s.headline)
+    }
+
+    @Test fun pausedSinceElevenShowsFogFromElevenToNow() {
+        val s = spec(blind(world(gaps = listOf(t(11)..now)), t(11)))
+        assertEquals(listOf(11f to 15f), s.fog.map { it.fromHour to it.toHour })
+        // no recorded period covering it: the stretch is still added
+        val s2 = spec(blind(world(), t(11)))
+        assertEquals(listOf(11f to 15f), s2.fog.map { it.fromHour to it.toHour })
+    }
+
+    @Test fun observingNormallyHasNoExtraFog() {
+        assertTrue(spec(world(sit("a", DioGrammar.NEEDS_ME, t(9)))).fog.isEmpty())
+    }
+
+    @Test fun blindHeadlineIsAlwaysHedged() {
+        val w = blind(world(
+            sit("a", DioGrammar.NEEDS_ME, t(9)), sit("b", DioGrammar.NEEDS_ME, t(9)),
+            sit("c", DioGrammar.NEEDS_ME, t(9)), sit("d", DioGrammar.NEEDS_ME, t(9)),
+        ), 0L)
+        assertEquals("Four things need you that Riyo could see.", spec(w).headline)
+        assertEquals("One thing needs you that Riyo could see.", spec(blind(world(sit("a", DioGrammar.NEEDS_ME, t(9))), 0L)).headline)
+    }
 }

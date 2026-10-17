@@ -143,4 +143,44 @@ class DioWorldModelIntegrationTest {
         val w = DioWorldModel.of(source(), now, zone, null, DioObservation(VisibilityState.OBSERVING, periods))
         assertEquals(gaps, w.coverageGaps)
     }
+
+    @Test fun needsYouBandEqualsHomesNeedsYouSetIncludingABoardingFlight() {
+        val all = listOf(
+            flight("Booking confirmed", "PNR K7LM2Q, 6E 2134 BLR to DEL", 2 * 24 * 60),
+            flight("Gate changed", "6E 2134 now departs from gate 14", 40),
+            flight("Boarding", "Now boarding 6E 2134 at gate 14", 5),
+            amazon("Arriving today", "Your package is out for delivery. Order #402-5551234-7654321", 30),
+            dm("Asha", 5, "can you call me", setOf(Reason.REACH_OUT_ASK)),
+        )
+        val s = DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Asha")), RiyoSettings(), emptyMap(), zone)
+        val home = DioWorldModel.homeNeedsYou(DioWorldModel.homeBands(s, now, zone))
+        val w = DioWorldModel.of(s, now, zone, null, observing)
+        val needs = w.situations.filter { it.grammar == com.riyo.app.domain.engine.dio.world.DioGrammar.NEEDS_ME }
+        assertEquals("home=${home.map { it.key }} dio=${needs.map { it.id }}", home.size, needs.size)
+        // Every Home needs-you object's lead notification is a member of a NEEDS_ME situation, never of a HAPPENING one.
+        val happening = w.situations.filter { it.grammar == com.riyo.app.domain.engine.dio.world.DioGrammar.HAPPENING }
+        home.forEach { o ->
+            val title = o.title
+            assertTrue("Home needs-you '$title' must not also be HAPPENING: ${happening.map { it.title }}", happening.none { it.title == title })
+        }
+    }
+
+    @Test fun worldMarksBlindNowAndWhenItBegan() {
+        val ob = { st: VisibilityState, ps: List<BlindPeriod> -> DioWorldModel.of(source(), now, zone, null, DioObservation(st, ps)) }
+        assertTrue(!ob(VisibilityState.OBSERVING, emptyList()).blindNow)
+        assertTrue(!ob(VisibilityState.UNKNOWN, emptyList()).blindNow)
+        val never = ob(VisibilityState.NO_ACCESS, emptyList())
+        assertTrue(never.blindNow); assertEquals(0L, never.blindSince)
+        val paused = ob(VisibilityState.PAUSED, listOf(BlindPeriod(1, now - 4 * HOUR, null, "test")))
+        assertEquals(now - 4 * HOUR, paused.blindSince)
+    }
+
+    /**
+     * A4 root cause, pinned: a recorded unobserved period shorter than 10 minutes (Decision 9 "record only", e.g. the
+     * emulator's 09:25:26-09:30:55 revoke) is dropped by coverageGaps, so after reconnect every surface says no gaps.
+     */
+    @Test fun aShortClosedPeriodIsNotASurfacedGap() {
+        val revoke = BlindPeriod(1, now - 3 * HOUR, now - 3 * HOUR + 5 * MIN + 29_000, "DISCONNECTED")
+        assertEquals(emptyList<LongRange>(), DioWorldModel.coverageGaps(listOf(revoke), now, 7))
+    }
 }

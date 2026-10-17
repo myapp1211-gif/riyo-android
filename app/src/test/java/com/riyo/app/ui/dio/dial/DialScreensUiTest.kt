@@ -163,6 +163,7 @@ class DialScreensUiTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Settled today · 1"))
         assertTrue(compose.onAllNodes(hasText("Cab to the airport")).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Settled today · 1").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Cab to the airport"))
         compose.onNodeWithText("Cab to the airport").assertExists()
     }
 

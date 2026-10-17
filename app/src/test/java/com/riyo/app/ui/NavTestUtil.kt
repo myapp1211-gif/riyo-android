@@ -14,11 +14,16 @@ import androidx.compose.ui.test.swipeUp
 fun ComposeTestRule.openCentre() {
     onAllNodes(hasContentDescription("Riyo Centre", substring = true)).onFirst().performClick()
     mainClock.advanceTimeBy(1_500)
-    runCatching { waitUntil(10_000) { onAllNodes(hasText("IN RIYO")).fetchSemanticsNodes().isNotEmpty() } }   // the Centre has loaded
+    runCatching { waitUntil(10_000) { onAllNodes(hasText("Riyo Centre")).fetchSemanticsNodes().isNotEmpty() && onAllNodes(hasText("More")).fetchSemanticsNodes().isNotEmpty() } }   // the Centre has loaded
 }
 
 /** A row in the Centre (History, What Riyo learned, Rules, Modes, Settings…). */
 fun ComposeTestRule.centreRow(label: String) {
+    // History, What Riyo learned, Rules, Modes and Settings live one level down, under More (the Centre itself is about notifications).
+    if (onAllNodes(hasText(label)).fetchSemanticsNodes().isEmpty() && onAllNodes(hasText("More")).fetchSemanticsNodes().isNotEmpty()) {
+        onAllNodes(hasText("More")).onFirst().performClick()
+        mainClock.advanceTimeBy(1_500)
+    }
     // Scroll the Centre's list until the row is composed (a lazy list only builds what is near the screen).
     repeat(12) {
         if (onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()) return@repeat

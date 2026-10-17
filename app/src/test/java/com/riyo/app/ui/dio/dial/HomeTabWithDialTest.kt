@@ -67,6 +67,8 @@ class HomeTabWithDialTest {
     }
 
     private fun tab(label: String) {
+        // The bottom bar may not be composed yet right after start() under load: wait for it (bounded) instead of a fixed advance.
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText(label)).onLast().performClick()
         compose.mainClock.advanceTimeBy(1_500)
     }
@@ -123,6 +125,7 @@ class HomeTabWithDialTest {
             }
             compose.mainClock.advanceTimeBy(500)
             compose.waitForIdle()
+            Thread.sleep(250)   // real time too: the data behind the list loads off the UI thread, slower when the machine is busy
         }
         org.junit.Assert.fail("never found '$label': ${texts()}")
     }

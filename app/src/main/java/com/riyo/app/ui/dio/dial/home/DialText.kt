@@ -131,7 +131,7 @@ object DialText {
 
     // ---- static copy
 
-    const val INFO_LABEL = "How to read this"
+    const val INFO_LABEL = DioLookCopy.HOW_LABEL
     const val INFO_TITLE = "Reading the dial"
     val READ_POINTS: List<Pair<String, String>> = listOf(
         "The dial is a day." to "Midnight at the top, noon at the bottom. Angle is real time, nothing else.",
@@ -147,4 +147,10 @@ object DialText {
     const val FOG_ACTION = "Check notification access"
     const val LOADING = "Opening your day…"
     const val PROTOTYPE_LABEL = "Prototype · DIO day dial"
+
+    /**
+     * Shipped builds hide the prototype chip. There is no existing prototype flag in this base, so this one constant is it
+     * (flip to true to review with the chip). Fixed separately in fix-0562; this keeps the new look chip-free meanwhile.
+     */
+    const val SHOW_PROTOTYPE_CHIP = false
 }

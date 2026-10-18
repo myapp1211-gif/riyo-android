@@ -94,17 +94,24 @@ class DialScreensUiTest {
         RiyoTheme(dark = false) { DialHomeContent(ui(s, gaps), visibility, selected, onSelect, onNavigate) }
     }
 
+    /** The Dio look puts the scene stage above the dial and the lists: scroll the page to a node before asserting on it. */
+    private fun scrollToText(text: String) { compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText(text)) }
+    private fun scrollToDesc(desc: String) { compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasContentDescription(desc)) }
+
     private val full get() = spec(listOf(hdfc, amma, review, parcel, old), head = "Three things need you.", sub = "Three more are on their way.")
 
     @Test fun homeRendersTheSpecAsRows() {
         show(full)
+        scrollToText("Three things need you.")
         compose.onNodeWithText("Three things need you.").assertIsDisplayed()
         compose.onNodeWithText("Three more are on their way.").assertIsDisplayed()
+        compose.onNodeWithText(DialText.SCALE_LEGEND).assertExists()
+        scrollToText("HDFC card payment")
         compose.onNodeWithText("HDFC card payment").assertIsDisplayed()
         compose.onNodeWithText("Due today, 11:59 pm").assertIsDisplayed()
         compose.onNodeWithText("Amma").assertIsDisplayed()
-        compose.onNodeWithText(DialText.SCALE_LEGEND).assertIsDisplayed()
-        compose.onNodeWithText(DialText.PROTOTYPE_LABEL).assertIsDisplayed()
+        // shipped builds hide the prototype chip
+        assertTrue(compose.onAllNodes(hasText(DialText.PROTOTYPE_LABEL)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun rowTapSelectsAndStateSelectsTheRow() {
@@ -113,6 +120,7 @@ class DialScreensUiTest {
         compose.setContent {
             RiyoTheme(dark = false) { DialHomeContent(ui(full), VisibilityState.OBSERVING, selected, { picked += it; selected = it }, {}) }
         }
+        scrollToText("Amma")
         compose.onNodeWithText("Amma").performClick()
         assertEquals(listOf<String?>("c:2"), picked)
         compose.onNodeWithText(DialText.detailLine(amma), substring = true).assertIsDisplayed()
@@ -147,6 +155,7 @@ class DialScreensUiTest {
 
     @Test fun shortGapIsFogWithALegendAndNoBannerOrAction() {
         show(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 5.3f)), head = "One thing needs you."), gaps = listOf((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * 60_000L)))
+        scrollToText(DialText.FOG_LEGEND)
         compose.onNodeWithText(DialText.FOG_LEGEND).assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasText(DialText.FOG_ACTION)).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText(DialText.FOG_EXPLAIN)).fetchSemanticsNodes().isEmpty())
@@ -157,8 +166,11 @@ class DialScreensUiTest {
         val fogged = spec(emptyList(), fog = listOf(DialFog(8.48f, 21f)))
         show(fogged, gaps = listOf((NOW - 3_600_000L)..NOW), onNavigate = { routes += it })
         assertTrue(compose.onAllNodes(hasText(DialText.EMPTY_HEADLINE)).fetchSemanticsNodes().isEmpty())
+        scrollToText(DialText.FOG_HEADLINE)
         compose.onNodeWithText(DialText.FOG_HEADLINE).assertIsDisplayed()
+        scrollToText(DialText.FOG_LEGEND)
         compose.onNodeWithText(DialText.FOG_LEGEND).assertIsDisplayed()
+        scrollToText(DialText.FOG_ACTION)
         compose.onNodeWithText(DialText.FOG_ACTION).performClick()
         assertEquals(listOf(Routes.ACCESS), routes)
     }
@@ -345,8 +357,12 @@ class DialScreensUiTest {
                 }
             }
         }
+        // The Dio look draws the stage (hero, orb, bubbles) first; the dial's honest headline, the dial and the first row follow.
+        scrollToText("Three things need you.")
         compose.onNodeWithText("Three things need you.").assertIsDisplayed()
+        scrollToDesc(DialText.describe(foggy))
         compose.onNodeWithContentDescription(DialText.describe(foggy)).assertIsDisplayed()
+        scrollToText("HDFC card payment")
         compose.onNodeWithText("HDFC card payment").assertIsDisplayed()
     }
 
@@ -354,10 +370,12 @@ class DialScreensUiTest {
     @Test fun c2_bannersAreBelowTheDialAndTheFirstGroup() {
         val foggy = spec(listOf(hdfc, amma), fog = listOf(DialFog(5.22f, 6.92f)), head = "Two things need you.")
         show(foggy, gaps = listOf((NOW - 3_600_000L)..NOW), visibility = VisibilityState.NO_ACCESS)
-        val dialTop = compose.onNodeWithContentDescription(DialText.describe(foggy)).getUnclippedBoundsInRoot().top
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(DialText.FOG_ACTION))
-        val bannerTop = compose.onNodeWithText(DialText.FOG_ACTION).getUnclippedBoundsInRoot().top
-        assertTrue(bannerTop > dialTop)
+        // List order is the pin (the page is a scrolling list): dial card, then the first group, then the banners.
+        val keys = com.riyo.app.ui.dio.dial.home.HomeItems.build(ui(foggy, listOf((NOW - 3_600_000L)..NOW)), VisibilityState.NO_ACCESS, false).map { it.key }
+        assertTrue(keys.indexOf("fog") > keys.indexOf("dial"))
+        assertTrue(keys.indexOf("fog") > keys.indexOf("row:d:1"))
+        scrollToText(DialText.FOG_ACTION)
+        compose.onNodeWithText(DialText.FOG_ACTION).assertIsDisplayed()
     }
 
     @Test fun c4_tappingAnArcsDueDotSelectsItAndBringsItsRowIntoView() {
@@ -369,6 +387,7 @@ class DialScreensUiTest {
                 DialHomeContent(ui(s), VisibilityState.OBSERVING, selected, { selected = it }, {}, modifier = androidx.compose.ui.Modifier.height(640.dp))
             }
         }
+        scrollToDesc(DialText.describe(s))
         val dial = compose.onNode(androidx.compose.ui.test.hasContentDescription(DialText.describe(s)))
         val size = dial.fetchSemanticsNode().size
         val laneCount = com.riyo.app.ui.dio.dial.DialGeometry.laneCounts(s)

@@ -40,6 +40,9 @@ import kotlin.math.sin
  * above it recomposes and a frame allocates nothing. Reduced motion (or a test) draws it still.
  */
 
+/** Which tab's scene: Home's warm valley path, or Dio's brighter pastel hills with a morning mist. */
+enum class SceneStyle { HOME, DIO }
+
 /** Where the sun (or moon) is, as fractions of the screen's width and height. [up] false = below the horizon. */
 data class CelestialPos(val x: Float, val y: Float, val up: Boolean)
 
@@ -91,7 +94,28 @@ object LiveHomePalette {
      * Light theme keeps every day part light, because the light theme's text is dark: night is a pale moonlit blue-grey,
      * not black. The dark theme keeps every part dark and low, because its text is light.
      */
-    fun of(part: DayPart, dark: Boolean): ScenePalette = if (dark) when (part) {
+    fun of(part: DayPart, dark: Boolean, style: SceneStyle = SceneStyle.HOME): ScenePalette =
+        if (style == SceneStyle.DIO && !dark) dioLight(part) else homeOf(part, dark)
+
+    /**
+     * The Dio tab's light scene: a brighter pastel sky (blue to peach, lilac at dusk), pale blue-green hills and a soft
+     * morning mist. Every day part stays light because the light theme's text is dark. Its dark theme is Home's dark scene.
+     */
+    private fun dioLight(part: DayPart): ScenePalette = when (part) {
+        DayPart.DAWN -> dioLight(0xDCE3F5, 0xF7E4EA, 0xFBDCCB, 0xFAEAE0, 0xFFE2B0, 0xFFC9A0, 0xBBC6DC, 0xA9B8D2, 0x93A8C4)
+        DayPart.DAY -> dioLight(0xCDE5F6, 0xE4EEF8, 0xF7E9E4, 0xF9F0EA, 0xFFF0C4, 0xFFDDA6, 0xB9CADF, 0xA4B8D1, 0x8DA5C1)
+        DayPart.DUSK -> dioLight(0xDAD8F0, 0xF3DDEB, 0xF8CFC0, 0xF8E3D8, 0xFFD2A0, 0xF9B48C, 0xC2BDD6, 0xB0AECB, 0x9A97B6)
+        DayPart.NIGHT -> dioLight(0xCDD8EC, 0xDDE2F0, 0xE8E6F0, 0xEDEBF2, 0xFFF6E4, 0xCBD6E6, 0xAEB9CE, 0x9DABC3, 0x8997B2)
+    }
+
+    private fun dioLight(top: Long, mid: Long, bottom: Long, floor: Long, sun: Long, glow: Long, rf: Long, rm: Long, rn: Long) = ScenePalette(
+        skyTop = c(top), skyMid = c(mid), skyBottom = c(bottom), floor = c(floor), sunCore = c(sun), sunGlow = c(glow),
+        ridgeFar = soft(c(rf)), ridgeMid = soft(c(rm)), ridgeNear = soft(c(rn)), haze = c(0xFFFFFF), cloud = c(0xFFFFFF),
+        duneBack = c(0xDCEAE4), duneFront = c(0xEAF2EC), path = c(0xF2F6F1), pathEdge = c(0xFFFFFF),
+        star = c(0x7C8BAA), moon = c(0xFFFBF0),
+    )
+
+    private fun homeOf(part: DayPart, dark: Boolean): ScenePalette = if (dark) when (part) {
         DayPart.DAWN -> dark(0x1B2B33, 0x2A3033, 0x3A302B, 0x211C1A, 0xF3C79B, 0xE9A66E, 0x34505A, 0x2A424B, 0x213640)
         DayPart.DAY -> dark(0x16303A, 0x1C3438, 0x2C3A36, 0x1E2724, 0xF1D9A8, 0xE4B97A, 0x33525E, 0x294651, 0x1F3943)
         DayPart.DUSK -> dark(0x1C2A38, 0x33302F, 0x43322A, 0x241B17, 0xF0B890, 0xE4905F, 0x394A5A, 0x2F3F4E, 0x25333F)
@@ -135,6 +159,9 @@ val LocalBottomBarHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
 object HomeSceneHost {
     /** Local hour (14.5 = 2:30 PM) while the Calm Home is on screen; null otherwise. Snapshot state. */
     var hour: Float? by androidx.compose.runtime.mutableStateOf<Float?>(null)
+
+    /** Local hour while the Dio tab is on screen; null otherwise. Snapshot state. The shell draws the Dio style scene for it. */
+    var dioHour: Float? by androidx.compose.runtime.mutableStateOf<Float?>(null)
 }
 
 /** Tint of one floating nav orb (fill, glyph) by position: Dio, Fio, Lio, Home, Mio, Rio, Tio. */
@@ -159,7 +186,7 @@ private const val FRAME_MS = 100L // 10 fps
  * default under reduced motion and in tests) draws the still scene.
  */
 @Composable
-fun LiveHomeScene(hour: Float, dark: Boolean, modifier: Modifier = Modifier, animate: Boolean = !reducedMotion()) {
+fun LiveHomeScene(hour: Float, dark: Boolean, modifier: Modifier = Modifier, animate: Boolean = !reducedMotion(), style: SceneStyle = SceneStyle.HOME) {
     val phase = remember { mutableFloatStateOf(0f) }
     if (animate) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -178,16 +205,16 @@ fun LiveHomeScene(hour: Float, dark: Boolean, modifier: Modifier = Modifier, ani
         }
     }
     val part = DayPart.of(hour)
-    val pal = remember(part, dark) { LiveHomePalette.of(part, dark) }
+    val pal = remember(part, dark, style) { LiveHomePalette.of(part, dark, style) }
     Box(modifier.fillMaxSize().clearAndSetSemantics { }) {
-        Box(Modifier.fillMaxSize().liveScene(hour, pal, dark, phase, moving = false))
-        if (animate) Box(Modifier.fillMaxSize().liveScene(hour, pal, dark, phase, moving = true))
+        Box(Modifier.fillMaxSize().liveScene(hour, pal, dark, phase, moving = false, dio = style == SceneStyle.DIO))
+        if (animate) Box(Modifier.fillMaxSize().liveScene(hour, pal, dark, phase, moving = true, dio = style == SceneStyle.DIO))
     }
 }
 
 private const val TWO_PI = (2.0 * PI).toFloat()
 
-private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, phase: androidx.compose.runtime.FloatState, moving: Boolean): Modifier = drawWithCache {
+private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, phase: androidx.compose.runtime.FloatState, moving: Boolean, dio: Boolean = false): Modifier = drawWithCache {
     val w = size.width; val h = size.height
     val night = LiveHomeSun.isNight(hour)
     val body = if (night) LiveHomeSun.moon(hour) else LiveHomeSun.sun(hour)
@@ -246,6 +273,8 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
     val cloudB = Brush.radialGradient(listOf(pal.cloud.copy(alpha = if (dark) 0.10f else 0.60f), Color.Transparent), Offset.Zero, blobR)
     val sheenB = Brush.radialGradient(listOf(pal.pathEdge.copy(alpha = if (dark) 0.10f else 0.50f), Color.Transparent), Offset.Zero, blobR)
 
+    val mist = Brush.verticalGradient(listOf(Color.Transparent, pal.haze.copy(alpha = if (dark) 0.10f else 0.50f), Color.Transparent), h * 0.36f, h * 0.70f)
+
     val stars = floatArrayOf(0.08f, 0.10f, 0.22f, 0.17f, 0.36f, 0.07f, 0.50f, 0.15f, 0.64f, 0.05f, 0.14f, 0.22f, 0.30f, 0.25f, 0.45f, 0.24f, 0.93f, 0.12f, 0.80f, 0.20f)
 
     if (!moving) onDrawBehind {
@@ -265,9 +294,14 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
         drawPath(near, nearB)
         drawPath(duneBack, duneBackB)
         drawPath(duneFront, duneFrontB)
-        drawPath(trail, pal.path.copy(alpha = if (dark) 0.55f else 0.85f), style = trailWide)
-        drawPath(trail, pal.pathEdge.copy(alpha = if (dark) 0.22f else 0.70f), style = trailEdge)
-        drawPath(trail, pal.pathEdge.copy(alpha = if (dark) 0.10f else 0.45f), style = trailCore)
+        if (!dio) {
+            drawPath(trail, pal.path.copy(alpha = if (dark) 0.55f else 0.85f), style = trailWide)
+            drawPath(trail, pal.pathEdge.copy(alpha = if (dark) 0.22f else 0.70f), style = trailEdge)
+            drawPath(trail, pal.pathEdge.copy(alpha = if (dark) 0.10f else 0.45f), style = trailCore)
+        } else {
+            // Dio: a soft still mist lying between the hills and the valley (no path).
+            drawRect(mist, topLeft = Offset(0f, h * 0.36f), size = Size(w, h * 0.34f))
+        }
     } else onDrawBehind {
         // THE MOVING LAYER: soft light only (glow pulse, stars, drifting cloud and haze), a few cached radial brushes
         // moved by translate/scale: nothing is allocated per frame.
@@ -292,7 +326,7 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
         blob(cloudB, 1.4f, 0.12f, 0.6f, 0.10f, 1f, 1.7f)
         blob(hazeB, 1.1f, 0.44f, 1.6f, 0.12f, 1f, 1.7f)
         // Slow light travelling over the path and the floor behind the bottom icon row.
-        blob(sheenB, 0.3f, 0.62f, 1.2f, 0.10f, 1f, 1.7f)
+        if (dio) blob(hazeB, 0.2f, 0.52f, 1.7f, 0.10f, 1f, 1.7f) else blob(sheenB, 0.3f, 0.62f, 1.2f, 0.10f, 1f, 1.7f)
         blob(hazeB, 0.8f, 0.93f, 1.6f, 0.10f, 1f, 1.7f)
     }
 }

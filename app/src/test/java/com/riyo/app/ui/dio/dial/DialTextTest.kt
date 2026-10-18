@@ -83,16 +83,16 @@ class DialTextTest {
         val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), head = "H")
         val ui = DialHomeUi(DioWorldUi(loaded = true), s)
         val closed = HomeItems.build(ui, VisibilityState.OBSERVING, settledShown = false).map { it.key }
-        assertEquals(listOf("header", "notices", "hero", "dial", "legend", "section:need", "row:n", "section:way", "row:w", "settled-toggle", "entries"), closed)
+        assertEquals(listOf("header", "notices", "stage", "dial", "section:need", "row:n", "section:way", "row:w", "settled-toggle", "entries"), closed)
         assertTrue(HomeItems.build(ui, VisibilityState.OBSERVING, true).any { it is HomeItem.Row && it.arc.id == "s" })
     }
 
     @Test fun notObservingNeverReadsAsCalm() {
         val ui = DialHomeUi(DioWorldUi(loaded = true), spec())
-        val hero = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).filterIsInstance<HomeItem.Hero>().single()
+        val hero = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).filterIsInstance<HomeItem.DialCard>().single()
         assertFalse(hero.headline.contains("Nothing is open"))
         assertTrue(HomeItems.build(ui, VisibilityState.NO_ACCESS, false).any { it is HomeItem.Visibility })
-        val ok = HomeItems.build(ui, VisibilityState.OBSERVING, false).filterIsInstance<HomeItem.Hero>().single()
+        val ok = HomeItems.build(ui, VisibilityState.OBSERVING, false).filterIsInstance<HomeItem.DialCard>().single()
         assertEquals(DialText.EMPTY_HEADLINE, ok.headline)
     }
 
@@ -105,7 +105,7 @@ class DialTextTest {
         val min = 60_000L
         val short = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * min))
         val items = HomeItems.build(short, VisibilityState.OBSERVING, false)
-        assertTrue(items.filterIsInstance<HomeItem.Legend>().single().fog)
+        assertTrue(items.filterIsInstance<HomeItem.DialCard>().single().fog)
         assertFalse("a 5 minute gap is fog only", items.any { it is HomeItem.FogCard })
         assertFalse(items.any { it is HomeItem.Visibility })
     }
@@ -128,7 +128,7 @@ class DialTextTest {
         val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY)), fog = listOf(DialFog(1f, 5f)))
         val ui = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, listOf((NOW - 2 * 60_000L)..NOW))), s)
         val keys = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).map { it.key }
-        assertEquals(listOf("header", "notices", "hero", "dial", "legend", "section:need", "row:n", "visibility", "fog", "section:way", "row:w", "entries"), keys)
+        assertEquals(listOf("header", "notices", "stage", "dial", "section:need", "row:n", "visibility", "fog", "section:way", "row:w", "entries"), keys)
     }
 
     @Test fun stageWordingForAReachedButUndatedStage() {

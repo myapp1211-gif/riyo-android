@@ -200,16 +200,21 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
 
     // The Home tab's live scene sits behind the whole screen (status bar to the gesture bar, and behind the icon row).
     // It is on only while the Calm Home publishes its clock and the Home route is current; elsewhere nothing changes.
-    val sceneHour = com.riyo.app.ui.design.HomeSceneHost.hour
+    val homeHour = com.riyo.app.ui.design.HomeSceneHost.hour
+    val dioHour = com.riyo.app.ui.design.HomeSceneHost.dioHour
+    val onHomeScene = currentRoute == Routes.HOME && homeHour != null
+    val onDioScene = currentRoute == Routes.SPIO && dioHour != null
     var lastSceneHour by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(12f) }
-    if (sceneHour != null) lastSceneHour = sceneHour
-    val onScene = currentRoute == Routes.HOME && sceneHour != null
+    var lastSceneStyle by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.riyo.app.ui.design.SceneStyle.HOME) }
+    if (onDioScene) { lastSceneHour = dioHour ?: lastSceneHour; lastSceneStyle = com.riyo.app.ui.design.SceneStyle.DIO }
+    else if (homeHour != null) { lastSceneHour = homeHour; if (onHomeScene) lastSceneStyle = com.riyo.app.ui.design.SceneStyle.HOME }
+    val onScene = onHomeScene || onDioScene
     val sceneAlpha by androidx.compose.animation.core.animateFloatAsState(
         if (onScene) 1f else 0f, tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM), label = "homeScene")
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     if (sceneAlpha > 0f) {
         com.riyo.app.ui.design.LiveHomeScene(lastSceneHour, com.riyo.app.ui.theme.RiyoTheme.colors.isDark,
-            Modifier.graphicsLayer { alpha = sceneAlpha })
+            Modifier.graphicsLayer { alpha = sceneAlpha }, style = lastSceneStyle)
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background.copy(alpha = 1f - sceneAlpha),

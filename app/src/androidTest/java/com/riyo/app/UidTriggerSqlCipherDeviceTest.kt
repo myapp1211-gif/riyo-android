@@ -44,6 +44,7 @@ class UidTriggerSqlCipherDeviceTest {
             val dao = db.lio()
             val w = db.openHelper.writableDatabase
             w.query("PRAGMA recursive_triggers").use { it.moveToFirst(); assertEquals("the app pins it OFF on open", 0, it.getInt(0)) }
+            w.query("PRAGMA secure_delete").use { it.moveToFirst(); android.util.Log.i("UIDTEST", "secure_delete=" + it.getInt(0)) }
             val id = dao.insertMemory(memory("first"))
             val stored = dao.memory(id)!!.uid
             for ((label, mode) in listOf("OFF" to 0, "ON" to 1)) {

@@ -607,7 +607,8 @@ abstract class RiyoDatabase : RoomDatabase() {
                 // The uid keep-trigger restores a changed uid with its own UPDATE. With recursive triggers ON (the
                 // SQLCipher build on the phone) that restore re-fires the trigger until "too many levels of trigger
                 // recursion". Pin OFF so the device behaves like SQLite's default (and the JVM tests).
-                runCatching { db.query("PRAGMA recursive_triggers = OFF").close() }
+                // A pragma cursor only executes when stepped: close() alone ran nothing on the phone's SQLCipher (verified on the emulator).
+                runCatching { db.query("PRAGMA recursive_triggers = OFF").use { it.moveToFirst() } }
                 // Phase 2A: outbox entries written with their source facts (Freeze §28.2). If this ever failed, Phase 1
                 // keeps working and the start-up reconciliation repairs the layer (Freeze §28.6).
                 runCatching { EvidenceTriggers.install(db) }

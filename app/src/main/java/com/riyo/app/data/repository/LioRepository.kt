@@ -193,10 +193,11 @@ class LioRepository(
      * "you confirmed"). Returns false, changing nothing, when [at] is outside the window.
      */
     suspend fun setOccurredAt(memoryId: Long, at: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
-        val m = dao.memory(memoryId)?.toDomain() ?: return false
+        val row = dao.memory(memoryId) ?: return false
+        val m = row.toDomain()
         if (!MomentTime.allowed(at, m.createdAt, now)) return false
         dao.updateMemory(m.copy(start = at, end = at + (m.end - m.start), occurredOffsetMinutes = offsetMinutes(at, zone),
-            timeSource = TimeSource.USER_ENTERED, updatedAt = now).toEntity())
+            timeSource = TimeSource.USER_ENTERED, updatedAt = now).toEntity().copy(uid = row.uid))
         return true
     }
 
@@ -239,8 +240,9 @@ class LioRepository(
     suspend fun setType(memoryId: Long, t: ExperienceType) = editMemory(memoryId) { it.copy(experienceType = t) }
 
     private suspend fun editMemory(id: Long, f: (LioMemory) -> LioMemory) {
-        val m = dao.memory(id)?.toDomain() ?: return
-        dao.updateMemory(f(m).copy(updatedAt = System.currentTimeMillis()).toEntity())
+        val row = dao.memory(id) ?: return
+        // The domain model has no uid: carry the stored one so a full-row update never tries to change it (IdentityTriggers).
+        dao.updateMemory(f(row.toDomain()).copy(updatedAt = System.currentTimeMillis()).toEntity().copy(uid = row.uid))
     }
 
     /**

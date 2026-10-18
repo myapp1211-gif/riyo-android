@@ -600,6 +600,24 @@ abstract class RiyoDatabase : RoomDatabase() {
 
         const val NAME = "riyo.db"
 
+        /** Contract v4 (Decision 5): deleted content is overwritten, not just unlinked; triggers installed on every open. */
+        val OPEN_CALLBACK = object : RoomDatabase.Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                runCatching { db.query("PRAGMA secure_delete = ON").close() }
+                // The uid keep-trigger restores a changed uid with its own UPDATE. With recursive triggers ON (the
+                // SQLCipher build on the phone) that restore re-fires the trigger until "too many levels of trigger
+                // recursion". Pin OFF so the device behaves like SQLite's default (and the JVM tests).
+                runCatching { db.query("PRAGMA recursive_triggers = OFF").close() }
+                // Phase 2A: outbox entries written with their source facts (Freeze §28.2). If this ever failed, Phase 1
+                // keeps working and the start-up reconciliation repairs the layer (Freeze §28.6).
+                runCatching { EvidenceTriggers.install(db) }
+                // M1: stable global IDs for future-syncable records (given at creation, never changed).
+                runCatching { IdentityTriggers.install(db) }
+                runCatching { RitualTriggers.install(db) }
+            }
+        }
+
+
         /** @param passphrase non-null = the database is encrypted with SQLCipher (see [DatabaseStorage]). */
         fun create(context: Context, passphrase: ByteArray? = null): RiyoDatabase =
             Room.databaseBuilder(context, RiyoDatabase::class.java, NAME)
@@ -611,17 +629,7 @@ abstract class RiyoDatabase : RoomDatabase() {
                     }
                 }
                 // Contract v4 (Decision 5): deleted content is overwritten, not just unlinked.
-                .addCallback(object : RoomDatabase.Callback() {
-                    override fun onOpen(db: SupportSQLiteDatabase) {
-                        runCatching { db.query("PRAGMA secure_delete = ON").close() }
-                        // Phase 2A: outbox entries written with their source facts (Freeze §28.2). If this ever failed, Phase 1
-                        // keeps working and the start-up reconciliation repairs the layer (Freeze §28.6).
-                        runCatching { EvidenceTriggers.install(db) }
-                        // M1: stable global IDs for future-syncable records (given at creation, never changed).
-                        runCatching { IdentityTriggers.install(db) }
-                        runCatching { RitualTriggers.install(db) }
-                    }
-                })
+                .addCallback(OPEN_CALLBACK)
                 // Upgrades must migrate (no silent data loss). Only a downgrade, which a
                 // normal user can't do, falls back to recreating the database.
                 .fallbackToDestructiveMigrationOnDowngrade()

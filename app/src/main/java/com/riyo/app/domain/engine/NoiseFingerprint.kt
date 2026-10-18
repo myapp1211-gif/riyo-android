@@ -51,6 +51,24 @@ object NoiseFingerprint {
         return same.size to same.any(::engaged)
     }
 
+    /**
+     * An app's history with each row's fingerprint computed ONCE (0.56.0 ANR: the old code ran the regex chain on every
+     * history row for every notification being rescored). Answers exactly what [repeatsOf] answers for the same list.
+     */
+    class Index(history: List<RiyoNotification>) {
+        private class Row(val id: Long, val postedAt: Long, val engaged: Boolean)
+        private val byFingerprint: Map<String, List<Row>> =
+            history.groupBy({ of(it.title, it.text) }, { Row(it.id, it.postedAt, engaged(it)) })
+
+        fun repeatsOf(title: String, text: String, postedAt: Long, selfId: Long = -1): Pair<Int, Boolean> {
+            val same = byFingerprint[of(title, text)].orEmpty().filter { it.id != selfId && it.postedAt < postedAt && postedAt - it.postedAt <= WINDOW_MS }
+            return same.size to same.any { it.engaged }
+        }
+    }
+
+    fun repeatsOf(title: String, text: String, postedAt: Long, history: Index, selfId: Long = -1): Pair<Int, Boolean> =
+        history.repeatsOf(title, text, postedAt, selfId)
+
     fun kindOf(n: RiyoNotification): NoiseKind {
         val c = n.reasonCodes
         return when {

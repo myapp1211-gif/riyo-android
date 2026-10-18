@@ -109,6 +109,8 @@ class NotificationRepository(
     private val relayRefresh: (Set<String>) -> Unit = {},
     /** Contract v4 Decision 7: false when storage is in its error state (nothing is captured). */
     private val captureAllowed: () -> Boolean = { true },
+    /** Where [rescore]'s scoring work runs: never the main thread (0.56.0 ANR). Tests inject their own. */
+    private val computeDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
 ) {
     private val dao = db.notifications()
     /** Every rules write through here also marks the in-memory "Don't collect" set stale ([rulesChanged]). */
@@ -1416,13 +1418,17 @@ class NotificationRepository(
 
     private suspend fun rescore(entities: List<NotificationEntity>) {
         if (entities.isEmpty()) return
+        kotlinx.coroutines.withContext(computeDispatcher) { rescoreOffMain(entities) }
+    }
+
+    private suspend fun rescoreOffMain(entities: List<NotificationEntity>) {
         val rules = ruleDao.getAll().toDomainRules()
         val behavior = behaviorDao.getAll().associateBy { it.packageName to it.sender }
         val catalog = spaceCatalog()
         val profileName = settings.current().userName
         // Each app's recent history, for noise fingerprinting (in memory only).
         val since = (entities.minOf { it.postedAt }) - NoiseFingerprint.WINDOW_MS
-        val history = entities.map { it.packageName }.distinct().associateWith { pkg -> dao.getByPackageSince(pkg, since).map { it.toDomain() } }
+        val history = entities.map { it.packageName }.distinct().associateWith { pkg -> NoiseFingerprint.Index(dao.getByPackageSince(pkg, since).map { it.toDomain() }) }
         val changed = entities.mapNotNull { original ->
             val raw = original.toRaw()
             val ctx = ScoringContext(
@@ -1467,10 +1473,10 @@ class NotificationRepository(
         dayOfWeek = dayOf(raw.postedAt),
         profileName = profileName,
     ).withPattern(raw.title, raw.text, raw.postedAt,
-        dao.getByPackageSince(raw.packageName, raw.postedAt - NoiseFingerprint.WINDOW_MS).map { it.toDomain() })
+        kotlinx.coroutines.withContext(computeDispatcher) { NoiseFingerprint.Index(dao.getByPackageSince(raw.packageName, raw.postedAt - NoiseFingerprint.WINDOW_MS).map { it.toDomain() }) })
         .withContact(raw.sender)
 
-    private fun ScoringContext.withPattern(title: String, text: String, postedAt: Long, history: List<RiyoNotification>, selfId: Long = -1): ScoringContext {
+    private fun ScoringContext.withPattern(title: String, text: String, postedAt: Long, history: NoiseFingerprint.Index, selfId: Long = -1): ScoringContext {
         val (repeats, engaged) = NoiseFingerprint.repeatsOf(title, text, postedAt, history, selfId)
         return copy(templateRepeats = repeats, templateEngaged = engaged)
     }

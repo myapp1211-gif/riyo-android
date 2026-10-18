@@ -20,8 +20,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -196,12 +198,25 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     }
     val showBar = topLevel.any { it.route == currentRoute }
 
+    // The Home tab's live scene sits behind the whole screen (status bar to the gesture bar, and behind the icon row).
+    // It is on only while the Calm Home publishes its clock and the Home route is current; elsewhere nothing changes.
+    val sceneHour = com.riyo.app.ui.design.HomeSceneHost.hour
+    var lastSceneHour by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(12f) }
+    if (sceneHour != null) lastSceneHour = sceneHour
+    val onScene = currentRoute == Routes.HOME && sceneHour != null
+    val sceneAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (onScene) 1f else 0f, tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM), label = "homeScene")
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    if (sceneAlpha > 0f) {
+        com.riyo.app.ui.design.LiveHomeScene(lastSceneHour, com.riyo.app.ui.theme.RiyoTheme.colors.isDark,
+            Modifier.graphicsLayer { alpha = sceneAlpha })
+    }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background.copy(alpha = 1f - sceneAlpha),
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showBar) {
-                com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) })
+                com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, orbs = onScene)
             }
         },
     ) { padding ->
@@ -274,5 +289,6 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
             composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
         }
+    }
     }
 }

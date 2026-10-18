@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -180,7 +181,11 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
         CalmTarget.Waiting, CalmTarget.None -> Unit
     }
 
-    Box(Modifier.fillMaxSize().background(DioTheme.colors.canvas)) {
+    // The live Home scene (drawn behind everything by the app shell) is this Home's background: publish the local clock to
+    // it while this screen shows, and let it show through. Decorative only; nothing here is encoded in it.
+    SideEffect { if (com.riyo.app.ui.design.HomeSceneHost.hour != ui.hour) com.riyo.app.ui.design.HomeSceneHost.hour = ui.hour }
+    DisposableEffect(Unit) { onDispose { com.riyo.app.ui.design.HomeSceneHost.hour = null } }
+    Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),

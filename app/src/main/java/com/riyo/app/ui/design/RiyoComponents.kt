@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -429,8 +430,9 @@ class RiyoNavItem(val route: String, val label: String, val glyph: RiyoGlyph)
  * when selected, a quiet duotone one otherwise. 48dp+ targets, labelled for screen readers.
  */
 @Composable
-fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, orbs: Boolean = false) {
     val c = RiyoTheme.colors
+    if (orbs) { RiyoOrbNav(items, selectedRoute, onSelect, modifier); return }
     Column(modifier.fillMaxWidth().background(c.backgroundSecondary)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xs, vertical = 6.dp)) {
@@ -455,6 +457,46 @@ fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (S
                     Spacer(Modifier.height(2.dp))
                     Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.navSelected else c.textMuted)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The row of orbs over the Home tab's live scene: the same seven peers, labels, order and tab semantics as
+ * [RiyoBottomNav], with no bar behind them (the scene shows through). Tidy by design: every item sits on ONE shared
+ * baseline, with equal width and equal hit areas (>= 48dp), orbs of one size and labels on one line at one height.
+ * Home, in the middle, is the same orb 6dp larger, grown symmetrically about the same centre line (nothing moves).
+ * The selected tab is shown by a soft ring and a stronger tint, never by moving or resizing the item.
+ */
+@Composable
+private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier) {
+    val c = RiyoTheme.colors
+    Row(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xxs).padding(top = 6.dp, bottom = 6.dp)) {
+        items.forEachIndexed { i, item ->
+            val on = item.route == selectedRoute
+            val d = if (i == 3) LiveHomeOrbs.CENTRE_SIZE else LiveHomeOrbs.SIZE
+            Column(
+                Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RiyoRadius.medium))
+                    .selectable(on, onClick = { onSelect(item.route) }, role = Role.Tab).padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top,
+            ) {
+                val fill = LiveHomeOrbs.fill(i, c.isDark)
+                // One slot height for every orb, so the orbs share a centre line and the labels share a y.
+                Box(Modifier.fillMaxWidth().height(LiveHomeOrbs.CENTRE_SIZE), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(d).clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(fill.copy(alpha = (fill.alpha + 0.12f).coerceAtMost(1f)), fill)))
+                            .border(2.dp, if (on) LiveHomeOrbs.ring(i, c.isDark) else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(item.glyph.vector, null, tint = LiveHomeOrbs.glyph(i, c.isDark), modifier = Modifier.size(if (i == 3) 28.dp else 24.dp))
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
+                    maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

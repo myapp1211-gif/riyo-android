@@ -216,14 +216,19 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showBar) {
-                com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, orbs = onScene)
+                com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, overScene = onScene)
             }
         },
     ) { padding ->
+        // The Home scene runs behind the icon row, so Home's content may too: no bottom padding there (Home leaves room for
+        // its own last item through LocalBottomBarHeight). Every other screen keeps its content above the row, as before.
+        val barHeight = padding.calculateBottomPadding()
+        val bottomPad by androidx.compose.animation.core.animateDpAsState(if (onScene) 0.dp else barHeight, tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM), label = "homeBottom")
+        androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.design.LocalBottomBarHeight provides barHeight) {
         NavHost(
             navController = controller,
             startDestination = start,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            modifier = Modifier.padding(androidx.compose.foundation.layout.PaddingValues(bottom = bottomPad)).consumeWindowInsets(padding),
             // Calm: a fade with a small rise, never a slide or a bounce. Android's "remove animations" makes these instant.
             enterTransition = { fadeIn(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) + androidx.compose.animation.slideInVertically(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) { it / 40 } },
             exitTransition = { fadeOut(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) },
@@ -288,6 +293,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
             composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
             composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
+        }
         }
     }
     }

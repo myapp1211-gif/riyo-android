@@ -426,39 +426,19 @@ fun RiyoToggleRow(title: String, body: String, checked: Boolean, onChange: (Bool
 class RiyoNavItem(val route: String, val label: String, val glyph: RiyoGlyph)
 
 /**
- * Riyo's bottom navigation: warm bar, a soft aqua pill behind the selected icon, full-colour icon
- * when selected, a quiet duotone one otherwise. 48dp+ targets, labelled for screen readers.
+ * Riyo's bottom navigation: a tidy row of seven round tinted orbs on one baseline (the same on every tab). Over the Home
+ * tab's live scene ([overScene]) there is no bar behind it; on every other tab it sits on a calm solid ground (the page
+ * colour) with a hairline above. Labelled, `Role.Tab`, 48dp+ targets.
  */
 @Composable
-fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, orbs: Boolean = false) {
+fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, overScene: Boolean = false) {
     val c = RiyoTheme.colors
-    if (orbs) { RiyoOrbNav(items, selectedRoute, onSelect, modifier); return }
-    Column(modifier.fillMaxWidth().background(c.backgroundSecondary)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xs, vertical = 6.dp)) {
-            items.forEach { item ->
-                val on = item.route == selectedRoute
-                val pill by animateFloatAsState(if (on) 1f else 0f, tween(RiyoMotion.MEDIUM, easing = RiyoMotion.easing), label = "pill")
-                Column(
-                    Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RiyoRadius.medium))
-                        .selectable(on, onClick = { onSelect(item.route) }, role = Role.Tab)
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    // Seven peers (Contract v1.6): the pill fits its slot rather than a fixed 56dp.
-                    Box(
-                        Modifier.widthIn(max = 56.dp).fillMaxWidth(0.9f).height(32.dp).clip(CircleShape).background(c.aquaContainer.copy(alpha = pill)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (on) RiyoIcon(item.glyph, c.navSelected, size = RiyoIconSize.nav)
-                        else androidx.compose.material3.Icon(item.glyph.vector, null, tint = c.navUnselected, modifier = Modifier.size(RiyoIconSize.nav - 2.dp))
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.navSelected else c.textMuted)
-                }
-            }
-        }
+    // Over the scene the list scrolls behind the row, so the row sits on a soft fade (clear at the top, nearly the page colour
+    // where the labels are): text passing behind never collides with an orb or a label.
+    val fade = Brush.verticalGradient(0f to Color.Transparent, 0.30f to c.background.copy(alpha = 0.94f), 1f to c.background.copy(alpha = 0.99f))
+    Column(modifier.fillMaxWidth().then(if (overScene) Modifier.background(fade).padding(top = 20.dp) else Modifier.background(c.background))) {
+        if (!overScene) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        RiyoOrbNav(items, selectedRoute, onSelect, Modifier)
     }
 }
 

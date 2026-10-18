@@ -20,6 +20,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -76,6 +78,32 @@ class LiveHomeScenePureTest {
             for (part in DayPart.entries) for (g in LiveHomePalette.of(part, dark).textGrounds) {
                 assertTrue("primary text on $g ($part dark=$dark) = ${contrast(c.textPrimary, g)}", contrast(c.textPrimary, g) >= 4.5)
                 assertTrue("secondary text on $g ($part dark=$dark) = ${contrast(c.textSecondary, g)}", contrast(c.textSecondary, g) >= 4.5)
+            }
+        }
+    }
+
+    @Test fun frostedCardsKeepTextAt4_5over_everyGround() {
+        for (dark in listOf(false, true)) {
+            val c = if (dark) DarkRiyoColors else LightRiyoColors
+            for (part in DayPart.entries) for (g in LiveHomePalette.of(part, dark).textGrounds) {
+                val card = c.surface.copy(alpha = HomeGlass.ALPHA).compositeOver(g)
+                for ((name, ink) in listOf("primary" to c.textPrimary, "secondary" to c.textSecondary)) {
+                    assertTrue("$name on a frosted card over $g ($part dark=$dark) = ${contrast(ink, card)}", contrast(ink, card) >= 4.5)
+                }
+                val coverage = c.sandContainer.copy(alpha = HomeGlass.ALPHA).compositeOver(g)
+                assertTrue("primary on a frosted coverage notice over $g ($part dark=$dark)", contrast(c.textPrimary, coverage) >= 4.5)
+                assertTrue("secondary on a frosted coverage notice over $g ($part dark=$dark)", contrast(c.textSecondary, coverage) >= 4.5)
+            }
+        }
+    }
+
+    @Test fun orbRowOnTheOtherTabsGround_staysReadable() {
+        for (dark in listOf(false, true)) {
+            val c = if (dark) DarkRiyoColors else LightRiyoColors
+            assertTrue(contrast(c.textSecondary, c.background) >= 4.5)
+            for (i in 0..6) {
+                val fill = LiveHomeOrbs.fill(i, dark).compositeOver(c.background)
+                assertTrue("orb $i glyph on the page ground (dark=$dark)", contrast(LiveHomeOrbs.glyph(i, dark), fill) >= 3.0)
             }
         }
     }
@@ -144,12 +172,24 @@ class LiveHomeSceneUiTest {
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(30_000) { HomeSceneHost.hour != null }
         assertNotNull("Calm Home publishes its clock to the scene", HomeSceneHost.hour)
-        // The bottom row keeps every label, and the Home list keeps its content.
+        // The bottom row keeps every label (the same orb row on every tab).
         listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio").forEach { l ->
             compose.waitUntil(30_000) { compose.onAllNodes(hasText(l)).fetchSemanticsNodes().isNotEmpty() }
         }
-        runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText(CalmHome.SHOW_SIGNED)) }
+        // The hero headline (same words as before: "N things need you" / blocked or recovered text) is still on Home.
+        compose.waitUntil(60_000) { compose.onAllNodes(hasText("need", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        // The list is reachable to its last item, which sits above the row (the signed-Home way-back link).
+        fun lastItemShown() = compose.onAllNodes(hasText(CalmHome.SHOW_SIGNED)).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(60_000) {
+            if (!lastItemShown()) runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(hasText(CalmHome.SHOW_SIGNED)) }
+            lastItemShown()
+        }
         compose.waitForIdle()    // reduced motion: nothing loops, so Compose becomes idle
-        assertTrue(compose.onAllNodes(hasText(CalmHome.SHOW_SIGNED)).fetchSemanticsNodes().isNotEmpty())
+        // The way back works both ways, and the scene goes with the Calm Home.
+        compose.onAllNodes(hasText(CalmHome.SHOW_SIGNED)).onFirst().performClick()
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText(CalmHome.SHOW_CALM)).fetchSemanticsNodes().isNotEmpty() }
+        assertNull("the scene is off on the signed Home", HomeSceneHost.hour)
+        compose.onAllNodes(hasText(CalmHome.SHOW_CALM)).onFirst().performClick()
+        compose.waitUntil(30_000) { HomeSceneHost.hour != null }
     }
 }

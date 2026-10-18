@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,7 @@ import kotlin.math.sin
  * Its colours follow the day part and the theme. Decorative: no data, notification content or counts are encoded in it,
  * and screen readers skip it.
  *
- * Motion is slow and cheap: one phase value, advanced at ~12 frames a second ONLY while the app is on screen (it stops
+ * Motion is slow and cheap: one phase value, advanced at ~10 frames a second ONLY while the app is on screen (it stops
  * with the lifecycle), drifting the haze and clouds, pulsing the sun's glow and twinkling the stars. The phase is read
  * only while drawing (never in composition), and everything it draws is built once per size/hour and re-used, so nothing
  * above it recomposes and a frame allocates nothing. Reduced motion (or a test) draws it still.
@@ -77,7 +78,10 @@ class ScenePalette(
     val star: Color, val moon: Color,
 ) {
     /** The surfaces text can land on directly (header, section titles): used by the contrast tests. */
-    val textGrounds: List<Color> get() = listOf(skyTop, skyMid, skyBottom, duneBack, duneFront, path, floor)
+    val textGrounds: List<Color> get() = listOf(skyTop, skyMid, skyBottom, duneBack, duneFront, path, floor) + ridgeGrounds
+
+    /** The ridges as they look over the sky (their gradients fade out, so these are the strongest they get). */
+    val ridgeGrounds: List<Color> get() = listOf(ridgeFar, ridgeMid, ridgeNear).map { it.copy(alpha = 0.95f).compositeOver(skyMid) }
 }
 
 object LiveHomePalette {
@@ -99,9 +103,12 @@ object LiveHomePalette {
         DayPart.NIGHT -> light(0xD5DCE8, 0xE4E3EA, 0xEDE3E1, 0xEFE6E2, 0xFFF6E4, 0xCBD6E6, 0xA9B5C8, 0x98A7BD, 0x8794AF)
     }
 
+    /** Light-theme ridges stay airy so the dark text over them (section titles) keeps 4.5:1. */
+    private fun soft(x: Color) = androidx.compose.ui.graphics.lerp(x, Color.White, 0.68f)
+
     private fun light(top: Long, mid: Long, bottom: Long, floor: Long, sun: Long, glow: Long, rf: Long, rm: Long, rn: Long) = ScenePalette(
         skyTop = c(top), skyMid = c(mid), skyBottom = c(bottom), floor = c(floor), sunCore = c(sun), sunGlow = c(glow),
-        ridgeFar = c(rf), ridgeMid = c(rm), ridgeNear = c(rn), haze = c(0xFFF4E8), cloud = c(0xFFFBF3),
+        ridgeFar = soft(c(rf)), ridgeMid = soft(c(rm)), ridgeNear = soft(c(rn)), haze = c(0xFFF4E8), cloud = c(0xFFFBF3),
         duneBack = c(0xF6DFCB), duneFront = c(0xFBEADB), path = c(0xFCEFE2), pathEdge = c(0xFFFAF2),
         star = c(0x7C8BAA), moon = c(0xFFFBF0),
     )
@@ -113,6 +120,16 @@ object LiveHomePalette {
         star = c(0xF7E6C8), moon = c(0xFBF6EA),
     )
 }
+
+/**
+ * Home's frosted cards: the opacity of a card surface over the live scene. 1 (opaque) everywhere except where the Calm Home
+ * provides [HomeGlass.ALPHA], so no other screen changes. The contrast tests hold every card text at 4.5:1 over every ground.
+ */
+val LocalHomeGlass = androidx.compose.runtime.compositionLocalOf { 1f }
+object HomeGlass { const val ALPHA = 0.72f }
+
+/** The height of the bottom icon row, so a screen that scrolls behind it can leave room for its last item. */
+val LocalBottomBarHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /** The Home tab's scene host: Calm Home publishes its clock here while it is showing; the app shell draws the scene behind everything. */
 object HomeSceneHost {
@@ -135,7 +152,7 @@ object LiveHomeOrbs {
 }
 
 private const val CYCLE_MS = 120_000f
-private const val FRAME_MS = 83L // 12 fps
+private const val FRAME_MS = 100L // 10 fps
 
 /**
  * The live scene. [hour] is the local time as a fraction (14.5 = 2:30 PM), from the app's own clock. [animate] false (the
@@ -151,7 +168,7 @@ fun LiveHomeScene(hour: Float, dark: Boolean, modifier: Modifier = Modifier, ani
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var last = System.nanoTime()
                 while (true) {
-                    // A timer, not a per-frame callback: a redraw about 12 times a second is all a slow drift needs.
+                    // A timer, not a per-frame callback: a redraw about 10 times a second is all a slow drift needs.
                     kotlinx.coroutines.delay(FRAME_MS)
                     val now = System.nanoTime()
                     phase.floatValue = (phase.floatValue + (now - last) / 1_000_000f / CYCLE_MS) % 1f
@@ -272,13 +289,10 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
             cv.restore()
         }
         blob(cloudB, 0.9f, 0.19f, 0.9f, 0.16f, 2f, 1.7f)
-        blob(cloudB, 0.2f, 0.27f, 0.7f, 0.12f, 3f, 1.7f)
         blob(cloudB, 1.4f, 0.12f, 0.6f, 0.10f, 1f, 1.7f)
-        blob(hazeB, 0.6f, 0.34f, 1.4f, 0.09f, 2f, 1.7f)
         blob(hazeB, 1.1f, 0.44f, 1.6f, 0.12f, 1f, 1.7f)
         // Slow light travelling over the path and the floor behind the bottom icon row.
         blob(sheenB, 0.3f, 0.62f, 1.2f, 0.10f, 1f, 1.7f)
-        blob(sheenB, 1.2f, 0.80f, 1.5f, 0.09f, 2f, 1.7f)
         blob(hazeB, 0.8f, 0.93f, 1.6f, 0.10f, 1f, 1.7f)
     }
 }

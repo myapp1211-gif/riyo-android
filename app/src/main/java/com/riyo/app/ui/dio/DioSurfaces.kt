@@ -66,7 +66,7 @@ fun DioSurface(
     val c = DioTheme.colors
     Column(
         modifier.fillMaxWidth().clip(DioShape.surface)
-            .background(if (raised) c.surfaceRaised else c.surface)
+            .background((if (raised) c.surfaceRaised else c.surface).copy(alpha = com.riyo.app.ui.design.LocalHomeGlass.current))
             .border(1.dp, c.hairline, DioShape.surface)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
             .padding(DioSpace.inset),
@@ -152,7 +152,7 @@ fun DioCoverageNotice(title: String, body: String, modifier: Modifier = Modifier
                       actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     val c = DioTheme.colors
     Row(
-        modifier.fillMaxWidth().clip(DioShape.surface).background(c.coverageContainer)
+        modifier.fillMaxWidth().clip(DioShape.surface).background(c.coverageContainer.copy(alpha = com.riyo.app.ui.design.LocalHomeGlass.current))
             .then(if (onAction != null) Modifier.clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onAction) else Modifier)
             .padding(DioSpace.inset),
         verticalAlignment = Alignment.CenterVertically,

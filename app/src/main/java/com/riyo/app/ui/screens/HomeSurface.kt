@@ -112,10 +112,12 @@ internal fun AttentionSurface(
     sky: SkyState? = null,
     /** Decision 9: what Riyo can't see right now. Replaces the headline and stills the pulse (never a calm all-clear). */
     blocked: Pair<String, String>? = null,
+    /** The Calm Home on the live scene: no Valley card, no field; only the words (same text, counts and coverage), on a frosted panel. */
+    live: Boolean = false,
 ) {
     val c = RiyoTheme.colors
     val calm = reducedMotion()
-    val still = calm || v.pulse == PulseLevel.STILL || blocked != null
+    val still = live || calm || v.pulse == PulseLevel.STILL || blocked != null
     // The pulse breathes only when something deserves you; its depth follows how much.
     val depth = if (blocked != null) 0f else when (v.pulse) { PulseLevel.STILL -> 0f; PulseLevel.GENTLE -> 0.35f; PulseLevel.PRESENT -> 0.65f; PulseLevel.STRONG -> 1f }
     val breath = if (still) remember { mutableStateOf(0.5f) } else rememberInfiniteTransition(label = "pulse")
@@ -126,6 +128,54 @@ internal fun AttentionSurface(
     val warm by animateColorAsState(if (blocked != null) c.textMuted else when (v.pulse) { PulseLevel.STRONG, PulseLevel.PRESENT -> c.sun; PulseLevel.GENTLE -> c.teal; PulseLevel.STILL -> c.aqua }, tween(800), label = "warm")
     val pickNow by rememberUpdatedState(onLayer)
     val ring = layer.ordinal
+
+    if (live) {
+        // The live scene is the background (drawn by the app shell). Room for the sun, then the same words on a frosted panel.
+        Box(Modifier.fillMaxWidth()) {
+            if (sky != null && com.riyo.app.ui.design.ValleyState.showsSleepOn(sky.hour, sky.sleepOn)) {
+                Text("Sleep on", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 4.dp),
+                    style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(top = 64.dp).clip(RoundedCornerShape(28.dp))
+                    .background(c.surface.copy(alpha = com.riyo.app.ui.design.LocalHomeGlass.current))
+                    .clickable(role = Role.Button, onClickLabel = "Go to Now") { pickNow(HorizonLayer.NOW) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = blocked?.let { "${it.first}. ${it.second}" } ?: v.description
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(blocked?.first ?: v.centre, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                (if (blocked != null) blocked.second else v.sub)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+                v.keptLine?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
+                // Parcels and rides in progress stay on Home (they were boats on the Valley's river): a calm line of water under
+                // the words, a boat or a light moving along it as the updates arrive. Still, never animated.
+                if (sky != null && sky.boats.isNotEmpty()) Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(34.dp)) {
+                    val w = size.width; val h = size.height; val y0 = h * 0.72f
+                    val water = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f, y0)
+                        for (i in 1..32) { val x = w * i / 32f; lineTo(x, y0 + 2.dp.toPx() * kotlin.math.sin(x / w * 6.2832f * 1.5f)) }
+                    }
+                    drawPath(water, c.teal.copy(alpha = 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    sky.boats.take(3).forEachIndexed { i, b ->
+                        val x = w * (if (b.done) 0.9f else 0.10f + 0.70f * b.progress.coerceIn(0f, 1f)) + i * 6.dp.toPx()
+                        val a = if (b.done) 0.45f else 1f
+                        if (b.boat) {
+                            val hw = 8.dp.toPx(); val hh = 4.dp.toPx()
+                            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x - hw, y0 - hh); lineTo(x + hw, y0 - hh); lineTo(x + hw * 0.6f, y0); lineTo(x - hw * 0.6f, y0); close() }, c.deepTeal.copy(alpha = a))
+                            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x, y0 - hh); lineTo(x, y0 - hh - 11.dp.toPx()); lineTo(x + 7.dp.toPx(), y0 - hh - 2.dp.toPx()); close() }, c.sun.copy(alpha = a))
+                        } else {
+                            drawCircle(c.sun.copy(alpha = 0.3f * a), radius = 6.dp.toPx(), center = Offset(x, y0 - 4.dp.toPx()))
+                            drawCircle(c.sun.copy(alpha = a), radius = 3.dp.toPx(), center = Offset(x, y0 - 4.dp.toPx()))
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
     sky?.let { s ->

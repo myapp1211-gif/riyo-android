@@ -185,11 +185,13 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     // it while this screen shows, and let it show through. Decorative only; nothing here is encoded in it.
     SideEffect { if (com.riyo.app.ui.design.HomeSceneHost.hour != ui.hour) com.riyo.app.ui.design.HomeSceneHost.hour = ui.hour }
     DisposableEffect(Unit) { onDispose { com.riyo.app.ui.design.HomeSceneHost.hour = null } }
+    val barHeight = com.riyo.app.ui.design.LocalBottomBarHeight.current
+    androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.design.LocalHomeGlass provides com.riyo.app.ui.design.HomeGlass.ALPHA) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = DioSpace.gutter, end = DioSpace.gutter, top = top + DioSpace.gap, bottom = DioSpace.section * 2),
+            contentPadding = PaddingValues(start = DioSpace.gutter, end = DioSpace.gutter, top = top + DioSpace.gap, bottom = barHeight + DioSpace.section),
             verticalArrangement = Arrangement.spacedBy(DioSpace.gap),
         ) {
             item(key = "header") {
@@ -240,7 +242,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                 AttentionSurface(horizon, HorizonLayer.NOW, {
                     if (!calm.isEmpty) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(6).coerceAtLeast(0)) }
                 }, sky = SkyState(ui.hour, ui.tide, 0, boats, sleepOn = ui.mode == AttentionMode.SLEEP),
-                    blocked = blocked ?: if (empty && gapNotice != null) Visibility.recovered(gapNotice) else null)
+                    blocked = blocked ?: if (empty && gapNotice != null) Visibility.recovered(gapNotice) else null, live = true)
             }
 
             gapNotice?.let { p ->
@@ -299,7 +301,8 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight))
+    }
     }
 }
 
@@ -311,7 +314,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
 private fun CalmLine(o: FlowObject, onOpen: () -> Unit) {
     val c = DioTheme.colors
     Row(
-        Modifier.fillMaxWidth().defaultMinSize(minHeight = DioSpace.row).clip(DioShape.row).background(c.surface)
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = DioSpace.row).clip(DioShape.row).background(c.surface.copy(alpha = com.riyo.app.ui.design.LocalHomeGlass.current))
             .clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(o.appName, o.title, o.detail, o.meta).joinToString(", ") }
             .padding(horizontal = DioSpace.inset, vertical = DioSpace.tight),

@@ -61,6 +61,22 @@ object LiveHomeSun {
         return CelestialPos(0.55f + 0.38f * p.coerceIn(-0.1f, 1.1f), y, up = p in 0f..1f)
     }
 
+    /**
+     * The Dio scene's sun: it stays in the upper right of the screen's middle (never under the header buttons, never under the
+     * headline): x 62% to 88% of the width, rising from behind the hills at sunrise to about 22% of the height at noon.
+     */
+    fun dioSun(hour: Float): CelestialPos {
+        val p = progress(hour)
+        val lift = sin(PI.toFloat() * p)
+        return CelestialPos(0.62f + 0.26f * p.coerceIn(-0.1f, 1.1f), 0.34f - 0.12f * lift, up = p in 0f..1f)
+    }
+
+    /** The Dio scene's moon: the same upper right, from 20:00 to 05:00. */
+    fun dioMoon(hour: Float): CelestialPos {
+        val p = (((hour - 20f + 24f) % 24f) / 9f).coerceIn(0f, 1f)
+        return CelestialPos(0.64f + 0.22f * p, 0.30f - 0.07f * sin(PI.toFloat() * p), up = true)
+    }
+
     /** True from dusk's end to dawn's start: the moon and stars are out (the same night as [DayPart.NIGHT]). */
     fun isNight(hour: Float): Boolean = DayPart.of(hour) == DayPart.NIGHT
 
@@ -102,16 +118,16 @@ object LiveHomePalette {
      * morning mist. Every day part stays light because the light theme's text is dark. Its dark theme is Home's dark scene.
      */
     private fun dioLight(part: DayPart): ScenePalette = when (part) {
-        DayPart.DAWN -> dioLight(0xDCE3F5, 0xF7E4EA, 0xFBDCCB, 0xFAEAE0, 0xFFE2B0, 0xFFC9A0, 0xBBC6DC, 0xA9B8D2, 0x93A8C4)
-        DayPart.DAY -> dioLight(0xCDE5F6, 0xE4EEF8, 0xF7E9E4, 0xF9F0EA, 0xFFF0C4, 0xFFDDA6, 0xB9CADF, 0xA4B8D1, 0x8DA5C1)
-        DayPart.DUSK -> dioLight(0xDAD8F0, 0xF3DDEB, 0xF8CFC0, 0xF8E3D8, 0xFFD2A0, 0xF9B48C, 0xC2BDD6, 0xB0AECB, 0x9A97B6)
-        DayPart.NIGHT -> dioLight(0xCDD8EC, 0xDDE2F0, 0xE8E6F0, 0xEDEBF2, 0xFFF6E4, 0xCBD6E6, 0xAEB9CE, 0x9DABC3, 0x8997B2)
+        DayPart.DAWN -> dioLight(0xC4D2F2, 0xF5D8E6, 0xFBD2BC, 0xFAEAE0, 0xFFE2B0, 0xFFC08A, 0xA9B8DC, 0x9AB0D4, 0x86A4C6)
+        DayPart.DAY -> dioLight(0xA6D2F2, 0xD3E7F7, 0xF8E2D2, 0xF6F0EA, 0xFFF0C4, 0xFFD58E, 0xA3BCE0, 0x8FB0D6, 0x7BA8C2)
+        DayPart.DUSK -> dioLight(0xC5C2EC, 0xF1D0E4, 0xF6C0AC, 0xF8E3D8, 0xFFD2A0, 0xF9A878, 0xB4AED6, 0xA29FCB, 0x8F8DB6)
+        DayPart.NIGHT -> dioLight(0xBFCBE9, 0xD3D9F0, 0xE6E2F0, 0xEDEBF2, 0xFFF6E4, 0xCBD6E6, 0xA3B0CE, 0x93A3C3, 0x8190B2)
     }
 
     private fun dioLight(top: Long, mid: Long, bottom: Long, floor: Long, sun: Long, glow: Long, rf: Long, rm: Long, rn: Long) = ScenePalette(
         skyTop = c(top), skyMid = c(mid), skyBottom = c(bottom), floor = c(floor), sunCore = c(sun), sunGlow = c(glow),
-        ridgeFar = soft(c(rf)), ridgeMid = soft(c(rm)), ridgeNear = soft(c(rn)), haze = c(0xFFFFFF), cloud = c(0xFFFFFF),
-        duneBack = c(0xDCEAE4), duneFront = c(0xEAF2EC), path = c(0xF2F6F1), pathEdge = c(0xFFFFFF),
+        ridgeFar = softD(c(rf)), ridgeMid = softD(c(rm)), ridgeNear = softD(c(rn)), haze = c(0xFFFFFF), cloud = c(0xFFFFFF),
+        duneBack = c(0xD3E9DF), duneFront = c(0xE6F2EA), path = c(0xF2F6F1), pathEdge = c(0xFFFFFF),
         star = c(0x7C8BAA), moon = c(0xFFFBF0),
     )
 
@@ -128,6 +144,9 @@ object LiveHomePalette {
     }
 
     /** Light-theme ridges stay airy so the dark text over them (section titles) keeps 4.5:1. */
+    /** The Dio hills keep more colour than Home's (they are the scene); the contrast tests hold the text over them. */
+    private fun softD(x: Color) = androidx.compose.ui.graphics.lerp(x, Color.White, 0.50f)
+
     private fun soft(x: Color) = androidx.compose.ui.graphics.lerp(x, Color.White, 0.68f)
 
     private fun light(top: Long, mid: Long, bottom: Long, floor: Long, sun: Long, glow: Long, rf: Long, rm: Long, rn: Long) = ScenePalette(
@@ -217,9 +236,9 @@ private const val TWO_PI = (2.0 * PI).toFloat()
 private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, phase: androidx.compose.runtime.FloatState, moving: Boolean, dio: Boolean = false): Modifier = drawWithCache {
     val w = size.width; val h = size.height
     val night = LiveHomeSun.isNight(hour)
-    val body = if (night) LiveHomeSun.moon(hour) else LiveHomeSun.sun(hour)
+    val body = if (dio) (if (night) LiveHomeSun.dioMoon(hour) else LiveHomeSun.dioSun(hour)) else if (night) LiveHomeSun.moon(hour) else LiveHomeSun.sun(hour)
     val bx = body.x * w; val by = body.y * h
-    val r = w * 0.085f
+    val r = if (dio) w * 0.10f else w * 0.085f
 
     val sky = Brush.verticalGradient(listOf(pal.skyTop, pal.skyMid, pal.skyBottom, pal.floor), 0f, h)
     val ringR = w * 0.40f
@@ -275,6 +294,11 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
 
     val mist = Brush.verticalGradient(listOf(Color.Transparent, pal.haze.copy(alpha = if (dark) 0.10f else 0.50f), Color.Transparent), h * 0.36f, h * 0.70f)
 
+    // Dio only: a fourth, greener ridge (the valley) and bokeh dots in the sky; rays are drawn from the sun.
+    val valley = if (dio) ridge(0.392f, 0.010f, 0.25f, 0.025f, 4.1f) else far
+    val valleyB = Brush.verticalGradient(listOf(pal.duneBack.copy(alpha = 0.95f), pal.duneBack.copy(alpha = 0f)), h * 0.33f, h * 0.52f)
+    val bokeh = floatArrayOf(0.12f, 0.06f, 0.012f, 0.30f, 0.12f, 0.008f, 0.52f, 0.05f, 0.010f, 0.88f, 0.10f, 0.009f, 0.18f, 0.20f, 0.007f, 0.44f, 0.17f, 0.011f, 0.72f, 0.25f, 0.008f, 0.95f, 0.22f, 0.012f)
+
     val stars = floatArrayOf(0.08f, 0.10f, 0.22f, 0.17f, 0.36f, 0.07f, 0.50f, 0.15f, 0.64f, 0.05f, 0.14f, 0.22f, 0.30f, 0.25f, 0.45f, 0.24f, 0.93f, 0.12f, 0.80f, 0.20f)
 
     if (!moving) onDrawBehind {
@@ -289,9 +313,22 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
             // Below the horizon: only its glow along the ridge line (dawn and dusk light).
             drawCircle(glow, radius = ringR * 0.8f, center = Offset(bx, by), alpha = 0.7f)
         }
+        if (dio && !night) {
+            // Soft rays fanning from the sun (very faint) and bokeh light in the sky.
+            val rayA = if (dark) 0.05f else 0.16f
+            for (i in 0 until 10) {
+                val a = (-170f + i * 15f) * (PI.toFloat() / 180f)
+                val c0 = kotlin.math.cos(a); val s0 = sin(a)
+                drawLine(pal.sunGlow.copy(alpha = rayA), Offset(bx + c0 * r * 1.5f, by + s0 * r * 1.5f), Offset(bx + c0 * r * 4.2f, by + s0 * r * 4.2f), strokeWidth = w * 0.006f, cap = StrokeCap.Round)
+            }
+        }
+        if (dio) for (i in 0 until bokeh.size / 3) {
+            drawCircle(Color.White.copy(alpha = if (dark) 0.07f else 0.30f), radius = w * bokeh[3 * i + 2], center = Offset(w * bokeh[3 * i], h * bokeh[3 * i + 1]))
+        }
         drawPath(far, farB)
         drawPath(mid, midB)
         drawPath(near, nearB)
+        if (dio) drawPath(valley, valleyB)
         drawPath(duneBack, duneBackB)
         drawPath(duneFront, duneFrontB)
         if (!dio) {
@@ -301,6 +338,14 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
         } else {
             // Dio: a soft still mist lying between the hills and the valley (no path).
             drawRect(mist, topLeft = Offset(0f, h * 0.36f), size = Size(w, h * 0.34f))
+            // Painted-cloud wisps: a few long soft blobs in the sky.
+            val cvs = drawContext.canvas
+            fun wisp(x: Float, y: Float, sx: Float, sy: Float) {
+                cvs.save(); cvs.translate(x * w, y * h); cvs.scale(sx, sy)
+                drawCircle(cloudB, radius = blobR, center = Offset.Zero)
+                cvs.restore()
+            }
+            wisp(0.22f, 0.09f, 0.9f, 0.05f); wisp(0.70f, 0.16f, 0.8f, 0.045f); wisp(0.40f, 0.27f, 1.0f, 0.05f); wisp(0.88f, 0.31f, 0.7f, 0.04f)
         }
     } else onDrawBehind {
         // THE MOVING LAYER: soft light only (glow pulse, stars, drifting cloud and haze), a few cached radial brushes

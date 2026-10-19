@@ -234,3 +234,75 @@ object DioLookModel {
     /** The mockup copy as one spoken sentence for the hero (a heading). */
     fun heroSpoken(): String = "${DioLookCopy.HEADLINE_LEAD} ${DioLookCopy.HEADLINE_ACCENT}"
 }
+
+// ------------------------------------------------------------------------------------------------ the stage's geometry
+
+/** A rectangle in dp, from the top-left of the stage. */
+data class StageRect(val x: Float, val y: Float, val w: Float, val h: Float) {
+    val right: Float get() = x + w
+    val bottom: Float get() = y + h
+    fun overlaps(o: StageRect, gap: Float = 0f): Boolean = x < o.right + gap && o.x < right + gap && y < o.bottom + gap && o.y < bottom + gap
+}
+
+/** A circle in dp (the orb, a bubble's icon). */
+data class StageCircle(val cx: Float, val cy: Float, val r: Float) {
+    fun overlapsRect(o: StageRect, gap: Float = 0f): Boolean {
+        val nx = cx.coerceIn(o.x, o.right); val ny = cy.coerceIn(o.y, o.bottom)
+        val dx = cx - nx; val dy = cy - ny
+        return dx * dx + dy * dy < (r + gap) * (r + gap)
+    }
+    fun overlaps(o: StageCircle, gap: Float = 0f): Boolean {
+        val dx = cx - o.cx; val dy = cy - o.cy
+        return dx * dx + dy * dy < (r + o.r + gap) * (r + o.r + gap)
+    }
+}
+
+enum class BubbleAnchor { LEFT, TOP_CENTER, TOP_START }
+
+/** One bubble slot: the outer [box] (card and icon), the [card], the icon [circle] and where the icon sits. */
+data class StageSlot(val anchor: BubbleAnchor, val box: StageRect, val card: StageRect, val circle: StageCircle)
+
+/**
+ * WHERE EVERYTHING GOES on the one-screen stage, computed from the screen's width alone (pure; tested for 340 to 420 dp wide):
+ * the orb, the four bubble slots around it (top right, left, right-lower, bottom: the mockup's positions) and the hero text's
+ * rectangles. The composables draw exactly these numbers, so what the test proves is what is on screen: no two bubbles, no
+ * bubble and the orb, no bubble and the headline or subline overlap, and everything sits inside the stage with a side margin.
+ * Heights are in dp and do not scale with width; widths and the orb scale with it.
+ */
+object StageGeometry {
+    const val DESIGN_W = 411f
+    const val HEIGHT = 354f
+    const val SIDE_MARGIN = 6f
+    const val CARD_H = 62f
+    const val ICON = 44f
+
+    private fun k(w: Float) = (w / DESIGN_W).coerceIn(0.8f, 1.05f)
+
+    fun orb(w: Float): StageCircle = StageCircle(cx = 0.528f * w, cy = 208f, r = 70f * k(w))
+
+    /** The hero's rectangles: the headline block, and the subline's lines (the last one is short). [hero] is the width given to the text. */
+    fun hero(w: Float): List<StageRect> {
+        val tw = heroWidth(w)
+        val lines = if (tw >= 150f) 3 else 4
+        val sub = ArrayList<StageRect>()
+        sub += StageRect(24f, 100f, tw, 30f)                                  // lines 1 and 2
+        if (lines == 3) sub += StageRect(24f, 130f, 80f, 15f) else { sub += StageRect(24f, 130f, tw, 15f); sub += StageRect(24f, 145f, 60f, 15f) }
+        return listOf(StageRect(24f, 0f, 130f, 100f)) + sub
+    }
+
+    fun heroWidth(w: Float): Float = 0.40f * w
+
+    private fun slot(anchor: BubbleAnchor, x: Float, y: Float, bw: Float): StageSlot = when (anchor) {
+        BubbleAnchor.LEFT -> StageSlot(anchor, StageRect(x, y, bw, CARD_H), StageRect(x + 22f, y, bw - 22f, CARD_H), StageCircle(x + 22f, y + CARD_H / 2f, ICON / 2f))
+        BubbleAnchor.TOP_CENTER -> StageSlot(anchor, StageRect(x, y, bw, CARD_H + 32f), StageRect(x, y + 32f, bw, CARD_H), StageCircle(x + bw / 2f, y + 22f, ICON / 2f))
+        BubbleAnchor.TOP_START -> StageSlot(anchor, StageRect(x, y, bw, CARD_H + 32f), StageRect(x + 41f, y + 32f, bw - 41f, CARD_H), StageCircle(x + 22f, y + 22f, ICON / 2f))
+    }
+
+    /** The four slots, in the order bubbles fill them. */
+    fun slots(w: Float): List<StageSlot> = listOf(
+        slot(BubbleAnchor.LEFT, 0.50f * w, 18f, 0.40f * w),
+        slot(BubbleAnchor.TOP_CENTER, 0.045f * w, 163f, 0.28f * w),
+        slot(BubbleAnchor.TOP_CENTER, 0.700f * w, 188f, 0.265f * w),
+        slot(BubbleAnchor.TOP_START, 0.280f * w, 258f, 0.45f * w),
+    )
+}

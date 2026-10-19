@@ -84,10 +84,13 @@ class DioLookContrastTest {
         }
     }
 
-    @Test fun whiteGlyphsOnAreaHuesKeepNonTextContrast() {
-        // The bubble's circle always uses the deep (Dawn) hues so a white glyph reads (3:1 for graphics).
-        DioFreezePalette.Dawn.areaHues.forEachIndexed { i, hue ->
-            assertTrue("hue #$i", DioContrast.ratio(Color.White, hue) >= 3.0)
+    @Test fun whiteGlyphsOnTheGlowingAreaHuesAndInitialsKeepContrast() {
+        // The bubble icon orbs use bright hues; the white glyph keeps 3:1 (graphics), and an initial circle's white letter too.
+        com.riyo.app.ui.dio.dial.home.DioLookHues.all.forEachIndexed { i, hue ->
+            assertTrue("hue #$i = ${DioContrast.ratio(Color.White, hue)}", DioContrast.ratio(Color.White, hue) >= 3.0)
+        }
+        com.riyo.app.ui.dio.dial.home.DioLookHues.initials.forEachIndexed { i, hue ->
+            assertTrue("initial #$i", DioContrast.ratio(Color.White, hue) >= 3.0)
         }
     }
 
@@ -98,9 +101,9 @@ class DioLookContrastTest {
             assertTrue("light $part sky stays light", light.skyTop.red + light.skyTop.green + light.skyTop.blue > 2.0f)
             assertTrue("dark $part sky stays dark", dark.skyTop.red + dark.skyTop.green + dark.skyTop.blue < 0.9f)
         }
-        // brighter than Home's light sky at day (the mockup's pastel)
+        // a richer blue than Home's pale sky at day (the mockup)
         val dioDay = LiveHomePalette.of(DayPart.DAY, false, SceneStyle.DIO).skyTop
-        assertTrue(DioContrast.luminance(dioDay) > 0.75)
+        assertTrue(DioContrast.luminance(dioDay) > 0.50)
     }
 
     @Test fun sunAndMoonFollowTheClockOnlyAndAreDeterministic() {

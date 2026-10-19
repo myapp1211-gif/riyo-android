@@ -18,11 +18,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,11 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -60,20 +66,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riyo.app.domain.engine.dio.dial.DialBand
 import com.riyo.app.domain.engine.dio.world.DioChange
+import com.riyo.app.domain.engine.dio.world.DioChangeType
 import com.riyo.app.ui.components.AppIcon
 import com.riyo.app.ui.design.RiyoGlyph
 import com.riyo.app.ui.design.RiyoGlyphs
-import com.riyo.app.ui.dio.freeze.ChangeSign
 import com.riyo.app.ui.dio.freeze.DioChangeStyle
-import com.riyo.app.ui.dio.freeze.DioFreezePalette
 import com.riyo.app.ui.dio.freeze.DioFreezeShape
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
 import com.riyo.app.ui.dio.freeze.DioTime
 import com.riyo.app.ui.dio.freeze.DioTone
-import com.riyo.app.ui.dio.freeze.area
 import com.riyo.app.ui.dio.freeze.dioAreaGlyph
+import com.riyo.app.ui.dio.freeze.dioAreaHue
 import com.riyo.app.ui.dio.freeze.tone
 import java.time.ZoneId
 
@@ -83,8 +88,9 @@ import java.time.ZoneId
  * What each thing shows is decided in DioLookModel (pure, tested); this file only draws it.
  *
  * SPACE: at the default font on a normal phone the whole tab is ONE screen, like the owner's mockup (about 412 x 915 dp):
- * header 48, pill row 30, stage 360 (hero and bubbles share it), awareness card (3 rows) and What's Changing (3 cards).
- * At a large font or a narrow window the same pieces stack and the page scrolls.
+ * header 48, pill row 34, stage 350 (hero and bubbles share it; every position comes from StageGeometry, which is tested for
+ * overlaps), awareness card (3 rows) and What's Changing (3 cards). At a large font or a narrow window the same pieces stack
+ * and the page scrolls.
  */
 
 /** The frosted card fills over the live scene (light: milky white; dark: deep navy glass). The contrast tests hold every text on them. */
@@ -93,12 +99,36 @@ object DioLookSurface {
     fun rim(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.90f)
     fun rimSelected(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.34f) else Color(0xFF17696A).copy(alpha = 0.55f)
 
-    /** The teal of "in motion.": deeper than energyInk in light so it holds 4.5:1 on every pastel ground it can sit on. */
-    fun heroAccent(c: com.riyo.app.ui.dio.freeze.DioFreezeColors): Color = if (c.isDark) c.energyInk else Color(0xFF0F5A5C)
+    /** The teal of "in motion.": deep enough to hold 4.5:1 on every pastel ground it can sit on (the tests check each). */
+    fun heroAccent(c: com.riyo.app.ui.dio.freeze.DioFreezeColors): Color = if (c.isDark) c.energyInk else Color(0xFF075A5A)
 
-    /** The orb's face: the lightest and the darkest of its radial fill (the contrast tests use both). */
-    fun orbCentre(dark: Boolean): Color = if (dark) Color(0xFF1B2D36).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.92f)
-    fun orbEdge(dark: Boolean): Color = if (dark) Color(0xFF0F1B22).copy(alpha = 0.70f) else Color.White.copy(alpha = 0.58f)
+    /** The orb's glass: its brightest and its darkest body colour (the contrast tests use both; the specular highlight only brightens). */
+    fun orbCentre(dark: Boolean): Color = if (dark) Color(0xFF1B2D36).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.94f)
+    fun orbEdge(dark: Boolean): Color = if (dark) Color(0xFF0F1B22).copy(alpha = 0.70f) else Color(0xFFD3E6F5).copy(alpha = 0.70f)
+}
+
+/**
+ * The bright, glowing colour of an area's icon orb (the mockup's amber briefcase, rose heart, blue plane, violet document),
+ * by Riyo's own area. A white glyph on each base keeps at least 3:1 (tested).
+ */
+object DioLookHues {
+    private val base = listOf(
+        Color(0xFFD17F00), // Money: amber
+        Color(0xFF2F6FDB), // Work: blue
+        Color(0xFFD6406A), // Personal: rose
+        Color(0xFFDB5A2B), // Shopping: coral
+        Color(0xFF1F7FC4), // Travel: sky blue
+        Color(0xFF2E8B57), // Social: green
+        Color(0xFF7B4FD8), // Entertainment: violet
+        Color(0xFF9A7432), // News: bronze
+        Color(0xFF4F63D0), // Calendar: periwinkle
+        Color(0xFF5E7280), // Other: slate
+    )
+    val all: List<Color> get() = base
+    fun of(areaId: String): Color = base[dioAreaHue(areaId).ordinal.coerceIn(0, base.size - 1)]
+
+    /** The initial-circle colours for an app that has no icon of its own. */
+    val initials: List<Color> = listOf(base[1], base[5], base[6], base[2], base[0], base[4])
 }
 
 private val Card = RoundedCornerShape(22.dp)
@@ -121,12 +151,81 @@ internal fun androidx.compose.ui.text.TextStyle.dense(): androidx.compose.ui.tex
 @Composable
 internal fun normalFont(): Boolean = LocalDensity.current.fontScale < COMPACT_FONT_SCALE
 
+// ------------------------------------------------------------------------------------------------ icons
+
+/**
+ * An app's own icon, or, when the app has none of its own (not installed, or only Android's default robot), a coloured
+ * circle with its initial. Never the default robot.
+ */
+@Composable
+internal fun LookAppIcon(packageName: String, label: String, size: Dp) {
+    val ctx = LocalContext.current
+    val own = remember(packageName) {
+        runCatching { ctx.packageManager.getApplicationInfo(packageName, 0).icon != 0 }.getOrDefault(false)
+    }
+    if (own) AppIcon(packageName, label, size) else {
+        val colour = DioLookHues.initials[Math.floorMod(packageName.hashCode(), DioLookHues.initials.size)]
+        Box(
+            Modifier.size(size).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(colour, Color.White, 0.2f), colour)))
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                label.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1,
+                style = DioFreezeType.rowTitle.copy(fontSize = (size.value * 0.46f).sp, lineHeight = (size.value * 0.5f).sp).dense(),
+            )
+        }
+    }
+}
+
+/** A four-point sparkle (the mockup's star on the "How Dio works" pill). Decoration. */
+@Composable
+private fun Sparkle(tint: Color, size: Dp) {
+    Canvas(Modifier.size(size).clearAndSetSemantics { }) {
+        val w = this.size.width; val c = w / 2f; val t = w * 0.14f
+        val star = Path().apply {
+            moveTo(c, 0f); quadraticBezierTo(c + t, c - t, w, c); quadraticBezierTo(c + t, c + t, c, w)
+            quadraticBezierTo(c - t, c + t, 0f, c); quadraticBezierTo(c - t, c - t, c, 0f); close()
+        }
+        drawPath(star, tint)
+    }
+}
+
+/** The change kind's coloured circle: amber (now needs me), blue (moved forward), violet (changed), green (settled), each with a distinct white shape. */
+@Composable
+private fun ChangeBadge(type: DioChangeType, diameter: Dp) {
+    val base = when (type) {
+        DioChangeType.NEEDS_YOU -> Color(0xFFD9652B)
+        DioChangeType.PROGRESSED -> Color(0xFF2F6FDB)
+        DioChangeType.CHANGED -> Color(0xFF7B4FD8)
+        DioChangeType.SETTLED -> Color(0xFF2E8B57)
+    }
+    Box(
+        Modifier.size(diameter).clip(CircleShape).background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(base, Color.White, 0.22f), base)))
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(diameter * 0.46f)) {
+            val w = size.width; val h = size.height
+            val st = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            when (type) {
+                DioChangeType.NEEDS_YOU -> drawCircle(Color.White, w * 0.36f, Offset(w / 2f, h / 2f))
+                DioChangeType.PROGRESSED -> drawPath(Path().apply { moveTo(w * 0.05f, h * 0.5f); lineTo(w * 0.9f, h * 0.5f); moveTo(w * 0.55f, h * 0.12f); lineTo(w * 0.92f, h * 0.5f); lineTo(w * 0.55f, h * 0.88f) }, Color.White, style = st)
+                DioChangeType.CHANGED -> drawPath(Path().apply { moveTo(w * 0.5f, h * 0.02f); lineTo(w * 0.98f, h * 0.5f); lineTo(w * 0.5f, h * 0.98f); lineTo(w * 0.02f, h * 0.5f); close() }, Color.White, style = st)
+                DioChangeType.SETTLED -> drawPath(Path().apply { moveTo(w * 0.05f, h * 0.55f); lineTo(w * 0.38f, h * 0.88f); lineTo(w * 0.95f, h * 0.15f) }, Color.White, style = st)
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ header
 
 /**
  * Leaf orb, "Dio" with its tagline, search, archive (calendar) and the overflow menu; under it one row: the thin honesty
- * [notice] on the left (tappable when [onNotice] is given) and the "How Dio works" pill on the right. When there is no notice
- * the row is the pill alone: nothing moves.
+ * [notice] on the left (tappable when [onNotice] is given, up to two lines) and the "How Dio works" pill on the right. With
+ * no notice the row is the pill alone: nothing moves. The pill is 34 dp tall; every tappable here is at least 48 dp to touch
+ * (Compose widens the hit area of anything smaller to the minimum touch target).
  */
 @Composable
 internal fun LookHeader(
@@ -136,11 +235,11 @@ internal fun LookHeader(
 ) {
     val c = DioFreezeTheme.colors
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             // The leaf orb: Dio's mark. One tap to the Riyo Centre, as the Riyo glyph on every other tab.
             Box(
                 Modifier.size(40.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = if (c.isDark) 0.22f else 0.95f), (if (c.isDark) Color(0xFF0F1B22) else Color(0xFFD8F1EC)).copy(alpha = 0.8f))))
+                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = if (c.isDark) 0.22f else 0.95f), (if (c.isDark) Color(0xFF0F1B22) else Color(0xFFCDEFE9)).copy(alpha = 0.85f))))
                     .border(1.dp, DioLookSurface.rim(c.isDark), CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Open Riyo Centre", onClick = onCentre)
                     .semantics { contentDescription = "Riyo Centre" },
@@ -161,7 +260,7 @@ internal fun LookHeader(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
             if (notice != null) {
                 Row(
                     Modifier.weight(1f).padding(end = 8.dp)
@@ -170,16 +269,16 @@ internal fun LookHeader(
                 ) {
                     Icon(RiyoGlyphs.Offline.vector, contentDescription = null, tint = c.coverageInk, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(notice, style = DioFreezeType.meta.copy(fontSize = 11.sp, lineHeight = 13.sp), color = c.coverageInk, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(notice, style = DioFreezeType.meta.copy(fontSize = 11.sp, lineHeight = 13.sp).dense(), color = c.coverageInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else Spacer(Modifier.weight(1f))
             Row(
-                lookCard(Modifier.defaultMinSize(minHeight = 26.dp), shape = DioFreezeShape.pill)
+                lookCard(Modifier.height(34.dp), shape = DioFreezeShape.pill)
                     .clickable(role = Role.Button, onClickLabel = "Open the guide to Dio", onClick = onInfo)
-                    .padding(horizontal = 14.dp, vertical = 3.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(RiyoGlyphs.Insight.vector, contentDescription = null, tint = c.energyInk, modifier = Modifier.size(14.dp))
+                Sparkle(Color(0xFFE0A21B), 15.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(DialText.INFO_LABEL, style = DioFreezeType.chip.copy(fontSize = 12.sp, lineHeight = 15.sp), color = c.energyInk, maxLines = 1)
             }
@@ -212,25 +311,25 @@ internal fun LookHero(modifier: Modifier = Modifier, tight: Boolean = false) {
         withStyle(SpanStyle(color = DioLookSurface.heroAccent(c))) { append(DioLookCopy.HEADLINE_ACCENT) }
     }
     Column(modifier.semantics(mergeDescendants = true) { heading(); contentDescription = DioLookModel.heroSpoken() + " " + DioLookCopy.SUBLINE }) {
-        Text(DioLookCopy.EYEBROW, style = DioFreezeType.sectionLabel.copy(letterSpacing = 3.sp, fontSize = if (tight) 10.sp else 11.sp), color = c.inkSoft)
+        Text(DioLookCopy.EYEBROW, style = DioFreezeType.sectionLabel.copy(letterSpacing = 3.sp, fontSize = if (tight) 10.sp else 11.sp, lineHeight = 14.sp).dense(), color = c.inkSoft)
         Text(
-            headline, style = DioFreezeType.serifDialHeadline.copy(fontSize = if (tight) 26.sp else 36.sp, lineHeight = if (tight) 27.sp else 38.sp),
+            headline, style = DioFreezeType.serifDialHeadline.copy(fontSize = if (tight) 26.sp else 36.sp, lineHeight = if (tight) 27.sp else 38.sp).dense(),
             color = c.ink, modifier = Modifier.padding(top = if (tight) 2.dp else 6.dp),
         )
         Text(
-            DioLookCopy.SUBLINE, style = DioFreezeType.body.copy(fontSize = if (tight) 12.sp else 14.sp, lineHeight = if (tight) 15.sp else 20.sp),
+            DioLookCopy.SUBLINE, style = DioFreezeType.body.copy(fontSize = if (tight) 11.5.sp else 14.sp, lineHeight = if (tight) 15.sp else 20.sp).dense(),
             color = c.inkSoft, modifier = Modifier.padding(top = if (tight) 4.dp else 8.dp),
         )
     }
 }
 
-/** The stage's height at the default font: the hero and the bubbles share it (measured on the mockup, 412 x 915 dp). */
-val STAGE_HEIGHT = 350.dp
+/** The stage's height at the default font (StageGeometry.HEIGHT). */
+val STAGE_HEIGHT = StageGeometry.HEIGHT.dp
 
 /**
- * The hero, the centre orb and up to four floating area bubbles. Wide layout (the mockup, one screen): the bubbles orbit
- * the orb and the hero sits at the top left beside them. At a large font or a narrow screen they would collide, so the same
- * pieces stack: hero, orb, then the bubbles two across.
+ * The hero, the centre orb and up to four floating area bubbles. Wide layout (the mockup, one screen): the bubbles sit around
+ * the orb and the hero at the top left beside them, every position from StageGeometry. At a large font or a narrow screen they
+ * would collide, so the same pieces stack: hero, orb, then the bubbles two across.
  */
 @Composable
 internal fun LookStage(face: OrbFace, bubbles: List<AreaBubble>, onOrb: () -> Unit, onBubble: (AreaBubble) -> Unit) {
@@ -241,30 +340,17 @@ internal fun LookStage(face: OrbFace, bubbles: List<AreaBubble>, onOrb: () -> Un
     }
 }
 
-private enum class BubbleAnchor { LEFT, TOP_CENTER, TOP_START }
-
-private class Slot(val x: Float, val y: Int, val w: Float, val anchor: BubbleAnchor)
-
-/** Where the four bubbles sit around the orb (x, width as shares of the screen width; y in dp from the top of the stage), as in the mockup. */
-private val SLOTS = listOf(
-    Slot(0.50f, 18, 0.40f, BubbleAnchor.LEFT),          // top right, circle at its left
-    Slot(0.045f, 163, 0.28f, BubbleAnchor.TOP_CENTER),  // left, circle centred above
-    Slot(0.71f, 196, 0.275f, BubbleAnchor.TOP_CENTER),  // right, circle centred above
-    Slot(0.436f, 250, 0.39f, BubbleAnchor.TOP_START),   // bottom, circle at its left
-)
-
 @Composable
 private fun WideStage(w: Dp, face: OrbFace, bubbles: List<AreaBubble>, onOrb: () -> Unit, onBubble: (AreaBubble) -> Unit) {
-    val orb = 146.dp
+    val wf = w.value
+    val orb = StageGeometry.orb(wf)
     Box(Modifier.fillMaxWidth().height(STAGE_HEIGHT)) {
-        Satellites(w)
-        LookHero(Modifier.padding(start = 24.dp).widthIn(max = w * 0.42f), tight = true)
-        bubbles.take(SLOTS.size).forEachIndexed { i, b ->
-            val s = SLOTS[i]
-            Bubble(b, onBubble, s.anchor, Modifier.offset(x = w * s.x, y = s.y.dp).width(w * s.w))
-        }
+        Satellites(w, orb)
+        LookHero(Modifier.padding(start = 24.dp, top = 2.dp).width(StageGeometry.heroWidth(wf).dp), tight = true)
+        val slots = StageGeometry.slots(wf)
+        bubbles.take(slots.size).forEachIndexed { i, b -> Bubble(b, onBubble, slots[i]) }
         // The orb is drawn last so its words are never covered by a bubble.
-        Orb(face, orb, onOrb, Modifier.offset(x = w * 0.367f, y = 121.dp), tight = true)
+        Orb(face, (orb.r * 2f).dp, onOrb, Modifier.offset(x = (orb.cx - orb.r).dp, y = (orb.cy - orb.r).dp), tight = true)
     }
 }
 
@@ -278,24 +364,44 @@ private fun CompactStage(face: OrbFace, bubbles: List<AreaBubble>, onOrb: () -> 
             horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight),
             verticalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight),
             maxItemsInEachRow = 2,
-        ) { bubbles.forEach { b -> Bubble(b, onBubble, BubbleAnchor.TOP_CENTER, Modifier.weight(1f)) } }
+        ) { bubbles.forEach { b -> StackedBubble(b, onBubble, Modifier.weight(1f)) } }
     }
 }
 
-/** The glass orb: "N Active Situations", how many need your awareness, or the calm (or honest) empty face. One button: it opens the situations list. */
+/**
+ * The glass orb, a glossy sphere: a radial body, an inner glow toward the rim, a specular highlight at the top left, a thin
+ * iridescent rim. Its words are the real count: "N Active Situations", how many need your awareness, the hedge, or the calm
+ * (or honest) empty face. One button: it opens the situations list.
+ */
 @Composable
 private fun Orb(face: OrbFace, size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, tight: Boolean = false) {
     val c = DioFreezeTheme.colors
     val dark = c.isDark
     Box(
         modifier.size(size).clip(CircleShape)
-            .background(Brush.radialGradient(listOf(DioLookSurface.orbCentre(dark), DioLookSurface.orbEdge(dark))))
+            .background(Brush.radialGradient(listOf(DioLookSurface.orbCentre(dark), DioLookSurface.orbEdge(dark)), center = Offset(size.value * 0.5f, size.value * 0.42f), radius = size.value * 0.62f))
+            .drawBehind {
+                val s = this.size.width
+                // inner glow: cyan then pink toward the rim
+                drawCircle(
+                    Brush.radialGradient(
+                        0.55f to Color.Transparent, 0.88f to Color(0xFF8FE3F2).copy(alpha = if (dark) 0.16f else 0.30f),
+                        1f to Color(0xFFF7B2D0).copy(alpha = if (dark) 0.18f else 0.34f), center = center, radius = s * 0.5f,
+                    ),
+                )
+                // specular highlight, top left, and a small second one
+                drawCircle(
+                    Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.34f else 0.95f), Color.Transparent), center = Offset(s * 0.30f, s * 0.20f), radius = s * 0.20f),
+                    radius = s * 0.20f, center = Offset(s * 0.30f, s * 0.20f),
+                )
+                drawCircle(Color.White.copy(alpha = if (dark) 0.20f else 0.70f), radius = s * 0.025f, center = Offset(s * 0.73f, s * 0.78f))
+            }
             .border(2.dp, Brush.sweepGradient(listOf(Color(0xFFF7B2C8), Color(0xFF9FE3F0), Color(0xFFC6B6F5), Color(0xFFF7B2C8))), CircleShape)
             .clickable(role = Role.Button, onClickLabel = "Open active situations", onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = face.spoken },
         contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (tight) 18.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = if (tight) 6.dp else 0.dp, bottom = if (tight) 18.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (face.active != null) {
                 Text("${face.active}", style = DioFreezeType.display.copy(fontSize = if (tight) 32.sp else 42.sp, lineHeight = if (tight) 34.sp else 44.sp, letterSpacing = (-1).sp), color = c.ink)
                 Text(face.label, style = DioFreezeType.rowTitle.copy(fontSize = if (tight) 12.5.sp else 15.sp, lineHeight = if (tight) 15.sp else 20.sp), color = c.ink, textAlign = TextAlign.Center)
@@ -309,61 +415,92 @@ private fun Orb(face: OrbFace, size: Dp, onClick: () -> Unit, modifier: Modifier
         // The mockup's small arrow: part of the orb button, decoration (the orb says what it does).
         Box(
             Modifier.align(Alignment.BottomCenter).padding(bottom = if (tight) 9.dp else 14.dp).size(if (tight) 20.dp else 26.dp).clip(CircleShape)
-                .background(c.ink.copy(alpha = 0.06f)).clearAndSetSemantics { },
+                .background(c.ink.copy(alpha = 0.07f)).clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) { Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(14.dp)) }
     }
 }
 
+/** The area's glowing icon orb: a gradient fill in the area's bright hue, a soft outer glow, a white glyph. */
+@Composable
+private fun AreaOrb(areaId: String, modifier: Modifier = Modifier, size: Dp = StageGeometry.ICON.dp) {
+    val hue = DioLookHues.of(areaId)
+    Box(
+        modifier.size(size)
+            .drawBehind { drawCircle(Brush.radialGradient(listOf(hue.copy(alpha = 0.42f), Color.Transparent), center = center, radius = this.size.width * 0.82f), radius = this.size.width * 0.82f) }
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(hue, Color.White, 0.24f), hue)))
+            .border(1.5.dp, Color.White.copy(alpha = 0.75f), CircleShape).clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) { Icon(dioAreaGlyph(areaId).vector, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f)) }
+}
+
 /**
- * One floating area bubble: Riyo's own area glyph on its hue, the title (the area's name today; a future approved topic title
- * is this one field), the real "8h . 4 apps" line, the real app icons. One button, spoken as [AreaBubble.spoken].
+ * One floating area bubble in its [slot] (StageGeometry): the frosted card with the title (the area's name today; a future
+ * approved topic title is this one field), the real "8h . 4 apps" line and the real app icons, and the glowing area orb. One
+ * button, spoken as [AreaBubble.spoken]. A card too narrow for the icon row drops it rather than overlap anything.
  */
 @Composable
-private fun Bubble(b: AreaBubble, onOpen: (AreaBubble) -> Unit, anchor: BubbleAnchor, modifier: Modifier = Modifier) {
+private fun Bubble(b: AreaBubble, onOpen: (AreaBubble) -> Unit, slot: StageSlot) {
     val c = DioFreezeTheme.colors
-    // Deep hues (Dawn) in both themes so the white glyph keeps its contrast.
-    val hue = DioFreezePalette.Dawn.area(b.areaId)
-    val circle = 44.dp
-    val cardTop = if (anchor == BubbleAnchor.LEFT) 0.dp else 32.dp
-    val cardStart = when (anchor) { BubbleAnchor.LEFT -> 22.dp; BubbleAnchor.TOP_START -> 41.dp; else -> 0.dp }
-    Box(modifier.clickable(role = Role.Button, onClickLabel = "Open ${b.title}") { onOpen(b) }.semantics(mergeDescendants = true) { contentDescription = b.spoken }) {
+    val box = slot.box; val card = slot.card
+    val leftAnchor = slot.anchor == BubbleAnchor.LEFT
+    Box(
+        Modifier.offset(x = box.x.dp, y = box.y.dp).size(box.w.dp, box.h.dp)
+            .clickable(role = Role.Button, onClickLabel = "Open ${b.title}") { onOpen(b) }
+            .semantics(mergeDescendants = true) { contentDescription = b.spoken },
+    ) {
         Column(
-            Modifier.fillMaxWidth().padding(top = cardTop, start = cardStart).then(lookCard(Modifier, shape = RoundedCornerShape(16.dp)))
-                .padding(start = if (anchor == BubbleAnchor.LEFT) 28.dp else 10.dp, end = 8.dp, top = if (anchor == BubbleAnchor.LEFT) 6.dp else 13.dp, bottom = 5.dp),
+            Modifier.offset(x = (card.x - box.x).dp, y = (card.y - box.y).dp).size(card.w.dp, card.h.dp)
+                .then(lookCard(Modifier, shape = RoundedCornerShape(16.dp)))
+                .padding(start = if (leftAnchor) 28.dp else 10.dp, end = 8.dp, top = if (leftAnchor) 6.dp else 13.dp, bottom = 5.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(b.title, style = DioFreezeType.rowTitle.copy(fontSize = 12.5.sp, lineHeight = 15.sp).dense(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(13.dp))
             }
-            b.line?.let { Text(it, style = DioFreezeType.meta.copy(fontSize = 11.sp, lineHeight = 13.sp).dense(), color = c.inkSoft, maxLines = 1) }
-            if (b.apps.isNotEmpty()) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                b.apps.forEach { a -> AppIcon(a.packageName, a.label, 16.dp) }
+            b.line?.let { Text(it, style = DioFreezeType.meta.copy(fontSize = 11.sp, lineHeight = 13.sp).dense(), color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (b.apps.isNotEmpty() && card.w >= 88f) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                b.apps.take(if (card.w >= 110f) 3 else 2).forEach { a -> LookAppIcon(a.packageName, a.label, 16.dp) }
             }
         }
-        val circleMod = when (anchor) {
-            BubbleAnchor.LEFT -> Modifier.align(Alignment.CenterStart)
-            BubbleAnchor.TOP_CENTER -> Modifier.align(Alignment.TopCenter)
-            BubbleAnchor.TOP_START -> Modifier.align(Alignment.TopStart)
+        AreaOrb(b.areaId, Modifier.offset(x = (slot.circle.cx - slot.circle.r - box.x).dp, y = (slot.circle.cy - slot.circle.r - box.y).dp))
+    }
+}
+
+/** A bubble in the stacked (large font) layout: the same content, laid out in a flow row. */
+@Composable
+private fun StackedBubble(b: AreaBubble, onOpen: (AreaBubble) -> Unit, modifier: Modifier = Modifier) {
+    val c = DioFreezeTheme.colors
+    Box(modifier.clickable(role = Role.Button, onClickLabel = "Open ${b.title}") { onOpen(b) }.semantics(mergeDescendants = true) { contentDescription = b.spoken }) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 32.dp).then(lookCard(Modifier, shape = RoundedCornerShape(16.dp)))
+                .padding(start = 10.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(b.title, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(16.dp))
+            }
+            b.line?.let { Text(it, style = DioFreezeType.meta, color = c.inkSoft, maxLines = 1) }
+            if (b.apps.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                b.apps.forEach { a -> LookAppIcon(a.packageName, a.label, 22.dp) }
+            }
         }
-        Box(
-            circleMod.size(circle).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(hue, Color.White, 0.25f), hue)))
-                .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape).clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) { Icon(dioAreaGlyph(b.areaId).vector, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        AreaOrb(b.areaId, Modifier.align(Alignment.TopCenter), 46.dp)
     }
 }
 
 /**
- * Small glass icons and a few soft swirls around the orb. DECORATION ONLY: they encode nothing (not a count, an app, an
- * area or a time), they are the same generic signs every time, and screen readers skip them. Wide stage only.
+ * Luminous swirl arcs around the orb, soft curves across the stage and small glass icons: DECORATION ONLY. They encode nothing
+ * (not a count, an app, an area or a time), they are the same generic signs every time, and screen readers skip them.
  */
 @Composable
-private fun Satellites(w: Dp) {
+private fun Satellites(w: Dp, orb: StageCircle) {
     val c = DioFreezeTheme.colors
-    val swirl = if (c.isDark) Color(0xFF9FE3F0).copy(alpha = 0.30f) else Color.White.copy(alpha = 0.80f)
-    val swirl2 = if (c.isDark) Color(0xFFC6B6F5).copy(alpha = 0.28f) else Color(0xFFB9A8F0).copy(alpha = 0.45f)
+    val swirl = if (c.isDark) Color(0xFF9FE3F0).copy(alpha = 0.34f) else Color.White.copy(alpha = 0.85f)
+    val swirl2 = if (c.isDark) Color(0xFFC6B6F5).copy(alpha = 0.30f) else Color(0xFFB9A8F0).copy(alpha = 0.55f)
+    val glowCyan = if (c.isDark) Color(0xFF9FE3F0).copy(alpha = 0.55f) else Color(0xFF7FD6EA).copy(alpha = 0.85f)
+    val glowPink = if (c.isDark) Color(0xFFF7B2D0).copy(alpha = 0.50f) else Color(0xFFF59CC0).copy(alpha = 0.80f)
     Box(Modifier.fillMaxWidth().height(STAGE_HEIGHT).clearAndSetSemantics { }) {
         Canvas(Modifier.fillMaxWidth().height(STAGE_HEIGHT)) {
             val wpx = size.width
@@ -374,14 +511,24 @@ private fun Satellites(w: Dp) {
                 }
                 drawPath(path, color, style = Stroke(wd.dp.toPx(), cap = StrokeCap.Round))
             }
-            curve(swirl, 1.4f, 0.46f, 6f, 0.60f, 40f, 0.80f, 130f, 0.55f, 215f)
-            curve(swirl2, 1.2f, 0.12f, 250f, 0.20f, 300f, 0.42f, 330f, 0.56f, 290f)
-            curve(swirl, 1.0f, 0.96f, 230f, 0.90f, 300f, 0.72f, 330f, 0.62f, 270f)
+            curve(swirl, 1.4f, 0.46f, 6f, 0.60f, 40f, 0.80f, 130f, 0.55f, 205f)
+            curve(swirl2, 1.2f, 0.10f, 270f, 0.20f, 320f, 0.42f, 340f, 0.56f, 300f)
+            curve(swirl, 1.0f, 0.96f, 250f, 0.90f, 320f, 0.72f, 340f, 0.62f, 290f)
+            // luminous arcs hugging the orb
+            val oc = Offset(orb.cx.dp.toPx(), orb.cy.dp.toPx())
+            fun arc(rMul: Float, start: Float, sweep: Float, color: Color, wd: Float) {
+                val r = orb.r.dp.toPx() * rMul
+                drawArc(color, start, sweep, false, Offset(oc.x - r, oc.y - r), Size(r * 2f, r * 2f), style = Stroke(wd.dp.toPx(), cap = StrokeCap.Round))
+            }
+            arc(1.14f, 200f, 110f, glowCyan, 1.6f)
+            arc(1.14f, 20f, 70f, glowPink, 1.6f)
+            arc(1.26f, 120f, 80f, swirl2, 1.2f)
+            arc(1.26f, 290f, 60f, swirl, 1.2f)
+            arc(1.38f, 330f, 50f, glowCyan.copy(alpha = glowCyan.alpha * 0.6f), 1.0f)
         }
         listOf(
-            Triple(0.455f, 2.dp, RiyoGlyphs.Thread), Triple(0.645f, 86.dp, RiyoGlyphs.Calendar), Triple(0.88f, 114.dp, RiyoGlyphs.Phone),
-            Triple(0.75f, 152.dp, RiyoGlyphs.Personal), Triple(0.30f, 250.dp, RiyoGlyphs.Social),
-            Triple(0.53f, 330.dp, RiyoGlyphs.Thread), Triple(0.07f, 290.dp, RiyoGlyphs.Phone),
+            Triple(0.455f, 2.dp, RiyoGlyphs.Thread), Triple(0.645f, 88.dp, RiyoGlyphs.Calendar), Triple(0.88f, 112.dp, RiyoGlyphs.Phone),
+            Triple(0.75f, 156.dp, RiyoGlyphs.Personal), Triple(0.07f, 300.dp, RiyoGlyphs.Phone), Triple(0.92f, 325.dp, RiyoGlyphs.Notification),
         ).forEach { (fx, y, g) ->
             Box(
                 lookCard(Modifier.offset(x = w * fx, y = y).size(24.dp), shape = CircleShape).clearAndSetSemantics { },
@@ -399,7 +546,7 @@ internal fun LookSectionHeader(title: String, count: Int, dot: Boolean, canExpan
     val c = DioFreezeTheme.colors
     val tight = normalFont() && inCard
     Row(
-        Modifier.fillMaxWidth().padding(top = if (inCard) 0.dp else DioFreezeSpace.section, bottom = if (tight) 2.dp else DioFreezeSpace.tight),
+        Modifier.fillMaxWidth().padding(top = if (inCard) 0.dp else DioFreezeSpace.section, bottom = if (tight) 0.dp else DioFreezeSpace.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
@@ -411,7 +558,7 @@ internal fun LookSectionHeader(title: String, count: Int, dot: Boolean, canExpan
             Text("$count", style = DioFreezeType.meta, color = c.inkSoft)
         }
         if (canExpand) Row(
-            Modifier.defaultMinSize(minHeight = if (tight) 32.dp else DioFreezeSpace.touch).clip(DioFreezeShape.pill)
+            Modifier.defaultMinSize(minHeight = if (tight) 30.dp else DioFreezeSpace.touch).clip(DioFreezeShape.pill)
                 .clickable(role = Role.Button, onClickLabel = if (expanded) "Show fewer" else "View all $count", onClick = onToggle)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -422,11 +569,11 @@ internal fun LookSectionHeader(title: String, count: Int, dot: Boolean, canExpan
     }
 }
 
-/** The leading app icon of a row (the source app), or the band's own sign when the app is not known. */
+/** The leading icon of a row: the source app's own icon, or a coloured circle with its initial; the band's sign when the app is not known. */
 @Composable
 internal fun RowLeading(app: BubbleApp?, band: DialBand, size: Dp = 48.dp) {
     val c = DioFreezeTheme.colors
-    if (app != null) { AppIcon(app.packageName, app.label, size); return }
+    if (app != null) { LookAppIcon(app.packageName, app.label, size); return }
     val t = c.tone(bandTone(band))
     Box(Modifier.size(size).clip(CircleShape).background(t.container).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Icon(RiyoGlyphs.Insight.vector, contentDescription = null, tint = t.ink, modifier = Modifier.size(size / 2))
@@ -441,7 +588,7 @@ internal fun bandTone(b: DialBand): DioTone = when (b) {
 
 /** The small band chip on a row ("Needs attention", "On its way", "Settled") and the time of its latest moment. */
 @Composable
-internal fun RowTrailing(band: DialBand, time: String?, inline: Boolean = false) {
+internal fun RowTrailing(band: DialBand, time: String?, inline: Boolean = false, topPad: Dp = 6.dp) {
     val c = DioFreezeTheme.colors
     val t = c.tone(bandTone(band))
     val chip: @Composable () -> Unit = {
@@ -452,7 +599,7 @@ internal fun RowTrailing(band: DialBand, time: String?, inline: Boolean = false)
     }
     if (inline) {
         // Large font: the chip and the time sit under the row's own lines so the words keep their width.
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = topPad), verticalAlignment = Alignment.CenterVertically) {
             chip()
             if (time != null) Text(time, style = DioFreezeType.meta, color = c.inkSoft, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
@@ -469,7 +616,7 @@ internal fun LookChanges(changes: List<DioChange>, now: Long, zone: ZoneId, onOp
     val large = !normalFont()
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(top = if (large) DioFreezeSpace.section else 6.dp, bottom = if (large) DioFreezeSpace.tight else 2.dp),
+            Modifier.fillMaxWidth().padding(top = if (large) DioFreezeSpace.section else 4.dp, bottom = if (large) DioFreezeSpace.tight else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
@@ -498,7 +645,7 @@ internal fun LookChanges(changes: List<DioChange>, now: Long, zone: ZoneId, onOp
                         .padding(if (large) 10.dp else 7.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ChangeSign(ch.type, diameter = if (large) 30.dp else 22.dp)
+                        ChangeBadge(ch.type, if (large) 32.dp else 24.dp)
                         Spacer(Modifier.weight(1f))
                         Text(DioTime.ago(ch.at, now, zone), style = DioFreezeType.meta.copy(fontSize = 10.5.sp, lineHeight = 13.sp).dense(), color = c.inkSoft, maxLines = 1)
                     }

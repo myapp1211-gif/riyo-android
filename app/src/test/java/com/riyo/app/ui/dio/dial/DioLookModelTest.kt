@@ -63,22 +63,24 @@ class DioLookModelTest {
             val w = world(*sits.toTypedArray(), areas = listOf(area("FINANCE", "Money", n), area("WORK", "Work", 0, 1)))
             val spec = DialModel.project(w, now, zone)
             val orb = DioLookModel.orb(spec, VisibilityState.OBSERVING)
-            assertEquals(n, orb.count)
+            assertEquals("active = needs you + on its way", n + 1, orb.active)
+            assertEquals(n, orb.needs)
             assertEquals(n, spec.needsYou.size)
             // the headline's own number word is the orb's number
             val words = listOf("zero", "one", "two", "three", "four", "five")
             assertTrue(spec.headline.lowercase().startsWith(words[n]))
             // and the needs-you rows the page draws (unexpanded limit aside) are those same arcs
             val ui = DialHomeUi(DioWorldUi(loaded = true, world = w, now = now, zone = zone), spec)
-            val all = HomeItems.build(ui, VisibilityState.OBSERVING, false, needsAll = true).filterIsInstance<HomeItem.Row>()
-                .filter { it.arc.band == DialBand.NEEDS_YOU }
-            assertEquals(n, all.size)
+            val card = HomeItems.build(ui, VisibilityState.OBSERVING, false, needsAll = true).filterIsInstance<HomeItem.Awareness>().single()
+            assertEquals(n, card.rows.size)
+            assertEquals(n, card.count)
+            assertTrue(card.rows.all { it.band == DialBand.NEEDS_YOU })
         }
     }
 
     @Test fun neverAHardCodedCountEmptyHasNoNumber() {
         val orb = DioLookModel.orb(spec(), VisibilityState.OBSERVING)
-        assertNull(orb.count)
+        assertNull(orb.active)
         assertEquals(DioLookCopy.NOTHING, orb.label)
     }
 
@@ -87,17 +89,45 @@ class DioLookModelTest {
         assertEquals(DioLookCopy.NOTHING_SEEN, fogged.label)
         val blind = DioLookModel.orb(spec(), VisibilityState.NO_ACCESS)
         assertEquals(DioLookCopy.NOTHING_SEEN, blind.label)
-        assertNull(blind.count)
+        assertNull(blind.active)
         assertFalse(blind.spoken.contains("peace") || blind.spoken.contains("quiet"))
     }
 
     @Test fun aCountWhileBlindIsHedged() {
         val orb = DioLookModel.orb(spec(arc("a"), arc("b")), VisibilityState.NO_ACCESS)
-        assertEquals(2, orb.count)
+        assertEquals(2, orb.active)
+        assertEquals(2, orb.needs)
         assertEquals(DioLookCopy.COULD_SEE, orb.hedge)
         assertTrue(orb.spoken.contains(DioLookCopy.COULD_SEE))
-        assertNull(DioLookModel.orb(spec(arc("a")), VisibilityState.OBSERVING).hedge)
-        assertEquals(DioLookCopy.NEEDS_YOU, DioLookModel.orb(spec(arc("a")), VisibilityState.OBSERVING).label)
+        val calm = DioLookModel.orb(spec(arc("a")), VisibilityState.OBSERVING)
+        assertNull(calm.hedge)
+        assertEquals(DioLookCopy.ACTIVE_ONE, calm.label)
+        assertEquals("1 needs your awareness", calm.line)
+    }
+
+    @Test fun activeIsNeedsPlusOnItsWayAndSettledIsNotActive() {
+        val orb = DioLookModel.orb(spec(arc("a"), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), VisibilityState.OBSERVING)
+        assertEquals(2, orb.active)
+        assertEquals(1, orb.needs)
+        assertEquals("1 needs your awareness", orb.line)
+        val none = DioLookModel.orb(spec(arc("w", DialBand.ON_ITS_WAY)), VisibilityState.OBSERVING)
+        assertEquals("None need your awareness", none.line)
+    }
+
+    @Test fun theNoticeSaysWhatRiyoCouldNotSeeOnlyWhenThereIsFogOrBlindness() {
+        val fog = listOf(DialFog(5f, 7f))
+        val s = spec(fog = fog).copy(subline = "Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am. Three are on their way.")
+        assertEquals("Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am.", DioLookModel.notice(s, VisibilityState.OBSERVING))
+        assertEquals(DioLookCopy.NOTICE_BLIND, DioLookModel.notice(s, VisibilityState.NO_ACCESS))
+        assertEquals(DioLookCopy.NOTICE_BLIND, DioLookModel.notice(spec(), VisibilityState.PAUSED))
+        assertNull(DioLookModel.notice(spec().copy(subline = "Three are on their way."), VisibilityState.OBSERVING))
+        assertEquals("Riyo can't say how much of today it saw.", DioLookModel.notice(spec().copy(subline = "Riyo can't say how much of today it saw."), VisibilityState.OBSERVING))
+    }
+
+    @Test fun rowDetailIsRealCountsOrNull() {
+        assertEquals("1 notification \u00B7 2 apps", DioLookModel.detailOf(sit("a", "WORK", DioGrammar.NEEDS_ME, sources = listOf("Gmail", "LinkedIn"))))
+        assertNull(DioLookModel.detailOf(sit("b", "WORK", DioGrammar.NEEDS_ME, sources = emptyList(), pkgs = emptyList()).copy(evidenceCount = 0)))
+        assertEquals("Needs attention", DioLookModel.chip(DialBand.NEEDS_YOU))
     }
 
     // ------------------------------------------------------------------ bubbles
@@ -164,6 +194,8 @@ class DioLookModelTest {
         val extras = DioLookModel.rowExtras(spec(arc("d:1"), arc("unknown:1")), w)
         assertEquals("com.hdfc", extras.getValue("d:1").app?.packageName)
         assertEquals("1:15 pm", extras.getValue("d:1").time)
+        assertEquals("1 notification \u00B7 1 app", extras.getValue("d:1").detail)
+        assertNull(extras.getValue("d:1").title)       // the future topic title field stays empty: no inference here
         assertNull(extras.getValue("unknown:1").app)       // no situation behind it: no icon invented
     }
 
@@ -176,7 +208,7 @@ class DioLookModelTest {
         assertTrue(DioLookModel.changes(world()).isEmpty())
         assertTrue(DioLookModel.changes(null).isEmpty())
         val many = world(changes = List(20) { ch("s$it", DioChangeType.CHANGED, now - it) })
-        assertEquals(DioLookCopy.CHANGES_MAX, DioLookModel.changes(many).size)
+        assertEquals(3, DioLookModel.changes(many).size)
     }
 
     @Test fun noChangesNoSection() {

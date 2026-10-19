@@ -130,8 +130,10 @@ class HomeTabWithDialTest {
         org.junit.Assert.fail("never found '$label': ${texts()}")
     }
 
+    /** The doors (Areas, Apps, ...) live in the Dio tab's overflow menu now. */
     private fun clickEntry(label: String) {
-        scrollTo(label)
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("More Dio options")).onFirst().performClick()
+        compose.waitForIdle()
         compose.onAllNodes(hasText(label)).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitForIdle()

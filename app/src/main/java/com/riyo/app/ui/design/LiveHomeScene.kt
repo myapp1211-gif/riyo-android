@@ -191,8 +191,10 @@ object LiveHomeOrbs {
     fun fill(i: Int, dark: Boolean): Color = fills[i.coerceIn(0, 6)].let { if (dark) it.copy(alpha = 0.28f) else it }
     fun glyph(i: Int, dark: Boolean): Color = glyphs[i.coerceIn(0, 6)].let { if (dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.55f) else it }
     /** Every orb is [SIZE]; Home, in the middle, is [CENTRE_SIZE] about the same centre line. */
-    val SIZE = 40.dp
-    val CENTRE_SIZE = 46.dp
+    val SIZE = 34.dp
+    val CENTRE_SIZE = 52.dp
+    /** The row's slot height: every orb is centred in it; the centre sun overflows it by a few dp each side. */
+    val SLOT = 44.dp
     /** The ring of the selected orb: its glyph colour, softened. */
     fun ring(i: Int, dark: Boolean): Color = glyph(i, dark).copy(alpha = 0.55f)
 }
@@ -304,11 +306,12 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
     val cloudWhite = if (dark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.60f)
     val cloudWarm = if (dark) Color(0xFFE9A66E).copy(alpha = 0.05f) else Color(0xFFFFCFA3).copy(alpha = 0.42f)
     val snow = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.40f)
-    // tree clusters (x, y, size as fractions of the width / height / width): two greens, vector blobs
+    // tree clusters on the valley ridge: (x, y of the base, height) as fractions of the width / height / width. Small conifers
+    // (two stacked triangles) and round trees (a ball on a trunk) in two greens; they stand behind the cards.
     val trees = floatArrayOf(
-        0.04f, 0.545f, 0.029f, 0.10f, 0.530f, 0.024f, 0.17f, 0.555f, 0.022f, 0.24f, 0.575f, 0.017f,
-        0.80f, 0.515f, 0.026f, 0.88f, 0.530f, 0.030f, 0.95f, 0.510f, 0.024f, 0.72f, 0.545f, 0.019f,
-        0.30f, 0.600f, 0.016f, 0.62f, 0.610f, 0.014f, 0.45f, 0.585f, 0.013f,
+        0.020f, 0.438f, 0.036f, 0.060f, 0.446f, 0.030f, 0.100f, 0.441f, 0.026f, 0.140f, 0.450f, 0.022f,
+        0.640f, 0.440f, 0.024f, 0.700f, 0.446f, 0.030f, 0.770f, 0.438f, 0.034f, 0.840f, 0.447f, 0.028f, 0.905f, 0.440f, 0.036f, 0.960f, 0.448f, 0.030f,
+        0.300f, 0.458f, 0.018f, 0.560f, 0.462f, 0.016f,
     )
     val bokeh = floatArrayOf(0.12f, 0.06f, 0.012f, 0.30f, 0.12f, 0.008f, 0.52f, 0.05f, 0.010f, 0.88f, 0.10f, 0.009f, 0.18f, 0.20f, 0.007f, 0.44f, 0.17f, 0.011f, 0.72f, 0.25f, 0.008f, 0.95f, 0.22f, 0.012f)
 
@@ -363,9 +366,18 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
             drawPath(trail, riverC, style = Stroke(w * 0.030f, cap = StrokeCap.Round))
             drawPath(trail, Color.White.copy(alpha = if (dark) 0.10f else 0.55f), style = Stroke(w * 0.010f, cap = StrokeCap.Round))
             for (i in 0 until trees.size / 3) {
-                val tx = trees[3 * i] * w; val ty = trees[3 * i + 1] * h; val ts = trees[3 * i + 2] * w
-                drawOval(treeB, Offset(tx - ts * 0.55f, ty - ts * 1.15f), Size(ts * 1.1f, ts * 1.5f))
-                drawOval(treeA, Offset(tx - ts * 0.40f, ty - ts * 1.30f), Size(ts * 0.8f, ts * 1.1f))
+                val tx = trees[3 * i] * w; val by = trees[3 * i + 1] * h; val th = trees[3 * i + 2] * w
+                val trunkW = th * 0.10f
+                drawRect(treeB, Offset(tx - trunkW / 2f, by - th * 0.18f), Size(trunkW, th * 0.18f))
+                if (i % 3 == 1) {
+                    // a round tree
+                    drawCircle(treeB, th * 0.30f, Offset(tx, by - th * 0.50f))
+                    drawCircle(treeA, th * 0.22f, Offset(tx - th * 0.06f, by - th * 0.56f))
+                } else {
+                    // a conifer: two stacked triangles
+                    drawPath(Path().apply { moveTo(tx, by - th); lineTo(tx - th * 0.30f, by - th * 0.38f); lineTo(tx + th * 0.30f, by - th * 0.38f); close() }, treeA)
+                    drawPath(Path().apply { moveTo(tx, by - th * 0.72f); lineTo(tx - th * 0.38f, by - th * 0.15f); lineTo(tx + th * 0.38f, by - th * 0.15f); close() }, treeB)
+                }
             }
             // Painted-cloud banks: layered soft ovals with warm underlight.
             fun bank(x: Float, y: Float, bw: Float) {

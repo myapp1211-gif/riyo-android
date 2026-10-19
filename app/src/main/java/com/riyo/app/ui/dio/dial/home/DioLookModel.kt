@@ -285,29 +285,31 @@ data class StageSlot(val anchor: BubbleAnchor, val box: StageRect, val card: Sta
  */
 object StageGeometry {
     const val DESIGN_W = 411f
-    const val HEIGHT = 366f
+    const val HEIGHT = 356f
     /** The least gap kept between the lowest bubble and the awareness card below, and between two bubbles. */
     const val CARD_GAP = 10f
     const val BUBBLE_GAP = 6f
     const val SIDE_MARGIN = 6f
-    const val CARD_H = 68f
+    const val CARD_H = 64f
     const val ICON = 44f
 
     private fun k(w: Float) = (w / DESIGN_W).coerceIn(0.8f, 1.05f)
 
-    fun orb(w: Float): StageCircle = StageCircle(cx = 0.528f * w, cy = 200f, r = 66f * k(w))
+    fun orb(w: Float): StageCircle = StageCircle(cx = 0.528f * w, cy = 196f, r = 66f * k(w))
 
     /** The hero's rectangles: the headline block, and the subline's lines (the last one is short). [hero] is the width given to the text. */
     fun hero(w: Float): List<StageRect> {
         val tw = heroWidth(w)
-        val lines = if (tw >= 146f) 3 else 4
+        // The subline column is narrow, like the mockup's (about 114 dp of 411): "Riyo observes, understands" / "and brings the
+        // important" / "things to you." in three lines, four on a narrow phone; never a one-word last line.
+        val lines = if (tw >= 136f) 3 else 4
         val sub = ArrayList<StageRect>()
-        sub += StageRect(24f, 100f, tw, 30f)                                  // lines 1 and 2
-        if (lines == 3) sub += StageRect(24f, 130f, 80f, 15f) else { sub += StageRect(24f, 130f, tw, 15f); sub += StageRect(24f, 145f, 60f, 15f) }
-        return listOf(StageRect(24f, 0f, 130f, 100f)) + sub
+        sub += StageRect(24f, 95f, tw, 28f)                                   // lines 1 and 2
+        if (lines == 3) sub += StageRect(24f, 123f, 80f, 14f) else { sub += StageRect(24f, 123f, tw, 14f); sub += StageRect(24f, 137f, 70f, 14f) }
+        return listOf(StageRect(24f, 0f, 100f, 91f)) + sub
     }
 
-    fun heroWidth(w: Float): Float = 0.43f * w
+    fun heroWidth(w: Float): Float = 0.34f * w
 
     private fun slot(anchor: BubbleAnchor, x: Float, y: Float, bw: Float): StageSlot = when (anchor) {
         BubbleAnchor.LEFT -> StageSlot(anchor, StageRect(x, y, bw, CARD_H), StageRect(x + 22f, y, bw - 22f, CARD_H), StageCircle(x + 22f, y + CARD_H / 2f, ICON / 2f))
@@ -317,9 +319,9 @@ object StageGeometry {
 
     /** The four slots, in the order bubbles fill them. */
     fun slots(w: Float): List<StageSlot> = listOf(
-        slot(BubbleAnchor.LEFT, 0.50f * w, 14f, 0.40f * w),
-        slot(BubbleAnchor.TOP_CENTER, 0.045f * w, 163f, 0.28f * w),
-        slot(BubbleAnchor.TOP_CENTER, 0.715f * w, 168f, 0.26f * w),
-        slot(BubbleAnchor.TOP_START, 0.345f * w, 256f, 0.43f * w),
+        slot(BubbleAnchor.LEFT, 0.50f * w, 10f, 0.40f * w),
+        slot(BubbleAnchor.TOP_CENTER, 0.045f * w, 156f, 0.28f * w),
+        slot(BubbleAnchor.TOP_CENTER, 0.715f * w, 160f, 0.26f * w),
+        slot(BubbleAnchor.TOP_START, 0.345f * w, 250f, 0.43f * w),
     )
 }

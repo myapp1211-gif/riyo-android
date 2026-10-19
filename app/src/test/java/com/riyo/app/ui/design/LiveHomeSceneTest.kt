@@ -124,8 +124,8 @@ class LiveHomeScenePureTest {
 
     @Test fun theOrbRowIsTidy_oneSize_centreSlightlyLarger_ringForSelected() {
         assertTrue(LiveHomeOrbs.CENTRE_SIZE > LiveHomeOrbs.SIZE)
-        assertTrue("the centre grows only a few dp", (LiveHomeOrbs.CENTRE_SIZE - LiveHomeOrbs.SIZE).value <= 8f)
-        assertTrue("every orb is a 48dp+ target with its label (the row slot is at least the centre orb)", LiveHomeOrbs.CENTRE_SIZE.value >= 40f)
+        assertTrue("the centre sun is larger (the mockup's glowing sun) but never more than 24 dp bigger", (LiveHomeOrbs.CENTRE_SIZE - LiveHomeOrbs.SIZE).value <= 24f)
+        assertTrue("every orb is a 48dp+ target with its label (the row slot is at least the centre orb)", LiveHomeOrbs.CENTRE_SIZE.value >= 40f && LiveHomeOrbs.SLOT.value >= 40f)
     }
 
     @Test fun theSceneEncodesNoDataAndTakesNoLocationOrStorage() {

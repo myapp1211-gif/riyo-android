@@ -48,6 +48,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -436,7 +438,22 @@ fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (S
     // Over the scene the list scrolls behind the row, so the row sits on a soft fade (clear at the top, nearly the page colour
     // where the labels are): text passing behind never collides with an orb or a label.
     val fade = Brush.verticalGradient(0f to Color.Transparent, 0.30f to c.background.copy(alpha = 0.94f), 1f to c.background.copy(alpha = 0.99f))
-    Column(modifier.fillMaxWidth().then(if (overScene) Modifier.background(fade).padding(top = 20.dp) else Modifier.background(c.background))) {
+    // Over the scene the row also lies on a soft blue wave (the mockup's), drawn behind the orbs.
+    val wave = if (c.isDark) Color(0xFF2A4658) else Color(0xFFBFD8F2)
+    Column(
+        modifier.fillMaxWidth().then(
+            if (overScene) Modifier.background(fade).drawBehind {
+                val w = size.width; val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, h * 0.42f)
+                    cubicTo(w * 0.25f, h * 0.18f, w * 0.40f, h * 0.55f, w * 0.60f, h * 0.30f)
+                    cubicTo(w * 0.78f, h * 0.10f, w * 0.90f, h * 0.35f, w, h * 0.22f)
+                    lineTo(w, h); lineTo(0f, h); close()
+                }
+                drawPath(path, Brush.verticalGradient(listOf(wave.copy(alpha = if (c.isDark) 0.42f else 0.55f), Color.Transparent), startY = h * 0.1f, endY = h))
+            }.padding(top = 20.dp) else Modifier.background(c.background),
+        ),
+    ) {
         if (!overScene) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
         RiyoOrbNav(items, selectedRoute, onSelect, Modifier)
     }
@@ -452,29 +469,39 @@ fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (S
 @Composable
 private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier) {
     val c = RiyoTheme.colors
-    Row(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xxs).padding(top = 6.dp, bottom = 6.dp)) {
+    Row(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xxs).padding(top = 4.dp, bottom = 4.dp)) {
         items.forEachIndexed { i, item ->
             val on = item.route == selectedRoute
             val d = if (i == 3) LiveHomeOrbs.CENTRE_SIZE else LiveHomeOrbs.SIZE
             Column(
-                Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RiyoRadius.medium))
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(RiyoRadius.medium))
                     .selectable(on, onClick = { onSelect(item.route) }, role = Role.Tab).padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Top,
             ) {
                 val fill = LiveHomeOrbs.fill(i, c.isDark)
-                // One slot height for every orb, so the orbs share a centre line and the labels share a y.
-                Box(Modifier.fillMaxWidth().height(LiveHomeOrbs.CENTRE_SIZE), contentAlignment = Alignment.Center) {
+                // One slot height for every orb, so the orbs share a centre line and the labels share a y. Home, the sun in the
+                // middle, is larger and glows (a radial gold halo and soft rays); it overflows the slot instead of growing the row.
+                Box(Modifier.fillMaxWidth().height(LiveHomeOrbs.SLOT), contentAlignment = Alignment.Center) {
+                    val sun = i == 3
                     Box(
-                        Modifier.size(d).clip(CircleShape)
+                        (if (sun) Modifier.requiredSize(d).drawBehind {
+                            val r = size.width / 2f
+                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD36B).copy(alpha = if (c.isDark) 0.35f else 0.65f), Color.Transparent), center = center, radius = r * 1.9f), radius = r * 1.9f)
+                            for (k in 0 until 12) {
+                                val a = k * (Math.PI.toFloat() / 6f)
+                                val cx = kotlin.math.cos(a); val cy = kotlin.math.sin(a)
+                                drawLine(Color(0xFFFFC94A).copy(alpha = if (c.isDark) 0.35f else 0.60f), center + Offset(cx * r * 1.12f, cy * r * 1.12f), center + Offset(cx * r * 1.45f, cy * r * 1.45f), strokeWidth = 1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                        } else Modifier.size(d)).clip(CircleShape)
                             .background(Brush.radialGradient(listOf(fill.copy(alpha = (fill.alpha + 0.12f).coerceAtMost(1f)), fill)))
                             .border(2.dp, if (on) LiveHomeOrbs.ring(i, c.isDark) else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.material3.Icon(item.glyph.vector, null, tint = LiveHomeOrbs.glyph(i, c.isDark), modifier = Modifier.size(if (i == 3) 28.dp else 24.dp))
+                        androidx.compose.material3.Icon(item.glyph.vector, null, tint = LiveHomeOrbs.glyph(i, c.isDark), modifier = Modifier.size(if (sun) 30.dp else 20.dp))
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
                     maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }

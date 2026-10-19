@@ -185,7 +185,7 @@ fun DialHomeContent(
                         onBubble = { onNavigate(DioWorldRoutes.area(it.areaId)) },
                     )
                     HomeItem.FogCard -> Box(gutter) { FogCard { onNavigate(Routes.ACCESS) } }
-                    is HomeItem.Awareness -> Column(gutter.then(lookCard(Modifier.fillMaxWidth().padding(top = 0.dp))).padding(if (fit) 6.dp else DioFreezeSpace.gap)) {
+                    is HomeItem.Awareness -> Column(gutter.then(lookCard(Modifier.fillMaxWidth().padding(top = 0.dp))).padding(if (fit) 5.dp else DioFreezeSpace.gap)) {
                         LookSectionHeader(item.title, item.count, dot = item.count > 0, canExpand = item.canExpand, expanded = item.expanded,
                             onToggle = { if (fit) onNavigate(DioRoutes.SITUATIONS) else needsAll = !needsAll }, inCard = true)
                         item.rows.forEach { DialRow(it, extras[it.id], onClick = { open(it) }, framed = true) }
@@ -347,32 +347,33 @@ private fun SettledToggle(count: Int, open: Boolean, onToggle: () -> Unit) {
 private fun DialRow(arc: DialArc, extra: RowExtra?, onClick: () -> Unit, framed: Boolean = false) {
     val c = DioFreezeTheme.colors
     val large = !normalFont()
-    val titleStyle = if (large) DioFreezeType.rowTitle else DioFreezeType.rowTitle.copy(fontSize = 14.sp, lineHeight = 17.sp).dense()
-    val lineStyle = if (large) DioFreezeType.body else DioFreezeType.body.copy(fontSize = 12.sp, lineHeight = 14.sp).dense()
+    val titleStyle = if (large) DioFreezeType.rowTitle else DioLookType.rowTitle
+    val lineStyle = if (large) DioFreezeType.body else DioLookType.rowLine
     Row(
-        (if (framed) lookCard(Modifier.fillMaxWidth().padding(top = if (large) DioFreezeSpace.tight else 3.dp), shape = RoundedCornerShape(16.dp))
+        (if (framed) lookCard(Modifier.fillMaxWidth().padding(top = if (large) DioFreezeSpace.tight else 2.dp), shape = RoundedCornerShape(16.dp))
         else Modifier.fillMaxWidth().padding(top = DioFreezeSpace.tight))
             .clickable(role = Role.Button, onClickLabel = "Open ${extra?.title ?: arc.title}", onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = DialText.rowDescription(arc, false) + (extra?.detail?.let { " $it." } ?: "") }
-            .padding(horizontal = if (large) DioFreezeSpace.gap else 8.dp, vertical = if (large) DioFreezeSpace.gap else 3.dp),
+            .padding(horizontal = if (large) DioFreezeSpace.gap else 8.dp, vertical = if (large) DioFreezeSpace.gap else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowLeading(extra?.app, arc.band, if (large) 48.dp else 38.dp)
+        RowLeading(extra?.app, arc.band, if (large) 48.dp else 39.dp)
         Spacer(Modifier.width(if (large) DioFreezeSpace.gap else 8.dp))
         if (large) Column(Modifier.weight(1f)) {
             Text(extra?.title ?: arc.title, style = titleStyle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(arc.statusLine, style = lineStyle, color = c.inkSoft)
             extra?.detail?.let { Text(it, style = lineStyle, color = c.inkSoft) }
             RowTrailing(arc.band, extra?.time, inline = true)
-        } else Column(Modifier.weight(1f)) {
-            // The mockup's row: the title with the chip and the time at its right, then one line (the status and the real
-            // counts) that spans the whole width and ends with an ellipsis only at its own end, never mid-word.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(extra?.title ?: arc.title, style = titleStyle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(6.dp))
-                RowTrailing(arc.band, extra?.time, inline = true, topPad = 0.dp)
+        } else {
+            // The mockup's row, 56 dp tall: the title and two lines (the status, the real counts) at the left; the soft chip and the
+            // time at the right; a chevron. Each line ends with an ellipsis only at its own end, never mid-word.
+            Column(Modifier.weight(1f)) {
+                Text(extra?.title ?: arc.title, style = titleStyle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(arc.statusLine, style = lineStyle, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                extra?.detail?.let { Text(it, style = lineStyle, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Text(listOfNotNull(arc.statusLine, extra?.detail).joinToString(" · "), style = lineStyle, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(DioFreezeSpace.tight))
+            RowTrailing(arc.band, extra?.time)
         }
         Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(if (large) 18.dp else 16.dp))
     }

@@ -124,6 +124,18 @@ class DioLookModelTest {
         assertEquals("Riyo can't say how much of today it saw.", DioLookModel.notice(spec().copy(subline = "Riyo can't say how much of today it saw."), VisibilityState.OBSERVING))
     }
 
+    @Test fun theNoticeChipIsOneShortLineAndKeepsTheFullTextForSpeech() {
+        val fog = listOf(DialFog(0f, 3.1f), DialFog(3.47f, 11.38f))
+        val sp = spec(fog = fog).copy(subline = "Riyo couldn't see 12:00 am to 3:06 am and 3:28 to 11:22 am. Riyo has been watching since 11:22 am.")
+        val chip = DioLookModel.noticeChip(sp, VisibilityState.OBSERVING)!!
+        assertEquals("Riyo couldn't see 3:28 to 11:22 am", chip.short)               // the latest window only
+        assertTrue(chip.full.contains("12:00 am to 3:06 am") && chip.full.contains("watching since"))
+        assertTrue(chip.short.length < chip.full.length)
+        val blind = DioLookModel.noticeChip(sp, VisibilityState.NO_ACCESS)!!
+        assertEquals("Riyo can't see your notifications right now", blind.short)
+        assertNull(DioLookModel.noticeChip(spec(), VisibilityState.OBSERVING))      // nothing to say: no chip, nothing moves
+    }
+
     @Test fun rowDetailIsRealCountsOrNull() {
         assertEquals("1 notification \u00B7 2 apps", DioLookModel.detailOf(sit("a", "WORK", DioGrammar.NEEDS_ME, sources = listOf("Gmail", "LinkedIn"))))
         assertNull(DioLookModel.detailOf(sit("b", "WORK", DioGrammar.NEEDS_ME, sources = emptyList(), pkgs = emptyList()).copy(evidenceCount = 0)))

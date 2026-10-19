@@ -118,16 +118,16 @@ object LiveHomePalette {
      * morning mist. Every day part stays light because the light theme's text is dark. Its dark theme is Home's dark scene.
      */
     private fun dioLight(part: DayPart): ScenePalette = when (part) {
-        DayPart.DAWN -> dioLight(0xC4D2F2, 0xF5D8E6, 0xFBD2BC, 0xFAEAE0, 0xFFE2B0, 0xFFC08A, 0xA9B8DC, 0x9AB0D4, 0x86A4C6)
-        DayPart.DAY -> dioLight(0xA6D2F2, 0xD3E7F7, 0xF8E2D2, 0xF6F0EA, 0xFFF0C4, 0xFFD58E, 0xA3BCE0, 0x8FB0D6, 0x7BA8C2)
-        DayPart.DUSK -> dioLight(0xC5C2EC, 0xF1D0E4, 0xF6C0AC, 0xF8E3D8, 0xFFD2A0, 0xF9A878, 0xB4AED6, 0xA29FCB, 0x8F8DB6)
-        DayPart.NIGHT -> dioLight(0xBFCBE9, 0xD3D9F0, 0xE6E2F0, 0xEDEBF2, 0xFFF6E4, 0xCBD6E6, 0xA3B0CE, 0x93A3C3, 0x8190B2)
+        DayPart.DAWN -> dioLight(0xC4D2F2, 0xF5D8E6, 0xFBD2BC, 0xFAEAE0, 0xFFE2B0, 0xFFC08A, 0xA9ADDC, 0x9AA8D2, 0x86A2C4)
+        DayPart.DAY -> dioLight(0xA6D2F2, 0xD3E7F7, 0xF8E2D2, 0xF6F0EA, 0xFFF0C4, 0xFFD58E, 0x9FA9DE, 0x8FA2D4, 0x7BA0C2)
+        DayPart.DUSK -> dioLight(0xC5C2EC, 0xF1D0E4, 0xF6C0AC, 0xF8E3D8, 0xFFD2A0, 0xF9A878, 0xB1A8D8, 0xA09ACD, 0x8E88B8)
+        DayPart.NIGHT -> dioLight(0xBFCBE9, 0xD3D9F0, 0xE6E2F0, 0xEDEBF2, 0xFFF6E4, 0xCBD6E6, 0xA3A9D0, 0x939CC5, 0x8190B4)
     }
 
     private fun dioLight(top: Long, mid: Long, bottom: Long, floor: Long, sun: Long, glow: Long, rf: Long, rm: Long, rn: Long) = ScenePalette(
         skyTop = c(top), skyMid = c(mid), skyBottom = c(bottom), floor = c(floor), sunCore = c(sun), sunGlow = c(glow),
         ridgeFar = softD(c(rf)), ridgeMid = softD(c(rm)), ridgeNear = softD(c(rn)), haze = c(0xFFFFFF), cloud = c(0xFFFFFF),
-        duneBack = c(0xD3E9DF), duneFront = c(0xE6F2EA), path = c(0xF2F6F1), pathEdge = c(0xFFFFFF),
+        duneBack = c(0xD2E6C2), duneFront = c(0xEAF0CB), path = c(0xF2F6F1), pathEdge = c(0xFFFFFF),
         star = c(0x7C8BAA), moon = c(0xFFFBF0),
     )
 
@@ -145,7 +145,7 @@ object LiveHomePalette {
 
     /** Light-theme ridges stay airy so the dark text over them (section titles) keeps 4.5:1. */
     /** The Dio hills keep more colour than Home's (they are the scene); the contrast tests hold the text over them. */
-    private fun softD(x: Color) = androidx.compose.ui.graphics.lerp(x, Color.White, 0.50f)
+    private fun softD(x: Color) = androidx.compose.ui.graphics.lerp(x, Color.White, 0.55f)
 
     private fun soft(x: Color) = androidx.compose.ui.graphics.lerp(x, Color.White, 0.68f)
 
@@ -297,6 +297,19 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
     // Dio only: a fourth, greener ridge (the valley) and bokeh dots in the sky; rays are drawn from the sun.
     val valley = if (dio) ridge(0.392f, 0.010f, 0.25f, 0.025f, 4.1f) else far
     val valleyB = Brush.verticalGradient(listOf(pal.duneBack.copy(alpha = 0.95f), pal.duneBack.copy(alpha = 0f)), h * 0.33f, h * 0.52f)
+    val horizonGlow = Brush.radialGradient(listOf((if (dark) Color(0xFFE9A66E).copy(alpha = 0.10f) else Color(0xFFFFD9A8).copy(alpha = 0.55f)), Color.Transparent), Offset(w * 0.5f, h * 0.40f), w * 1.0f)
+    val treeA = if (dark) Color(0xFF2A5446).copy(alpha = 0.85f) else Color(0xFF6FB48A).copy(alpha = 0.80f)
+    val treeB = if (dark) Color(0xFF1B382F).copy(alpha = 0.90f) else Color(0xFF3F8A66).copy(alpha = 0.78f)
+    val riverC = if (dark) Color(0xFF9FC8D0).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.78f)
+    val cloudWhite = if (dark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.60f)
+    val cloudWarm = if (dark) Color(0xFFE9A66E).copy(alpha = 0.05f) else Color(0xFFFFCFA3).copy(alpha = 0.42f)
+    val snow = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.40f)
+    // tree clusters (x, y, size as fractions of the width / height / width): two greens, vector blobs
+    val trees = floatArrayOf(
+        0.04f, 0.545f, 0.029f, 0.10f, 0.530f, 0.024f, 0.17f, 0.555f, 0.022f, 0.24f, 0.575f, 0.017f,
+        0.80f, 0.515f, 0.026f, 0.88f, 0.530f, 0.030f, 0.95f, 0.510f, 0.024f, 0.72f, 0.545f, 0.019f,
+        0.30f, 0.600f, 0.016f, 0.62f, 0.610f, 0.014f, 0.45f, 0.585f, 0.013f,
+    )
     val bokeh = floatArrayOf(0.12f, 0.06f, 0.012f, 0.30f, 0.12f, 0.008f, 0.52f, 0.05f, 0.010f, 0.88f, 0.10f, 0.009f, 0.18f, 0.20f, 0.007f, 0.44f, 0.17f, 0.011f, 0.72f, 0.25f, 0.008f, 0.95f, 0.22f, 0.012f)
 
     val stars = floatArrayOf(0.08f, 0.10f, 0.22f, 0.17f, 0.36f, 0.07f, 0.50f, 0.15f, 0.64f, 0.05f, 0.14f, 0.22f, 0.30f, 0.25f, 0.45f, 0.24f, 0.93f, 0.12f, 0.80f, 0.20f)
@@ -305,6 +318,7 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
         // THE STILL LAYER: sky, sun (or moon), ridges, dunes and the path. It reads no animated state, so it is drawn once
         // and re-used while only the moving layer above it redraws.
         drawRect(sky, size = Size(w, h))
+        if (dio) drawCircle(horizonGlow, radius = w * 1.0f, center = Offset(w * 0.5f, h * 0.40f))
         if (body.up || night) {
             drawCircle(glow, radius = ringR, center = Offset(bx, by))
             drawCircle(pal.sunGlow.copy(alpha = if (dark) 0.07f else if (night) 0.18f else 0.22f), radius = ringR * 0.62f, center = Offset(bx, by), style = Stroke(w * 0.003f))
@@ -328,6 +342,13 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
         drawPath(far, farB)
         drawPath(mid, midB)
         drawPath(near, nearB)
+        if (dio) {
+            // soft snow-light on the far range's tallest peaks
+            fun glint(px: Float, py: Float, wd: Float, ht: Float) {
+                drawPath(Path().apply { moveTo(px * w, py * h); lineTo((px - wd) * w, (py + ht) * h); lineTo((px + wd * 0.6f) * w, (py + ht * 0.9f) * h); close() }, snow)
+            }
+            glint(0.62f, 0.277f, 0.032f, 0.024f); glint(0.86f, 0.255f, 0.036f, 0.027f); glint(0.30f, 0.303f, 0.024f, 0.017f)
+        }
         if (dio) drawPath(valley, valleyB)
         drawPath(duneBack, duneBackB)
         drawPath(duneFront, duneFrontB)
@@ -338,14 +359,23 @@ private fun Modifier.liveScene(hour: Float, pal: ScenePalette, dark: Boolean, ph
         } else {
             // Dio: a soft still mist lying between the hills and the valley (no path).
             drawRect(mist, topLeft = Offset(0f, h * 0.36f), size = Size(w, h * 0.34f))
-            // Painted-cloud wisps: a few long soft blobs in the sky.
-            val cvs = drawContext.canvas
-            fun wisp(x: Float, y: Float, sx: Float, sy: Float) {
-                cvs.save(); cvs.translate(x * w, y * h); cvs.scale(sx, sy)
-                drawCircle(cloudB, radius = blobR, center = Offset.Zero)
-                cvs.restore()
+            // The valley: a pale winding river, then two greens of tree clusters.
+            drawPath(trail, riverC, style = Stroke(w * 0.030f, cap = StrokeCap.Round))
+            drawPath(trail, Color.White.copy(alpha = if (dark) 0.10f else 0.55f), style = Stroke(w * 0.010f, cap = StrokeCap.Round))
+            for (i in 0 until trees.size / 3) {
+                val tx = trees[3 * i] * w; val ty = trees[3 * i + 1] * h; val ts = trees[3 * i + 2] * w
+                drawOval(treeB, Offset(tx - ts * 0.55f, ty - ts * 1.15f), Size(ts * 1.1f, ts * 1.5f))
+                drawOval(treeA, Offset(tx - ts * 0.40f, ty - ts * 1.30f), Size(ts * 0.8f, ts * 1.1f))
             }
-            wisp(0.22f, 0.09f, 0.9f, 0.05f); wisp(0.70f, 0.16f, 0.8f, 0.045f); wisp(0.40f, 0.27f, 1.0f, 0.05f); wisp(0.88f, 0.31f, 0.7f, 0.04f)
+            // Painted-cloud banks: layered soft ovals with warm underlight.
+            fun bank(x: Float, y: Float, bw: Float) {
+                val t = bw * 0.18f
+                drawOval(cloudWarm, Offset(x * w, y * h + t * 0.55f), Size(bw * w, t))
+                drawOval(cloudWhite, Offset((x + 0.02f) * w, y * h), Size(bw * w * 0.8f, t))
+                drawOval(cloudWhite, Offset((x + 0.07f) * w, y * h - t * 0.55f), Size(bw * w * 0.5f, t * 0.9f))
+                drawOval(cloudWhite, Offset((x + bw * 0.45f) * w, y * h - t * 0.30f), Size(bw * w * 0.45f, t * 0.8f))
+            }
+            bank(0.04f, 0.115f, 0.34f); bank(0.58f, 0.175f, 0.40f); bank(0.20f, 0.285f, 0.36f); bank(0.70f, 0.318f, 0.30f)
         }
     } else onDrawBehind {
         // THE MOVING LAYER: soft light only (glow pulse, stars, drifting cloud and haze), a few cached radial brushes

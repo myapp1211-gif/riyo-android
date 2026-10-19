@@ -170,7 +170,7 @@ fun DialHomeContent(
                                 "Riyo Centre" to { onNavigate(com.riyo.app.ui.dio.centre.CentreRoutes.HOME) },
                                 "Dio settings" to { onNavigate(DioWorldRoutes.SETTINGS) },
                             ),
-                            notice = item.notice, onNotice = if (item.tapAccess) ({ onNavigate(Routes.ACCESS) }) else null,
+                            notice = item.chip, onNotice = if (item.tapAccess) ({ onNavigate(Routes.ACCESS) }) else null,
                         )
                         // Beyond signed rev 2.6: a build that ships hides the prototype chip (DialText.SHOW_PROTOTYPE_CHIP).
                         if (DialText.SHOW_PROTOTYPE_CHIP) PrototypeMarker(label = DialText.PROTOTYPE_LABEL)
@@ -235,7 +235,7 @@ private fun VisibilityCard(state: VisibilityState, go: (String) -> Unit) {
 internal sealed interface HomeItem {
     val key: String
     /** The header, with the thin honesty [notice] (tappable to the access screen when [tapAccess]). */
-    data class Header(val notice: String?, val tapAccess: Boolean) : HomeItem { override val key = "header" }
+    data class Header(val notice: String?, val tapAccess: Boolean, val chip: DioLookModel.NoticeChip? = null) : HomeItem { override val key = "header" }
     data object Notices : HomeItem { override val key = "notices" }
     data object Visibility : HomeItem { override val key = "visibility" }
     data object Loading : HomeItem { override val key = "loading" }
@@ -262,7 +262,7 @@ internal object HomeItems {
         // page they are the tappable honesty line in the header instead of a card.
         val banner = DialText.hasFog(spec) && (ui.bannerGaps.isNotEmpty() || visibility != VisibilityState.OBSERVING)
         val blindBanner = visibility != VisibilityState.OBSERVING
-        out += HomeItem.Header(DioLookModel.notice(spec, visibility).takeIf { ui.loaded }, tapAccess = ui.loaded && (blindBanner || banner))
+        out += HomeItem.Header(DioLookModel.notice(spec, visibility).takeIf { ui.loaded }, tapAccess = ui.loaded && (blindBanner || banner), chip = DioLookModel.noticeChip(spec, visibility).takeIf { ui.loaded })
         out += HomeItem.Notices
         if (!ui.loaded) { out += HomeItem.Loading; return out }
         out += HomeItem.Stage(DioLookModel.orb(spec, visibility), DioLookModel.bubbles(ui.world.world, ui.world.now))

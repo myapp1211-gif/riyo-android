@@ -10,8 +10,6 @@ import com.riyo.app.ui.dio.dial.home.DioLookSurface
 import com.riyo.app.ui.dio.freeze.DioContrast
 import com.riyo.app.ui.dio.freeze.DioFreezeColors
 import com.riyo.app.ui.dio.freeze.DioFreezePalette
-import com.riyo.app.ui.dio.freeze.DioTone
-import com.riyo.app.ui.dio.freeze.tone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,11 +39,18 @@ class DioLookContrastTest {
     @Test fun textStraightOnTheSceneHoldsOnEveryGround() {
         cases().forEach { (name, c, pal) ->
             // the hero and the header use ink, inkSoft and the hero's teal accent
-            mapOf("ink" to c.ink, "inkSoft" to c.inkSoft, "heroAccent" to DioLookSurface.heroAccent(c)).forEach { (tn, fg) ->
+            mapOf("ink" to c.ink, "inkSoft" to c.inkSoft).forEach { (tn, fg) ->
                 pal.textGrounds.forEachIndexed { i, g ->
                     val r = DioContrast.ratio(fg, g)
                     assertTrue("$name $tn on scene ground #$i = $r", r >= min)
                 }
+            }
+            // "in motion." sits on the hero's light halo (light theme): measured on the halo-blended ground, worst case the halo's
+            // full opacity is not assumed beyond HERO_HALO
+            pal.textGrounds.forEachIndexed { i, g ->
+                val ground = if (c.isDark) g else Color.White.copy(alpha = DioLookSurface.HERO_HALO).compositeOver(g)
+                val r = DioContrast.ratio(DioLookSurface.heroAccent(c), ground)
+                assertTrue("$name heroAccent on halo ground #$i = $r", r >= min)
             }
         }
     }
@@ -59,12 +64,21 @@ class DioLookContrastTest {
                     val r = DioContrast.ratio(fg, surface)
                     assertTrue("$name $tn on card over ground #$gi = $r", r >= min)
                 }
-                // chips: a tone's ink on its own container over the card
-                listOf(DioTone.NEEDS, DioTone.LIVE, DioTone.SETTLED).forEach { t ->
-                    val tc = c.tone(t)
-                    val chip = tc.container.compositeOver(surface)
-                    val r = DioContrast.ratio(tc.ink, chip)
-                    assertTrue("$name chip $t on card over ground #$gi = $r", r >= min)
+                // the row chips (rose "Needs attention", amber "On its way", green "Settled") on the card
+                com.riyo.app.domain.engine.dio.dial.DialBand.entries.forEach { band ->
+                    val chip = DioLookSurface.chipBg(band, c.isDark).compositeOver(surface)
+                    val r = DioContrast.ratio(DioLookSurface.chipInk(band, c.isDark), chip)
+                    assertTrue("$name chip $band on card over ground #$gi = $r", r >= min)
+                }
+                // the honesty chip: its text over its soft amber fill over the scene
+                val chipGround = DioLookSurface.noticeBg(c.isDark).compositeOver(g)
+                val rn = DioContrast.ratio(c.coverageInk, chipGround)
+                assertTrue("$name notice chip over ground #$gi = $rn", rn >= min)
+                // the orb's words over its purple mountain wash, under the soft scrim
+                val orbGround = DioLookSurface.orbScrim(c.isDark).compositeOver(DioLookSurface.orbWash(c.isDark).compositeOver(DioLookSurface.orbEdge(c.isDark).compositeOver(g)))
+                listOf("ink" to c.ink, "inkSoft" to c.inkSoft).forEach { (tn, fg) ->
+                    val r = DioContrast.ratio(fg, orbGround)
+                    assertTrue("$name orb words $tn over wash+scrim over ground #$gi = $r", r >= min)
                 }
             }
         }

@@ -30,18 +30,27 @@ class StageGeometryTest {
         return out
     }
 
-    @Test fun noPairOverlapsAtAnyWidth() {
+    private fun bubbleOf(name: String): Int? = Regex("(card|icon)(\\d)").matchEntire(name)?.groupValues?.get(2)?.toInt()
+
+    @Test fun noPairOverlapsAtAnyWidthAndBubblesKeepTheirGap() {
         widths.forEach { w ->
             val all = items(w)
             for (i in all.indices) for (j in i + 1 until all.size) {
                 val a = all[i]; val b = all[j]
-                // a bubble's icon is meant to touch its own card
-                if (a.name.removePrefix("icon") == b.name.removePrefix("card") && a.name.startsWith("icon") && b.name.startsWith("card")) continue
-                if (b.name.removePrefix("icon") == a.name.removePrefix("card") && b.name.startsWith("icon") && a.name.startsWith("card")) continue
-                // the hero's own blocks touch each other
-                if (a.name.startsWith("hero") && b.name.startsWith("hero")) continue
-                assertTrue("w=$w: ${a.name} overlaps ${b.name}", !overlap(a, b, 1f))
+                val ba = bubbleOf(a.name); val bb = bubbleOf(b.name)
+                if (ba != null && ba == bb) continue                                // a bubble's icon touches its own card
+                if (a.name.startsWith("hero") && b.name.startsWith("hero")) continue // the hero's own blocks touch each other
+                // two different bubbles keep BUBBLE_GAP; a bubble keeps 4 dp from the orb and the hero text
+                val gap = if (ba != null && bb != null) StageGeometry.BUBBLE_GAP else 4f
+                assertTrue("w=$w: ${a.name} is closer than $gap to ${b.name}", !overlap(a, b, gap))
             }
+        }
+    }
+
+    @Test fun theLowestBubbleKeepsTenDpFromTheAwarenessCard() {
+        widths.forEach { w ->
+            val lowest = StageGeometry.slots(w).maxOf { it.box.bottom }
+            assertTrue("w=$w lowest bubble bottom $lowest, stage ${StageGeometry.HEIGHT}", StageGeometry.HEIGHT - lowest >= StageGeometry.CARD_GAP)
         }
     }
 

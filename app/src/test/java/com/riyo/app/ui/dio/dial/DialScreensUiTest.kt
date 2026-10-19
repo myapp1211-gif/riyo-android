@@ -128,7 +128,7 @@ class DialScreensUiTest {
     @Test fun shortGapIsANoticeWithNoBannerOrAction() {
         show(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 5.3f)), head = "One thing needs you.", sub = "Riyo couldn't see 5:12 to 5:18 am."),
             gaps = listOf((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * 60_000L)))
-        compose.onNodeWithText("Riyo couldn't see 5:12 to 5:18 am.").assertIsDisplayed()
+        compose.onNodeWithText("Riyo couldn't see 5:12 to 5:18 am").assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasText(DialText.FOG_ACTION)).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText(DialText.FOG_EXPLAIN)).fetchSemanticsNodes().isEmpty())
     }
@@ -139,9 +139,9 @@ class DialScreensUiTest {
         show(fogged, gaps = listOf((NOW - 3_600_000L)..NOW), onNavigate = { routes += it })
         assertTrue(compose.onAllNodes(hasText(DialText.EMPTY_HEADLINE)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithContentDescription("${DioLookCopy.NOTHING_SEEN}.").assertIsDisplayed()
-        compose.onNodeWithText("Riyo couldn't see 8:28 am to 9:00 pm.").assertIsDisplayed()
+        compose.onNodeWithText("Riyo couldn't see 8:28 am to 9:00 pm").assertIsDisplayed()
         // one screen: the fog banner is the tappable honesty line in the header
-        compose.onNodeWithText("Riyo couldn't see 8:28 am to 9:00 pm.").performClick()
+        compose.onNodeWithText("Riyo couldn't see 8:28 am to 9:00 pm").performClick()
         assertEquals(listOf(Routes.ACCESS), routes)
     }
 
@@ -170,7 +170,7 @@ class DialScreensUiTest {
         show(spec(emptyList()), visibility = VisibilityState.NO_ACCESS)
         assertTrue(compose.onAllNodes(hasContentDescription("${DioLookCopy.NOTHING}.")).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithContentDescription("${DioLookCopy.NOTHING_SEEN}.").assertIsDisplayed()
-        compose.onNodeWithText(DioLookCopy.NOTICE_BLIND).assertIsDisplayed()
+        compose.onNodeWithText(DioLookCopy.NOTICE_BLIND.trimEnd('.')).assertIsDisplayed()
     }
 
     @Test fun theDoorsLiveInTheOverflowMenuAndStayReachable() {

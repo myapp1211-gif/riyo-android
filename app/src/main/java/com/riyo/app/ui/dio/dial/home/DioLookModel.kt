@@ -203,6 +203,20 @@ object DioLookModel {
         }
     }
 
+    /**
+     * The one-line chip for the header: what Riyo could not see, shortest honest form ("Riyo couldn't see 3:28 to 11:23 am",
+     * the latest window; "Riyo can't see your notifications right now" while blind), or null when there is nothing to say. The
+     * [full] text (every window) stays in the tap target and the spoken description.
+     */
+    data class NoticeChip(val short: String, val full: String)
+
+    fun noticeChip(spec: DialSpec, visibility: VisibilityState): NoticeChip? {
+        val full = notice(spec, visibility) ?: return null
+        if (visibility != VisibilityState.OBSERVING) return NoticeChip(full.trimEnd('.'), full)
+        val last = spec.fog.lastOrNull() ?: return NoticeChip(full.split(". ").first().trimEnd('.'), full)
+        return NoticeChip("Riyo couldn't see " + DialText.range(last.fromHour, last.toHour), full)
+    }
+
     /** "3 notifications . 2 apps": real counts only (stored notifications behind the situation, distinct source apps). Null when it has neither. */
     fun detailOf(s: DioSituation): String? {
         val n = s.evidenceCount
@@ -271,26 +285,29 @@ data class StageSlot(val anchor: BubbleAnchor, val box: StageRect, val card: Sta
  */
 object StageGeometry {
     const val DESIGN_W = 411f
-    const val HEIGHT = 354f
+    const val HEIGHT = 366f
+    /** The least gap kept between the lowest bubble and the awareness card below, and between two bubbles. */
+    const val CARD_GAP = 10f
+    const val BUBBLE_GAP = 6f
     const val SIDE_MARGIN = 6f
-    const val CARD_H = 62f
+    const val CARD_H = 68f
     const val ICON = 44f
 
     private fun k(w: Float) = (w / DESIGN_W).coerceIn(0.8f, 1.05f)
 
-    fun orb(w: Float): StageCircle = StageCircle(cx = 0.528f * w, cy = 208f, r = 70f * k(w))
+    fun orb(w: Float): StageCircle = StageCircle(cx = 0.528f * w, cy = 200f, r = 66f * k(w))
 
     /** The hero's rectangles: the headline block, and the subline's lines (the last one is short). [hero] is the width given to the text. */
     fun hero(w: Float): List<StageRect> {
         val tw = heroWidth(w)
-        val lines = if (tw >= 150f) 3 else 4
+        val lines = if (tw >= 146f) 3 else 4
         val sub = ArrayList<StageRect>()
         sub += StageRect(24f, 100f, tw, 30f)                                  // lines 1 and 2
         if (lines == 3) sub += StageRect(24f, 130f, 80f, 15f) else { sub += StageRect(24f, 130f, tw, 15f); sub += StageRect(24f, 145f, 60f, 15f) }
         return listOf(StageRect(24f, 0f, 130f, 100f)) + sub
     }
 
-    fun heroWidth(w: Float): Float = 0.40f * w
+    fun heroWidth(w: Float): Float = 0.43f * w
 
     private fun slot(anchor: BubbleAnchor, x: Float, y: Float, bw: Float): StageSlot = when (anchor) {
         BubbleAnchor.LEFT -> StageSlot(anchor, StageRect(x, y, bw, CARD_H), StageRect(x + 22f, y, bw - 22f, CARD_H), StageCircle(x + 22f, y + CARD_H / 2f, ICON / 2f))
@@ -300,9 +317,9 @@ object StageGeometry {
 
     /** The four slots, in the order bubbles fill them. */
     fun slots(w: Float): List<StageSlot> = listOf(
-        slot(BubbleAnchor.LEFT, 0.50f * w, 18f, 0.40f * w),
+        slot(BubbleAnchor.LEFT, 0.50f * w, 14f, 0.40f * w),
         slot(BubbleAnchor.TOP_CENTER, 0.045f * w, 163f, 0.28f * w),
-        slot(BubbleAnchor.TOP_CENTER, 0.700f * w, 188f, 0.265f * w),
-        slot(BubbleAnchor.TOP_START, 0.280f * w, 258f, 0.45f * w),
+        slot(BubbleAnchor.TOP_CENTER, 0.715f * w, 168f, 0.26f * w),
+        slot(BubbleAnchor.TOP_START, 0.345f * w, 256f, 0.43f * w),
     )
 }

@@ -107,7 +107,9 @@ class DioLookUiTest {
     @Test fun fogKeepsTheOrbHonestAndSaysWhatRiyoCouldNotSee() {
         show(ui(emptyList(), world(emptyList()), head = "Nothing needs you that Riyo could see.", fog = listOf(DialFog(5f, 7f)), sub = "Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am."))
         compose.onNodeWithContentDescription("${DioLookCopy.NOTHING_SEEN}.").assertIsDisplayed()
-        compose.onNodeWithText("Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am.").assertIsDisplayed()
+        compose.onNodeWithText("Riyo couldn't see 5:00 to 7:00 am").assertIsDisplayed()
+        // the full text (every window and since when) is the spoken description of the chip
+        compose.onNodeWithContentDescription("Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am.").assertExists()
     }
 
     @Test fun orbHedgesACountWhenMostlyFogAndOrbOpensTheSituationsList() {
@@ -209,7 +211,7 @@ class DioLookUiTest {
 
     @Test fun theOneScreenPageHasNoDoorsRowNoDialAndNoBannerCards() {
         show(ui(listOf(arc("a", "Offer")), world(listOf(sit("a", "WORK")))), visibility = VisibilityState.NO_ACCESS)
-        compose.onNodeWithText(DioLookCopy.NOTICE_BLIND).assertIsDisplayed()
+        compose.onNodeWithText(DioLookCopy.NOTICE_BLIND.trimEnd('.')).assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasText("Riyo Centre")).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText(DialText.FOG_ACTION)).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasContentDescription("Day dial", substring = true)).fetchSemanticsNodes().isEmpty())

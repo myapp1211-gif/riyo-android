@@ -36,13 +36,14 @@ internal suspend fun summary(context: Context): GlanceSummary {
     val c = (context.applicationContext as RiyoApplication).container
     val prefs = c.settings.current()
     val now = System.currentTimeMillis()
-    // Invariant 1: say "All clear" only when Riyo can vouch for it (observing now, storage healthy, no unresolved gap).
+    // Invariant 1 (A18): say "All clear" only when Riyo is fully observed now (observing, storage healthy, no open or 24 h hold-back gap).
     val health = c.storageProblem?.let { p -> com.riyo.app.domain.engine.GlanceHealth(false, com.riyo.app.storageWords(p.kind).first, "Riyo isn't reading notifications right now.") }
         ?: run {
             val state = com.riyo.app.domain.engine.Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
                 accessGranted = com.riyo.app.service.NotificationAccess.isGranted(context),
-                connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value)
-            val gap = com.riyo.app.domain.engine.Visibility.notice(c.visibility.periods(now - 2 * 86_400_000L), now)
+                connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
+                disconnectedSince = RiyoNotificationListener.disconnectedSince)
+            val gap = com.riyo.app.domain.engine.Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
             com.riyo.app.domain.engine.GlanceHealth.of(state, gap, null)
         }
     val today = java.time.LocalDate.now()

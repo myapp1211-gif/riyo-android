@@ -19,8 +19,14 @@ import org.junit.Test
 
 /** Home's first line speaks about what to do, never about how many notifications arrived. */
 class HomeFocusTest {
-    private fun focus(vararg items: com.riyo.app.domain.model.RiyoNotification): Focus =
-        Focus.of(AttentionPlanner.planWithGuard(items.toList(), now, zone))
+    private fun focus(vararg items: com.riyo.app.domain.model.RiyoNotification, fullyObserved: Boolean = true): Focus =
+        Focus.of(AttentionPlanner.planWithGuard(items.toList(), now, zone), fullyObserved = fullyObserved)
+
+    @Test fun a18_notFullyObserved_noCalmWords() {
+        assertEquals("", focus(note(level = PriorityLevel.NOISE), fullyObserved = false).title)
+        val later = focus(note(event = event(EventType.BILL_DUE, dueAt = now + 6 * DAY), minutesAgo = 26 * 60), fullyObserved = false)
+        assertEquals("1 thing coming up later", later.title)
+    }
 
     @Test fun nothingOpenMeansClear() {
         val f = focus(note(level = PriorityLevel.NOISE), note(state = AttentionState.HANDLED))
@@ -51,6 +57,6 @@ class HomeFocusTest {
         val many = (1..30).map { note(level = PriorityLevel.NORMAL, minutesAgo = it.toLong()) }.toTypedArray()
         val f = focus(*many)
         assertFalse(f.title.contains("notification"))
-        assertTrue(Dashboard.build(many.toList(), now, zone).focus.title == "You're clear.")
+        assertEquals("A18: the dashboard's own focus makes no calm claim", "", Dashboard.build(many.toList(), now, zone).focus.title)
     }
 }

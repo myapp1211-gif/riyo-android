@@ -121,7 +121,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
     val lio by lioVm.ui.collectAsStateWithLifecycle()
-    val gapNotice by vm.gapNotice.collectAsStateWithLifecycle()
+    val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val reconciling by RiyoNotificationListener.reconciling.collectAsStateWithLifecycle()
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
@@ -143,7 +143,8 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
 
     // Decision 9 coverage, exactly as HomeScreen computes it.
     val visibility = Visibility.state(paused = !state.processingEnabled || state.captureLocked, accessGranted = granted,
-        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now, reconciling = reconciling)
+        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now, reconciling = reconciling,
+        disconnectedSince = RiyoNotificationListener.disconnectedSince)
     val blocked = Visibility.headline(visibility)
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
 
@@ -165,12 +166,13 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val showPrototypeChip = com.riyo.app.ui.dio.prototypeMarkersShown()
     val horizonRaw = Horizon.of(ui.urgent.size, critical, current, ui.people.size, bands[1].objects.size, ui.held?.count ?: 0,
         folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size,
-        needsYou = HomeFlow.needsYou(bands), allClearAllowed = Visibility.allClear(visibility, gapNotice))
+        needsYou = HomeFlow.needsYou(bands), allClearAllowed = Visibility.allClear(visibility, holdBack),
+        updated = formatTime(RiyoNotificationListener.lastAliveAt ?: state.now))
         .copy(now = bands[0].objects.size, next = bands[1].objects.size, later = bands[2].objects.size, kept = 0)
     val calm = CalmHome.of(bands)
     val horizon = CalmHome.headline(horizonRaw, calm)   // the headline counts the flagged cards below it
     val empty = bands.all { it.objects.isEmpty() } && horizon.pulse == PulseLevel.STILL
-    val quiet = empty && Visibility.allClear(visibility, gapNotice)
+    val quiet = empty && Visibility.allClear(visibility, holdBack)
 
     fun changeMode(m: AttentionMode) {
         vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
@@ -244,17 +246,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                 AttentionSurface(horizon, HorizonLayer.NOW, {
                     if (!calm.isEmpty) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(6).coerceAtLeast(0)) }
                 }, sky = SkyState(ui.hour, ui.tide, 0, boats, sleepOn = ui.mode == AttentionMode.SLEEP),
-                    blocked = blocked ?: if (empty && gapNotice != null) Visibility.recovered(gapNotice) else null, live = true)
-            }
-
-            gapNotice?.let { p ->
-                item(key = "gap-${p.id}") {
-                    LaunchedEffect(p.id) { vm.noticeSeen(p.id) }
-                    DioSurface {
-                        Text(Visibility.noticeText(p) { t -> formatTime(t) }, style = DioType.body, color = DioTheme.colors.inkSoft)
-                        TextButton(onClick = { vm.dismissNotice(p.id) }, contentPadding = PaddingValues()) { Text("Dismiss", color = DioTheme.colors.teal) }
-                    }
-                }
+                    blocked = blocked, live = true)
             }
 
             if (!quiet && !calm.isEmpty) {

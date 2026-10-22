@@ -322,12 +322,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** The chat app Riyo would offer to keep in Riyo only (busiest, not yet chosen or declined), when usage access allows it. */
     val riyoOnlyOffer = MutableStateFlow<Pair<String, String>?>(null)
 
-    /** Decision 9: the one inline gap notice (a recovered unobserved interval of 10 min or more, within 24 h). */
-    val gapNotice: StateFlow<com.riyo.app.domain.engine.BlindPeriod?> = combine(c.visibility.observePeriods(System.currentTimeMillis() - 2 * DAY), minuteTicker) { periods, now ->
-        com.riyo.app.domain.engine.Visibility.notice(periods, now)
+    /**
+     * A18: the unobserved interval that holds back every calm claim (open, or 10 minutes or more and ended within 24 h), or
+     * null. Never shown: only the calm words depend on it.
+     */
+    val holdBack: StateFlow<com.riyo.app.domain.engine.BlindPeriod?> = combine(c.visibility.observePeriods(System.currentTimeMillis() - 2 * DAY), minuteTicker) { periods, now ->
+        com.riyo.app.domain.engine.Visibility.holdBack(periods, now)
     }.catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
-    fun noticeSeen(id: Long) = viewModelScope.launch { c.visibility.markNoticeSeen(id) }
-    fun dismissNotice(id: Long) = viewModelScope.launch { c.visibility.dismissNotice(id) }
 
     /** How many suggestions wait in the Riyo Centre (offers and "Riyo noticed"): they never appear in Home's flow. */
     val suggestionCount: StateFlow<Int> = combine(priorityOffer, riyoOnlyOffer, c.settings.settings, ui) { p, r, s, u ->

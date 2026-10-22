@@ -155,9 +155,10 @@ fun HomeScreen(nav: Nav) {
     // Decision 9: what Riyo can see right now. Unknown is never healthy; silence is never blindness.
     val reconciling by RiyoNotificationListener.reconciling.collectAsStateWithLifecycle()
     val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !state.processingEnabled || state.captureLocked, accessGranted = granted,
-        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now, reconciling = reconciling)
+        connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now, reconciling = reconciling,
+        disconnectedSince = RiyoNotificationListener.disconnectedSince)
     val blocked = com.riyo.app.domain.engine.Visibility.headline(visibility)
-    val gapNotice by vm.gapNotice.collectAsStateWithLifecycle()
+    val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {
         vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
@@ -202,12 +203,13 @@ fun HomeScreen(nav: Nav) {
     val urgentShown = com.riyo.app.domain.engine.Horizon.standalone(ui.urgent.map { it.thread.ids }, current).size
     val horizon = com.riyo.app.domain.engine.Horizon.of(ui.urgent.size, critical, current, ui.people.size, bands[1].objects.size, ui.held?.count ?: 0,
         folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size,
-        needsYou = com.riyo.app.ui.HomeFlow.needsYou(bands), allClearAllowed = com.riyo.app.domain.engine.Visibility.allClear(visibility, gapNotice))
+        needsYou = com.riyo.app.ui.HomeFlow.needsYou(bands), allClearAllowed = com.riyo.app.domain.engine.Visibility.allClear(visibility, holdBack),
+            updated = com.riyo.app.ui.components.formatTime(RiyoNotificationListener.lastAliveAt ?: state.now))
         // "Kept out of your way" is said once, in the signal line below (one window, one number).
         .copy(now = bands[0].objects.size, next = bands[1].objects.size, later = bands[2].objects.size, kept = 0)
     // The all-clear is a claim about visibility: only while Riyo observes (never paused, blind or unknown).
     val empty = bands.all { it.objects.isEmpty() } && horizon.pulse == com.riyo.app.domain.engine.PulseLevel.STILL
-    val quiet = empty && com.riyo.app.domain.engine.Visibility.allClear(visibility, gapNotice)
+    val quiet = empty && com.riyo.app.domain.engine.Visibility.allClear(visibility, holdBack)
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -257,16 +259,8 @@ fun HomeScreen(nav: Nav) {
                         // A tap on the path brings the flow into view.
                         if (!quiet) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(3).coerceAtLeast(0)) }
                     }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }, sleepOn = ui.mode == com.riyo.app.domain.model.AttentionMode.SLEEP),
-                        // Recovered from a gap with nothing to show: never an all-clear (Decision 9).
-                        blocked = blocked ?: if (empty && gapNotice != null) com.riyo.app.domain.engine.Visibility.recovered(gapNotice) else null)
-                }
-            }
-
-            // Decision 9: one inline notice for a recovered gap (10 min or more): the interval only, never what was missed.
-            gapNotice?.let { p ->
-                item(key = "gap-${p.id}") {
-                    androidx.compose.runtime.LaunchedEffect(p.id) { vm.noticeSeen(p.id) }
-                    GapNotice(com.riyo.app.domain.engine.Visibility.noticeText(p) { t -> formatTime(t) }) { vm.dismissNotice(p.id) }
+                        // Not fully observed: never an all-clear (Decision 9); the blind-now action when there is one, else the centre says "Updated {time}".
+                        blocked = blocked)
                 }
             }
 
@@ -491,11 +485,3 @@ private fun HealthCard(title: String, detail: String, onReconnect: () -> Unit) {
 }
 
 
-/** Decision 9: a recovered unobserved interval. Factual, dismissible, gone after 24 h. Never claims what was missed. */
-@Composable
-private fun GapNotice(text: String, onDismiss: () -> Unit) {
-    RiyoCard {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = RiyoTheme.colors.textSecondary)
-        TextButton(onClick = onDismiss, contentPadding = PaddingValues(0.dp)) { Text("Dismiss", color = RiyoTheme.colors.teal) }
-    }
-}

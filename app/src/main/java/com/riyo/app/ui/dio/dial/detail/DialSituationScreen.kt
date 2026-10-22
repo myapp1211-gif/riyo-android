@@ -79,7 +79,7 @@ import java.time.ZoneId
 /*
  * DIO DAY DIAL, ONE SITUATION (PROTOTYPE ONLY). The situation's own story (the existing SituationDetailModel: stages, "how
  * Riyo knows", only the actions Riyo can perform) under a dial hero: the same DayDial with spec.copy(arcs = listOf(thisArc)),
- * so fog, now and the last-look wedge stay exactly as honest as on the home. No message text, no ETA, no guesses.
+ * so now and the last-look wedge stay exactly as honest as on the home (A18: no fog is drawn). No message text, no ETA, no guesses.
  */
 
 @Composable
@@ -153,17 +153,13 @@ private fun Story(
                 Text(m.statusLine, style = DioFreezeType.tagline, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.hair))
             }
         }
-        // The dial hero: only this situation, with the day's fog, now and last look untouched.
+        // The dial hero: only this situation, with now and the last look. A18: no fog is drawn or worded on a release screen.
         if (arc != null) item(key = "dial") {
             DayDial(
-                spec = spec.copy(arcs = listOf(arc)), selectedId = arc.id, onSelect = {},
+                spec = spec.copy(arcs = listOf(arc), fog = emptyList()), selectedId = arc.id, onSelect = {},
                 contentDescription = DialText.describeOne(arc, spec),
                 modifier = gutter.fillMaxWidth().padding(top = DioFreezeSpace.gap),
             )
-        }
-        if (arc != null && spec.fog.isNotEmpty()) item(key = "fog") {
-            Text(DialText.FOG_LEGEND + ". " + DialText.fogSentence(spec.fog), style = DioFreezeType.meta, color = c.coverageInk,
-                modifier = gutter.padding(top = DioFreezeSpace.tight))
         }
 
         if (m.unknown) item(key = "unknown") {

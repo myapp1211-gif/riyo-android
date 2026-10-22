@@ -84,9 +84,9 @@ object DioWorldHomeText {
     const val TOUCH = "Touch an area to step into it."
 
     /**
-     * One honest line from the real activityLevel (kept notifications in the last 24 h): the most active area(s), or
-     * that Riyo kept nothing. Said as "In what Riyo could see, …" when the leading area was not fully observed; "kept no
-     * notifications" adds that Riyo couldn't observe all of today unless it was observing throughout.
+     * One honest line from the real activityLevel (kept notifications in the last 24 h): the most active area(s) (a positive
+     * statement, said as it is), or, with nothing kept, "Riyo kept no notifications today." only when fully observed and
+     * otherwise the neutral "No situations to show." (A18: no hedge prefix, no confession).
      */
     fun line(world: DioWorld, visibility: VisibilityState?): DioHomeLine {
         val areas = world.areas
@@ -94,7 +94,7 @@ object DioWorldHomeText {
         if (top <= 0f) {
             val seen = visibility == VisibilityState.OBSERVING && areas.isNotEmpty() && areas.all { it.coverage == DioCoverage.COVERED }
             return DioHomeLine(
-                if (seen) "Riyo kept no notifications today." else "Riyo kept no notifications today, and it couldn't observe all of today.",
+                if (seen) "Riyo kept no notifications today." else "No situations to show.",
                 null,
             )
         }
@@ -104,12 +104,7 @@ object DioWorldHomeText {
             2 -> "${leaders[0].label} and ${leaders[1].label} are most active today."
             else -> "${leaders.size} areas are equally active today."
         }
-        val uncertain = leaders.any { it.coverage != DioCoverage.COVERED }
-        val text = when {
-            !uncertain -> core
-            leaders.size <= 2 -> "In what Riyo could see, $core"              // keeps the area's own capital
-            else -> "In what Riyo could see, " + core.replaceFirstChar { it.lowercase() }
-        }
+        val text = core
         val detail = if (leaders.size == 1) kinds(world.situations.filter { it.areaId == leaders[0].areaId && it.grammar != DioGrammar.SETTLED }) else null
         return DioHomeLine(text, detail)
     }
@@ -149,14 +144,6 @@ object DioWorldHomeText {
     fun awayEntry(world: DioWorld): String? =
         if (world.lastLooked == null || world.changesSince.isEmpty()) null else DioAwayText.headline(com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince).size, AwayCoverage.FULL)
 
-    /** The latest observation gap that touches the last 24 h (the tree's period), if any. */
-    fun treeGap(world: DioWorld, now: Long): LongRange? =
-        com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(world.coverageGaps, now).filter { it.last >= now - DAY }.maxWithOrNull(compareBy<LongRange> { it.last }.thenBy { it.first })
-
-    /** The tree is drawn as incomplete when there is a gap in its period or any area is not COVERED. */
-    fun coverageIncomplete(world: DioWorld, now: Long): Boolean =
-        treeGap(world, now) != null || world.areas.any { it.coverage != DioCoverage.COVERED }
-
     const val DAY = 86_400_000L
 }
 
@@ -186,8 +173,6 @@ data class AwayGroup(val type: DioChangeType, val title: String, val changes: Li
 object DioAwayText {
     const val QUIET = "Everything else is quiet."
     const val TITLE = "While you were away"
-    /** Said only when Riyo observed the whole away period ([AwayCoverage.full]). */
-    const val WHOLE_WINDOW = "Riyo could see your notifications for this whole window."
     const val ENTER = "Enter digital world"
     const val FIRST_VISIT = "This is your first look at your digital world here."
     const val FIRST_VISIT_DETAIL = "Next time, this page shows what changed after you last left Dio. Riyo doesn't compare with anything before today's first look."
@@ -229,9 +214,8 @@ object DioAwayText {
             beyondRetention = lastLooked < now - retentionDays.coerceIn(1, 30) * DioWorldHomeText.DAY,
         )
 
-    /** What Riyo couldn't see in the away period, in words (besides each gap's own CoverageBanner). */
+    /** What the away page cannot show, in words: only the retention limit (A18: no gap or "can't confirm" sentence). */
     fun limits(c: AwayCoverage, retentionDays: Int): List<String> = buildList {
-        if (c.notObservingNow) add("Riyo can't confirm it is seeing your notifications right now, so some changes may be missing.")
         if (c.beyondRetention) add("Riyo keeps notifications for ${retentionDays.coerceIn(1, 30)} days, so changes from before then aren't kept.")
     }
 }
@@ -270,23 +254,23 @@ data class DioAreaView(
 object DioAreaText {
     const val NOT_FOUND = "Riyo doesn't have this area right now."
     const val EMPTY_OPEN = "No open situations in this area."
+    /** A18: the neutral line when the area was not fully observed over the window. */
+    const val EMPTY_OPEN_UNSEEN = "No situations to show."
     const val EMPTY_ARCHIVE = "Nothing settled here within what Riyo keeps."
     const val EMPTY_APPS = "No app has a situation in this area right now."
     const val FIRST_VISIT_CHANGES = "Changes appear here after you have left Dio once; Riyo compares with that moment."
     const val NO_CHANGES = "No changes in this area since you last looked."
-    const val NO_CHANGES_UNSEEN = "Riyo recorded no changes here since you last looked, but it couldn't observe all of that time."
+    const val NO_CHANGES_UNSEEN = "No changes to show."
 
     const val LOADING_TITLE = "Area"
     /** The three state words of the dots legend (the grammar titles Dio already uses). */
     const val LEGEND_NEEDS = "Needs me"
     const val LEGEND_WAY = "Happening"
     const val LEGEND_SETTLED = "Settled"
-    /** Under a fog mark on an area that was not fully observed. */
-    const val FOG_BODY = "A short list here is not a quiet one."
 
     /** The archive filter's empty line: "nothing" only when Riyo observed this area throughout. */
     fun archiveEmpty(coverage: DioCoverage?): String =
-        if (coverage == DioCoverage.COVERED) EMPTY_ARCHIVE else "Nothing settled here that Riyo could see."
+        if (coverage == DioCoverage.COVERED) EMPTY_ARCHIVE else "No settled items to show."
 
     const val EARLIER = "Earlier, within what Riyo keeps"
     const val EARLIER_LIMIT = 20

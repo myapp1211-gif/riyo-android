@@ -88,18 +88,6 @@ object CentreText {
     const val CATEGORIES = "Categories"
     const val CLEAR = "Clear"
     const val MARK_THESE_SEEN = "Mark these seen"
-    const val GAPS_NONE = "No gaps of 30 minutes or more in the last 30 days."
-    const val GAPS_NONE_SINCE_UNKNOWN = "Riyo can't say when it began watching, so it can't say there were no gaps."
-
-    /**
-     * D-8: the "no gaps" line may only speak for the time Riyo was watching. Began within the 30 days: it says since when.
-     * Began earlier: the plain 30-day line. Unknown start: no claim.
-     */
-    fun gapsNone(observingSince: Long?, now: Long, zone: java.time.ZoneId): String = when {
-        observingSince == null -> GAPS_NONE_SINCE_UNKNOWN
-        observingSince > now - 30L * 86_400_000L -> "No gaps of 30 minutes or more since Riyo began watching (${com.riyo.app.ui.dio.freeze.DioTime.point(observingSince, now, zone)})."
-        else -> GAPS_NONE
-    }
     const val CLEAR_CONFIRM = "Mark them seen"
     const val CANCEL = "Cancel"
     const val MARK_SEEN = "Mark seen"
@@ -118,7 +106,6 @@ object CentreText {
     const val SUGGESTIONS_SUB = "Things Riyo would change for you. Nothing changes unless you say so."
     const val SUGGESTIONS_EMPTY = "Nothing to suggest right now."
     const val MORE_SUB = "History, your week, what Riyo learned, rules, modes and settings."
-    const val GAPS = "When Riyo couldn't see"
     const val DASHBOARD_SUB = "Where things stand. Tap a tile to open the list."
 
     fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many

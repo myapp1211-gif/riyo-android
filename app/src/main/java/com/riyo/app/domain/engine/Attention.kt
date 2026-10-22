@@ -366,7 +366,7 @@ data class DashboardSnapshot(
         }
 
     /** Home's first line: what to do, not how much arrived. */
-    val focus: Focus get() = Focus.of(plan, waitingQuietly)
+    val focus: Focus get() = Focus.of(plan, waitingQuietly)   // conservative: no calm words (fullyObserved = false)
 }
 
 /** "2 things need you now" + "1 more for today". Worded around action, never around volume. */
@@ -377,8 +377,10 @@ data class Focus(val title: String, val detail: String?) {
         /**
          * @param waitingQuietly items the current mode is keeping quiet. In a non-Normal mode the
          * user should be able to trust that Riyo is quiet on purpose, so the count is said once.
+         * @param fullyObserved A18: the calm words ("You're clear.", "Nothing needs you today.") only when Riyo is fully observed now
+         * ([com.riyo.app.domain.engine.Visibility.fullyObservedNow]); otherwise counts only, or an empty title.
          */
-        fun of(plan: AttentionPlan, waitingQuietly: Int = 0): Focus {
+        fun of(plan: AttentionPlan, waitingQuietly: Int = 0, fullyObserved: Boolean = false): Focus {
             val now = plan[AttentionBucket.NOW].size
             val today = plan[AttentionBucket.TODAY].size
             val later = plan[AttentionBucket.LATER].size
@@ -390,6 +392,7 @@ data class Focus(val title: String, val detail: String?) {
                 }
                 return when {
                     today > 0 -> Focus("Nothing urgent. ${things(today)} for today.", waiting)
+                    !fullyObserved -> Focus("", waiting)
                     else -> Focus("You're clear.", listOfNotNull("Nothing important needs your attention right now.", waiting).joinToString(" "))
                 }
             }
@@ -402,7 +405,9 @@ data class Focus(val title: String, val detail: String?) {
                     ).joinToString(" · ").ifEmpty { null },
                 )
                 today > 0 -> Focus("Nothing urgent. ${things(today)} for today.", if (later > 0) "$later coming up later" else null)
+                later > 0 && !fullyObserved -> Focus("${things(later)} coming up later", null)
                 later > 0 -> Focus("Nothing needs you today.", "${things(later)} coming up later")
+                !fullyObserved -> Focus("", null)
                 else -> Focus("You're clear.", "If something important arrives, it will be here. No need to keep checking.")
             }
         }

@@ -84,6 +84,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         ingestHold.reset()
         LiveDeliveries.connected()
         connected = true
+        disconnectedSince = null
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
         RebindControl.connected()      // 0.57.2: a successful connect ends any rebind back-off
@@ -97,7 +98,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         catchUp?.cancel()
         catchUp = scope.launch {
             // Decision 9: the listener is confirmed bound. Close the unobserved interval (or record the one Riyo slept through).
-            runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
+            runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); TrustNotice.cancelPosted(this@RiyoNotificationListener); container.visibility.onConnected() }
             // D-8 (OWNER-D8-1017): the first confirmed connect marks where the observable timeline begins (write-once, no polling).
             markObservingSince(connectedAt)
             lastAliveAt = System.currentTimeMillis()
@@ -182,6 +183,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         connected = false
+        disconnectedSince = System.currentTimeMillis()
         live = null
         seenWatch?.cancel(); seenWatch = null; unregisterScreenOn()
         heartbeat?.cancel(); heartbeat = null
@@ -448,7 +450,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         val s = container.settings.current()
         val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !s.processingEnabled || s.captureLocked,
             accessGranted = NotificationAccess.isGranted(this), connected = connected, lastAliveAt = lastAliveAt,
-            now = System.currentTimeMillis(), reconciling = reconciling.value)
+            now = System.currentTimeMillis(), reconciling = reconciling.value, disconnectedSince = disconnectedSince)
         return com.riyo.app.domain.engine.RelayHealth.Input(listenerConnected = connected == true, visibility = visibility,
             storageHealthy = container.storageProblem == null, ingestHeld = ingestHold.holding,
             rowReadBack = rowReadBack, canNotify = canNotify)
@@ -786,9 +788,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** The last confirmed sign of life in this process (Decision 9); null = none yet. */
         @Volatile var lastAliveAt: Long? = null
             private set
+        /** When Android last unbound the listener in this process (null = bound, or not unbound in this process). A18: a short unbind asks for nothing. */
+        @Volatile var disconnectedSince: Long? = null
+            private set
 
         /** Tests only: Robolectric never binds a listener. */
-        internal fun markObservedForTests(on: Boolean?, at: Long? = System.currentTimeMillis()) { connected = on; lastAliveAt = at }
+        internal fun markObservedForTests(on: Boolean?, at: Long? = System.currentTimeMillis(), disconnectedAt: Long? = null) { connected = on; lastAliveAt = at; disconnectedSince = disconnectedAt }
         /** The running listener (Android creates it; Riyo never does). */
         @Volatile private var live: java.lang.ref.WeakReference<RiyoNotificationListener>? = null
 

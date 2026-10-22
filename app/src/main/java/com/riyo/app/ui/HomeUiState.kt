@@ -39,8 +39,8 @@ enum class AttentionMood { QUIET, ACTIVE }
 enum class Protection(val label: String) {
     ON("Riyo is watching for what matters"),
     PAUSED("Riyo is paused"),
-    NO_ACCESS("Riyo can't see notifications"),
-    MAY_MISS("Riyo may be missing notifications"),
+    NO_ACCESS("Riyo needs notification access"),
+    MAY_MISS("Not confirmed"),
 }
 
 /** One thread on Home: its lead notification (for actions), the thread, and its SAFE summary. */
@@ -178,7 +178,7 @@ object HomeUiModel {
 
         val mood = if (urgent.isEmpty()) AttentionMood.QUIET else AttentionMood.ACTIVE
         val headline = when {
-            urgent.isEmpty() -> "Nothing needs your attention right now."
+            urgent.isEmpty() -> if (protection == Protection.ON) "Nothing needs your attention right now." else ""   // A18: a calm sentence only when observing
             urgent.size == 1 -> "1 thing needs you now."
             else -> "${urgent.size} things need you now."
         }

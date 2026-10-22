@@ -90,7 +90,8 @@ fun DioExploreScreen(nav: Nav) {
     val e by vm.state.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = e.paused, now = e.now.takeIf { it > 0 } ?: System.currentTimeMillis())
-    val observing = coverage == VisibilityState.OBSERVING
+    // A18: calm wording only when fully observed now (no open or 24 h hold-back gap).
+    val observing = coverage == VisibilityState.OBSERVING && e.gaps.none { it.end == null || e.now - it.end <= Visibility.NOTICE_LIFETIME_MS }
     var showAll by rememberSaveable { mutableStateOf(false) }
     val c = DioTheme.colors
     val zone = ZoneId.systemDefault()
@@ -209,28 +210,18 @@ fun DioExploreScreen(nav: Nav) {
             }
         }
 
-        // 6. WHAT RIYO CAN SEE: the honest coverage state, gaps in the period, and how far back Riyo keeps.
+        // 6. WHAT RIYO CAN SEE: the honest coverage state (A18: an action only, no gap list) and how far back Riyo keeps.
         item(key = "seeing-h") { DioSectionHeader("What Riyo can see", prototype = true) }
         item(key = "seeing") {
             DioSurface {
                 val headline = Visibility.headline(coverage)
-                if (headline == null) {
+                if (headline != null) {
+                    CoverageNotice(nav, coverage, headline.first, headline.second)
+                } else if (coverage == VisibilityState.OBSERVING) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RiyoIconTile(DioIcons.Explore, c.teal, size = DioSpace.touch)
                         Spacer(Modifier.width(DioSpace.gap))
                         Text("Riyo can see your notifications right now.", style = DioType.rowTitle, color = c.ink)
-                    }
-                } else {
-                    CoverageNotice(nav, coverage, headline.first, headline.second)
-                }
-                if (e.gaps.isEmpty()) {
-                    Text(DioExploreModel.gapsNone(e.period), style = DioType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioSpace.gap))
-                } else {
-                    e.gaps.take(3).forEach { p ->
-                        Text(Visibility.noticeText(p, ::dayAndTime), style = DioType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioSpace.gap))
-                    }
-                    Column(Modifier.padding(top = DioSpace.tight)) {
-                        DioEntryRow(DioIcons.Coverage, c.coverage, "When Riyo couldn't see", "Every gap of 30 minutes or more, in the Notification centre.") { nav.to(Routes.CENTRE) }
                     }
                 }
                 Text(DioExploreModel.retentionLine(e.retentionDays), style = DioType.caption, color = c.inkSoft, modifier = Modifier.padding(top = DioSpace.gap))

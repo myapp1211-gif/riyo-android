@@ -150,8 +150,7 @@ object DioExploreModel {
         }
         val split = if (sig.received == 0) "" else
             " It surfaced ${sig.surfaced} and held ${sig.heldQuietly} quietly."
-        val seeing = if (observing) "" else " Riyo can't fully see your notifications right now, so this may be incomplete."
-        return base + split + seeing
+        return base + split
     }
 
     fun inProgressLine(e: DioExplore): String? = when {
@@ -180,8 +179,6 @@ object DioExploreModel {
         1 -> "You marked 1 as not important."
         else -> "You marked ${sig.notImportant} as not important."
     }
-
-    fun gapsNone(period: SpioPeriod): String = "Riyo recorded no gaps of 30 minutes or more ${span(period)}."
 
     fun retentionLine(days: Int): String = "Riyo keeps notifications for $days day${if (days == 1) "" else "s"}. Nothing older is counted here."
 

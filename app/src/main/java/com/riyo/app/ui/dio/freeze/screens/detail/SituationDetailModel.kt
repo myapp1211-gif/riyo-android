@@ -126,8 +126,6 @@ object SituationDetailMapper {
     const val CONFIDENCE = "Confidence"
     const val RECOGNISED = "Recognised"
     const val NOT_SURE = "Riyo isn't sure what this is"
-    const val COVERED_LINE = "Observed throughout"
-    const val PARTIAL_LINE = "Riyo could observe only part of this time. Some updates may be missing."
     const val NOT_OBSERVED_LINE = "Riyo isn't observing notifications right now. New updates can't appear here."
     const val NOT_FOUND_TITLE = "Riyo no longer has this"
     const val NOT_FOUND_BODY = "It may have ended and passed the time Riyo keeps things, or what it was based on was removed."
@@ -142,9 +140,9 @@ object SituationDetailMapper {
 
     fun evidence(n: Int): String = "Based on $n notification${if (n == 1) "" else "s"}"
 
-    fun coverageLine(c: DioCoverage): String = when (c) {
-        DioCoverage.COVERED -> COVERED_LINE
-        DioCoverage.PARTIAL -> PARTIAL_LINE
+    /** A18: only the blind-now state is worded; "observed throughout" and "only part" are not (null = no Coverage row). */
+    fun coverageLine(c: DioCoverage): String? = when (c) {
+        DioCoverage.COVERED, DioCoverage.PARTIAL -> null
         DioCoverage.NOT_OBSERVED -> NOT_OBSERVED_LINE
     }
 
@@ -211,11 +209,11 @@ object SituationDetailMapper {
     ): SituationDetailScreenModel {
         val unknown = s.grammar == DioGrammar.UNKNOWN
         val (actions, omitted) = actions(s, lead)
-        val facts = listOf(
+        val facts = listOfNotNull(
             DetailFact(STARTED, DioTime.point(s.startedAt, now, zone)),
             DetailFact(UPDATED, DioTime.point(s.updatedAt, now, zone)),
             DetailFact(EVIDENCE, evidence(s.evidenceCount)),
-            DetailFact(COVERAGE, coverageLine(s.coverage)),
+            coverageLine(s.coverage)?.let { DetailFact(COVERAGE, it) },
             DetailFact(CONFIDENCE, confidence(s)),
         )
         // The model's packages (parallel to its labels); the lead's own package where the model gave none.

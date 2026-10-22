@@ -49,29 +49,23 @@ object DialText {
 
     fun hasFog(spec: DialSpec): Boolean = spec.fog.isNotEmpty()
 
-    /** Half or more of today so far was not observed. Changes the list's heading to "What Riyo knows". */
+    /** Half or more of today so far was not observed (internal; nothing words it any more). */
     fun mostlyFog(spec: DialSpec): Boolean = spec.nowHour > 0f && fogHoursSoFar(spec) >= spec.nowHour / 2f
 
     /** Nothing open AND every hour observed (the only state allowed to say "nothing is open"). */
     fun isEmptyAndObserved(spec: DialSpec): Boolean = spec.arcs.isEmpty() && spec.fog.isEmpty()
 
-    fun fogSentence(fog: List<DialFog>): String = when (fog.size) {
-        0 -> ""
-        1 -> "Fog from ${range(fog[0].fromHour, fog[0].toHour)}."
-        else -> "Fog from " + fog.joinToString(" and from ") { range(it.fromHour, it.toHour) } + "."
-    }
-
     // ---- headline fallbacks (the spec's own headline wins whenever it has one)
 
     const val EMPTY_HEADLINE = "Nothing is open."
     const val EMPTY_SUBLINE = "Riyo is watching your notifications now."
-    const val FOG_HEADLINE = "Riyo couldn't see all of today."
-    const val FOG_NOTHING_SUBLINE = "Nothing is open in the hours Riyo could see."
+    /** A18: not fully observed and nothing drawn: the plain count, no verdict. */
+    const val NO_CLAIM_HEADLINE = "0 things on the dial"
 
     fun headline(spec: DialSpec): String = spec.headline.ifBlank {
         when {
             isEmptyAndObserved(spec) -> EMPTY_HEADLINE
-            spec.arcs.isEmpty() -> FOG_HEADLINE
+            spec.arcs.isEmpty() -> NO_CLAIM_HEADLINE
             else -> ""
         }
     }
@@ -79,7 +73,6 @@ object DialText {
     fun subline(spec: DialSpec): String = spec.subline.ifBlank {
         when {
             isEmptyAndObserved(spec) -> EMPTY_SUBLINE
-            spec.arcs.isEmpty() -> FOG_NOTHING_SUBLINE + " " + fogSentence(spec.fog)
             else -> ""
         }
     }.trim()
@@ -90,20 +83,18 @@ object DialText {
     private fun word(n: Int) = WORDS.getOrNull(n) ?: n.toString()
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
-    /** "Day dial. Three things need you, three on their way, nine settled. Fog from 5:13 to 6:55 am." */
+    /** "Day dial. Three things need you, three on their way, nine settled." No fog clause: spoken text never words what is not shown (A18). */
     fun describe(spec: DialSpec): String {
         val n = spec.needsYou.size; val w = spec.onItsWay.size; val s = spec.settled.size
         val needs = when (n) { 0 -> "Nothing needs you"; 1 -> "One thing needs you"; else -> "${cap(word(n))} things need you" }
         val way = when (w) { 0 -> "none on their way"; 1 -> "one on its way"; else -> "${word(w)} on their way" }
         val done = if (s == 0) "none settled" else "${word(s)} settled"
-        val fog = fogSentence(spec.fog)
-        return "Day dial. $needs, $way, $done." + if (fog.isEmpty()) "" else " $fog"
+        return "Day dial. $needs, $way, $done."
     }
 
     /** The detail dial: one situation on the day. */
     fun describeOne(arc: DialArc, spec: DialSpec): String {
-        val fog = fogSentence(spec.fog)
-        return "Day dial for ${arc.title}. ${arc.statusLine}. ${bandLabel(arc.band)}." + if (fog.isEmpty()) "" else " $fog"
+        return "Day dial for ${arc.title}. ${arc.statusLine}. ${bandLabel(arc.band)}."
     }
 
     // ---- rows
@@ -120,7 +111,6 @@ object DialText {
         parts += if (arc.continuesFromYesterday) "Began before today." else "First seen at ${clock(arc.fromHour)}."
         arc.moments.takeLast(3).forEach { parts += "${momentLabel(it.label)} at ${clock(it.hour)}." }
         arc.aheadMoments.take(2).forEach { parts += "Ahead: ${momentLabel(it.label).lowercase()} at ${clock(it.hour)}." }
-        if (arc.partiallyObserved) parts += "Part of this fell in fog, so Riyo may be missing steps."
         return parts.joinToString(" ")
     }
 
@@ -136,15 +126,13 @@ object DialText {
     val READ_POINTS: List<Pair<String, String>> = listOf(
         "The dial is a day." to "Midnight at the top, noon at the bottom. Angle is real time, nothing else.",
         "The hand is now." to "Behind it is what happened, ahead is what's coming.",
-        "Hatching is fog." to "Hours Riyo couldn't see. Never drawn as quiet.",
         "Dashed means ahead." to "A due time, a meeting, a boarding call.",
         "The warm wedge is what changed." to "From your last look to now. Look, and it empties.",
         "Distance is need." to "Inner needs you, middle is on its way, faint outer has settled.",
     )
     const val SCALE_LEGEND = "Inner needs you · middle on its way · outer settled"
-    const val FOG_LEGEND = "Hatched: fog, hours Riyo couldn't see"
-    const val FOG_EXPLAIN = "Riyo could not see your notifications for part of today. That is not a quiet stretch."
-    const val FOG_ACTION = "Check notification access"
+    /** The existing click label of the header chip when it opens notification access (unchanged wording). */
+    const val ACCESS_ACTION = "Check notification access"
     const val LOADING = "Opening your day…"
     const val PROTOTYPE_LABEL = "Prototype · DIO day dial"
 

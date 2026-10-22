@@ -133,7 +133,7 @@ object DioAppsModel {
 
 /**
  * The apps screens' words. PROTOTYPE copy: every string is new copy (conflict rows in docs/prototype/conflicts/
- * freeze-apps.md). Never "quiet" for something Riyo could not see, never a verdict about an app, never "waiting on you",
+ * freeze-apps.md). Never "quiet" for something Riyo cannot vouch for, never a verdict about an app, never "waiting on you",
  * typing, ETAs or scores.
  */
 object DioAppsWords {
@@ -155,15 +155,18 @@ object DioAppsWords {
 
     const val ALL = "All"
     const val ACTIVE = "Open now"
-    /** Owner's chip label, used only while Riyo is observing; otherwise the chip says what Riyo can vouch for. */
+    /** Owner's chip label, used only while Riyo is fully observed (A18); otherwise the chip says only what is true of the list. */
     const val QUIET = "Quiet"
     const val NOTHING_IN_PROGRESS = "Nothing in progress"
-    const val NOTHING_SEEN_IN_PROGRESS = "Nothing in progress that Riyo saw"
+    /** A18 (spec 2.2): the neutral state when Riyo cannot vouch for the period. */
+    const val NO_SITUATIONS = "No situations to show."
+    const val NOT_OPEN = "Not open now"
+    const val NOTHING_SEEN_IN_PROGRESS = NO_SITUATIONS
 
     fun filterLabel(f: DioAppsFilter, observing: Boolean): String = when (f) {
         DioAppsFilter.ALL -> ALL
         DioAppsFilter.ACTIVE -> ACTIVE
-        DioAppsFilter.QUIET -> if (observing) QUIET else NOTHING_IN_PROGRESS
+        DioAppsFilter.QUIET -> if (observing) QUIET else NOT_OPEN
     }
 
     private fun plural(n: Int, one: String, many: String = one + "s") = if (n == 1) "1 $one" else "$n $many"
@@ -216,8 +219,8 @@ object DioAppsWords {
 
     fun empty(f: DioAppsFilter, observing: Boolean): Pair<String, String?> = when {
         f == DioAppsFilter.ALL && observing -> "No apps yet" to "Apps appear here once Riyo keeps a notification from them."
-        f == DioAppsFilter.ALL -> "Riyo can't fully see your notifications right now" to "So this list may be incomplete."
-        f == DioAppsFilter.ACTIVE -> (if (observing) "Nothing in progress from any app right now" else "Nothing in progress that Riyo saw") to null
+        f == DioAppsFilter.ALL -> NO_SITUATIONS to null
+        f == DioAppsFilter.ACTIVE -> (if (observing) "Nothing in progress from any app right now" else NO_SITUATIONS) to null
         else -> "Every app here has something in progress" to null
     }
 
@@ -227,14 +230,14 @@ object DioAppsWords {
     const val BUSY_PERIOD_TODAY = "Today"
     const val BUSY_PERIOD_WEEK = "Last 7 days"
     fun busyNone(p: SpioPeriod, observing: Boolean) =
-        if (!observing) "Riyo can't fully see your notifications right now, so this may be incomplete."
+        if (!observing) NO_SITUATIONS
         else "Riyo kept no notifications ${if (p == SpioPeriod.TODAY) "today" else "in the last 7 days"}."
 
     // Detail
     const val DETAIL_FIGURES = "What this app sent"
     fun detailNone(label: String, p: SpioPeriod) = "Riyo kept no notifications from $label ${if (p == SpioPeriod.TODAY) "today" else "in the last 7 days"}."
     fun detailNoSituations(label: String, observing: Boolean, kept: Int = 0) =
-        if (kept > 0) sawButUnclear(kept) else if (observing) "Nothing from $label is in progress or settled right now." else "Nothing from $label that Riyo saw is in progress or settled."
+        if (kept > 0) sawButUnclear(kept) else if (observing) "Nothing from $label is in progress or settled right now." else NO_SITUATIONS
     fun keptIn(label: String, areaLabel: String) = "What Riyo kept from $label in $areaLabel"
     fun rulesFor(label: String) = "Riyo's rules for $label"
     const val RULES_BODY = "Attention, area and Don't collect, in Apps & notifications"

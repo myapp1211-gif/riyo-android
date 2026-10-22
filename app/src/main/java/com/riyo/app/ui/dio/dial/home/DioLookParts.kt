@@ -361,7 +361,7 @@ internal fun LookHeader(
                 Row(
                     Modifier.weight(1f).padding(end = 8.dp).height(24.dp).clip(DioFreezeShape.pill)
                         .background(DioLookSurface.noticeBg(c.isDark))
-                        .then(if (onNotice != null) Modifier.clickable(role = Role.Button, onClickLabel = DialText.FOG_ACTION, onClick = onNotice) else Modifier)
+                        .then(if (onNotice != null) Modifier.clickable(role = Role.Button, onClickLabel = DialText.ACCESS_ACTION, onClick = onNotice) else Modifier)
                         .semantics(mergeDescendants = true) { contentDescription = notice.full }
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -523,7 +523,6 @@ private fun Orb(face: OrbFace, size: Dp, onClick: () -> Unit, modifier: Modifier
                 Text(face.label, style = if (tight) DioLookType.orbLabel else DioFreezeType.rowTitle.copy(fontSize = 15.sp, lineHeight = 20.sp), color = c.ink, textAlign = TextAlign.Center)
                 val small = if (tight) DioLookType.orbSmall else DioFreezeType.meta.copy(fontSize = 12.sp, lineHeight = 16.sp)
                 face.line?.let { Text(it, style = small, color = c.inkSoft, textAlign = TextAlign.Center) }
-                face.hedge?.let { Text(it, style = small, color = c.inkSoft, textAlign = TextAlign.Center) }
             } else {
                 Text(face.label, style = DioFreezeType.rowTitle.copy(fontSize = if (tight) 13.sp else 16.sp, lineHeight = if (tight) 17.sp else 21.sp), color = c.ink, textAlign = TextAlign.Center)
             }

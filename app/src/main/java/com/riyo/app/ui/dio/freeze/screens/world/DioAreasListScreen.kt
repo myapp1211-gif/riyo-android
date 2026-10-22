@@ -23,9 +23,6 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.dio.PrototypeMarker
 import com.riyo.app.ui.dio.freeze.DioCalmRow
-import com.riyo.app.ui.dio.freeze.DioCoverageText
-import com.riyo.app.ui.dio.freeze.DioFogMark
-import com.riyo.app.ui.dio.freeze.DioFogSwatch
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
@@ -41,8 +38,8 @@ import java.time.ZoneId
  * dio/w/areas — AREAS (DAY DIAL language; TideAreas mockup). Every area Riyo has (the ten default ones, plus the user's
  * own) as one calm row: the area's name, one line from its real open situations, and one dot per situation in the three
  * states (needs me = amber, happening = teal ring, settled = faint sand). Rows are ordered by what needs the user, never
- * by volume. A hatched fog mark on a row and a fog note at the foot say where Riyo couldn't see: a short row is not a
- * quiet one. Counts are the model's (DioAreaSummary); nothing is invented.
+ * by volume. A18: no row mark and no note words a gap; "Nothing open." is said only for an area fully observed over the
+ * window, else "No situations to show.". Counts are the model's (DioAreaSummary); nothing is invented.
  *
  * WIRING (Master): the route string is [DioAreasRoutes.AREAS]; register it with `dioFreezeAreasListRoute(nav)` next to
  * dioFreezeWorldRoutes. This stream does not edit DioWorldRoutes.kt / DioNavGraph.kt / the home.
@@ -61,11 +58,10 @@ object DioAreasText {
     const val SUBTITLE = "Your digital life, by the part of life it belongs to."
     const val LOADING = "Opening your areas…"
     const val EMPTY = "Riyo has no areas to show right now."
-    const val NO_OPEN_SEEN = "Nothing open that Riyo could see."
-    const val NO_OPEN_PARTLY = "Nothing open in the part Riyo could see."
-    const val NEVER_QUIET = "A short row is not a quiet one."
-    /** Spoken and drawn on a row Riyo did not fully observe. */
-    const val ROW_FOG = "Partly unseen"
+    /** A18 (spec 2.2): said only when the area was fully observed over the window. */
+    const val NO_OPEN_SEEN = "Nothing open."
+    /** A18: the neutral state when Riyo cannot vouch for the window. */
+    const val NO_OPEN_PARTLY = "No situations to show."
 
     /** What needs the user first, then what is happening, then what settled, then the latest change, then the name. */
     fun order(areas: List<DioAreaSummary>): List<DioAreaSummary> =
@@ -85,8 +81,8 @@ object DioAreasText {
 
     /**
      * One line from the area's real open situations: the leading one's title and status, "+ n more" when there are more.
-     * With nothing open: the settled count, or that nothing was open in what Riyo could see (never a bare "nothing"
-     * for an area it did not fully observe).
+     * With nothing open: the settled count, or "Nothing open." only for an area fully observed over the window, else
+     * "No situations to show." (never a bare "nothing" for an area Riyo cannot vouch for).
      */
     fun rowLine(world: DioWorld, a: DioAreaSummary): String {
         val mine = open(world, a.areaId)
@@ -102,23 +98,6 @@ object DioAreasText {
     fun rowSpoken(world: DioWorld, a: DioAreaSummary): String = buildString {
         append(a.label); append(". "); append(rowLine(world, a)); append(". ")
         append("${a.needsMeCount} needs me, ${a.happening} happening, ${a.settledRecentCount} settled.")
-        DioCoverageText.areaLine(a.coverage)?.let { append(" "); append(it) }
-    }
-
-    /**
-     * The fog note at the foot: the latest gap in the last 24 hours with its exact window, else (some area or Riyo itself
-     * not fully observing) a plain statement. Null only when Riyo saw everything it is asked about.
-     */
-    fun fogNote(world: DioWorld, now: Long, zone: ZoneId, observing: Boolean): String? {
-        val gap = DioWorldHomeText.treeGap(world, now)
-        return when {
-            gap != null ->
-                "Riyo couldn't see notifications from ${DioTime.point(gap.first, now, zone)} to ${DioTime.point(gap.last, now, zone)}, so these rows may be missing something. $NEVER_QUIET"
-            !observing -> "Riyo can't confirm it is seeing your notifications right now, so these rows may be missing something. $NEVER_QUIET"
-            world.areas.any { it.coverage != DioCoverage.COVERED } ->
-                "Riyo couldn't see all of every area, so the rows marked ${ROW_FOG.lowercase()} may be missing something. $NEVER_QUIET"
-            else -> null
-        }
     }
 }
 
@@ -127,12 +106,12 @@ fun DioAreasListScreen(nav: Nav) {
     val vm: DioAreaWorldViewModel = viewModel(factory = DioAreaWorldViewModel.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val visibility = pushVisibility(vm, ui)
-    DioAreasListContent(ui, observing = visibility == VisibilityState.OBSERVING, go = { nav.to(it) }, back = nav::back)
+    DioAreasListContent(ui, visibility = visibility, go = { nav.to(it) }, back = nav::back)
 }
 
 /** The Areas page for a given state (shown by tests without a ViewModel or NavController). */
 @Composable
-internal fun DioAreasListContent(ui: DioWorldUi, observing: Boolean, go: (String) -> Unit, back: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DioAreasListContent(ui: DioWorldUi, visibility: VisibilityState, go: (String) -> Unit, back: () -> Unit, modifier: Modifier = Modifier) {
     val c = DioFreezeTheme.colors
     WorldPage(modifier) {
         item(key = "top") {
@@ -146,7 +125,8 @@ internal fun DioAreasListContent(ui: DioWorldUi, observing: Boolean, go: (String
             item(key = "loading") { Text(DioAreasText.LOADING, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.section)) }
             return@WorldPage
         }
-        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(world.coverageGaps, ui.now, ui.zone, Modifier.padding(top = DioFreezeSpace.gap), observing, world.observingSince) }
+        // Blind now (access off, paused, reconnect): the existing ACTION, nothing else about coverage.
+        if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
         item(key = "legend") { DioStateLegend("Needs me", "Happening", "Settled", Modifier.padding(top = DioFreezeSpace.gap, bottom = DioFreezeSpace.tight)) }
         if (world.areas.isEmpty()) {
             item(key = "empty") { Text(DioAreasText.EMPTY, style = DioFreezeType.body, color = c.inkSoft) }
@@ -161,15 +141,11 @@ internal fun DioAreasListContent(ui: DioWorldUi, observing: Boolean, go: (String
                     onClick = { go(DioWorldRoutes.area(a.areaId)) }, clickLabel = "Open ${a.label}",
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (a.coverage != DioCoverage.COVERED) { DioFogSwatch(); Spacer(Modifier.width(DioFreezeSpace.tight)) }
                             DioStateDots(a.needsMeCount, a.happening, a.settledRecentCount, max = 4)
                         }
                     },
                 )
             }
-        }
-        DioAreasText.fogNote(world, ui.now, ui.zone, observing)?.let { note ->
-            item(key = "fog") { DioFogMark("Riyo couldn't see everything", note, Modifier.padding(top = DioFreezeSpace.section)) }
         }
     }
 }

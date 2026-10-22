@@ -53,24 +53,18 @@ object DioLookCopy {
     const val CHIP_NEEDS = "Needs attention"
     const val CHIP_WAY = "On its way"
     const val CHIP_SETTLED = "Settled"
-    const val NOTICE_BLIND = "Riyo can't see your notifications right now."
-    /** The header chip when more than one fog window exists; the full list stays in the tap target and the spoken text. */
-    const val NOTICE_PARTS = "Riyo couldn't see parts of today"
 
     /** What the "How Dio works" sheet says (the dial is no longer on the tab). */
     val HOW_POINTS: List<Pair<String, String>> = listOf(
         "The orb counts what is active." to "Active situations are the open ones Riyo can name. The smaller line says how many of them need your awareness.",
         "Bubbles are your areas." to "Each bubble is one area with something open. Its numbers are how long the oldest open item has been there and how many apps it came from.",
         "Needs Your Awareness is a short list." to "Only what needs you. View all shows the rest.",
-        "Riyo says when it could not see." to "If Riyo could not see your notifications for a while, it says so. A quiet screen then is not a quiet day.",
     )
 
-    /** Orb faces. "Nothing needs you" is the dial's own existing copy (DialText.describe, DialModel headline). */
+    /** Orb faces. "Nothing needs you" is the dial's own existing copy, allowed only when fully observed (A18); else "0 Active Situations". */
     const val NOTHING = "Nothing needs you"
-    const val NOTHING_SEEN = "Nothing needs you that Riyo could see"
     const val NEED_YOU = "Need you"
     const val NEEDS_YOU = "Needs you"
-    const val COULD_SEE = "that Riyo could see"
 
     /** How many needs-you rows the card shows before "View all". */
     const val AWARENESS_LIMIT = 3
@@ -81,9 +75,9 @@ object DioLookCopy {
 /**
  * The centre orb. [active] = open situations (needs you + on its way), the number on the orb; null = no number is shown
  * (nothing active, or nothing Riyo can honestly call calm). [needs] = how many of them need the user's awareness: the same
- * set as the headline's number and the "needs you" rows. [label] is the words under the number, [hedge] the "that Riyo could see".
+ * set as the headline's number and the "needs you" rows. [label] is the words under the number.
  */
-data class OrbFace(val active: Int?, val needs: Int, val label: String, val line: String?, val hedge: String?, val spoken: String)
+data class OrbFace(val active: Int?, val needs: Int, val label: String, val line: String?, val spoken: String)
 
 data class BubbleApp(val packageName: String, val label: String)
 
@@ -99,35 +93,27 @@ data class RowExtra(val app: BubbleApp?, val time: String?, val detail: String? 
 
 object DioLookModel {
     /**
-     * The orb. [visibility] hedges the count while Riyo is not observing or mostly fog, and an empty orb is NEVER calm over
-     * fog or while blind: "Nothing needs you" only when every hour was observed and Riyo is observing.
+     * The orb. A positive count is always true and is shown as it is (no hedge). With nothing active, "Nothing needs you" only
+     * when [fullyObserved] (observing now, no open gap, no 10-minute gap in the last 24 h: A18, Q3/Q7); otherwise the plain
+     * count "0 Active Situations" with no verdict and no second line. [visibility] must also be OBSERVING.
      */
-    fun orb(spec: DialSpec, visibility: VisibilityState): OrbFace {
+    fun orb(spec: DialSpec, visibility: VisibilityState, fullyObserved: Boolean): OrbFace {
         val needs = spec.needsYou.size
         val active = needs + spec.onItsWay.size
-        val hedged = visibility != VisibilityState.OBSERVING || DialText.mostlyFog(spec)
-        val hedge = if (hedged) DioLookCopy.COULD_SEE else null
         if (active > 0) {
             val label = if (active == 1) DioLookCopy.ACTIVE_ONE else DioLookCopy.ACTIVE
             val line = when (needs) { 0 -> "None need your awareness"; 1 -> "1 needs your awareness"; else -> "$needs need your awareness" }
-            return OrbFace(active, needs, label, line, hedge, "$active ${label.lowercase()}. $line" + (hedge?.let { " $it" } ?: "") + ".")
+            return OrbFace(active, needs, label, line, "$active ${label.lowercase()}. $line.")
         }
-        val calm = visibility.allClearAllowed && !DialText.hasFog(spec)
-        val text = if (calm) DioLookCopy.NOTHING else DioLookCopy.NOTHING_SEEN
-        return OrbFace(null, needs, text, null, null, "$text.")
+        if (visibility.allClearAllowed && fullyObserved) return OrbFace(null, needs, DioLookCopy.NOTHING, null, "${DioLookCopy.NOTHING}.")
+        return OrbFace(0, needs, DioLookCopy.ACTIVE, null, "0 ${DioLookCopy.ACTIVE.lowercase()}.")
     }
 
     /**
-     * The thin honesty line under the hero: when Riyo is not observing, that; otherwise the dial model's own sentences about
-     * what it could not see and since when it has been watching. Null when there is nothing to say (everything observed).
+     * The header chip / thin line: only when Riyo cannot work right now, as an ACTION (access off, paused, reconnect). A
+     * past or partial gap is never worded (A18, Q1/Q2/Q4). Null otherwise.
      */
-    fun notice(spec: DialSpec, visibility: VisibilityState): String? {
-        if (visibility != VisibilityState.OBSERVING) return DioLookCopy.NOTICE_BLIND
-        val keep = listOf("Riyo couldn't see", "Riyo has been watching since", "Riyo can't say")
-        val s = spec.subline.split(". ").map { it.trim().trimEnd('.') }.filter { p -> keep.any { p.startsWith(it) } }
-        if (s.isEmpty() || (!DialText.hasFog(spec) && s.none { it.startsWith("Riyo can't say") })) return null
-        return s.joinToString(". ") + "."
-    }
+    fun notice(visibility: VisibilityState): String? = com.riyo.app.domain.engine.Visibility.headline(visibility)?.first
 
     /** "42m", "8h", "3d": the age of [startedAt] at [now], or null when it is not a real past instant. */
     fun age(startedAt: Long, now: Long): String? {
@@ -205,20 +191,9 @@ object DioLookModel {
         }
     }
 
-    /**
-     * The one-line chip for the header: what Riyo could not see, shortest honest form ("Riyo couldn't see 3:28 to 11:23 am",
-     * the one window; "Riyo couldn't see parts of today" when there are several; "Riyo can't see your notifications right now" while blind), or null when there is nothing to say. The
-     * [full] text (every window) stays in the tap target and the spoken description.
-     */
     data class NoticeChip(val short: String, val full: String)
 
-    fun noticeChip(spec: DialSpec, visibility: VisibilityState): NoticeChip? {
-        val full = notice(spec, visibility) ?: return null
-        if (visibility != VisibilityState.OBSERVING) return NoticeChip(full.trimEnd('.'), full)
-        val last = spec.fog.lastOrNull() ?: return NoticeChip(full.split(". ").first().trimEnd('.'), full)
-        if (spec.fog.size > 1) return NoticeChip(DioLookCopy.NOTICE_PARTS, full)
-        return NoticeChip("Riyo couldn't see " + DialText.range(last.fromHour, last.toHour), full)
-    }
+    fun noticeChip(visibility: VisibilityState): NoticeChip? = notice(visibility)?.let { NoticeChip(it, it) }
 
     /** "3 notifications . 2 apps": real counts only (stored notifications behind the situation, distinct source apps). Null when it has neither. */
     fun detailOf(s: DioSituation): String? {

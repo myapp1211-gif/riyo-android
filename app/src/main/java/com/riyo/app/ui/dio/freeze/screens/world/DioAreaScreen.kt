@@ -45,7 +45,6 @@ import com.riyo.app.ui.dio.PrototypeMarker
 import com.riyo.app.ui.dio.freeze.AppProvenanceRow
 import com.riyo.app.ui.dio.freeze.ArchiveItem
 import com.riyo.app.ui.dio.freeze.ChangeCard
-import com.riyo.app.ui.dio.freeze.DioCoverageText
 import com.riyo.app.ui.dio.freeze.DioFilter
 import com.riyo.app.ui.dio.freeze.DioFreezeSectionHeader
 import com.riyo.app.ui.dio.freeze.DioFreezeShape
@@ -60,7 +59,6 @@ import com.riyo.app.ui.dio.freeze.NeedsMeSection
 import com.riyo.app.ui.dio.freeze.SettledSection
 import com.riyo.app.ui.dio.freeze.SituationCard
 import com.riyo.app.ui.dio.freeze.DioIconButton
-import com.riyo.app.ui.dio.freeze.DioFogMark
 import com.riyo.app.ui.dio.freeze.DioHeroHeader
 import com.riyo.app.ui.dio.freeze.DioStateDots
 import com.riyo.app.ui.dio.freeze.DioStateLegend
@@ -204,7 +202,7 @@ private fun LazyListScope.overview(
 private fun appText(a: DioAppProvenance.Item, appLabel: (String) -> String): String = if (a.packageName != null) a.source else appLabel(a.source)
 
 private fun emptyOpen(coverage: DioCoverage?): String =
-    if (coverage == DioCoverage.COVERED) DioAreaText.EMPTY_OPEN else "No open situations Riyo could see in this area."
+    if (coverage == DioCoverage.COVERED) DioAreaText.EMPTY_OPEN else DioAreaText.EMPTY_OPEN_UNSEEN
 
 private fun LazyListScope.situations(v: DioAreaView, ui: DioWorldUi, appLabel: (String) -> String, open: (DioSituation) -> Unit, ctx: android.content.Context) {
     if (v.open.isEmpty()) { item(key = "s-empty") { Empty(emptyOpen(v.area?.coverage)) }; return }
@@ -252,9 +250,6 @@ private fun AreaHero(areaId: String, v: DioAreaView, zone: ZoneId, back: () -> U
         )
         DioStateDots(v.needsMe.size, v.happening.size, v.settled.size, Modifier.padding(top = DioFreezeSpace.gap))
         DioStateLegend(DioAreaText.LEGEND_NEEDS, DioAreaText.LEGEND_WAY, DioAreaText.LEGEND_SETTLED, Modifier.padding(top = DioFreezeSpace.tight))
-        v.area?.coverage?.let(DioCoverageText::areaLine)?.let { line ->
-            DioFogMark(line, DioAreaText.FOG_BODY, Modifier.padding(top = DioFreezeSpace.gap))
-        }
         v.lead?.let { s ->
             GlassSurface(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap), onClick = { onOpen(s) }, clickLabel = "Open ${s.title}") {
                 Text(s.title, style = DioFreezeType.rowTitle, color = c.ink)

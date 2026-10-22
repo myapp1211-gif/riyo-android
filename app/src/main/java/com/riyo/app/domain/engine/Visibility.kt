@@ -12,6 +12,8 @@ package com.riyo.app.domain.engine
  *   UNKNOWN       liveness not confirmed yet (just started, or no recent sign of life)
  *
  * LOW ACTIVITY (no notification for 12 h) is internal only: it never makes Riyo blind and is never shown.
+ *
+ * A18 (0.57.2): nothing about a gap that has ended is shown. A gap of 10 minutes or more only withholds the calm claim for 24 h.
  */
 enum class VisibilityState(val observing: Boolean) {
     OBSERVING(true), PAUSED(false), NO_ACCESS(false), DISCONNECTED(false), UNKNOWN(false);
@@ -55,10 +57,12 @@ object Visibility {
      * [reconciling]: setup has just unlocked capture and Riyo has not yet read the shade once (approved option A). Until
      * it has, it cannot vouch that nothing needs you, so it is not OBSERVING yet.
      */
-    fun state(paused: Boolean, accessGranted: Boolean, connected: Boolean?, lastAliveAt: Long?, now: Long, reconciling: Boolean = false): VisibilityState = when {
+    fun state(paused: Boolean, accessGranted: Boolean, connected: Boolean?, lastAliveAt: Long?, now: Long, reconciling: Boolean = false,
+              disconnectedSince: Long? = null): VisibilityState = when {
         paused -> VisibilityState.PAUSED
         !accessGranted -> VisibilityState.NO_ACCESS
-        connected == false -> VisibilityState.DISCONNECTED
+        // 0.57.2 (A18): an unbind younger than 10 minutes asks for nothing (Android usually rebinds in seconds): UNKNOWN, i.e. no claim and no prompt.
+        connected == false -> if (disconnectedSince != null && now - disconnectedSince < NOTICE_AFTER_MS) VisibilityState.UNKNOWN else VisibilityState.DISCONNECTED
         reconciling -> VisibilityState.UNKNOWN
         connected == null || lastAliveAt == null || now - lastAliveAt > ALIVE_STALE_MS -> VisibilityState.UNKNOWN
         else -> VisibilityState.OBSERVING
@@ -73,57 +77,54 @@ object Visibility {
         else -> GapLevel.RECORD_ONLY
     }
 
-    /** The one inline Home gap notice: the latest recovered gap of 10 min or more, within 24 h, not dismissed. */
-    fun notice(periods: List<BlindPeriod>, now: Long): BlindPeriod? = periods
-        .filter { it.end != null && level(it.duration(now)) != GapLevel.RECORD_ONLY && !it.noticeDismissed && now - it.end <= NOTICE_LIFETIME_MS }
-        .maxByOrNull { it.end!! }
+    /**
+     * A18 (OWNER-0572-COVERAGE-Q7): the gap that withholds every calm claim, or null. An OPEN period always (Riyo is blind
+     * right now), a closed one only when it lasted [NOTICE_AFTER_MS] (10 min) or more and ended within the last
+     * [NOTICE_LIFETIME_MS] (24 h, inclusive). Shorter closed gaps stay recorded and influence nothing. Nothing is shown for it:
+     * no notice, no dismiss; only the calm claim is held back until it expires.
+     */
+    fun holdBack(periods: List<BlindPeriod>, now: Long): BlindPeriod? = periods
+        .filter { it.end == null || (it.duration(now) >= NOTICE_AFTER_MS && now - it.end <= NOTICE_LIFETIME_MS) }
+        .maxByOrNull { it.end ?: Long.MAX_VALUE }
 
     /**
-     * Whether the trust notification is due for [p]: a loss of 30 min or more, posted live or on recovery, at most once,
-     * never if the loss happened while the user was in Riyo, never if they are in Riyo now or have seen the gap notice.
+     * FULLY OBSERVED NOW (A18 section 2.1): the only state allowed to say "Nothing needs you" / "All clear". Observing now,
+     * storage healthy, no open period, no closed 10-minute period inside the 24-hour hold-back.
+     */
+    fun fullyObservedNow(state: VisibilityState, periods: List<BlindPeriod>, now: Long, storageOk: Boolean = true): Boolean =
+        allClear(state, holdBack(periods, now), storageOk)
+
+    /**
+     * Whether the trust notification is due for [p] (A18, Q5): ONLY while Riyo is blind right now (an open loss of 30 min
+     * or more), at most once, never if the loss happened while the user was in Riyo, never if they are in Riyo now. A gap
+     * that already ended never notifies, retrospectively or otherwise.
      */
     fun trustDue(p: BlindPeriod, now: Long, inRiyo: Boolean): Boolean =
-        level(p.duration(now)) == GapLevel.NOTICE_AND_NOTIFY && !p.notified && !p.suppressed && !p.noticeSeen && !inRiyo
+        p.end == null && level(p.duration(now)) == GapLevel.NOTICE_AND_NOTIFY && !p.notified && !p.suppressed && !inRiyo
 
     /** The stored reason for a gap found while the listener stayed bound: the phone froze or starved Riyo. */
     const val REASON_PAUSED_BY_PHONE = "UNEXPLAINED"
 
+    /** The prompt while Riyo cannot work right now (access off): an action, never a confession (OWNER-0572-COVERAGE-Q5/Q8). */
+    const val ACCESS_TITLE = "Riyo needs notification access"
+    const val ACCESS_BODY = "Turn it on to see what needs you."
+
     /**
-     * Approved product decision (2026-10-03): a gap during which Android kept Riyo's notification access but the phone
-     * paused Riyo (an OEM freeze, Doze). On the OnePlus 13R, 4 of 4 such gaps lost nothing: Android delivered what was
-     * queued when Riyo resumed (device sessions 7, 14, 15). An access cut or a killed process can really lose items, so
-     * those keep "may be missing".
-     */
-    fun pausedByPhone(p: BlindPeriod): Boolean = p.reason == REASON_PAUSED_BY_PHONE
-
-    /** The notice for a gap. Interval only; never what was missed. */
-    fun noticeText(p: BlindPeriod, time: (Long) -> String): String =
-        if (pausedByPhone(p)) "Riyo couldn't confirm which notifications Android delivered between ${time(p.start)} and ${time(p.end ?: p.start)}. Some notifications may be missing."
-        else "Riyo couldn't see notifications between ${time(p.start)} and ${time(p.end ?: p.start)}. Items cleared during this time may be missing."
-
-    /** The trust notification's title for a recovered gap. */
-    fun noticeTitle(p: BlindPeriod): String = if (pausedByPhone(p)) "Riyo couldn't confirm notifications" else "Riyo couldn't see your notifications"
-
-    /** What Home and the glance say for a recovered, still unresolved gap with nothing else to show. */
-    fun recovered(p: BlindPeriod?): Pair<String, String> =
-        if (p != null && pausedByPhone(p)) "Riyo couldn't confirm what happened" to "Some notifications from that time may be missing." else RECOVERED
-
-    /** What Home says instead of the all-clear when Riyo is not observing (Decision 9). */
-    /**
-     * The all-clear ("nothing needs you") is a claim about visibility: allowed only while Riyo observes now, storage is
-     * healthy, and no recent unobserved interval is still unresolved (the user has not seen or dismissed its notice).
+     * The calm claim ("Nothing needs you") is allowed only while Riyo observes now, storage is healthy, and no open or recent
+     * 10-minute unobserved interval holds it back ([holdBack]).
      */
     fun allClear(state: VisibilityState, unresolvedGap: BlindPeriod?, storageOk: Boolean = true): Boolean =
         state.allClearAllowed && unresolvedGap == null && storageOk
 
-    /** Recovered from a blind period, with nothing else to say: what Home says instead of an all-clear. */
-    val RECOVERED: Pair<String, String> = "Riyo couldn't see your notifications for a while" to "Anything that arrived then may be missing here."
-
+    /**
+     * What Home and the other surfaces ask for when Riyo cannot work right now. Only actions: access off, paused by the user,
+     * or Android disconnected the listener for 10 minutes or more. OBSERVING and UNKNOWN (start-up, a short unbind, reading
+     * the shade) return null: no claim is made, and no prompt is shown yet.
+     */
     fun headline(state: VisibilityState): Pair<String, String>? = when (state) {
-        VisibilityState.OBSERVING -> null
+        VisibilityState.OBSERVING, VisibilityState.UNKNOWN -> null
         VisibilityState.PAUSED -> "Paused" to "Riyo isn't reading new notifications until you resume."
-        VisibilityState.NO_ACCESS -> "Riyo can't see your notifications" to "Notification access is off, so Riyo may miss important activity."
-        VisibilityState.DISCONNECTED -> "Riyo isn't receiving notifications" to "Android disconnected Riyo's notification access. Riyo may miss important activity."
-        VisibilityState.UNKNOWN -> "Checking Riyo's connection" to "Riyo hasn't confirmed it can see your notifications yet."
+        VisibilityState.NO_ACCESS -> ACCESS_TITLE to ACCESS_BODY
+        VisibilityState.DISCONNECTED -> "Riyo needs to reconnect" to "Open notification access and turn Riyo off and on again."
     }
 }

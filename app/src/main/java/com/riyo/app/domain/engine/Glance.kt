@@ -15,18 +15,22 @@ import java.time.ZoneId
  */
 
 /**
- * Whether an out-of-app surface may say "All clear" (Contract v4 Decision 9, Invariant 1): only when Riyo observes now,
- * storage is healthy and no unobserved interval is unresolved. Otherwise [title] and [line] say what is true instead.
- * The default is UNKNOWN: no surface gets an all-clear by forgetting to ask.
+ * Whether an out-of-app surface may say "All clear" (Contract v4 Decision 9, Invariant 1; A18): only when Riyo is fully
+ * observed now (observing, storage healthy, no open or recent 10-minute gap: [Visibility.holdBack]). Otherwise [title] and
+ * [line] are the blind-now ACTION (access off, paused, reconnect) or the NO-CLAIM words: the title "Riyo" and counts only
+ * ("Open Riyo" when there are none), never a calm word and never a reason. The default is NO-CLAIM: no surface gets an
+ * all-clear by forgetting to ask.
  */
 data class GlanceHealth(val allClear: Boolean, val title: String? = null, val line: String? = null) {
     companion object {
-        val UNKNOWN = GlanceHealth(false, "Checking Riyo's connection", "Riyo hasn't confirmed it can see your notifications.")
+        /** Riyo cannot vouch for the period, but is not asking for anything: counts only. */
+        val NO_CLAIM = GlanceHealth(false, "Riyo", "Open Riyo")
+        val UNKNOWN = NO_CLAIM
         fun of(state: VisibilityState, unresolvedGap: BlindPeriod?, storageProblem: Pair<String, String>?): GlanceHealth = when {
             storageProblem != null -> GlanceHealth(false, storageProblem.first, storageProblem.second)
             Visibility.allClear(state, unresolvedGap) -> GlanceHealth(true)
             Visibility.headline(state) != null -> Visibility.headline(state)!!.let { (t, l) -> GlanceHealth(false, t, l) }
-            else -> Visibility.recovered(unresolvedGap).let { (t, l) -> GlanceHealth(false, t, l) }
+            else -> NO_CLAIM
         }
     }
 }
@@ -97,7 +101,7 @@ data class GlanceSummary(
     /** Nothing needs you AND Riyo can vouch for that. */
     val quiet: Boolean get() = needYou == 0 && health.allClear
 
-    /** "All clear" (only when [health] allows it) / "1 thing needs you" / "3 things need you" / what Riyo can't see. */
+    /** "All clear" (only when [health] allows it) / "1 thing needs you" / "3 things need you" / the blind-now action or "Riyo". */
     val title: String get() = when (needYou) {
         0 -> if (health.allClear) "All clear" else health.title ?: GlanceHealth.UNKNOWN.title!!
         1 -> "1 thing needs you"

@@ -40,10 +40,9 @@ object DialModel {
         // Fog: gaps clipped to [dayStart, now], merged (touching or overlapping), kept in epoch millis for the intersections.
         // A1: while Riyo cannot see now, the stretch with no recorded period is fog too (from the open period's start, or the
         // start of the day when nothing was ever observed). The dial never looks quiet when Riyo is blind.
-        // A-1: before observingSince (when it falls today) Riyo did not watch; that is fog and the subline says so.
-        val since = world.observingSince?.takeIf { it in (dayStart + 1)..now }
-        var gaps = if (world.blindNow) world.coverageGaps + listOf((world.blindSince ?: 0L)..now) else world.coverageGaps
-        if (since != null) gaps = gaps + listOf(dayStart..since)
+        // A18 (Q2): the hours before observingSince are NOT drawn or worded any more (the stored value only feeds the first-day rule
+        // in DioWorldModel.Cov). Only gaps that count (open, or 10 minutes or more) are fog, and fog is internal: nothing paints it.
+        val gaps = if (world.blindNow) world.coverageGaps + listOf((world.blindSince ?: 0L)..now) else world.coverageGaps
         val fogMs = gaps
             .mapNotNull { g ->
                 val from = maxOf(g.first, dayStart)
@@ -113,19 +112,14 @@ object DialModel {
 
         val needs = arcs.count { it.band == DialBand.NEEDS_YOU }
         val onWay = arcs.count { it.band == DialBand.ON_ITS_WAY }
+        // A18: the calm sentence only when fully observed now (not blind, no open or 24 h hold-back gap); a positive count is always true.
+        val fullyObserved = !world.blindNow && world.coverageGaps.none { it.last >= now - com.riyo.app.domain.engine.Visibility.NOTICE_LIFETIME_MS }
         val headline = when {
-            // A2: while blind the count is hedged (never an unhedged count when Riyo cannot see).
-            needs > 0 -> "${word(needs).cap()} ${if (needs == 1) "thing needs" else "things need"} you${if (world.blindNow) " that Riyo could see" else ""}."
-            fog.isNotEmpty() -> "Nothing needs you that Riyo could see."
-            else -> "Nothing needs you right now."
+            needs > 0 -> "${word(needs).cap()} ${if (needs == 1) "thing needs" else "things need"} you."
+            fullyObserved -> "Nothing needs you right now."
+            else -> "0 things on the dial"
         }
         val parts = ArrayList<String>()
-        // The synthetic "before watching" window is worded by the watching-since sentence instead.
-        val wording = fogMs.filterNot { since != null && it.first == dayStart && it.second == since }
-        if (wording.isNotEmpty()) parts += "Riyo couldn't see ${windows(wording, zone)}."
-        if (since != null) parts += "Riyo has been watching since ${clock(Instant.ofEpochMilli(since).atZone(zone))}."
-        // D-8: no recorded start of watching = UNKNOWN. No fog is invented, and the dial never implies it saw the whole day.
-        else if (world.observingSince == null) parts += "Riyo can't say how much of today it saw."
         val way = if (onWay > 0) "${word(onWay).cap()} ${if (onWay == 1) "is" else "are"} on ${if (onWay == 1) "its" else "their"} way" else null
         val unk = if (unknown > 0) "${word(unknown)} ${if (unknown == 1) "thing" else "things"} Riyo couldn't make sense of" else null
         when {
@@ -155,23 +149,4 @@ object DialModel {
     )
     private fun word(n: Int) = WORDS.getOrNull(n) ?: n.toString()
     private fun String.cap() = replaceFirstChar { it.uppercase() }
-
-    private fun clock(z: java.time.ZonedDateTime, meridiem: Boolean = true): String {
-        val h = if (z.hour % 12 == 0) 12 else z.hour % 12
-        return "$h:${z.minute.toString().padStart(2, '0')}" + if (meridiem) (if (z.hour < 12) " am" else " pm") else ""
-    }
-
-    /**
-     * "5:13 to 6:55 am", "11:40 am to 1:10 pm", "12:00 am to 11:51 am"; several joined "a, b and c". The meridiem is dropped from
-     * the start only when it matches the end's and the start is not a bare 12 (midnight and noon always carry am/pm).
-     */
-    private fun windows(fog: List<Pair<Long, Long>>, zone: ZoneId): String {
-        val parts = fog.map { (a, b) ->
-            val za = Instant.ofEpochMilli(a).atZone(zone)
-            val zb = Instant.ofEpochMilli(b).atZone(zone)
-            val same = (za.hour < 12) == (zb.hour < 12) && za.hour % 12 != 0
-            "${clock(za, meridiem = !same)} to ${clock(zb)}"
-        }
-        return if (parts.size <= 1) parts.joinToString() else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
-    }
 }

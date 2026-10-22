@@ -1,5 +1,10 @@
 package com.riyo.app.ui.dio.dial
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +40,8 @@ import com.riyo.app.ui.Routes
 import com.riyo.app.ui.design.LiveHomeScene
 import com.riyo.app.ui.design.SceneStyle
 import com.riyo.app.ui.dio.dial.home.DialHomeContent
+import com.riyo.app.ui.dio.dial.home.LookHero
+import com.riyo.app.ui.dio.dial.home.StageGeometry
 import com.riyo.app.ui.dio.dial.home.DialHomeUi
 import com.riyo.app.ui.dio.dial.home.DialText
 import com.riyo.app.ui.dio.dial.home.DioLookCopy
@@ -256,5 +263,29 @@ class DioLookUiTest {
         compose.setContent { RiyoTheme(dark = false) { LiveHomeScene(10f, dark = false, animate = false, style = SceneStyle.DIO) } }
         compose.waitForIdle()
         assertTrue(compose.onAllNodes(hasContentDescription("", substring = true)).fetchSemanticsNodes().isEmpty())
+    }
+
+    // The honest subline (owner 22 Oct) at the stage's narrow hero column: never a one-word last line, and the block ends above the bubbles.
+    @Test fun theHonestSublineWrapsWithoutAnOrphanAndEndsBeforeTheBubbles() {
+        var w by androidx.compose.runtime.mutableStateOf(340)
+        var blockH = 0
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.onGloballyPositioned { blockH = it.size.height }) {
+                    LookHero(androidx.compose.ui.Modifier.width(StageGeometry.heroWidth(w.toFloat()).dp), tight = true)
+                }
+            }
+        }
+        listOf(340, 360, 380, 400, 411, 420).forEach { width ->
+            w = width
+            compose.waitForIdle()
+            val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNode(hasText(DioLookCopy.SUBLINE)).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val lr = layouts.single()
+            val last = DioLookCopy.SUBLINE.substring(lr.getLineStart(lr.lineCount - 1), lr.getLineEnd(lr.lineCount - 1)).trim()
+            assertTrue("w=$width last line '$last' (${lr.lineCount} lines)", last.contains(' ') && lr.lineCount <= 4)
+            val density = compose.density.density
+            assertTrue("w=$width block ${blockH / density} dp vs bubble ${StageGeometry.slots(width.toFloat())[1].box.y}", blockH / density <= StageGeometry.slots(width.toFloat())[1].box.y)
+        }
     }
 }

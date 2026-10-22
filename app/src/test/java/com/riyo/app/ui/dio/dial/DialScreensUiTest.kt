@@ -2,6 +2,7 @@ package com.riyo.app.ui.dio.dial
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -323,42 +324,41 @@ class DialScreensUiTest {
         assertEquals(listOf(com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY), routes)
     }
 
-    @Test fun c42_headerCarriesTheRiyoGlyphToTheCentre() {
-        val routes = ArrayList<String>()
-        show(full, onNavigate = { routes += it })
-        compose.onNodeWithContentDescription("Riyo Centre").performClick()
-        assertEquals(listOf(Routes.CENTRE), routes)
-    }
+    // c42 (0.56.1: the Dio header carries the Riyo glyph to the Centre) moved with the approved look: the leaf orb is the one tap to
+    // the Centre (DioLookUiTest.theCentreStaysOneTapFromTheLeafOrb).
 
-    // ---- 0.56.1 P2-b: a vertical swipe that starts on the dial scrolls the page and selects nothing
+    // ---- 0.56.1 P2-b: a vertical swipe that starts on the dial scrolls the page and selects nothing.
+    // The dial left the Dio tab with the approved look but stays in the detail screens and the gallery, so the gesture is proved on DayDial itself.
     @Test fun p2b_verticalSwipeStartingOnTheDialScrollsThePageAndDoesNotSelect() {
         val picked = ArrayList<String?>()
-        show(full, onSelect = { picked += it })
-        val before = compose.onNodeWithText(DialText.SCALE_LEGEND).getUnclippedBoundsInRoot().top
-        compose.onNode(androidx.compose.ui.test.hasContentDescription(DialText.describe(full))).performTouchInput {
+        val state = androidx.compose.foundation.ScrollState(0)
+        compose.setContent {
+            RiyoTheme(dark = false) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.height(400.dp).then(androidx.compose.ui.Modifier.verticalScroll(state))) {
+                    DayDial(full, null, { picked += it }, "the day dial", androidx.compose.ui.Modifier.height(300.dp))
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(900.dp))
+                }
+            }
+        }
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("the day dial")).performTouchInput {
             swipe(Offset(width / 2f, height * 0.8f), Offset(width / 2f, height * 0.1f), durationMillis = 300)
         }
         compose.waitForIdle()
         assertEquals("a swipe is not a tap", emptyList<String?>(), picked)
-        val moved = compose.onAllNodesWithText(DialText.SCALE_LEGEND).fetchSemanticsNodes().isEmpty() ||
-            compose.onNodeWithText(DialText.SCALE_LEGEND).getUnclippedBoundsInRoot().top < before
-        assertTrue("the page scrolled", moved)
+        assertTrue("the page scrolled (${state.value})", state.value > 0)
     }
 
-    // ---- 0.56.1 P2-c: the dial subline with two gaps is never cut, even at 1.3x font
-    @Test fun p2c_sublineWithTwoGapsIsNotTruncatedAtLargeFont() {
-        val sub = "Riyo couldn't see 5:13 to 6:55 am and 9:02 to 10:40 am. Riyo has been watching since 5:13 am. Three more are on their way."
+    // ---- 0.56.1 P2-c: two gaps and since-when are never cut. On the approved Dio tab the honesty chip shows the short words and carries
+    // the whole sentence as its spoken description and tap target; the sentence itself is never altered or truncated at 1.3x font.
+    @Test fun p2c_sublineWithTwoGapsIsWhollySpokenAtLargeFont() {
+        val sub = "Riyo couldn't see 5:13 to 6:55 am and 9:02 to 10:40 am. Riyo has been watching since 5:13 am."
         compose.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 1.3f)) {
-                RiyoTheme(dark = false) { DialHomeContent(ui(spec(listOf(hdfc), head = "One thing needs you.", sub = sub)), VisibilityState.OBSERVING, null, {}, {}) }
+                RiyoTheme(dark = false) { DialHomeContent(ui(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 6.9f), DialFog(9f, 10.6f)), head = "One thing needs you.", sub = sub)), VisibilityState.OBSERVING, {}) }
             }
         }
-        val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-        compose.onNodeWithText(sub).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-        val lr = layouts.single()
-        assertTrue("whole sentence shown, no ellipsis: overflow=${lr.hasVisualOverflow} maxLines=${lr.layoutInput.maxLines} lines=${lr.lineCount}", lr.layoutInput.overflow != androidx.compose.ui.text.style.TextOverflow.Ellipsis && lr.layoutInput.maxLines == Int.MAX_VALUE)
-        compose.onNodeWithText(sub).assertIsDisplayed()
+        compose.onNodeWithContentDescription(sub).assertExists()
     }
 
     @Test fun p2a_prototypeChipsAreHiddenUnlessAskedFor() {

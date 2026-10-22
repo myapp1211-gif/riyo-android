@@ -195,6 +195,10 @@ object LiveHomeOrbs {
     val CENTRE_SIZE = 52.dp
     /** The row's slot height: every orb is centred in it; the centre sun overflows it by a few dp each side. */
     val SLOT = 44.dp
+    /** The sun's halo radius as a multiple of its own radius (it is drawn outside the slot, so the slot must never clip it). */
+    const val HALO = 1.9f
+    /** How far the halo reaches from the sun's centre, in dp. */
+    val HALO_REACH_DP: Float get() = CENTRE_SIZE.value / 2f * HALO
     /** The ring of the selected orb: its glyph colour, softened. */
     fun ring(i: Int, dark: Boolean): Color = glyph(i, dark).copy(alpha = 0.55f)
 }

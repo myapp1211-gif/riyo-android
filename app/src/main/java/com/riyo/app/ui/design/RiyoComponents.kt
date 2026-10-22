@@ -16,6 +16,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -473,9 +479,17 @@ private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelec
         items.forEachIndexed { i, item ->
             val on = item.route == selectedRoute
             val d = if (i == 3) LiveHomeOrbs.CENTRE_SIZE else LiveHomeOrbs.SIZE
+            // The slot is NOT clipped (0.57.1): Home's halo and rays overflow it, and a clip here cut the top of the sun. The
+            // rounded press ripple lives on a clipped sibling layer that covers only the hit area; the halo is draw-only (no
+            // pointer input) and, for Home, sits behind the neighbours' orbs (zIndex), so it never paints over or blocks them.
+            val press = remember { MutableInteractionSource() }
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).zIndex(if (i == 3) -1f else 0f).testTag("nav-slot-$i")
+                    .selectable(on, interactionSource = press, indication = null, onClick = { onSelect(item.route) }, role = Role.Tab),
+            ) {
+            Box(Modifier.matchParentSize().clip(RoundedCornerShape(RiyoRadius.medium)).indication(press, ripple()))
             Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(RiyoRadius.medium))
-                    .selectable(on, onClick = { onSelect(item.route) }, role = Role.Tab).padding(vertical = 2.dp),
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Top,
             ) {
@@ -487,7 +501,7 @@ private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelec
                     Box(
                         (if (sun) Modifier.requiredSize(d).drawBehind {
                             val r = size.width / 2f
-                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD36B).copy(alpha = if (c.isDark) 0.35f else 0.65f), Color.Transparent), center = center, radius = r * 1.9f), radius = r * 1.9f)
+                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD36B).copy(alpha = if (c.isDark) 0.35f else 0.65f), Color.Transparent), center = center, radius = r * LiveHomeOrbs.HALO), radius = r * LiveHomeOrbs.HALO)
                             for (k in 0 until 12) {
                                 val a = k * (Math.PI.toFloat() / 6f)
                                 val cx = kotlin.math.cos(a); val cy = kotlin.math.sin(a)
@@ -504,6 +518,7 @@ private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelec
                 Spacer(Modifier.height(4.dp))
                 Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
                     maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
             }
         }
     }

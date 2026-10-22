@@ -99,6 +99,30 @@ class RelayExpiryRefreshTest {
 
     // ── P0 HOTFIX 0.56.3: re-arm floor stops the RelayExpiryReceiver ANR storm ──
 
+    /** Exact ids carried across all of Riyo's showing copies (dashboard, alerts, bundles) — the semantics lock. */
+    private fun carriedIds(): Set<Long> = nm.activeNotifications
+        .filter { it.packageName == context.packageName }
+        .flatMap { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.toList().orEmpty() }.toSet()
+
+    @Test fun golden_represent_postsAndRetiresTheSameSet_afterTheHotfix() = runBlocking {
+        val t = System.currentTimeMillis()
+        val keepA = msg("k1", "Asha", "a", t - 60_000L)
+        val keepB = msg("k2", "Ravi", "b", t - 120_000L)
+        val expiring = msg("k3", "Devi", "c", t - 2 * day + 20_000L)                       // presentable now, expires ~20 s on
+        listOf("k1" to keepA, "k2" to keepB, "k3" to expiring).forEach { (k, id) ->
+            repo.markRelayed(k); assertTrue(poster.deliver(repo.get(id)!!, RelayKind.BUNDLE))
+        }
+        assertEquals("all three carried before expiry", setOf(keepA, keepB, expiring), carriedIds())
+        Thread.sleep(maxOf(0L, t + 20_200L - System.currentTimeMillis()))                  // the third expires
+        poster.represent()                                                                 // one shade read, one reschedule
+        assertEquals("exactly the two still-presentable items are carried; the expired one is retired",
+            setOf(keepA, keepB), carriedIds())
+        // No alert copies from BUNDLE deliveries; the one quiet dashboard carries them (Pull mode).
+        assertTrue("no alert tags", nm.activeNotifications.none { it.tag?.startsWith(RelayPoster.ALERT_PREFIX) == true })
+        assertTrue("the quiet dashboard is the carrier", nm.activeNotifications.any { it.tag == RelayPoster.DASHBOARD_TAG })
+        assertEquals("the alarm wants the next future expiry", AttentionLifecycle.expiresAt(repo.get(keepB)!!)!! + 1, scheduled.last())
+    }
+
     @Test fun rearmFloor_pastOrImmediateNextExpiry_isPushedToAtLeastNowPlusFloor() {
         val now = 1_000_000_000_000L
         val floor = RelayExpiryClock.REARM_FLOOR_MS
@@ -136,6 +160,9 @@ class RelayExpiryRefreshTest {
         }
         scheduled.clear()
         poster.represent()                                                                // the alarm's work
+        // All already-expired rows retired in this one run.
+        assertEquals(0, carrying(a)); assertEquals(0, carrying(b)); assertEquals(0, carrying(cc))
+        assertEquals(1, carrying(future))
         // represent() hands the clock the NEXT future expiry (never now/now+1); the clock then floors it when arming.
         val wanted = scheduled.last()!!
         assertEquals("the remaining future copy's expiry", AttentionLifecycle.expiresAt(repo.get(future)!!)!! + 1, wanted)

@@ -212,7 +212,18 @@ class RelayPoster(
     internal suspend fun represent() = lock.withLock {
         val pkgs = repository.relayPostedPackages()
         if (pkgs.isEmpty()) nm?.cancel(DASHBOARD_TAG, ID)
-        pkgs.forEach { refreshLocked(it) }
+        // P0 HOTFIX 0.56.3 (RelayExpiryReceiver ANR): read the shade ONCE for the whole run, not once per package. A
+        // binder getActiveNotifications per relayed package was a major cost in the receiver's budget. This is identical:
+        // a package's refreshLocked only inspects and updates its OWN relay tags from this snapshot, and (the poster is
+        // reconciled when represent runs) waitingLocked does not consult the shade at all. The Pull dashboard still reads
+        // the shade fresh inside refreshDashboardLocked, so its "N need you" count reflects alerts cancelled during the run.
+        val active = runCatching { nm?.activeNotifications?.toList() }.getOrNull().orEmpty()
+        // P0 HOTFIX 0.56.3: reschedule the expiry alarm ONCE at the end, not inside every refreshLocked. Each
+        // rescheduleExpiry() does a full load+decode of every relay_posted row through SQLCipher (relayNextExpiry), and
+        // running it per package made represent() do (N+1) full-table decodes per run — a heavy contributor to the
+        // receiver ANR. Only the last reschedule's alarm survives (the clock replaces, never stacks), so computing it
+        // once is identical. relayNextExpiry itself is a pure read; skipping the intermediate calls changes nothing shown.
+        pkgs.forEach { refreshLocked(it, active = active, reschedule = false) }
         rescheduleExpiry()
     }
 
@@ -221,9 +232,13 @@ class RelayPoster(
         runCatching { expiryAlarm(repository.relayNextExpiry()) }
     }
 
-    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList()) {
+    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList(),
+                                      active: List<android.service.notification.StatusBarNotification>? = null,
+                                      reschedule: Boolean = true) {
         val m = nm ?: return
-        val mine = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
+        // P0 HOTFIX 0.56.3: use the run-wide shade snapshot when represent() supplies one (one binder call per run, not
+        // per package); other callers (deliver, refreshLater) pass none and read once here, exactly as before.
+        val mine = active ?: runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
         val waiting = waitingLocked(pkg, pending, mine)
         val bySource = waiting.groupBy(RelayBundle::source)
         val alerted = HashSet<String>().apply { justAlerted?.takeIf { bySource.containsKey(it) }?.let { add(it) } }
@@ -238,14 +253,14 @@ class RelayPoster(
             // Decision 1-A: no per-app line; everything but ALERTs is counted on the one dashboard.
             m.cancel(bundleTag(pkg), ID)
             refreshDashboardLocked(pending)
-            rescheduleExpiry()
+            if (reschedule) rescheduleExpiry()
             return
         }
         m.cancel(DASHBOARD_TAG, ID)                                          // Pull mode off: no dashboard
         val rest = waiting.filter { RelayBundle.source(it) !in alerted }
         val view = RelayBundle.of(pkg, rest)
         if (view == null) m.cancel(bundleTag(pkg), ID) else m.notify(bundleTag(pkg), ID, bundle(view, rest))
-        rescheduleExpiry()
+        if (reschedule) rescheduleExpiry()
     }
 
     /**

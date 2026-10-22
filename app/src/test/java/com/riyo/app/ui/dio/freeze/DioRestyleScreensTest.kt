@@ -328,6 +328,10 @@ class DioRestyleScreensTest {
         val w = world(gaps = listOf(gap))
         show { DioArchiveContent(rec(w), DioArchiveFilter.ALL, {}, go = {}, back = {}) }
         inEveryMode { assertNoGapWords("archive"); assertTrue(has("Riyo keeps notifications for 7 days, then deletes them automatically.")) }
+    }
+
+    @Test fun archiveGroupedWithAGap_hasNoMark() {
+        val w = world(gaps = listOf(gap))
         show { DioArchiveContent(rec(w), DioArchiveFilter.APPS, {}, go = {}, back = {}) }
         compose.waitForIdle(); assertNoGapWords("archive grouped")
     }

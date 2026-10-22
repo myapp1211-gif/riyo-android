@@ -108,7 +108,7 @@ class DioAreaModelTest {
         assertTrue(p.apps.isEmpty() && p.changes.isEmpty() && p.conversations.isEmpty() && p.live.isEmpty() && p.comingUp.isEmpty())
         assertEquals("Riyo kept no notifications in News today.", DioAreaWords.state("News", 0, SpioPeriod.TODAY, observing = true))
         val blind = DioAreaWords.state("News", 0, SpioPeriod.TODAY, observing = false)
-        assertTrue(blind, blind.contains("can't fully see"))
+        assertEquals("No situations to show.", blind)
         assertNull(DioAreaWords.held(0, 0, SpioPeriod.TODAY))
         assertNull(DioAreaWords.rhythm(p.rhythm, SpioPeriod.TODAY, null, p.days))
         clean(blind)

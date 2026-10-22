@@ -74,7 +74,7 @@ class DioWorldScreensTest {
         val three = world(listOf(area("A", act = 1f), area("B", act = 1f), area("C", act = 1f)))
         assertEquals("3 areas are equally active today.", DioWorldHomeText.line(three, VisibilityState.OBSERVING).text)
         val partial = world(listOf(area("PERSONAL", "Personal", act = 1f, cov = DioCoverage.PARTIAL)))
-        assertEquals("In what Riyo could see, Personal is most active today.", DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text)
+        assertEquals("A18: no hedge prefix", "Personal is most active today.", DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text)
     }
 
     @Test fun homeLine_nothingKept_isOnlyUnqualifiedWhileFullyObserving() {
@@ -82,11 +82,11 @@ class DioWorldScreensTest {
         assertEquals("Riyo kept no notifications today.", DioWorldHomeText.line(covered, VisibilityState.OBSERVING).text)
         listOf(VisibilityState.PAUSED, VisibilityState.NO_ACCESS, VisibilityState.DISCONNECTED, VisibilityState.UNKNOWN, null).forEach { v ->
             val t = DioWorldHomeText.line(covered, v).text
-            assertTrue("$v: $t", t.contains("couldn't observe"))
+            assertEquals("$v: $t", "No situations to show.", t)
         }
         val partial = world(listOf(area("PERSONAL", cov = DioCoverage.PARTIAL)))
-        assertTrue(DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text.contains("couldn't observe"))
-        assertTrue(DioWorldHomeText.line(world(emptyList()), VisibilityState.OBSERVING).text.contains("couldn't observe"))
+        assertEquals("No situations to show.", DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text)
+        assertEquals("No situations to show.", DioWorldHomeText.line(world(emptyList()), VisibilityState.OBSERVING).text)
     }
 
     @Test fun kindsLine_ordersByCountThenType_andCapsAtThree() {

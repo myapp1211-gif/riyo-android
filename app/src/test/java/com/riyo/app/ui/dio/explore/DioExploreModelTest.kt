@@ -62,9 +62,9 @@ class DioExploreModelTest {
         }
     }
 
-    @Test fun zeroWhileNotObservingSaysRiyoCannotFullySee() {
+    @Test fun zeroWhileNotObservingAddsNoConfession() {
         val line = DioExploreModel.signalLine(SignalCounts(0, 0, 0, 0, emptyList()), SpioPeriod.TODAY, observing = false)
-        assertTrue(line, line.contains("can't fully see"))
+        assertFalse(line, line.contains("see") || line.contains("incomplete"))
         assertClean(line)
     }
 

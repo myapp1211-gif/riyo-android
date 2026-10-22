@@ -103,7 +103,7 @@ class DioFreezeComponentsTest {
         assertTrue(AreaGlowRule.alpha(5f, DioCoverage.COVERED) <= 0.70001f)
         assertTrue(AreaGlowRule.dim(area("NEWS")))
         assertFalse(AreaGlowRule.dim(area("NEWS", needs = 1)))
-        assertTrue(AreaGlowRule.uncertain(area("NEWS", cov = DioCoverage.PARTIAL)))
+        assertFalse("A18: partial coverage draws no ring or overlay", AreaGlowRule.uncertain(area("NEWS", cov = DioCoverage.PARTIAL)))
     }
 
     @Test fun onlyHappeningAreasBreathe() {
@@ -115,7 +115,7 @@ class DioFreezeComponentsTest {
     @Test fun leafDescriptionCarriesRealCountsAndNoBannedWords() {
         val d = dioLeafDescription(area("Shopping", needs = 2, hap = 1, settled = 3, cov = DioCoverage.PARTIAL))
         assertTrue(d, d.contains("2 in Needs me") && d.contains("1 happening") && d.contains("3 settled recently"))
-        assertTrue(d.contains("only part"))
+        assertFalse("A18: no coverage sentence", d.contains("only part") || d.contains("observe"))
         val empty = dioLeafDescription(area("News"))
         assertFalse(empty, Regex("(?i)quiet|peace|calm|nothing happened").containsMatchIn(empty))
     }

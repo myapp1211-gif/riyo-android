@@ -118,13 +118,13 @@ class DioLookUiTest {
         assertTrue(compose.onAllNodes(hasContentDescription("couldn't see", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun orbHedgesACountWhenMostlyFogAndOrbOpensTheSituationsList() {
+    @Test fun orbNeverHedgesACount_evenOverFog_andOpensTheSituationsList() {
         val routes = ArrayList<String>()
         val fog = listOf(DialFog(0f, 12f))
         show(ui(listOf(arc("a", "Offer"), arc("w", "Parcel", DialBand.ON_ITS_WAY)), world(listOf(sit("a", "WORK"))), fog = fog, sub = "Riyo couldn't see 12:00 am to 12:00 pm."),
             onNavigate = { routes += it })
-        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness that Riyo could see.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness that Riyo could see.").performClick()
+        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness.").performClick()
         assertEquals(listOf(com.riyo.app.ui.dio.DioRoutes.SITUATIONS), routes)
     }
 
@@ -248,7 +248,7 @@ class DioLookUiTest {
         assertTrue("What's Changing ends at $bottom, must be <= 775dp", bottom <= 775.dp)
         // and nothing scrolls: every block is already on screen
         compose.onNodeWithText(DioLookCopy.CHANGING).assertIsDisplayed()
-        compose.onNodeWithText(DioLookCopy.AWARENESS.let { "What Riyo knows" }).assertIsDisplayed()
+        compose.onNodeWithText(DioLookCopy.AWARENESS).assertIsDisplayed()
     }
 
     @Test fun theCentreStaysOneTapFromTheLeafOrb() {

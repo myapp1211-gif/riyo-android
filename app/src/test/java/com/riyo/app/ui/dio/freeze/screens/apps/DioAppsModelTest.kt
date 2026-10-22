@@ -167,10 +167,10 @@ class DioAppsModelTest {
     @Test fun quietIsNeverSaidForWhatRiyoCouldNotSee() {
         assertEquals("Quiet", DioAppsWords.filterLabel(DioAppsFilter.QUIET, observing = true))
         val unobserved = DioAppsWords.filterLabel(DioAppsFilter.QUIET, observing = false)
-        assertEquals("Nothing in progress", unobserved)
+        assertEquals("Not open now", unobserved)
         val idle = DioAppInContext("p", "P", DioAppProvenance.Item("p", 0, 0), 0, 0, 0, emptyList(), listOf("NEWS"), 0)
         assertEquals("Nothing in progress", DioAppsWords.context(idle, observing = true))
-        assertEquals("Nothing in progress that Riyo saw", DioAppsWords.context(idle, observing = false))
+        assertEquals("No situations to show.", DioAppsWords.context(idle, observing = false))
         val notObserving = DioAppsFilter.entries.flatMap { f ->
             listOf(DioAppsWords.filterLabel(f, false), DioAppsWords.empty(f, false).first, DioAppsWords.empty(f, false).second.orEmpty())
         } + DioAppsWords.context(idle, false) + DioAppsWords.busyNone(SpioPeriod.TODAY, false) + DioAppsWords.detailNoSituations("P", false)

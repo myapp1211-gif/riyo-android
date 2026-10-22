@@ -96,7 +96,7 @@ class SituationDetailModelTest {
             val without = map(sit(type = t))
             assertTrue("$t without a path draws no lifecycle", without.stages.isEmpty())
             assertNull("$t: no expectedNext → no Next line", without.next)
-            assertEquals(5, without.facts.size)
+            assertEquals("A18: no Coverage row when covered", 4, without.facts.size)
             assertClean(withPath); assertClean(without)
         }
     }

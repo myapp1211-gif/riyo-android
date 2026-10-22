@@ -69,15 +69,34 @@ class RiyoNotificationListener : NotificationListenerService() {
      * never healthy) and what is in the shade now is reconciled: anything still showing that Riyo missed is captured
      * (dedupe makes this idempotent). Notifications removed during the gap can't be known, and nothing claims they were.
      */
-    private suspend fun evidence() {
+    internal suspend fun evidence() {
         val now = System.currentTimeMillis()
         lastAliveAt = now
-        val gap = runCatching { container.visibility.alive(now) }.getOrNull() ?: return
+        val gap = runCatching { container.visibility.alive(now) }.getOrNull()
+        val slept = container.visibility.takeSleepWake()
+        if (gap == null) { if (slept > 0L) sleepReconcile(slept); return }          // a recorded gap reconciles below; never both
         val active = runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName }
         val inGap = active.count { it.postTime in gap.start..now }
         active.forEach { runCatching { handle(it) } }
         PilotLog.event("gap_reconciled", "${(now - gap.start) / 60_000L}m shade=${active.size} postedInGap=$inGap")   // counts only
     }
+
+    /**
+     * 0.57.2 safety net: a long suspend in this live process records no gap, so the shade is re-read once here (the same
+     * idempotent read the gap path does), at most once per wake and once per 10 minutes, never while paused/locked or
+     * without access. Records no gap; one content-free line (minutes only).
+     */
+    internal suspend fun sleepReconcile(suspendedMs: Long, nowElapsed: Long = android.os.SystemClock.elapsedRealtime()) {
+        val st = runCatching { container.settings.current() }.getOrNull() ?: return
+        val paused = com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)
+        if (!com.riyo.app.domain.engine.SleepReconcile.due(suspendedMs, nowElapsed, lastSleepReconcile, paused, NotificationAccess.isGranted(this))) return
+        val active = runCatching { activeNotifications }.getOrNull() ?: return      // read failed: nothing re-read, nothing claimed
+        lastSleepReconcile = nowElapsed
+        active.filter { it.packageName != packageName }.forEach { runCatching { handle(it) } }
+        LivenessLog.sleepReconcile(suspendedMs / 60_000L, LivenessLog.processAgeMs())
+        PilotLog.event("sleep_reconcile", "${suspendedMs / 60_000L}m shade=${active.size}")   // counts only
+    }
+    private var lastSleepReconcile: Long? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()

@@ -73,3 +73,15 @@ object LivenessModel {
         return Assessment(Kind.UNOBSERVED, lastAliveAt)                                          // doubt: the conservative gap
     }
 }
+
+/**
+ * Safety net for 0.57.2: sleep is no longer a gap, so the old side effect (a recorded gap re-read the shade) would be lost.
+ * After a long suspend in the same live process Riyo re-reads the shade once (idempotent), recording NO gap.
+ */
+object SleepReconcile {
+    const val MIN_SUSPEND_MS = 10 * 60_000L
+    const val MIN_INTERVAL_MS = 10 * 60_000L
+
+    fun due(suspendedMs: Long, nowElapsed: Long, lastRunElapsed: Long?, paused: Boolean, accessGranted: Boolean): Boolean =
+        suspendedMs >= MIN_SUSPEND_MS && !paused && accessGranted && (lastRunElapsed == null || nowElapsed - lastRunElapsed >= MIN_INTERVAL_MS)
+}

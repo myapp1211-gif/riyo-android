@@ -39,6 +39,9 @@ class VisibilityRepository(
 
     /** In memory only: set while this process has written a sign of life. A dead process has none (then nothing is subtracted). */
     @Volatile private var marker: LivenessModel.ProcessMarker? = null
+    /** Suspended time (ms) the last [alive] did not count as blind, in this live process; taken once by the listener's safety-net reconcile. */
+    @Volatile private var sleepWakeMs = 0L
+    fun takeSleepWake(): Long { val v = sleepWakeMs; sleepWakeMs = 0L; return v }
     private fun stamp(now: Long) { marker = LivenessModel.ProcessMarker(now, suspendedMs()) }
 
     private val dao = db.visibility()
@@ -60,7 +63,7 @@ class VisibilityRepository(
             val gap = BlindPeriodEntity(start = start, end = now, reason = REASON_UNEXPLAINED)
             gap.copy(id = dao.insertPeriod(gap)).also { ring.blind("unexplained", (now - start) / 60_000L) }
         }
-        if (a.kind == LivenessModel.Kind.SUSPEND_NOT_COUNTED) ring.suspendNotCounted(a.suspendedIgnoredMs / 60_000L)
+        if (a.kind == LivenessModel.Kind.SUSPEND_NOT_COUNTED) { ring.suspendNotCounted(a.suspendedIgnoredMs / 60_000L); sleepWakeMs = a.suspendedIgnoredMs } else sleepWakeMs = 0L
         dao.setLiveness(LivenessEntity(lastAliveAt = now, connected = true, updatedAt = now))
         stamp(now)
         recorded?.let { trustLocked(it, now) }?.toDomain()

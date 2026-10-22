@@ -107,6 +107,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
         RebindControl.connected()      // 0.57.2: a successful connect ends any rebind back-off
+        runCatching { container.relay.requestShade() }      // 0.57.2 shade: the blind state may have ended (coalesced, never per notification)
         // Device precondition for A14 §2.2(b): which redaction mechanism works on this phone (one word; no content).
         runCatching { PilotLog.event("redaction_signal", com.riyo.app.domain.engine.RedactionSignal.mechanism(sensitiveFlagReadable(), redactionPlaceholders()?.first)) }
         seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()
@@ -213,6 +214,8 @@ class RiyoNotificationListener : NotificationListenerService() {
             TrustNotice.scheduleCheck(ctx, p.start)
         } }
         PilotLog.event("listener_disconnected")
+        // 0.57.2 shade: show the blind-now action now, and again once 10 minutes unobserved make it a prompt (the heartbeat stops with the binding).
+        runCatching { (application as RiyoApplication).container.let { c -> c.appScope.launch { c.relay.requestShade(); kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.NOTICE_AFTER_MS + 5_000L); c.relay.requestShade() } } }
         // 0.57.2: ask Android to bind again at once (guarded: access still granted, capture not paused, back-off in RebindControl).
         runCatching { (application as RiyoApplication).container.appScope.launch { rebindIfWarranted(ctx) } }
         ActiveNotificationCache.clear()

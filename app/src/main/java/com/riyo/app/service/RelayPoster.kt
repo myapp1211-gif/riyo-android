@@ -9,7 +9,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.graphics.drawable.toBitmap
 import com.riyo.app.MainActivity
 import com.riyo.app.R
 import com.riyo.app.RiyoApplication
@@ -17,6 +16,9 @@ import com.riyo.app.data.repository.NotificationRepository
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.RelayBundle
 import com.riyo.app.domain.engine.RelayKind
+import com.riyo.app.domain.engine.ShadeCopy
+import com.riyo.app.domain.engine.ShadeTone
+import com.riyo.app.domain.engine.ShadeView
 import com.riyo.app.domain.model.RiyoNotification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -51,11 +53,16 @@ class RelayPoster(
      * ([NotificationRepository.relayNextExpiry]), or cleared (null). The app passes [RelayExpiryClock.schedule].
      */
     private val expiryAlarm: (Long?) -> Unit = {},
+    /**
+     * 0.57.2 shade: computes the awareness view from the same model as Home and Dio (see ShadeRefresher). Null (tests, or no
+     * model) = the notification uses the no-claim words. Always called outside the relay lock.
+     */
+    private val shadeProvider: (suspend () -> ShadeView)? = null,
 ) {
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
     /** The listener's start-up reconciliation ran: earlier marks without a copy are RELAY_REMOVED, refreshes may present. */
-    fun startupReconciled() { reconciled = true }
+    fun startupReconciled() { reconciled = true; requestShade() }
 
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     private val lock = Mutex()
@@ -79,7 +86,7 @@ class RelayPoster(
         })
         // Contract V4 Decision 1-A: Pull mode's one silent dashboard (app icons and counts only).
         m.createNotificationChannel(NotificationChannel(CHANNEL_DASHBOARD, "Riyo dashboard", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Pull mode: what waits in Riyo, as app icons and counts. Silent."
+            description = "Pull mode: what needs your awareness, and when Riyo needs notification access. Silent."
             setShowBadge(false)
         })
     }
@@ -264,12 +271,15 @@ class RelayPoster(
     }
 
     /**
-     * Decision 1-A: the dashboard counts, per app, what waits in Riyo and is not already shown by an ALERT (one
-     * presentation per instance). It is removed when nothing waits. Swiping it away dismisses nothing; it returns on the
-     * next update (PM-4).
+     * 0.57.2 (shade spec, Q1-Q12): the one silent notification is an awareness surface, not a counter. Its words come from
+     * [shade], the last view computed from the SAME model as Home and Dio ([ShadeCoalescer], outside this lock). The held
+     * count decides only whether it stands (Q8: gone when nothing is held and nothing needs awareness) and which items it
+     * carries for relay confirmation; it is never shown (Q7). Swiping it away dismisses nothing; it returns when what it
+     * carries changes (PM-4). [recompute] false = called with a fresh view, do not ask for another.
      */
-    private suspend fun refreshDashboardLocked(pending: List<RiyoNotification> = emptyList()) {
+    private suspend fun refreshDashboardLocked(pending: List<RiyoNotification> = emptyList(), recompute: Boolean = true) {
         val m = nm ?: return
+        if (recompute) requestShade()
         val active = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
         val alertsShowing = active.filter { it.tag?.startsWith(ALERT_PREFIX) == true }
         val alertedByPkg = alertsShowing.groupBy({ it.notification.extras.getString(EXTRA_PKG) }, { it.notification.extras.getString(EXTRA_SOURCE) })
@@ -281,57 +291,60 @@ class RelayPoster(
             ids += rest.map { it.id }
             com.riyo.app.domain.engine.DashboardApp(p, rest.first().appName, rest.size)
         }
-        val view = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = alertsShowing.size)
-        if (view == null) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
-        // Nothing changed: leave it as it is (a swiped-away dashboard stays away until its counts change, PM-4).
-        val shown = view to ids.toList()
-        if (shown == lastDashboard) return
-        lastDashboard = shown
-        m.notify(DASHBOARD_TAG, ID, dashboard(view, ids))
+        val held = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = 0)?.waiting ?: 0
+        val s = shade ?: NO_SHADE
+        if (!s.standsAlone && held == 0) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
+        // Nothing changed: leave it as it is. Only the words of a still-showing notification may change on their own (a waiting
+        // time ticking on); a swiped-away one returns only when what it stands for changes (PM-4).
+        val key = DashKey(s.identityKey, s.textKey, held > 0, ids.toList())
+        val prev = lastDashboard
+        if (key == prev) return
+        val onlyWords = prev != null && prev.identity == key.identity && prev.held == key.held && prev.ids == key.ids
+        lastDashboard = key
+        if (onlyWords && active.none { it.tag == DASHBOARD_TAG }) return
+        m.notify(DASHBOARD_TAG, ID, dashboard(s, ids))
     }
 
-    @Volatile private var lastDashboard: Pair<com.riyo.app.domain.engine.DashboardView, List<Long>>? = null
+    private data class DashKey(val identity: String, val text: String, val held: Boolean, val ids: List<Long>)
 
-    private val icons = android.util.LruCache<String, android.graphics.Bitmap>(24)
+    @Volatile private var lastDashboard: DashKey? = null
+    /** The last shade view computed (null until the first run: the no-claim words are used meanwhile). */
+    @Volatile internal var shade: ShadeView? = null
 
-    private fun icon(pkg: String): android.graphics.Bitmap? = icons.get(pkg) ?: runCatching {
-        context.packageManager.getApplicationIcon(pkg).toBitmap(ICON_PX, ICON_PX)
-    }.getOrNull()?.also { icons.put(pkg, it) }
+    private val coalescer = ShadeCoalescer(scope, { System.currentTimeMillis() }) {
+        val v = shadeProvider?.invoke() ?: return@ShadeCoalescer       // last known good stays when nothing can be computed
+        shade = v
+        if (runCatching { repository.pullMode() }.getOrDefault(false)) lock.withLock { refreshDashboardLocked(recompute = false) }
+    }
 
-    private fun dashboardViews(v: com.riyo.app.domain.engine.DashboardView): android.widget.RemoteViews =
-        android.widget.RemoteViews(context.packageName, R.layout.notification_dashboard).apply {
-            setTextViewText(R.id.dashboard_text, v.text)
-            SLOTS.forEachIndexed { i, (slot, img, badge) ->
-                val a = v.apps.getOrNull(i)
-                if (a == null) { setViewVisibility(slot, android.view.View.GONE); return@forEachIndexed }
-                setViewVisibility(slot, android.view.View.VISIBLE)
-                icon(a.pkg)?.let { setImageViewBitmap(img, it) } ?: setImageViewResource(img, R.drawable.ic_tile_mode)
-                setTextViewText(badge, com.riyo.app.domain.engine.PullDashboard.badge(a.count))
-                setContentDescription(slot, "${a.appName}, ${a.count}")
-            }
-            if (v.moreApps > 0) { setViewVisibility(R.id.dashboard_more, android.view.View.VISIBLE); setTextViewText(R.id.dashboard_more, "+${v.moreItems}") }
-            else setViewVisibility(R.id.dashboard_more, android.view.View.GONE)
-        }
+    /** Ask for a recompute of the shade view (coalesced; safe to call from anywhere, any number of times). */
+    fun requestShade() { if (shadeProvider != null) coalescer.request() }
 
     /**
-     * A14 §2.5 / §2.6: the one quiet summary. PRIVATE; its lock-screen version is "Riyo · N waiting", a count with no app names,
-     * so an item whose original was secret is counted there without its app name.
+     * A14 section 2.5 / 2.6 and 0.57.2 Q2/Q10: the one quiet summary. PRIVATE; its lock-screen version has no name, no app and no
+     * number. No app-icon row and no "All seen" button (Q9). Standard title/text with an inbox style, so it scales with the
+     * system font.
      */
-    private fun dashboard(v: com.riyo.app.domain.engine.DashboardView, ids: List<Long>): android.app.Notification {
+    private fun dashboard(v: ShadeView, ids: List<Long>): android.app.Notification {
         val public = NotificationCompat.Builder(context, CHANNEL_DASHBOARD).setSmallIcon(R.drawable.ic_tile_mode)
-            .setContentTitle(v.title).setContentText(v.publicText).build()
-        // Decision 1-A: tapping the dashboard opens Riyo (the one exception to "no open Riyo").
-        val open = PendingIntent.getActivity(context, DASHBOARD_TAG.hashCode(),
+            .setContentTitle("Riyo").setContentText(v.publicText).build()
+        val open = if (v.tapOpensAccess) accessIntent()
+        else PendingIntent.getActivity(context, DASHBOARD_TAG.hashCode(),
             Intent(context, MainActivity::class.java).setAction("riyo.dashboard").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(com.riyo.app.ui.LaunchRoute.EXTRA, com.riyo.app.ui.Routes.CENTRE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val style = NotificationCompat.InboxStyle().also { st ->
+            v.lines.forEach { st.addLine(it) }
+            v.blindLine?.let { st.addLine(it) }
+            if (v.moreExpanded > 0) st.setSummaryText(ShadeCopy.more(v.moreExpanded))
+        }
         return NotificationCompat.Builder(context, CHANNEL_DASHBOARD)
             .setSmallIcon(R.drawable.ic_tile_mode)
-            .setContentTitle(v.title)
-            .setContentText(v.text)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(dashboardViews(v))
-            .setCustomBigContentView(dashboardViews(v))
+            .setContentTitle(v.headline)
+            .setContentText(v.collapsedLine)
+            .setSubText(v.subText)
+            .setStyle(style)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -340,12 +353,16 @@ class RelayPoster(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
             .setContentIntent(open)
-            // PM-11: one tap marks everything counted here as seen (read in Riyo; nothing is learned, nothing is Handled).
-            .addAction(0, "All seen", PendingIntent.getBroadcast(context, DASHBOARD_TAG.hashCode(),
-                Intent(context, DashboardSeenReceiver::class.java).putExtra(EXTRA_IDS, ids.toLongArray()),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addExtras(Bundle().apply { putLongArray(EXTRA_IDS, ids.toLongArray()) })
             .build()
+    }
+
+    /** Blind now (access off, disconnected): the tap goes to Android's notification access screen, where the user can fix it. */
+    private fun accessIntent(): PendingIntent {
+        val detail = if (android.os.Build.VERSION.SDK_INT >= 30) Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+            android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, android.content.ComponentName(context, RiyoNotificationListener::class.java).flattenToString()) else null
+        val intent = (detail ?: Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(context, DASHBOARD_TAG.hashCode() + 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     /**
@@ -450,12 +467,9 @@ class RelayPoster(
         /** Contract V4 Decision 1-A: the Pull mode dashboard (one, for every app). */
         const val CHANNEL_DASHBOARD = "riyo_dashboard_v1"
         const val DASHBOARD_TAG = "riyo-dashboard"
-        private const val ICON_PX = 96
-        private val SLOTS = listOf(
-            Triple(R.id.dashboard_slot0, R.id.dashboard_icon0, R.id.dashboard_badge0), Triple(R.id.dashboard_slot1, R.id.dashboard_icon1, R.id.dashboard_badge1),
-            Triple(R.id.dashboard_slot2, R.id.dashboard_icon2, R.id.dashboard_badge2), Triple(R.id.dashboard_slot3, R.id.dashboard_icon3, R.id.dashboard_badge3),
-            Triple(R.id.dashboard_slot4, R.id.dashboard_icon4, R.id.dashboard_badge4), Triple(R.id.dashboard_slot5, R.id.dashboard_icon5, R.id.dashboard_badge5),
-        )
+        /** Before the first shade view exists: no claim. */
+        private val NO_SHADE = ShadeView(ShadeTone.NO_CLAIM, ShadeCopy.NO_CLAIM_HEADLINE, listOf(ShadeCopy.NO_CLAIM_LINE), 0, 0, null, null,
+            ShadeCopy.NO_CLAIM_HEADLINE, "none", 0, tapOpensAccess = false, standsAlone = false)
         private const val HOUR = 3_600_000L
         private const val CONFIRM_TRIES = 10
         private const val CONFIRM_STEP_MS = 50L

@@ -105,17 +105,6 @@ class DioWorldScreensTest {
         assertEquals("2 things changed while you were away.", DioWorldHomeText.awayEntry(w))
     }
 
-    @Test fun treeCoverage_gapInLast24hOrAnyUncoveredAreaMarksTheTreeIncomplete() {
-        val a = listOf(area("PERSONAL"))
-        assertFalse(DioWorldHomeText.coverageIncomplete(world(a), now))
-        val old = (now - 3 * day)..(now - 3 * day + hour)
-        assertFalse("a gap outside the tree's 24 h", DioWorldHomeText.coverageIncomplete(world(a, gaps = listOf(old)), now))
-        val recent = (now - 2 * hour)..(now - hour)
-        assertEquals(recent, DioWorldHomeText.treeGap(world(a, gaps = listOf(old, recent)), now))
-        assertTrue(DioWorldHomeText.coverageIncomplete(world(a, gaps = listOf(recent)), now))
-        assertTrue(DioWorldHomeText.coverageIncomplete(world(listOf(area("X", cov = DioCoverage.NOT_OBSERVED))), now))
-    }
-
     // ------------------------------------------------------------------ while you were away
 
     @Test fun quietLine_onlyWhenTheWholeAwayPeriodWasObserved() {

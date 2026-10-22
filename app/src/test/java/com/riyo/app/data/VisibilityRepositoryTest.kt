@@ -43,16 +43,17 @@ class VisibilityRepositoryTest {
         assertEquals(t0 + min, repo.periods(0).single().start)
     }
 
-    @Test fun lossOf40Min_oneTrustNotification_onRecovery_neverRepeated() = runBlocking {
+    @Test fun lossOf40Min_endedGap_neverNotifies_onRecovery_orLater() = runBlocking {
         repo.alive(t0)
         repo.onDisconnected(t0)
         repo.onDisconnected(t0 + 5 * min)                       // still the same loss: no second period
         assertEquals(1, repo.periods(0).size)
         val closed = repo.onConnected(t0 + 40 * min)
         assertNotNull(closed); assertEquals(t0 + 40 * min, closed!!.end)
-        assertEquals(1, posted.size)
+        assertTrue("A18 (matrix 14): an ended gap creates no notification", posted.isEmpty())
         repo.checkTrust(t0 + 41 * min); repo.checkTrust(t0 + 90 * min)
-        assertEquals("never repeated", 1, posted.size)
+        assertTrue("never, later either", posted.isEmpty())
+        assertEquals("but the gap stays recorded", 1, repo.periods(0).size)
     }
 
     @Test fun liveLoss_30MinCheck_postsOnce() = runBlocking {
@@ -62,7 +63,7 @@ class VisibilityRepositoryTest {
         repo.checkTrust(t0 + 30 * min)
         repo.checkTrust(t0 + 60 * min)
         repo.onConnected(t0 + 90 * min)
-        assertEquals("one per loss: live, and not again on recovery", 1, posted.size)
+        assertEquals("one per loss: live while blind, and not again on recovery", 1, posted.size)
     }
 
     @Test fun shortGap_recordedOnly_noNotification() = runBlocking {
@@ -79,21 +80,17 @@ class VisibilityRepositoryTest {
         repo.alive(t0)                                           // then the process died without a disconnect
         val gap = repo.onConnected(t0 + 45 * min)
         assertEquals(t0, gap!!.start); assertEquals(t0 + 45 * min, gap.end)
-        assertEquals(1, posted.size)
+        assertTrue("found after the fact: already over, so no notification", posted.isEmpty())
         assertNull("a normal heartbeat cadence is not a gap", run { repo.alive(t0 + 50 * min); repo.onConnected(t0 + 53 * min) })
     }
 
-    @Test fun lostWhileInRiyo_orNoticeSeen_noNotification() = runBlocking {
+    @Test fun lostWhileInRiyo_noNotification() = runBlocking {
         inRiyo = true
         repo.onDisconnected(t0)
         inRiyo = false
-        repo.onConnected(t0 + 60 * min)
+        repo.checkTrust(t0 + 45 * min)
         assertTrue("revoked in the foreground: no notification", posted.isEmpty())
-        repo.onDisconnected(t0 + 100 * min)
-        val open = repo.periods(0).first { it.end == null }
-        repo.markNoticeSeen(open.id)
-        repo.onConnected(t0 + 200 * min)
-        assertTrue("gap notice already seen", posted.isEmpty())
+        repo.onConnected(t0 + 60 * min)
         assertFalse(repo.periods(0).any { it.notified })
     }
 
@@ -106,12 +103,12 @@ class VisibilityRepositoryTest {
         assertNotNull("the silence is recorded", gap)
         assertEquals(t0, gap!!.start); assertEquals(t0 + 37 * min, gap.end)
         assertEquals(VisibilityRepository.REASON_UNEXPLAINED, gap.reason)
-        assertEquals("≥30 min: exactly one trust notification", 1, posted.size)
-        assertNotNull("the Home notice is due", com.riyo.app.domain.engine.Visibility.notice(repo.periods(0), t0 + 38 * min))
-        assertFalse("no all-clear until it is seen", com.riyo.app.domain.engine.Visibility.allClear(com.riyo.app.domain.engine.VisibilityState.OBSERVING,
-            com.riyo.app.domain.engine.Visibility.notice(repo.periods(0), t0 + 38 * min)))
+        assertTrue("an ended gap (found by the heartbeat) posts nothing", posted.isEmpty())
+        assertNotNull("the hold-back is due", com.riyo.app.domain.engine.Visibility.holdBack(repo.periods(0), t0 + 38 * min))
+        assertFalse("no all-clear during the 24 h hold-back", com.riyo.app.domain.engine.Visibility.allClear(com.riyo.app.domain.engine.VisibilityState.OBSERVING,
+            com.riyo.app.domain.engine.Visibility.holdBack(repo.periods(0), t0 + 38 * min)))
         // The next heartbeat is on time: nothing more is recorded, nothing repeats.
-        assertNull(repo.alive(t0 + 42 * min)); assertEquals(1, posted.size)
+        assertNull(repo.alive(t0 + 42 * min)); assertTrue(posted.isEmpty())
     }
 
     @Test fun f4_ladder_15MinGapIsANoticeWithoutNotification_shortGapsAreNotRecorded() = runBlocking {
@@ -127,6 +124,25 @@ class VisibilityRepositoryTest {
         repo.onDisconnected(t0 + min)
         assertNull(repo.alive(t0 + 40 * min))
         assertEquals("only the disconnect period", 1, repo.periods(0).size)
+    }
+
+    @Test fun a18_gapsOfAnyLength_stayRecorded_unchanged() = runBlocking {
+        repo.onConnected(t0); repo.alive(t0)
+        repo.onDisconnected(t0 + 1 * min); repo.onConnected(t0 + 1 * min + 59_000L)                    // 59 s
+        repo.onDisconnected(t0 + 20 * min); repo.onConnected(t0 + 50 * min)                            // 30 min
+        val all = repo.periods(0).sortedBy { it.start }
+        assertEquals("both recorded in the local store (Decision 9: the data is not deleted)", 2, all.size)
+        assertEquals(59_000L, all.first().end!! - all.first().start)
+        assertEquals(30 * min, all.last().end!! - all.last().start)
+        assertEquals(setOf("DISCONNECTED"), all.map { it.reason }.toSet())
+    }
+
+    @Test fun a18_blindNow_postsOnce_whileOpen_andOnlyThen() = runBlocking {
+        repo.onDisconnected(t0)
+        repo.checkTrust(t0 + 31 * min)
+        assertEquals(1, posted.size); assertEquals(null, posted.single().end)
+        repo.checkTrust(t0 + 60 * min)
+        assertEquals("once per loss", 1, posted.size)
     }
 
     @Test fun f4_inRiyo_theGapIsRecorded_butNoNotification() = runBlocking {

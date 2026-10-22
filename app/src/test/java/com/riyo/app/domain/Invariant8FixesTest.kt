@@ -77,16 +77,6 @@ class Invariant8FixesTest {
         assertNull("nothing merged from another app", Obligations.Index(byIssuer.take(1), zone).matchedBy(byIssuer[0]))
     }
 
-    // #8
-    @Test fun phonePausedNotice_claimsOnlyWhatAndroidKept() {
-        val p = BlindPeriod(1, now - 3_600_000L, now - 600_000L, "UNEXPLAINED")
-        val notice = Visibility.noticeText(p) { "x" }
-        assertEquals("Riyo couldn't confirm which notifications Android delivered between x and x. Some notifications may be missing.", notice)
-        assertFalse(notice.contains("caught up"))
-        assertFalse(notice.contains("phone paused"))
-        assertEquals("Riyo couldn't confirm what happened" to "Some notifications from that time may be missing.", Visibility.recovered(p))
-    }
-
     // #9
     @Test fun repeatedNoise_saysTheWindow_notNever() {
         val n = note(level = PriorityLevel.NOISE).copy(reasonCodes = setOf(Reason.REPEATED_TEMPLATE))   // said when Riyo kept it quiet

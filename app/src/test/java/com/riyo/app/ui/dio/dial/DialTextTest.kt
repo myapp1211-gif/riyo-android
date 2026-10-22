@@ -45,7 +45,7 @@ class DialTextTest {
             arcs = List(3) { arc("n$it", DialBand.NEEDS_YOU) } + List(3) { arc("w$it", DialBand.ON_ITS_WAY) } + List(9) { arc("s$it", DialBand.SETTLED) },
             fog = listOf(DialFog(5f + 13f / 60f, 6f + 55f / 60f)),
         )
-        assertEquals("Day dial. Three things need you, three on their way, nine settled. Fog from 5:13 to 6:55 am.", DialText.describe(s))
+        assertEquals("A18: the spoken sentence has no fog clause", "Day dial. Three things need you, three on their way, nine settled.", DialText.describe(s))
     }
 
     @Test fun describeSingularAndEmpty() {
@@ -64,6 +64,7 @@ class DialTextTest {
         val fogged = spec(fog = listOf(DialFog(1f, 5f)))
         assertFalse(DialText.isEmptyAndObserved(fogged))
         assertFalse(DialText.headline(fogged).contains("Nothing is open"))
+        assertEquals("A18: no confession, the plain count", DialText.NO_CLAIM_HEADLINE, DialText.headline(fogged))
         assertTrue(DialText.isEmptyAndObserved(spec()))
         assertEquals(DialText.EMPTY_HEADLINE, DialText.headline(spec()))
         // the spec's own words win
@@ -75,7 +76,7 @@ class DialTextTest {
         assertTrue(line.startsWith("Began before today."))
         assertTrue(line.contains("Statement ready at 9:02 am.") || line.contains("Statement ready at 9:01 am."))
         assertTrue(line.contains("Activity at 1:15 pm."))
-        assertTrue(line.contains("fell in fog"))
+        assertFalse("A18: no fog clause", line.contains("fog"))
         listOf("awaiting", "calm", "peace", "streak", "score").forEach { assertFalse(it, line.lowercase().contains(it)) }
     }
 
@@ -91,12 +92,20 @@ class DialTextTest {
         val ui = DialHomeUi(DioWorldUi(loaded = true), spec())
         val blind = HomeItems.build(ui, VisibilityState.NO_ACCESS, false)
         val face = blind.filterIsInstance<HomeItem.Stage>().single().face
-        assertEquals(com.riyo.app.ui.dio.dial.home.DioLookCopy.NOTHING_SEEN, face.label)
-        assertEquals(null, face.active)
+        assertEquals("0 active situations.", face.spoken)
+        assertEquals("Active Situations", face.label)
+        assertEquals(0, face.active)
+        assertEquals(null, face.line)
         assertTrue(blind.any { it is HomeItem.Visibility })
-        assertEquals(com.riyo.app.ui.dio.dial.home.DioLookCopy.NOTICE_BLIND, blind.filterIsInstance<HomeItem.Header>().single().notice)
+        assertEquals("Riyo needs notification access", blind.filterIsInstance<HomeItem.Header>().single().notice)
         assertTrue(blind.filterIsInstance<HomeItem.Header>().single().tapAccess)
-        val ok = HomeItems.build(ui, VisibilityState.OBSERVING, false)
+        // observing but the world is not provided (no counted gaps list): Riyo cannot vouch, so no calm claim either
+        val noWorld = HomeItems.build(ui, VisibilityState.OBSERVING, false)
+        assertEquals("0 active situations.", noWorld.filterIsInstance<HomeItem.Stage>().single().face.spoken)
+        assertEquals(null, noWorld.filterIsInstance<HomeItem.Header>().single().notice)
+        // control: observing, counted gaps provided and empty
+        val ctl = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, emptyList())), spec())
+        val ok = HomeItems.build(ctl, VisibilityState.OBSERVING, false)
         assertEquals(com.riyo.app.ui.dio.dial.home.DioLookCopy.NOTHING, ok.filterIsInstance<HomeItem.Stage>().single().face.label)
         assertEquals(null, ok.filterIsInstance<HomeItem.Header>().single().notice)
     }
@@ -106,33 +115,36 @@ class DialTextTest {
         spec(fog = fog),
     )
 
-    @Test fun anyFogShowsTheLegendButShortGapsNeverRaiseABanner() {
+    @Test fun noGapEverRaisesABannerOrACard_onAnyGap() {
         val min = 60_000L
-        val short = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * min))
-        val items = HomeItems.build(short, VisibilityState.OBSERVING, false)
-        assertFalse("a 5 minute gap is fog only", items.any { it is HomeItem.FogCard })
-        assertFalse(items.any { it is HomeItem.Visibility })
+        val gaps = listOf(
+            gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * min)), gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 10 * min)), gapUi((NOW - 2 * min)..NOW),
+        )
+        gaps.forEach { g ->
+            val items = HomeItems.build(g, VisibilityState.OBSERVING, false)
+            assertFalse("no fog card exists any more", items.any { it.key == "fog" })
+            assertFalse("observing: no access card", items.any { it is HomeItem.Visibility })
+        }
     }
 
-    @Test fun longOrOpenGapsRaiseTheBanner() {
-        val min = 60_000L
-        val long = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 10 * min))
-        assertTrue(HomeItems.build(long, VisibilityState.OBSERVING, false).any { it is HomeItem.FogCard })
-        val open = gapUi((NOW - 2 * min)..NOW)
-        assertTrue(HomeItems.build(open, VisibilityState.OBSERVING, false).any { it is HomeItem.FogCard })
-    }
-
-    @Test fun blindNowRaisesTheBannerEvenForAShortGap() {
+    @Test fun blindNowKeepsOnlyTheAccessAction_notAFogCard() {
         val short = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * 60_000L))
         val items = HomeItems.build(short, VisibilityState.NO_ACCESS, false)
-        assertTrue(items.any { it is HomeItem.FogCard } && items.any { it is HomeItem.Visibility })
+        assertTrue(items.any { it is HomeItem.Visibility })
+        assertFalse(items.any { it.key == "fog" })
+    }
+
+    @Test fun unknownVisibility_hasNoActionCard() {
+        val items = HomeItems.build(gapUi(), VisibilityState.UNKNOWN, false)
+        assertFalse("UNKNOWN has no prompt", items.any { it is HomeItem.Visibility })
+        assertEquals("0 active situations.", items.filterIsInstance<HomeItem.Stage>().single().face.spoken)
     }
 
     @Test fun bannersSitBelowTheDialAndTheFirstGroup() {
         val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY)), fog = listOf(DialFog(1f, 5f)))
         val ui = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, listOf((NOW - 2 * 60_000L)..NOW))), s)
         val keys = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).map { it.key }
-        assertEquals(listOf("header", "notices", "stage", "awareness", "visibility", "fog", "section:way", "row:w"), keys)
+        assertEquals(listOf("header", "notices", "stage", "awareness", "visibility", "section:way", "row:w"), keys)
     }
 
     @Test fun stageWordingForAReachedButUndatedStage() {
@@ -147,7 +159,7 @@ class DialTextTest {
         val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), fog = listOf(DialFog(1f, 5f)))
         val ui = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, listOf((NOW - 2 * 60_000L)..NOW))), s)
         val keys = HomeItems.build(ui, VisibilityState.NO_ACCESS, false, fit = true).map { it.key }
-        assertEquals(listOf("header", "notices", "stage", "awareness"), keys)      // no banners, no on-its-way, no settled: the header line speaks for the fog
+        assertEquals(listOf("header", "notices", "stage", "awareness"), keys)      // no banners, no on-its-way, no settled: the header chip is only the access action
         assertTrue(HomeItems.build(ui, VisibilityState.NO_ACCESS, false, fit = true).filterIsInstance<HomeItem.Header>().single().tapAccess)
     }
 

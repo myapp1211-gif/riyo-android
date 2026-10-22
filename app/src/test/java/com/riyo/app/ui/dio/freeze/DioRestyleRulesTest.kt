@@ -56,7 +56,7 @@ class DioRestyleRulesTest {
         assertEquals(listOf("NEEDS", "WAY", "BUSY"), DioAreasText.order(listOf(busy, way, needs)).map { it.areaId })
     }
 
-    @Test fun areaRowLineIsFromRealSituationsAndHedgesAnUnseenEmptyArea() {
+    @Test fun areaRowLineIsFromRealSituationsAndSaysNothingForAnUnseenEmptyArea() {
         val a = area("A", needs = 1, hap = 1)
         val w = world(listOf(a), listOf(sit("1", DioGrammar.HAPPENING), sit("2", DioGrammar.NEEDS_ME)))
         assertEquals("Title 2 · Status 2 · +1 more", DioAreasText.rowLine(w, a))
@@ -68,43 +68,36 @@ class DioRestyleRulesTest {
         assertEquals("2 settled recently", DioAreasText.rowLine(world(listOf(settled)), settled))
     }
 
-    @Test fun fogNoteNamesTheWindowAndIsAbsentOnlyWhenEverythingWasSeen() {
-        val gap = (now - 6 * hour)..(now - 4 * hour)
-        val note = DioAreasText.fogNote(world(listOf(area("A")), gaps = listOf(gap)), now, zone, observing = true)
-        assertNotNull(note); assertTrue(note!!.contains("Riyo couldn't see notifications from")); assertTrue(note.contains("A short row is not a quiet one."))
-        assertNull(DioAreasText.fogNote(world(listOf(area("A"))), now, zone, observing = true))
-        assertNotNull(DioAreasText.fogNote(world(listOf(area("A"))), now, zone, observing = false))
-        assertNotNull(DioAreasText.fogNote(world(listOf(area("A", cov = DioCoverage.PARTIAL))), now, zone, observing = true))
-        // A gap older than the 24 hours of the day does not make today's rows foggy by itself.
-        val old = (now - 3 * day)..(now - 3 * day + hour)
-        assertNull(DioAreasText.fogNote(world(listOf(area("A")), gaps = listOf(old)), now, zone, observing = true))
-    }
-
-    @Test fun archiveTimelineInterleavesFogChronologicallyUnderPeriodHeaders() {
+    @Test fun archiveTimelineHasNoGapEntries_onlyHeadersAndSettledItems() {
         val s1 = sit("1", DioGrammar.SETTLED, updated = now - hour)
         val s2 = sit("2", DioGrammar.SETTLED, updated = now - 8 * hour)
         val gap = (now - 6 * hour)..(now - 4 * hour)
-        val v = DioRecordArchive.view(world(sits = listOf(s1, s2), gaps = listOf(gap)), DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf(gap))
-        val kinds = DioRecordArchive.timeline(v, now, zone).map { it::class.simpleName }
-        assertTrue(kinds.toString(), kinds.filter { it != "Header" } == listOf("Item", "Fog", "Item"))
+        val v = DioRecordArchive.view(world(sits = listOf(s1, s2), gaps = listOf(gap)), DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf(gap), now - 10 * day)
         val entries = DioRecordArchive.timeline(v, now, zone)
         assertTrue(entries.first() is DioRecordArchive.Entry.Header)
-        assertEquals(1, entries.count { it is DioRecordArchive.Entry.Fog })
-        // Every gap the view reports appears, and nothing else is invented.
-        assertEquals(v.gaps.size, entries.count { it is DioRecordArchive.Entry.Fog })
+        assertEquals(listOf("Item", "Item"), entries.map { it::class.simpleName }.filter { it != "Header" })
+        entries.forEach { e -> assertFalse(e.toString(), e.toString().contains("couldn't see")) }
     }
 
-    @Test fun archiveTimelineWithNoSettledItemsStillShowsItsFog() {
+    @Test fun archiveWithNoSettledItemsAndAGap_isEmptyWithTheNeutralLine() {
         val gap = (now - 6 * hour)..(now - 4 * hour)
-        val v = DioRecordArchive.view(world(gaps = listOf(gap)), DioArchiveFilter.DATES, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf(gap))
-        val e = DioRecordArchive.timeline(v, now, zone)
-        assertEquals(2, e.size)
-        assertTrue(e[1] is DioRecordArchive.Entry.Fog)
+        val v = DioRecordArchive.view(world(gaps = listOf(gap)), DioArchiveFilter.DATES, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf(gap), now - 10 * day)
+        assertTrue(DioRecordArchive.timeline(v, now, zone).isEmpty())
+        assertEquals("Nothing settled to show.", DioRecordArchive.emptyLine(v, VisibilityState.OBSERVING))
     }
 
-    @Test fun anOpenGapReadsUntilNow() {
-        val open = (now - 2 * hour)..Long.MAX_VALUE
-        assertTrue(DioRecordArchive.fogTitle(open, now, zone).endsWith("until now"))
+    @Test fun archiveAndChanges_firstDay_neverClaimAnEmptyWindow() {
+        val observing = VisibilityState.OBSERVING
+        // observing_since later than the window start (the first day) or unknown: not COVERED, so the neutral line, never "Nothing has settled..."
+        val first = DioRecordArchive.view(world(), DioArchiveFilter.ALL, now, zone, 7, { it }, observing, emptyList(), now - hour)
+        assertEquals(DioCoverage.PARTIAL, first.coverage)
+        assertEquals("Nothing settled to show.", DioRecordArchive.emptyLine(first, observing))
+        val unknown = DioRecordArchive.view(world(), DioArchiveFilter.ALL, now, zone, 7, { it }, observing, emptyList(), null)
+        assertEquals(DioCoverage.PARTIAL, unknown.coverage)
+        // the control: Riyo began watching before the window started
+        val old = DioRecordArchive.view(world(), DioArchiveFilter.ALL, now, zone, 7, { it }, observing, emptyList(), now - 30 * day)
+        assertEquals(DioCoverage.COVERED, old.coverage)
+        assertEquals("Nothing has settled within what Riyo keeps.", DioRecordArchive.emptyLine(old, observing))
     }
 
     @Test fun appStateComesFromTheModelsCountsAndQuietIsNeverATag() {
@@ -120,19 +113,12 @@ class DioRestyleRulesTest {
         assertEquals("Open now", DioAppsWords.ACTIVE)
     }
 
-    @Test fun searchAsksAreTheFourFixedQuestionsAndTwoOfThemNarrow() {
-        assertEquals(listOf("What needs me", "What's on its way", "What changed since I looked", "What Riyo couldn't see"), DioAsk.entries.map { it.label })
+    @Test fun searchAsksAreTheThreeFixedQuestionsAndTwoOfThemNarrow() {
+        assertEquals(listOf("What needs me", "What's on its way", "What changed since I looked"), DioAsk.entries.map { it.label })
         assertEquals(DioRecordSearch.T_NEEDS, DioRecordSearch.askFocus(DioAsk.NEEDS)!!.target)
         assertEquals("grammar:HAPPENING", DioRecordSearch.askFocus(DioAsk.WAY)!!.target)
-        assertNull(DioRecordSearch.askFocus(DioAsk.CHANGED)); assertNull(DioRecordSearch.askFocus(DioAsk.FOG))
+        assertNull(DioRecordSearch.askFocus(DioAsk.CHANGED))
         val happening = sit("h", DioGrammar.HAPPENING); val settled = sit("s", DioGrammar.SETTLED)
         assertTrue(DioRecordSearch.accepts("grammar:HAPPENING", happening)); assertFalse(DioRecordSearch.accepts("grammar:HAPPENING", settled))
-    }
-
-    @Test fun searchFogLineNeverClaimsNoGapsWithoutKnowing() {
-        assertTrue(DioRecordSearch.fogLine(null, VisibilityState.OBSERVING, 7)!!.contains("couldn't read"))
-        assertTrue(DioRecordSearch.fogLine(emptyList(), VisibilityState.OBSERVING, 7)!!.contains("recorded no gaps"))
-        assertTrue(DioRecordSearch.fogLine(emptyList(), VisibilityState.PAUSED, 7)!!.contains("can't confirm"))
-        assertNull(DioRecordSearch.fogLine(listOf(1L..2L), VisibilityState.OBSERVING, 7))
     }
 }

@@ -165,12 +165,6 @@ class DioFreezeComponentsTest {
 
     // ---------------------------------------------------------------- wording
 
-    @Test fun coverageBannerWording() {
-        val t = DioCoverageText.banner((now - 3 * hour)..(now - 2 * hour), now, zone)
-        assertTrue(t, t.startsWith("Your digital world may be incomplete. Riyo couldn't observe activity from "))
-        assertTrue(t, Regex("""from \d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M\.$""").containsMatchIn(t))
-    }
-
     @Test fun relativeTimeIsDeterministic() {
         assertEquals("Now", DioTime.ago(now, now, zone))
         assertEquals("5m", DioTime.ago(now - 5 * 60_000L, now, zone))
@@ -187,8 +181,7 @@ class DioFreezeComponentsTest {
 
     @Test fun copyNeverUsesBannedWords() {
         val copy = DioGrammar.entries.map(DioGrammarStyle::title) + DioChangeType.entries.map(DioChangeStyle::label) +
-            listOf(UNKNOWN_TITLE, DioCoverageText.TITLE, DioCoverageText.ACTION, DioCoverageText.TREE, DioSearchIntents.PLACEHOLDER) +
-            DioCoverage.entries.mapNotNull(DioCoverageText::areaLine)
+            listOf(UNKNOWN_TITLE, DioSearchIntents.PLACEHOLDER)
         copy.forEach { assertFalse(it, banned.containsMatchIn(it)) }
     }
 

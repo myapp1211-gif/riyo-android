@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RELEASE: the only app-cache folder that can be shared is the owner's own birthday card (Gate C). The pilot report
+     folder is a debug-build feature (src/main/res/xml/pilot_paths.xml also lists it). -->
+<paths>
+    <cache-path name="cards" path="cards/" />
+</paths>

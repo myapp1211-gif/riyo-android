@@ -24,6 +24,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
+ * DEBUG builds only (src/tools); release has an inert stub of the same name.
  * Assembles the pilot report on the phone (counts only; see [PilotReport]) and hands it to the share
  * sheet. Nothing is sent by Riyo: the tester looks at it and shares it themselves.
  */
@@ -68,7 +69,7 @@ class PilotReporter(private val context: Context, private val c: AppContainer) {
             moments = c.people.moments().size,
             listenerConnected = RiyoNotificationListener.connected,
             lastCapturedAt = all.maxOfOrNull { it.postedAt },
-            events = PilotLog.read(),
+            events = PilotLog.read().map { PilotReport.Event(it.at, it.kind, it.detail) },
             riyoUsage = PilotUsage.snapshot(),
             lio = runCatching { c.lio.counts() }.getOrDefault(emptyMap()),
         ))

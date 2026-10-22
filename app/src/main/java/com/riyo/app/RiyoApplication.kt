@@ -134,6 +134,7 @@ open class RiyoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         com.riyo.app.service.PilotLog.init(this)
+        com.riyo.app.service.PilotCrashHook.install()   // debug builds only; the release stub does nothing
         com.riyo.app.service.PilotUsage.init(this)
         container = AppContainer(this, openStorage())
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.

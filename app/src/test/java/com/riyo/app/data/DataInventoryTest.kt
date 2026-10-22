@@ -66,7 +66,9 @@ class DataInventoryTest {
     @Test fun everyPlaceThatWritesToAppStorage_isInTheInventory() {
         val persist = Regex("""filesDir|cacheDir|noBackupFilesDir|codeCacheDir|getDatabasePath|getSharedPreferences|preferencesDataStore|dataStore\(|openFileOutput|getExternalFilesDir|externalCacheDir|externalMediaDirs|databaseBuilder|getDir\(""")
         val refs = DataInventory.all.flatMap { e -> e.code.map { it.substringBefore(':') to it.substringAfter(':') } }
-        val sites = src.walkTopDown().filter { it.extension == "kt" && it.name != "DataInventory.kt" }.flatMap { f ->
+        // src/tools (debug-only developer tools) is app code too: its storage sites must be classified like any other.
+        val tools = listOf(File("src/tools/java"), File("app/src/tools/java")).firstOrNull { it.exists() }
+        val sites = (src.walkTopDown() + (tools?.walkTopDown() ?: emptySequence())).filter { it.extension == "kt" && it.name != "DataInventory.kt" }.flatMap { f ->
             f.readLines().filter { persist.containsMatchIn(it) && !it.trim().let { t -> t.startsWith("*") || t.startsWith("//") || t.startsWith("import ") } }.map { f.name to it }
         }.toList()
         assertTrue("sanity: storage call sites found", sites.size >= 10)

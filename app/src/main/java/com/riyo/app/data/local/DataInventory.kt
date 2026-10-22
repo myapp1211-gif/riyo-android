@@ -189,7 +189,7 @@ object DataInventory {
         table("liveness", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.REPLACED_IN_PLACE), false),
         table("blind_periods", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30), false),
         table("user_profile", Owner.CORE, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), true,
-            "Name, date of birth, email: \"never sent anywhere\" (master contract #33) until an account contract (OD-7)"),
+            "Name and date of birth, both OPTIONAL (hardening D-1); the email column is retired and always empty (blanked once after upgrade by Retention.run); never sent anywhere"),
     )
 
     /** The one DataStore file, `riyo_settings`, by group. Every key in `SettingsRepository` belongs to exactly one group. */
@@ -234,13 +234,13 @@ object DataInventory {
             Retention(RetentionRule.REPLACED_IN_PLACE, note = "until acknowledged"), false, "The last Erase result: ok, what remains, when",
             code = listOf("EraseEverything.kt:(PREFS")),
         Entry(Kind.FILE, "files/pilot/health.log", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30, "rolling, at most 400 lines"), false,
-            "Pilot health log; leaves only inside a pilot report the tester shares",
+            "Riyo's content-free health log (kind + short detail, never content); written by every build; leaves the phone only inside a pilot report in a debug build",
             code = listOf("PilotLog.kt:\"pilot/health.log\"", "EraseEverything.kt:filesDir, \"pilot\"")),
         Entry(Kind.FILE, "files/pilot/usage.tsv", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30, "rolling"), false,
-            "Pilot opens and minutes in Riyo, screen route patterns",
-            code = listOf("PilotLog.kt:\"pilot/usage.tsv\"", "EraseEverything.kt:filesDir, \"pilot\"")),
+            "DEBUG BUILDS ONLY (developer-tools source set; release deletes it if an older build left one): pilot opens and minutes in Riyo, screen route patterns",
+            code = listOf("PilotUsage.kt:\"pilot/usage.tsv\"", "EraseEverything.kt:filesDir, \"pilot\"")),
         Entry(Kind.FILE, "cache/pilot/", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.REPLACED_IN_PLACE), false,
-            "The counts-only pilot report, written when the tester asks to share it (Riyo sends nothing)",
+            "DEBUG BUILDS ONLY (developer-tools source set): the counts-only pilot report, written when the tester asks to share it (Riyo sends nothing)",
             code = listOf("PilotReporter.kt:cacheDir, \"pilot\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
         Entry(Kind.FILE, "cache/cards/riyo-birthday-card.png", Owner.LIO, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), true,
             "Your birthday card (Gate C): name + day + month; you share it yourself (Riyo sends nothing)",
@@ -303,7 +303,7 @@ object DataInventory {
     private val REVIEW: Map<String, String> = mapOf(
         "lio_memories" to "placeKey / placeLabel can hold a merchant name taken from a payment notification (not user-authored, not raw location); T3 pending review",
         "lio_candidates" to "built from payment-notification merchants and calendar events (third-party, money-derived); T4 pending review",
-        "user_profile" to "identity (name, full date of birth, email) is not in the approved T4 list; T3 pending review",
+        "user_profile" to "identity (optional name and optional full date of birth; no email) is not in the approved T4 list; T3 pending review",
         "riyo_settings: installation identifiers" to "pseudonymous per-install IDs (pilot ID appears in shared pilot reports); T1 pending review",
     )
 

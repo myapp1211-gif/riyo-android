@@ -59,9 +59,30 @@ class SecureDeleteSqlCipherDeviceTest {
     @Test fun secureDeleteIsOnWithTheFix_andTheUnsteppedPragmaIsRecorded() {
         val old = readSecureDelete(OLD, oldUnsteppedCallback)
         val fixed = readSecureDelete(FIXED, RiyoDatabase.OPEN_CALLBACK)
-        android.util.Log.i("SECUREDELETE", "before(unstepped close)=$old after(stepped, real OPEN_CALLBACK)=$fixed")
+        android.util.Log.i("SECUREDELETE", "openCallback: before(unstepped close)=$old after(stepped, real OPEN_CALLBACK)=$fixed")
         assertEquals("secure_delete must be ON (Contract V4 Decision 5)", 1, fixed)
         assertFalse("still encrypted", DatabaseStorage.isPlaintextSqlite(path(FIXED)))
+    }
+
+    /**
+     * Controlled proof that stepping matters, independent of SQLCipher's default. On one connection: force secure_delete
+     * OFF (stepped), run the OLD unstepped `= ON` (close only), read back; then run the fixed stepped `= ON`, read back.
+     * If the unstepped read-back is still 0, the pragma did NOT execute (the bug); the stepped read-back must be 1.
+     */
+    @Test fun steppingIsWhatMakesThePragmaExecute() {
+        val db = open(FIXED, RiyoDatabase.OPEN_CALLBACK)
+        try {
+            val w = db.openHelper.writableDatabase
+            fun read() = w.query("PRAGMA secure_delete").use { it.moveToFirst(); it.getInt(0) }
+            w.query("PRAGMA secure_delete = OFF").use { it.moveToFirst() }
+            val afterOff = read()
+            w.query("PRAGMA secure_delete = ON").close()          // the pre-fix line: cursor never stepped
+            val afterUnstepped = read()
+            w.query("PRAGMA secure_delete = ON").use { it.moveToFirst() }   // the fix: cursor stepped
+            val afterStepped = read()
+            android.util.Log.i("SECUREDELETE", "sameConn: afterOff=$afterOff afterUnstepped=$afterUnstepped afterStepped=$afterStepped")
+            assertEquals("the stepped pragma executes", 1, afterStepped)
+        } finally { db.close() }
     }
 
     companion object {

@@ -134,4 +134,72 @@ class VisibilityRepositoryTest {
         repo.onConnected(t0); repo.alive(t0)
         assertNotNull(repo.alive(t0 + 40 * min)); assertTrue(posted.isEmpty())
     }
+
+    // ------------------------------------------------------------ 0.57.2: sleep is not blindness; a death is
+
+    private var suspended = 0L
+    private var exitList = emptyList<com.riyo.app.domain.engine.LivenessModel.ExitRecord>()
+    private val ringLines = mutableListOf<String>()
+    private fun process() = VisibilityRepository(db, notify = { posted += it }, inRiyo = { inRiyo }, suspendedMs = { suspended }, exits = { exitList },
+        ring = object : VisibilityRepository.Ring {
+            override fun blind(reason: String, minutes: Long) { ringLines += "blind $reason $minutes" }
+            override fun suspendNotCounted(minutes: Long) { ringLines += "suspend $minutes" }
+            override fun shortExit(seconds: Long) { ringLines += "short $seconds" }
+        })
+
+    @Test fun v572_sleepingPhone_sameLiveProcess_recordsNoGap_andLogsTheSuspendNotCounted() = runBlocking {
+        val r = process()
+        r.onConnected(t0); r.alive(t0)
+        suspended += 175 * min                                   // the processor slept 175 of the next 180 minutes
+        assertNull(r.alive(t0 + 180 * min))
+        assertTrue("no gap row", r.periods(0).isEmpty()); assertTrue(posted.isEmpty())
+        assertEquals(listOf("suspend 175"), ringLines)
+    }
+
+    @Test fun v572_awakeSilence_isStillAGap_exactlyAsBefore() = runBlocking {
+        val r = process()
+        r.onConnected(t0); r.alive(t0)
+        val g = r.alive(t0 + 37 * min)                           // not suspended: starved while awake
+        assertEquals(t0, g!!.start); assertEquals(VisibilityRepository.REASON_UNEXPLAINED, g.reason)
+        assertEquals(listOf("blind unexplained 37"), ringLines)
+    }
+
+    @Test fun v572_deathWhileAsleep_withExitRecord_gapIsFromTheExitToTheReconnect() = runBlocking {
+        process().let { it.onConnected(t0); it.alive(t0) }       // the old process, then it dies at t0 + 160 min
+        exitList = listOf(com.riyo.app.domain.engine.LivenessModel.ExitRecord(t0 + 160 * min, 10))
+        val g = process().onConnected(t0 + 180 * min)            // a NEW process (no marker)
+        assertEquals(t0 + 160 * min, g!!.start); assertEquals(t0 + 180 * min, g.end)
+        assertEquals(VisibilityRepository.REASON_UNOBSERVED, g.reason)
+        assertTrue(ringLines.single().startsWith("blind death 20"))
+    }
+
+    @Test fun v572_deathWithNoExitRecord_keepsTheConservativeGap() = runBlocking {
+        process().let { it.onConnected(t0); it.alive(t0) }
+        exitList = emptyList()
+        val g = process().onConnected(t0 + 180 * min)
+        assertEquals(t0, g!!.start); assertEquals(t0 + 180 * min, g.end)
+        assertEquals("blind unobserved 180", ringLines.single())
+    }
+
+    @Test fun v572_quickRestart_isNotAGap_butIsNotedInTheRing() = runBlocking {
+        process().let { it.onConnected(t0); it.alive(t0) }
+        exitList = listOf(com.riyo.app.domain.engine.LivenessModel.ExitRecord(t0 + 180 * min - 2_000, 10))
+        assertNull(process().onConnected(t0 + 180 * min))
+        assertTrue(repo.periods(0).isEmpty()); assertEquals(listOf("short 2"), ringLines)
+    }
+
+    @Test fun v572_anUnbind_isAGap_andNothingIsSubtractedAcrossIt() = runBlocking {
+        val r = process()
+        r.onConnected(t0); r.alive(t0)
+        r.onDisconnected(t0 + min)
+        suspended += 100 * min
+        val g = r.onConnected(t0 + 120 * min)
+        assertEquals(t0 + min, g!!.start); assertEquals(t0 + 120 * min, g.end)
+        assertEquals("blind unbind 119", ringLines.single())
+    }
+
+    @Test fun v572_ringLinesCarryOnlyReasonAndNumbers() = runBlocking {
+        val r = process(); r.onConnected(t0); r.alive(t0); r.alive(t0 + 37 * min)
+        assertTrue(ringLines.all { Regex("""(blind|suspend|short)( [a-z]+)? \d+""").matches(it) })
+    }
 }

@@ -4,6 +4,7 @@ import com.riyo.app.data.local.BlindPeriodEntity
 import com.riyo.app.data.local.LivenessEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.domain.engine.BlindPeriod
+import com.riyo.app.domain.engine.LivenessModel
 import com.riyo.app.domain.engine.Visibility
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -21,7 +22,25 @@ class VisibilityRepository(
     db: RiyoDatabase,
     private val notify: (BlindPeriod) -> Unit = {},
     private val inRiyo: () -> Boolean = { false },
+    /** 0.57.2: the phone's cumulative suspended time (elapsed minus uptime); read only to subtract sleep within ONE live process. */
+    private val suspendedMs: () -> Long = { android.os.SystemClock.elapsedRealtime() - android.os.SystemClock.uptimeMillis() },
+    /** 0.57.2: the app's recent process exits (ApplicationExitInfo), read only on a connect in a new process. */
+    private val exits: suspend () -> List<LivenessModel.ExitRecord> = { emptyList() },
+    /** 0.57.2: content-free ring log hook: (kind, minutes-or-seconds, detail). Never content. */
+    private val ring: Ring = Ring.NONE,
 ) {
+    /** Content-free instrumentation sink (see service/LivenessLog). */
+    interface Ring {
+        fun blind(reason: String, minutes: Long)
+        fun suspendNotCounted(minutes: Long)
+        fun shortExit(seconds: Long)
+        companion object { val NONE = object : Ring { override fun blind(reason: String, minutes: Long) {}; override fun suspendNotCounted(minutes: Long) {}; override fun shortExit(seconds: Long) {} } }
+    }
+
+    /** In memory only: set while this process has written a sign of life. A dead process has none (then nothing is subtracted). */
+    @Volatile private var marker: LivenessModel.ProcessMarker? = null
+    private fun stamp(now: Long) { marker = LivenessModel.ProcessMarker(now, suspendedMs()) }
+
     private val dao = db.visibility()
     private val lock = Mutex()
 
@@ -36,11 +55,14 @@ class VisibilityRepository(
      */
     suspend fun alive(now: Long = System.currentTimeMillis()): BlindPeriod? = lock.withLock {
         val previous = dao.liveness()
-        val recorded = previous?.takeIf { dao.openPeriod() == null && now - it.lastAliveAt > Visibility.ALIVE_STALE_MS }?.let { p ->
-            val gap = BlindPeriodEntity(start = p.lastAliveAt, end = now, reason = REASON_UNEXPLAINED)
-            gap.copy(id = dao.insertPeriod(gap))
+        val a = if (dao.openPeriod() == null) LivenessModel.onAlive(previous?.lastAliveAt, now, marker, suspendedMs()) else LivenessModel.Assessment(LivenessModel.Kind.NONE)
+        val recorded = a.start?.let { start ->
+            val gap = BlindPeriodEntity(start = start, end = now, reason = REASON_UNEXPLAINED)
+            gap.copy(id = dao.insertPeriod(gap)).also { ring.blind("unexplained", (now - start) / 60_000L) }
         }
+        if (a.kind == LivenessModel.Kind.SUSPEND_NOT_COUNTED) ring.suspendNotCounted(a.suspendedIgnoredMs / 60_000L)
         dao.setLiveness(LivenessEntity(lastAliveAt = now, connected = true, updatedAt = now))
+        stamp(now)
         recorded?.let { trustLocked(it, now) }?.toDomain()
     }
 
@@ -50,14 +72,27 @@ class VisibilityRepository(
      */
     suspend fun onConnected(now: Long = System.currentTimeMillis()): BlindPeriod? = lock.withLock {
         val open = dao.openPeriod()
+        val last = dao.liveness()?.lastAliveAt
+        var assessment = LivenessModel.Assessment(LivenessModel.Kind.NONE)
         val closed = when {
-            open != null -> open.copy(end = now).also { dao.updatePeriod(it) }
-            else -> dao.liveness()?.lastAliveAt?.takeIf { now - it > Visibility.HEARTBEAT_MS }?.let { since ->
-                val p = BlindPeriodEntity(start = since, end = now, reason = REASON_UNOBSERVED)
-                p.copy(id = dao.insertPeriod(p))
+            open != null -> open.copy(end = now).also { dao.updatePeriod(it); ring.blind("unbind", (now - it.start) / 60_000L) }
+            else -> {
+                // Exit records are only needed for a connect in a NEW process after a stale sign of life.
+                val needExits = last != null && now - last > Visibility.HEARTBEAT_MS && marker?.aliveAt != last
+                val list = if (needExits) runCatching { exits() }.getOrDefault(emptyList()) else emptyList()
+                assessment = LivenessModel.onConnected(last, now, marker, suspendedMs(), list)
+                assessment.start?.let { since ->
+                    val p = BlindPeriodEntity(start = since, end = now, reason = REASON_UNOBSERVED)
+                    p.copy(id = dao.insertPeriod(p)).also {
+                        ring.blind(if (assessment.kind == LivenessModel.Kind.DEATH) "death" else "unobserved", (now - since) / 60_000L)
+                    }
+                }
             }
         }
+        if (assessment.kind == LivenessModel.Kind.SUSPEND_NOT_COUNTED) ring.suspendNotCounted(assessment.suspendedIgnoredMs / 60_000L)
+        assessment.deathAt?.takeIf { assessment.start == null }?.let { ring.shortExit((now - it) / 1_000L) }
         dao.setLiveness(LivenessEntity(lastAliveAt = now, connected = true, updatedAt = now))
+        stamp(now)
         closed?.let { trustLocked(it, now) }?.toDomain()
     }
 
@@ -65,6 +100,7 @@ class VisibilityRepository(
     suspend fun onDisconnected(now: Long = System.currentTimeMillis(), reason: String = REASON_DISCONNECTED): BlindPeriod = lock.withLock {
         val open = dao.openPeriod()
         val p = open ?: BlindPeriodEntity(start = now, end = null, reason = reason, suppressed = inRiyo()).let { it.copy(id = dao.insertPeriod(it)) }
+        marker = null      // an unbind ends "the same live, bound process": nothing may be subtracted across it
         dao.liveness()?.let { dao.setLiveness(it.copy(connected = false, updatedAt = now)) }
         p.toDomain()
     }

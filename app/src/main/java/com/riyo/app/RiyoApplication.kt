@@ -52,7 +52,13 @@ class AppContainer(context: Context, opened: StorageOpen) {
     /** Contract v4 Decision 9: liveness, unobserved intervals, the one trust notification per loss. */
     val visibility = com.riyo.app.data.repository.VisibilityRepository(database,
         notify = { p -> com.riyo.app.service.TrustNotice.post(context.applicationContext, p) },
-        inRiyo = { com.riyo.app.service.AppForeground.visible })
+        inRiyo = { com.riyo.app.service.AppForeground.visible },
+        exits = { com.riyo.app.service.ProcessExits.recent(appContext) },
+        ring = object : com.riyo.app.data.repository.VisibilityRepository.Ring {
+            override fun blind(reason: String, minutes: Long) = com.riyo.app.service.LivenessLog.blind(reason, minutes, com.riyo.app.service.LivenessLog.processAgeMs())
+            override fun suspendNotCounted(minutes: Long) = com.riyo.app.service.LivenessLog.suspendNotCounted(minutes, com.riyo.app.service.LivenessLog.processAgeMs())
+            override fun shortExit(seconds: Long) = com.riyo.app.service.LivenessLog.shortExit(seconds, com.riyo.app.service.LivenessLog.processAgeMs())
+        })
     val relay: com.riyo.app.service.RelayPoster by lazy { com.riyo.app.service.RelayPoster(context.applicationContext, repository, appScope, awaitsStartupReconciliation = true,
         expiryAlarm = { at -> com.riyo.app.service.RelayExpiryClock.schedule(context.applicationContext, at) }) }
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
@@ -135,6 +141,7 @@ open class RiyoApplication : Application() {
         super.onCreate()
         com.riyo.app.service.PilotLog.init(this)
         com.riyo.app.service.PilotUsage.init(this)
+        com.riyo.app.service.LivenessLog.init(this)
         container = AppContainer(this, openStorage())
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
@@ -196,6 +203,8 @@ open class RiyoApplication : Application() {
         }
         // Data minimization: enforce the retention window every time the app process starts.
         container.appScope.launch {
+            // 0.57.2 instrumentation: the previous process's exit (reason code and time only) goes to the liveness ring.
+            runCatching { com.riyo.app.service.ProcessExits.recent(this@RiyoApplication, 1).firstOrNull()?.let { com.riyo.app.service.LivenessLog.previousExit(it) } }
             container.retention.run()
             // v0.1 → v0.2 upgrade: read events for notifications stored before events existed.
             container.repository.backfillEvents()

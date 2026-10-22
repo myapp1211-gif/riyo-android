@@ -122,7 +122,7 @@ class DioV1MatrixTest {
         assertEquals(1, msgs.map { ThreadResolver.threadId(it) }.toSet().size)
         assertTrue(msgs.map { ThreadResolver.threadId(it) }.first().startsWith("g:"))
         msgs.forEach { m -> assertNull(bucket(m, known = true, items = msgs)); assertNotEquals(RelayKind.ALERT, decide(m, known = true, items = msgs).kind) }
-        assertEquals("83 waiting", PullDashboard.of(listOf(DashboardApp(wa, "WhatsApp", 83)), 0)!!.text)
+        assertEquals(83, PullDashboard.of(listOf(DashboardApp(wa, "WhatsApp", 83)), 0)!!.waiting)
         assertTrue(CommunicationThreads.persistentIds(msgs) { true }.isEmpty())
     }
 

@@ -1,7 +1,7 @@
 package com.riyo.app.domain.engine
 
 /*
- * PULL MODE DASHBOARD (Contract V4 Decision 1-A, owner 2026-10-05; docs/PULL_MODE_DECISIONS.md PM-2, PM-3).
+ * PULL MODE DASHBOARD (counts for the Centre and for "does anything wait"; 0.57.2: not a notification headline) (Contract V4 Decision 1-A, owner 2026-10-05; docs/PULL_MODE_DECISIONS.md PM-2, PM-3).
  *
  * In Pull mode everything Riyo relays that is not an ALERT is presented only here: one silent notification with a row of
  * app icons, each with its count. App icons, app names and counts only: never message text, never a person's name.
@@ -20,10 +20,7 @@ data class DashboardView(
     val waiting: Int,
     val needYou: Int,
 ) {
-    val title: String get() = "Riyo"
-    val text: String get() = listOfNotNull("$waiting waiting", if (needYou > 0) "$needYou need you" else null).joinToString(" · ")
-    /** The lock-screen version: counts only. */
-    val publicText: String get() = text
+    // 0.57.2: no headline text here. The shade says what needs your awareness (ShadeSummary); a held count is never worded.
 }
 
 object PullDashboard {

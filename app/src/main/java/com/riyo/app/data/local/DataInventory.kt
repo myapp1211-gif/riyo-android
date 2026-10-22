@@ -259,7 +259,7 @@ object DataInventory {
         Entry(Kind.MEMORY, "memory: relay state", Owner.DIO, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.PROCESS_LIFETIME), false,
             "RelayPoster: what Riyo has re-posted; reset by Erase"),
         Entry(Kind.SYSTEM_COPY, "system: Riyo's own notifications in the shade", Owner.CORE, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.SYSTEM_HELD), false,
-            "Relay, dashboard, alerts, summary: may show message text; the lock screen gets a private version. Erase cancels all"),
+            "Relay, alerts, summary: copies may show message text; the one summary shows names, kind and elapsed time while unlocked and a generic line on the lock screen (nothing new is stored). Erase cancels all"),
         Entry(Kind.SYSTEM_COPY, "system: home-screen widget", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.SYSTEM_HELD), false,
             "A title and one line from the summary; refreshed by Erase"),
         Entry(Kind.SYSTEM_COPY, "system: Recents thumbnail", Owner.CORE, A, Sensitivity.THIRD_PARTY_CONTENT, Retention(RetentionRule.SYSTEM_HELD), false,

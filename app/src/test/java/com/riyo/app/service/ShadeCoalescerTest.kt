@@ -21,7 +21,7 @@ class ShadeCoalescerTest {
     @Test fun hundredRequestsInABurst_oneRun() = runBlocking {
         val runs = AtomicInteger()
         val c = ShadeCoalescer(scope, System::currentTimeMillis, settleMs = 400, minGapMs = 1000) { runs.incrementAndGet() }
-        repeat(100) { c.request(); delay(1) }
+        repeat(100) { c.request(); kotlinx.coroutines.yield() }
         delay(700)
         assertEquals(1, runs.get())
     }

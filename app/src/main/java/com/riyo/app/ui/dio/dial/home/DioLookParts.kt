@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -606,49 +608,74 @@ private fun Satellites(w: Dp, orb: StageCircle, slots: List<StageSlot>) {
     val glowCyan = if (c.isDark) Color(0xFF9FE3F0).copy(alpha = 0.55f) else Color(0xFF7FD6EA).copy(alpha = 0.85f)
     val glowPink = if (c.isDark) Color(0xFFF7B2D0).copy(alpha = 0.50f) else Color(0xFFF59CC0).copy(alpha = 0.80f)
     Box(Modifier.fillMaxWidth().height(STAGE_HEIGHT).clearAndSetSemantics { }) {
-        Canvas(Modifier.fillMaxWidth().height(STAGE_HEIGHT)) {
+        // Paths, tapered segments and brushes are built once per size/colour (drawWithCache); drawing is static, so there is no
+        // per-frame work and no animator here (still by construction, which is also the reduced-motion rendering).
+        Box(Modifier.fillMaxWidth().height(STAGE_HEIGHT).drawWithCache {
             val wpx = size.width
+            val dpx = 1.dp.toPx()
             val oc = Offset(orb.cx.dp.toPx(), orb.cy.dp.toPx())
             val orbR = orb.r.dp.toPx()
-            // the orb's outer soft glow
-            drawCircle(Brush.radialGradient(listOf(glowCyan.copy(alpha = glowCyan.alpha * 0.55f), glowPink.copy(alpha = glowPink.alpha * 0.30f), Color.Transparent), center = oc, radius = orbR * 1.7f), radius = orbR * 1.7f, center = oc)
-            fun curve(color: Color, wd: Float, vararg p: Float) {
-                val path = Path().apply {
-                    moveTo(wpx * p[0], p[1].dp.toPx())
-                    cubicTo(wpx * p[2], p[3].dp.toPx(), wpx * p[4], p[5].dp.toPx(), wpx * p[6], p[7].dp.toPx())
+            val glow = Brush.radialGradient(listOf(glowCyan.copy(alpha = glowCyan.alpha * 0.55f), glowPink.copy(alpha = glowPink.alpha * 0.30f), Color.Transparent), center = oc, radius = orbR * 1.7f)
+            fun cubic(cv: StageCurve) = Path().apply {
+                moveTo(cv.x0.dp.toPx(), cv.y0.dp.toPx())
+                cubicTo(cv.x1.dp.toPx(), cv.y1.dp.toPx(), cv.x2.dp.toPx(), cv.y2.dp.toPx(), cv.x3.dp.toPx(), cv.y3.dp.toPx())
+            }
+            fun curve(color: Color, wd: Float, vararg p: Float) = Path().apply {
+                moveTo(wpx * p[0], p[1].dp.toPx())
+                cubicTo(wpx * p[2], p[3].dp.toPx(), wpx * p[4], p[5].dp.toPx(), wpx * p[6], p[7].dp.toPx())
+            }
+            val sweep1 = curve(swirl, 1.2f, 0.46f, 4f, 0.60f, 36f, 0.82f, 120f, 0.60f, 190f)
+            val sweep2 = curve(swirl2, 1.0f, 0.06f, 300f, 0.16f, 346f, 0.38f, 352f, 0.50f, 320f)
+            // The ribbons run from each bubble's icon (start) to the orb's rim (end), thick at the icon and thinning toward the orb.
+            val flows = StageFlow.ribbons(wpx / dpx, slots.size)
+            val widths = floatArrayOf(2.0f, 1.5f, 1.0f)
+            class Ribbon(val glow: Path, val parts: List<Path>, val brush: Brush, val secondary: Boolean)
+            val ribbons = flows.mapIndexed { i, cv ->
+                val full = cubic(cv)
+                val pm = androidx.compose.ui.graphics.PathMeasure().apply { setPath(full, false) }
+                val total = pm.length
+                val secondary = i % StageFlow.PER_BUBBLE == 1
+                val parts = (0 until 3).map { k -> Path().also { pm.getSegment(total * k / 3f, total * (k + 1) / 3f, it, true) } }
+                // pink at the orb, cyan mid-way, white toward the icon: the gradient runs rim -> icon like the original ribbon
+                Ribbon(full, parts, Brush.linearGradient(listOf(glowPink, glowCyan, swirl), Offset(cv.x3.dp.toPx(), cv.y3.dp.toPx()), Offset(cv.x0.dp.toPx(), cv.y0.dp.toPx())), secondary)
+            }
+            val textZones = Path().apply {
+                (StageGeometry.hero(wpx / dpx) + slots.map { it.card }).forEach { rc ->
+                    addRect(androidx.compose.ui.geometry.Rect(rc.x.dp.toPx(), rc.y.dp.toPx(), (rc.x + rc.w).dp.toPx(), (rc.y + rc.h).dp.toPx()))
                 }
-                drawPath(path, color, style = Stroke(wd.dp.toPx(), cap = StrokeCap.Round))
             }
-            curve(swirl, 1.2f, 0.46f, 4f, 0.60f, 36f, 0.82f, 120f, 0.60f, 190f)
-            curve(swirl2, 1.0f, 0.06f, 300f, 0.16f, 346f, 0.38f, 352f, 0.50f, 320f)
-            // orbit ribbons: a luminous curve from the orb out to each bubble's icon
-            slots.forEachIndexed { i, sl ->
-                val end = Offset(sl.circle.cx.dp.toPx(), sl.circle.cy.dp.toPx())
-                val dx = end.x - oc.x; val dy = end.y - oc.y
-                val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                val ux = dx / len; val uy = dy / len
-                val start = Offset(oc.x + ux * orbR * 0.98f, oc.y + uy * orbR * 0.98f)
-                val side = if (i % 2 == 0) 1f else -1f
-                val nx = -uy * side; val ny = ux * side
-                val path = Path().apply {
-                    moveTo(start.x, start.y)
-                    cubicTo(start.x + ux * len * 0.30f + nx * len * 0.30f, start.y + uy * len * 0.30f + ny * len * 0.30f,
-                        end.x - ux * len * 0.25f - nx * len * 0.22f, end.y - uy * len * 0.25f - ny * len * 0.22f, end.x, end.y)
+            val nodes = StageFlow.nodes(wpx / dpx, slots.size).map { Offset(it.cx.dp.toPx(), it.cy.dp.toPx()) }
+            val nodeCore = if (c.isDark) Color(0xFFCFF3FA).copy(alpha = 0.80f) else Color.White.copy(alpha = 0.95f)
+            val nodeHalo = glowCyan.copy(alpha = glowCyan.alpha * 0.40f)
+            onDrawBehind {
+                drawCircle(glow, radius = orbR * 1.7f, center = oc)
+                drawPath(sweep1, swirl, style = Stroke(1.2f * dpx, cap = StrokeCap.Round))
+                drawPath(sweep2, swirl2, style = Stroke(1.0f * dpx, cap = StrokeCap.Round))
+                // Background intelligence: where a ribbon would run behind important text (the hero, a bubble's card) it is drawn at
+                // 30% strength; elsewhere at a strength that keeps the whole set no brighter than 0.57.0's single ribbons.
+                fun drawRibbons(m: Float) = ribbons.forEach { r ->
+                    val k = (if (r.secondary) 0.35f else 0.8f) * m
+                    drawPath(r.glow, glowCyan.copy(alpha = glowCyan.alpha * (if (r.secondary) 0.14f else 0.10f) * m), style = Stroke((if (r.secondary) 3f else 7f) * dpx, cap = StrokeCap.Round))
+                    r.parts.forEachIndexed { j, part ->
+                        // parts run icon -> orb, so the first is the thickest
+                        drawPath(part, r.brush, alpha = k, style = Stroke(widths[j] * (if (r.secondary) 0.6f else 1f) * dpx, cap = StrokeCap.Butt))
+                    }
                 }
-                val ribbon = Brush.linearGradient(listOf(glowPink, glowCyan, swirl), start, end)
-                drawPath(path, glowCyan.copy(alpha = glowCyan.alpha * 0.16f), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(path, ribbon, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+                clipPath(textZones, androidx.compose.ui.graphics.ClipOp.Difference) { drawRibbons(1f) }
+                clipPath(textZones, androidx.compose.ui.graphics.ClipOp.Intersect) { drawRibbons(0.3f) }
+                nodes.forEach { n -> drawCircle(nodeHalo, 4.5f * dpx, n); drawCircle(nodeCore, 1.7f * dpx, n) }
+                // luminous arcs hugging the orb (the two pairs the look always had, then a few fainter ones)
+                fun arc(rMul: Float, start: Float, sweep: Float, color: Color, wd: Float) {
+                    val r = orbR * rMul
+                    drawArc(color, start, sweep, false, Offset(oc.x - r, oc.y - r), Size(r * 2f, r * 2f), style = Stroke(wd * dpx, cap = StrokeCap.Round))
+                }
+                arc(1.14f, 200f, 110f, glowCyan, 1.6f)
+                arc(1.14f, 20f, 70f, glowPink, 1.6f)
+                arc(1.26f, 120f, 80f, swirl2, 1.2f)
+                arc(1.26f, 290f, 60f, swirl, 1.2f)
+                StageFlow.ORB_ARCS.forEachIndexed { i, (m, st, sw) -> arc(m, st, sw, if (i % 2 == 0) swirl2.copy(alpha = swirl2.alpha * 0.45f) else glowCyan.copy(alpha = glowCyan.alpha * 0.35f), 0.9f) }
             }
-            // luminous arcs hugging the orb
-            fun arc(rMul: Float, start: Float, sweep: Float, color: Color, wd: Float) {
-                val r = orbR * rMul
-                drawArc(color, start, sweep, false, Offset(oc.x - r, oc.y - r), Size(r * 2f, r * 2f), style = Stroke(wd.dp.toPx(), cap = StrokeCap.Round))
-            }
-            arc(1.14f, 200f, 110f, glowCyan, 1.6f)
-            arc(1.14f, 20f, 70f, glowPink, 1.6f)
-            arc(1.26f, 120f, 80f, swirl2, 1.2f)
-            arc(1.26f, 290f, 60f, swirl, 1.2f)
-        }
+        })
         listOf(
             Triple(0.455f, 2.dp, RiyoGlyphs.Thread), Triple(0.645f, 92.dp, RiyoGlyphs.Calendar), Triple(0.88f, 112.dp, RiyoGlyphs.Phone),
             Triple(0.76f, 150.dp, RiyoGlyphs.Personal), Triple(0.07f, 318.dp, RiyoGlyphs.Phone), Triple(0.92f, 330.dp, RiyoGlyphs.Notification),

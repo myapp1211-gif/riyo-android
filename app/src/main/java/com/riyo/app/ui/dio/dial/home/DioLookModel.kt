@@ -328,3 +328,66 @@ object StageGeometry {
         slot(BubbleAnchor.TOP_START, 0.345f * w, 250f, 0.43f * w),
     )
 }
+
+
+/** One cubic curve on the stage, in dp (design space of the stage: x from 0 to its width, y from 0 to [StageGeometry.HEIGHT]). */
+data class StageCurve(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val x2: Float, val y2: Float, val x3: Float, val y3: Float) {
+    /** The point at [t] (0 = start, 1 = end). */
+    fun at(t: Float): StageCircle {
+        val u = 1f - t
+        val a = u * u * u; val b = 3f * u * u * t; val c = 3f * u * t * t; val d = t * t * t
+        return StageCircle(a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3, 0f)
+    }
+}
+
+/**
+ * The flowing connections behind the Dio stage (decoration: they encode nothing). Pure and deterministic from the stage
+ * geometry: for each bubble a primary ribbon and a fainter secondary arc, both running from the bubble's icon centre to the orb's
+ * rim (activity, area, situation, orb), plus a few small nodes. Every control point is kept inside the stage bounds.
+ */
+object StageFlow {
+    /** Two ribbons per bubble at most (the primary and one secondary arc), whatever the data. */
+    const val PER_BUBBLE = 2
+
+    private fun clampX(v: Float, w: Float) = v.coerceIn(0f, w)
+    private fun clampY(v: Float) = v.coerceIn(0f, StageGeometry.HEIGHT)
+
+    /** Slot index i gets ribbons [2i] (primary) and [2i + 1] (secondary). */
+    fun ribbons(w: Float, count: Int): List<StageCurve> {
+        val orb = StageGeometry.orb(w)
+        val slots = StageGeometry.slots(w).take(count)
+        val out = ArrayList<StageCurve>(slots.size * PER_BUBBLE)
+        slots.forEachIndexed { i, sl ->
+            val ex = sl.circle.cx; val ey = sl.circle.cy
+            val dx = orb.cx - ex; val dy = orb.cy - ey
+            val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+            val ux = dx / len; val uy = dy / len
+            val side = if (i % 2 == 0) 1f else -1f
+            // primary: the rim point straight toward the orb
+            val rx = orb.cx - ux * orb.r * 0.98f; val ry = orb.cy - uy * orb.r * 0.98f
+            val nx = -uy * side; val ny = ux * side
+            out += StageCurve(ex, ey,
+                clampX(ex + ux * len * 0.25f + nx * len * 0.22f, w), clampY(ey + uy * len * 0.25f + ny * len * 0.22f),
+                clampX(rx - ux * len * 0.30f - nx * len * 0.30f, w), clampY(ry - uy * len * 0.30f - ny * len * 0.30f), rx, ry)
+            // secondary: bows the other way, shorter, and meets the rim 0.3 rad around from the primary's end (a gentle crossing)
+            val ang = kotlin.math.atan2(ry - orb.cy, rx - orb.cx) + 0.30f * side
+            val sx = orb.cx + kotlin.math.cos(ang) * orb.r * 0.98f; val sy = orb.cy + kotlin.math.sin(ang) * orb.r * 0.98f
+            out += StageCurve(ex, ey,
+                clampX(ex + ux * len * 0.40f - nx * len * 0.14f, w), clampY(ey + uy * len * 0.40f - ny * len * 0.14f),
+                clampX(sx - ux * len * 0.18f + nx * len * 0.10f, w), clampY(sy - uy * len * 0.18f + ny * len * 0.10f), sx, sy)
+        }
+        return out
+    }
+
+    /** Small floating nodes (centres, dp): one on each primary just past the bubble's icon, one mid-path on the first two primaries. */
+    fun nodes(w: Float, count: Int): List<StageCircle> {
+        val r = ribbons(w, count)
+        val out = ArrayList<StageCircle>()
+        for (i in 0 until count) out += r[i * PER_BUBBLE].at(0.30f)
+        for (i in 0 until minOf(count, 2)) out += r[i * PER_BUBBLE].at(0.62f)
+        return out
+    }
+
+    /** Extra arcs around the orb: (radius multiple, start degrees, sweep degrees). The two hugging arcs the look always had stay as drawn. */
+    val ORB_ARCS: List<Triple<Float, Float, Float>> = listOf(Triple(1.40f, 150f, 48f), Triple(1.07f, 245f, 42f), Triple(1.40f, 330f, 36f))
+}

@@ -207,7 +207,7 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     // Health Connect: on-device sleep, steps and exercise, only with the user's permission (no network).
     implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
-    // Optional at-rest encryption of Riyo's database (Privacy Center, off by default). Local only.
+    // At-rest encryption of Riyo's database. Always on, never optional (see DatabaseStorage.kt). Local only.
     implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
     implementation("androidx.sqlite:sqlite:2.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

@@ -37,6 +37,11 @@ android {
     // Room migration tests run on the JVM (Robolectric) and read the exported schemas as assets.
     // The schema JSON is table/column definitions only, no user data.
     sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+    // Public-release hardening (docs/master/PUBLIC_RELEASE_HARDENING_PLAN_2026-10-22.md section 2): developer tools (pilot
+    // report, usage log, crash hook) live in src/tools and are compiled into DEBUG builds only. Release carries inert
+    // stubs with the same class names from src/release. Physical absence from the release source set, not R8, is the control;
+    // the verifyReleaseHardening* task below and ReleaseHardeningScanTest fail the build if this wiring is ever widened.
+    sourceSets.getByName("debug").java.srcDir("src/tools/java")
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -67,6 +72,23 @@ val networkLibraries = listOf(
     "com.android.volley", "org.apache.httpcomponents",                      // other HTTP clients
 )
 
+// Public-release hardening, wave 0: the exact set of <uses-permission> the merged RELEASE manifest may declare. This is
+// today's set, asserted, not yet reduced. Planned removals (plan section 9, each needs its owner-approved wave): 
+// ACTIVITY_RECOGNITION, ACCESS_COARSE_LOCATION, health.READ_SLEEP, health.READ_STEPS, health.READ_EXERCISE.
+// "$APP_ID" stands for the application id (androidx.core adds <id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION).
+val releasePermissionAllowList = listOf(
+    "android.permission.PACKAGE_USAGE_STATS",
+    "android.permission.READ_CONTACTS",
+    "android.permission.READ_CALENDAR",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.ACTIVITY_RECOGNITION",
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.health.READ_SLEEP",
+    "android.permission.health.READ_STEPS",
+    "android.permission.health.READ_EXERCISE",
+    "\$APP_ID.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+)
+
 // Privacy guard: Riyo must never be able to reach the network. Libraries can add permissions
 // through manifest merging, so check the *merged* manifest and fail the build if INTERNET appears.
 androidComponents {
@@ -84,6 +106,46 @@ androidComponents {
         }
         tasks.matching { it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
             .configureEach { dependsOn(guard) }
+
+        // Public-release hardening: a release-like variant (anything that is not "debug") must not be debuggable, must not
+        // compile src/tools, and may declare only the permissions on the allow-list. Wave 0 ASSERTS the current set (no
+        // permission is removed yet); later waves delete entries here as they delete the permission from the manifest.
+        if (variant.buildType != "debug") {
+            val typeName = variant.buildType ?: variant.name
+            val debuggable = android.buildTypes.getByName(typeName).isDebuggable
+            val toolsWired = listOf("main", variant.name, typeName).distinct().flatMap { sn ->
+                android.sourceSets.findByName(sn)?.java?.srcDirs.orEmpty().map { it.invariantSeparatorsPath }
+            }.filter { it.contains("/src/tools") }
+            val allowed = releasePermissionAllowList
+            val appId = android.defaultConfig.applicationId.orEmpty()
+            val hardening = tasks.register("verifyReleaseHardening${variant.name.replaceFirstChar { it.uppercase() }}") {
+                inputs.file(manifest)
+                inputs.property("debuggable", debuggable)
+                inputs.property("toolsWired", toolsWired)
+                inputs.property("allowed", allowed)
+                doLast {
+                    if (debuggable) throw GradleException("Build type '$typeName' is debuggable. A release-like build must not be.")
+                    if (toolsWired.isNotEmpty()) throw GradleException("src/tools is wired into '${variant.name}': $toolsWired. Developer tools are debug-only.")
+                    val xml = manifest.get().asFile.readText().replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+                    if (Regex("""android:debuggable\s*=\s*"true"""").containsMatchIn(xml)) {
+                        throw GradleException("The merged manifest for '${variant.name}' says android:debuggable=true.")
+                    }
+                    // Permissions that libraries add through manifest merging are named after the app id; normalise them.
+                    val declared = Regex("""<uses-permission(?:-sdk-23)?[^>]*?android:name\s*=\s*"([^"]+)"""").findAll(xml)
+                        .map { it.groupValues[1].replace(appId, "\$APP_ID") }.toSortedSet()
+                    val extra = declared - allowed.toSet()
+                    val missing = allowed.toSet() - declared
+                    if (extra.isNotEmpty()) throw GradleException(
+                        "The merged manifest for '${variant.name}' declares permissions that are not on the release allow-list: $extra. " +
+                            "A new permission needs an owner decision; then the list in app/build.gradle.kts and ReleaseHardeningScanTest change together.")
+                    if (missing.isNotEmpty()) throw GradleException(
+                        "The merged manifest for '${variant.name}' no longer declares $missing. If a wave removed them on purpose, " +
+                            "remove them from releasePermissionAllowList too, so the list stays exact.")
+                }
+            }
+            tasks.matching { it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+                .configureEach { dependsOn(hardening) }
+        }
 
         // Cloud-readiness G2 (docs/CLOUD_READINESS_ASSESSMENT_2026-10-06.md): cloud is a future capability, not a current
         // dependency. Walks the variant's *resolved* runtime classpath, so a network library pulled in transitively by

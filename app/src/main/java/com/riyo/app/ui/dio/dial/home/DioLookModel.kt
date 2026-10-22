@@ -54,6 +54,8 @@ object DioLookCopy {
     const val CHIP_WAY = "On its way"
     const val CHIP_SETTLED = "Settled"
     const val NOTICE_BLIND = "Riyo can't see your notifications right now."
+    /** The header chip when more than one fog window exists; the full list stays in the tap target and the spoken text. */
+    const val NOTICE_PARTS = "Riyo couldn't see parts of today"
 
     /** What the "How Dio works" sheet says (the dial is no longer on the tab). */
     val HOW_POINTS: List<Pair<String, String>> = listOf(
@@ -205,7 +207,7 @@ object DioLookModel {
 
     /**
      * The one-line chip for the header: what Riyo could not see, shortest honest form ("Riyo couldn't see 3:28 to 11:23 am",
-     * the latest window; "Riyo can't see your notifications right now" while blind), or null when there is nothing to say. The
+     * the one window; "Riyo couldn't see parts of today" when there are several; "Riyo can't see your notifications right now" while blind), or null when there is nothing to say. The
      * [full] text (every window) stays in the tap target and the spoken description.
      */
     data class NoticeChip(val short: String, val full: String)
@@ -214,6 +216,7 @@ object DioLookModel {
         val full = notice(spec, visibility) ?: return null
         if (visibility != VisibilityState.OBSERVING) return NoticeChip(full.trimEnd('.'), full)
         val last = spec.fog.lastOrNull() ?: return NoticeChip(full.split(". ").first().trimEnd('.'), full)
+        if (spec.fog.size > 1) return NoticeChip(DioLookCopy.NOTICE_PARTS, full)
         return NoticeChip("Riyo couldn't see " + DialText.range(last.fromHour, last.toHour), full)
     }
 

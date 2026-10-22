@@ -128,12 +128,17 @@ class DioLookModelTest {
         val fog = listOf(DialFog(0f, 3.1f), DialFog(3.47f, 11.38f))
         val sp = spec(fog = fog).copy(subline = "Riyo couldn't see 12:00 am to 3:06 am and 3:28 to 11:22 am. Riyo has been watching since 11:22 am.")
         val chip = DioLookModel.noticeChip(sp, VisibilityState.OBSERVING)!!
-        assertEquals("Riyo couldn't see 3:28 to 11:22 am", chip.short)               // the latest window only
+        assertEquals("Riyo couldn't see parts of today", chip.short)                 // several windows: no single misleading range
         assertTrue(chip.full.contains("12:00 am to 3:06 am") && chip.full.contains("watching since"))
         assertTrue(chip.short.length < chip.full.length)
         val blind = DioLookModel.noticeChip(sp, VisibilityState.NO_ACCESS)!!
         assertEquals("Riyo can't see your notifications right now", blind.short)
         assertNull(DioLookModel.noticeChip(spec(), VisibilityState.OBSERVING))      // nothing to say: no chip, nothing moves
+    }
+
+    @Test fun oneFogWindowKeepsItsRangeInTheChip() {
+        val sp = spec(fog = listOf(DialFog(3.47f, 11.38f))).copy(subline = "Riyo couldn't see 3:28 to 11:22 am. Riyo has been watching since 11:22 am.")
+        assertEquals("Riyo couldn't see 3:28 to 11:22 am", DioLookModel.noticeChip(sp, VisibilityState.OBSERVING)!!.short)
     }
 
     @Test fun rowDetailIsRealCountsOrNull() {

@@ -131,7 +131,7 @@ androidComponents {
                         throw GradleException("The merged manifest for '${variant.name}' says android:debuggable=true.")
                     }
                     // Permissions that libraries add through manifest merging are named after the app id; normalise them.
-                    val declared = Regex("""<uses-permission(?:-sdk-23)?[^>]*?android:name\s*=\s*"([^"]+)"""").findAll(xml)
+                    val declared = Regex("""<uses-permission(?:-sdk-23)?[^>]*?android:name\s*=\s*"([^"]+)"""").findAll(xml)
                         .map { it.groupValues[1].replace(appId, "\$APP_ID") }.toSortedSet()
                     val extra = declared - allowed.toSet()
                     val missing = allowed.toSet() - declared

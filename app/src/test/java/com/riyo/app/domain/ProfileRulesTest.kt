@@ -20,20 +20,18 @@ class ProfileRulesTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
 
-    @Test fun allThreeAreRequired_andValidated() {
-        val ok = ProfileRules.problems("Riyaz", LocalDate.of(1990, 3, 12), "riyaz@example.com", today)
-        assertTrue(ok.toString(), ok.isEmpty())
-        val none = ProfileRules.problems("  ", null, "", today)
-        assertEquals(setOf(ProfileField.NAME, ProfileField.BIRTH, ProfileField.EMAIL), none.keys)
-        listOf("riyaz", "riyaz@", "@example.com", "riyaz@example", "ri yaz@example.com", "riyaz@example.c").forEach {
-            assertTrue(it, ProfileField.EMAIL in ProfileRules.problems("R", LocalDate.of(1990, 1, 1), it, today))
-        }
-        assertTrue("future", ProfileField.BIRTH in ProfileRules.problems("R", today.plusDays(1), "a@b.co", today))
-        assertTrue("today", ProfileField.BIRTH in ProfileRules.problems("R", today, "a@b.co", today))
-        assertTrue("too young", ProfileField.BIRTH in ProfileRules.problems("R", today.minusYears(5), "a@b.co", today))
-        assertTrue("too old", ProfileField.BIRTH in ProfileRules.problems("R", today.minusYears(130), "a@b.co", today))
-        assertTrue("name too long", ProfileField.NAME in ProfileRules.problems("x".repeat(61), LocalDate.of(1990, 1, 1), "a@b.co", today))
-        assertEquals("Riyaz", ProfileRules.clean("  Riyaz ", LocalDate.of(1990, 1, 1), " a@b.co ").name)
+    @Test fun nothingIsRequired_andOnlyTypedValuesAreValidated() {
+        assertTrue(ProfileRules.problems("Riyaz", LocalDate.of(1990, 3, 12), today).isEmpty())
+        assertTrue("empty everything is valid", ProfileRules.problems("  ", null, today).isEmpty())
+        assertTrue("name only", ProfileRules.problems("Riyaz", null, today).isEmpty())
+        assertTrue("date only", ProfileRules.problems("", LocalDate.of(1990, 3, 12), today).isEmpty())
+        assertTrue("future", ProfileField.BIRTH in ProfileRules.problems("R", today.plusDays(1), today))
+        assertTrue("today", ProfileField.BIRTH in ProfileRules.problems("R", today, today))
+        assertTrue("no minimum age (D-3): a child's date is accepted", ProfileRules.problems("R", today.minusYears(5), today).isEmpty())
+        assertTrue("too old", ProfileField.BIRTH in ProfileRules.problems("R", today.minusYears(130), today))
+        assertTrue("name too long", ProfileField.NAME in ProfileRules.problems("x".repeat(61), LocalDate.of(1990, 1, 1), today))
+        assertEquals("Riyaz", ProfileRules.clean("  Riyaz ", LocalDate.of(1990, 1, 1)).name)
+        assertEquals("there is no email field", setOf("NAME", "BIRTH"), ProfileField.values().map { it.name }.toSet())
     }
 
     @Test fun twoReminders_9pmTheNightBefore_and9amOnTheDay() {

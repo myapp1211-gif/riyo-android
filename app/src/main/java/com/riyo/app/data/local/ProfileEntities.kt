@@ -16,10 +16,12 @@ import kotlinx.coroutines.flow.Flow
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 1,
     val name: String,
+    /** 0 = no date of birth was given (it is optional). Month and day are then 0 too. */
     val birthYear: Int,
     val birthMonth: Int,
     val birthDay: Int,
-    val email: String,
+    /** Retired (hardening D-1): email is no longer collected. The column stays so the schema does not change (Room v30/v31 are reserved); it is always empty. */
+    val email: String = "",
     val createdAt: Long,
     val updatedAt: Long,
 )
@@ -34,4 +36,11 @@ interface ProfileDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(p: UserProfileEntity)
+
+    @Query("DELETE FROM user_profile")
+    suspend fun clear()
+
+    /** One-time upgrade cleanup (hardening D-1): any email saved by an earlier version is blanked. Idempotent; touches only rows that still hold one. */
+    @Query("UPDATE user_profile SET email = '' WHERE email != ''")
+    suspend fun blankEmail(): Int
 }

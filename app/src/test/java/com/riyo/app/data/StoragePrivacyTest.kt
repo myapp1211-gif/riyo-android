@@ -148,7 +148,7 @@ class StoragePrivacyTest {
         repo.ingest(RawNotification("k1", "com.whatsapp", "WhatsApp", "Mom", "Call me", sender = "Mom", postedAt = now - 60_000L))
         db.behavior().upsert(BehaviorEntity("p", "x", "A", updatedAt = now))
         settings.setUserName("Riyaz"); settings.setOnboardingDone(true)
-        assertTrue(com.riyo.app.data.repository.ProfileRepository(db).save("Riyaz", java.time.LocalDate.of(1990, 3, 12), "r@example.com"))
+        assertTrue(com.riyo.app.data.repository.ProfileRepository(db).save("Riyaz", java.time.LocalDate.of(1990, 3, 12)))
         File(context.filesDir, "pilot").apply { mkdirs() }.resolve("health.log").writeText("1\tapp_start\t\n")
         val report = EraseEverything(context, db, settings, relay = null, deleteDatabaseFiles = { emptyList() }).run()
         assertTrue(report.remaining.joinToString(), report.ok)

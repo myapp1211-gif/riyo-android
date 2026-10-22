@@ -166,18 +166,15 @@ class Nav(private val controller: NavHostController) {
 fun RiyoApp() {
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
-    val profileVm: YourProfileViewModel = viewModel(factory = RiyoViewModels.Factory)
-    val gate by profileVm.gate.collectAsStateWithLifecycle()
 
     val loaded = settings
     when {
-        // DataStore and the profile take a few ms on first read; keep the window calm instead of flashing a screen.
-        loaded == null || gate == ProfileGate.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        // Contract v1.9: registering needs your profile first (new install: before onboarding; update: once, before Home).
-        gate == ProfileGate.Missing -> ProfileRequiredScreen(profileVm)
+        // DataStore takes a few ms on first read; keep the window calm instead of flashing a screen.
+        // There is no registration step (hardening D-1): a first run goes straight to onboarding.
+        loaded == null -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         else -> {
             RiyoNavigation(settingsVm, startAtHome = loaded.onboardingDone)
-            // Gate C: a birthday card shared to Riyo waits until the profile exists, then asks before remembering.
+            // Gate C: a birthday card shared to Riyo asks before remembering.
             BirthdayCardInbox()
         }
     }

@@ -37,8 +37,8 @@ object BirthdayAlerts {
         am.cancel(intent(context))
         val s = c.settings.current()
         if (!s.birthdayReminders) return
-        val p = c.profile.current() ?: return
-        val next = BirthdayReminders.next(p.birth, now, ZoneId.systemDefault(), s.noticedDeclined) ?: return
+        val birth = c.profile.current()?.birth ?: return   // no date of birth (it is optional) = no reminder
+        val next = BirthdayReminders.next(birth, now, ZoneId.systemDefault(), s.noticedDeclined) ?: return
         am.setWindow(AlarmManager.RTC_WAKEUP, maxOf(next.at, now + 30_000L), 10 * 60_000L, intent(context))
     }
 
@@ -46,7 +46,7 @@ object BirthdayAlerts {
         val c = (context.applicationContext as RiyoApplication).container
         val s = c.settings.current()
         val p = if (s.birthdayReminders) c.profile.current() else null
-        val due = p?.let { BirthdayReminders.due(it.birth, now, ZoneId.systemDefault(), s.noticedDeclined) }.orEmpty()
+        val due = p?.birth?.let { BirthdayReminders.due(it, now, ZoneId.systemDefault(), s.noticedDeclined) }.orEmpty()
         // Only the latest due one is shown (a phone that was off past both times sees the day's, not both).
         due.maxByOrNull { it.at }?.let { r ->
             if (Digest.canPost(context)) {
@@ -55,7 +55,7 @@ object BirthdayAlerts {
                     description = "Birthdays, anniversaries and other days you asked Riyo to remember."
                     setShowBadge(false)
                 })
-                val words = BirthdayReminders.words(r.kind, p!!.name)
+                val words = BirthdayReminders.words(r.kind, p?.name.orEmpty())
                 val open = PendingIntent.getActivity(context, REQUEST, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 nm?.notify(NOTIFICATION_ID, NotificationCompat.Builder(context, MomentAlerts.CHANNEL)

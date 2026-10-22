@@ -63,7 +63,7 @@ class RiyoUiTest {
         if (access) com.riyo.app.service.RiyoNotificationListener.markObservedForTests(observed, if (observed == true) System.currentTimeMillis() else null)
         runBlocking { app.container.settings.setProcessingEnabled(!paused) }          // settings outlive a test: always set it
         runBlocking {
-            app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com")
+            app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1))
             if (demo) app.container.repository.loadDemoData()
             // Full-suite runs (gates 0.37.3 and 0.37.6): the test after the paused one could render Home before the
             // setting arrived. Wait (bounded) until the settings flow reports it; a setting that never arrives still fails.

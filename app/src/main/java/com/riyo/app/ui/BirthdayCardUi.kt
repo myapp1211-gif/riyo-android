@@ -61,7 +61,7 @@ fun BirthdayCardInbox() {
         val u = uri ?: return@LaunchedEffect
         val shared = withContext(Dispatchers.IO) { BirthdayCards.read(context, u) }
         val own = shared != null && runCatching { container.profile.current() }.getOrNull()?.let {
-            it.name.equals(shared.name, true) && it.birth.dayOfMonth == shared.day && it.birth.monthValue == shared.month
+            it.birth != null && it.name.equals(shared.name, true) && it.birth.dayOfMonth == shared.day && it.birth.monthValue == shared.month
         } == true
         state = when { shared == null -> CardState.NotFound; own -> CardState.Own; else -> CardState.Found(shared) }
         PilotLog.event("birthday_card_read", if (shared == null) "none" else "found")

@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Contract v1.9: no way past "Welcome to Riyo" until name, date of birth and email are saved. */
+/** Hardening D-1: there is no registration gate. A first run goes straight to onboarding; the profile is optional and has no email. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
 class ProfileGateUiTest {
@@ -40,37 +40,32 @@ class ProfileGateUiTest {
         walk(root)
     }
 
-    @Test fun newInstall_profileFirst_cannotContinueEmpty_thenOnboarding() {
+    @Test fun newInstall_goesStraightToOnboarding_withNoRegistrationAndNoProfile() {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         runBlocking { app.container.settings.setOnboardingDone(false) }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
-        runCatching { compose.waitUntil(10_000) { allText().contains("Welcome to Riyo") } }
+        runCatching { compose.waitUntil(10_000) { allText().contains("Skip intro") } }
         val first = allText()
-        assertTrue(first.joinToString(" | "), first.contains("Welcome to Riyo"))
-        assertTrue(first.contains("Stored only on this phone. Riyo has no internet access and never sends this anywhere."))
-        // Continue with nothing filled in: plain hints, and Riyo stays here.
-        compose.onAllNodes(hasText("Continue")).onFirst().performClick()
-        compose.mainClock.advanceTimeBy(800)
-        val hints = allText()
-        listOf("Enter your name", "Choose your date of birth", "Enter your email address").forEach { assertTrue("$it | ${hints.joinToString(" | ")}", hints.contains(it)) }
-        assertTrue(hints.contains("Welcome to Riyo"))
-        // Once a valid profile exists, Riyo moves on to onboarding.
-        runBlocking { app.container.profile.save("Riyaz", java.time.LocalDate.of(1990, 3, 12), "riyaz@example.com") }
-        runCatching { compose.waitUntil(10_000) { !allText().contains("Welcome to Riyo") } }
-        assertFalse(allText().joinToString(" | "), allText().contains("Welcome to Riyo"))
+        assertTrue(first.joinToString(" | "), first.contains("Skip intro"))
+        assertFalse("no registration screen", first.contains("Welcome to Riyo"))
+        assertFalse("no email field anywhere", first.any { it.contains("email", ignoreCase = true) })
+        assertFalse(first.contains("Enter your name"))
+        assertEquals("nothing was asked for, nothing is stored", null, runBlocking { app.container.profile.current() })
     }
 
     @Test fun settings_yourProfile_showsSavedDetails_andTheRemindersSwitch() {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         runBlocking {
             app.container.settings.setOnboardingDone(true)
-            app.container.profile.save("Riyaz", java.time.LocalDate.of(1990, 3, 12), "riyaz@example.com")
+            app.container.profile.save("Riyaz", java.time.LocalDate.of(1990, 3, 12))
         }
         compose.setContent { RiyoTheme(dark = false) { YourProfileEditScreen(Nav(androidx.navigation.compose.rememberNavController())) } }
         runCatching { compose.waitUntil(10_000) { allText().contains("12 March 1990") } }
         val t = allText()
         assertTrue(t.joinToString(" | "), t.contains("12 March 1990"))
         assertTrue(t.contains("Birthday reminders"))
+        assertFalse("email is gone", t.any { it.contains("email", ignoreCase = true) })
+        assertTrue("optional", t.any { it.contains("Both are optional") })
         assertEquals("the title is said once", 1, t.count { it == "Your profile" })
         // Gate C: sharing explains itself first, and the year is never part of it.
         runCatching { compose.waitUntil(5_000) { allText().any { it.startsWith("Riyo makes a card") } } }

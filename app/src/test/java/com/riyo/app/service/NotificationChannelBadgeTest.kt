@@ -133,7 +133,7 @@ class NotificationChannelBadgeTest {
         val zone = ZoneId.systemDefault()
         val d = LocalDate.now(zone).plusDays(100)
         val birth = LocalDate.of(1985, d.monthValue, d.dayOfMonth.coerceAtMost(28))
-        assertTrue(app.container.profile.save("Synthetic", birth, "synthetic@example.com"))
+        assertTrue(app.container.profile.save("Synthetic", birth))
         val eve = BirthdayReminders.next(birth, System.currentTimeMillis(), zone, emptySet())!!
         cleanup += { app.container.settings.clearNoticed(eve.key) }
         BirthdayAlerts.fire(context, eve.at + 60_000L)
@@ -170,7 +170,7 @@ class NotificationChannelBadgeTest {
         val zone = ZoneId.systemDefault()
         val d = LocalDate.now(zone).plusDays(200)
         val birth = LocalDate.of(1984, d.monthValue, d.dayOfMonth.coerceAtMost(28))
-        assertTrue(app.container.profile.save("Synthetic", birth, "synthetic@example.com"))
+        assertTrue(app.container.profile.save("Synthetic", birth))
         val eve = BirthdayReminders.next(birth, System.currentTimeMillis(), zone, emptySet())!!
         cleanup += { app.container.settings.clearNoticed(eve.key) }
         BirthdayAlerts.fire(context, eve.at + 60_000L)

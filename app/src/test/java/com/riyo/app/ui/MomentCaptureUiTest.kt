@@ -54,7 +54,7 @@ class MomentCaptureUiTest {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
-        runBlocking { app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1), "test@example.com") }
+        runBlocking { app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1)) }
         compose.setContent { RiyoTheme(dark = true) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)
         // The first frame is blank until settings and the profile load on real background threads; on a cold or busy

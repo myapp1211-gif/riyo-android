@@ -16,16 +16,20 @@ class ProfileRepository(private val db: RiyoDatabase) {
 
     suspend fun current(): UserProfile? = dao.get()?.toDomain()
 
-    /** Saves only a valid profile; returns false (and stores nothing) otherwise. */
-    suspend fun save(name: String, birth: LocalDate, email: String, today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()): Boolean {
-        if (ProfileRules.problems(name, birth, email, today).isNotEmpty()) return false
-        val p = ProfileRules.clean(name, birth, email)
+    /**
+     * Saves only a valid profile; returns false (and stores nothing) otherwise. Name and date of birth are both optional:
+     * with neither, the profile is cleared (nothing is kept).
+     */
+    suspend fun save(name: String, birth: LocalDate?, today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()): Boolean {
+        if (ProfileRules.problems(name, birth, today).isNotEmpty()) return false
+        val p = ProfileRules.clean(name, birth)
+        if (p.name.isEmpty() && p.birth == null) { dao.clear(); return true }
         val created = dao.get()?.createdAt ?: now
-        dao.put(UserProfileEntity(name = p.name, birthYear = p.birth.year, birthMonth = p.birth.monthValue, birthDay = p.birth.dayOfMonth,
-            email = p.email, createdAt = created, updatedAt = now))
+        dao.put(UserProfileEntity(name = p.name, birthYear = p.birth?.year ?: 0, birthMonth = p.birth?.monthValue ?: 0, birthDay = p.birth?.dayOfMonth ?: 0,
+            createdAt = created, updatedAt = now))
         return true
     }
 
-    private fun UserProfileEntity.toDomain(): UserProfile? =
-        runCatching { UserProfile(name, LocalDate.of(birthYear, birthMonth, birthDay), email) }.getOrNull()
+    private fun UserProfileEntity.toDomain(): UserProfile =
+        UserProfile(name, if (birthYear <= 0) null else runCatching { LocalDate.of(birthYear, birthMonth, birthDay) }.getOrNull())
 }

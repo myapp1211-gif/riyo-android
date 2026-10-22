@@ -6,38 +6,29 @@ import java.time.Year
 import java.time.ZoneId
 
 /*
- * YOUR PROFILE (contract v1.9, docs/PROFILE_SPEC.md). Name, full date of birth and email, required to register, kept only
- * on this phone. Email is never verified, used or sent. Riyo never shows an age.
+ * YOUR PROFILE (docs/PROFILE_SPEC.md; registration rules changed by the owner's public-release hardening decisions D-1 and
+ * D-3, 2026-10-22). Nothing is required: a name and a date of birth are both OPTIONAL and kept only on this phone. There is
+ * no email field at all. Without a date of birth there is no birthday reminder. Riyo never shows an age, and checks no age.
  */
-data class UserProfile(val name: String, val birth: LocalDate, val email: String)
+data class UserProfile(val name: String, val birth: LocalDate?)
 
-enum class ProfileField { NAME, BIRTH, EMAIL }
+enum class ProfileField { NAME, BIRTH }
 
 object ProfileRules {
     const val NAME_MAX = 60
-    const val EMAIL_MAX = 254
-    /** Sanity bounds for a real date of birth (never shown, never used as an age). */
-    const val MIN_AGE = 13
+    /** Sanity bound for a typed date of birth (never shown, never used as an age). There is no minimum age (D-3). */
     const val MAX_AGE = 120
-    private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@.]{2,}$")
 
-    /** Plain hints, no error styling. Empty map = valid. */
-    fun problems(name: String, birth: LocalDate?, email: String, today: LocalDate): Map<ProfileField, String> = buildMap {
-        val n = name.trim()
-        if (n.isEmpty()) put(ProfileField.NAME, "Enter your name")
-        else if (n.length > NAME_MAX) put(ProfileField.NAME, "Up to $NAME_MAX characters")
-        when {
-            birth == null -> put(ProfileField.BIRTH, "Choose your date of birth")
+    /** Plain hints, no error styling. Empty map = valid. Empty name and no date are both valid. */
+    fun problems(name: String, birth: LocalDate?, today: LocalDate): Map<ProfileField, String> = buildMap {
+        if (name.trim().length > NAME_MAX) put(ProfileField.NAME, "Up to $NAME_MAX characters")
+        if (birth != null) when {
             !birth.isBefore(today) -> put(ProfileField.BIRTH, "Choose a date in the past")
-            birth.isAfter(today.minusYears(MIN_AGE.toLong())) || birth.isBefore(today.minusYears(MAX_AGE.toLong())) ->
-                put(ProfileField.BIRTH, "Choose your real date of birth")
+            birth.isBefore(today.minusYears(MAX_AGE.toLong())) -> put(ProfileField.BIRTH, "Choose your real date of birth")
         }
-        val e = email.trim()
-        if (e.isEmpty()) put(ProfileField.EMAIL, "Enter your email address")
-        else if (e.length > EMAIL_MAX || !EMAIL.matches(e)) put(ProfileField.EMAIL, "Enter a real email address")
     }
 
-    fun clean(name: String, birth: LocalDate, email: String) = UserProfile(name.trim(), birth, email.trim())
+    fun clean(name: String, birth: LocalDate?) = UserProfile(name.trim(), birth)
 }
 
 /**
@@ -84,7 +75,7 @@ object BirthdayReminders {
     /** Plain words; the lock screen never carries the name. Never an age. */
     fun words(kind: Kind, name: String): Words = when (kind) {
         Kind.EVE -> Words("Your birthday is tomorrow.", "A day to remember tomorrow")
-        Kind.DAY -> Words("Happy birthday, ${name.trim()}.", "A day to remember")
+        Kind.DAY -> Words(name.trim().let { if (it.isEmpty()) "Happy birthday." else "Happy birthday, $it." }, "A day to remember")
     }
 
     /**

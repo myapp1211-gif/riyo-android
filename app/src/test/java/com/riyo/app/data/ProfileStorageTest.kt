@@ -29,6 +29,7 @@ import java.time.ZoneId
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ProfileStorageTest {
+    @get:Rule val tmp = org.junit.rules.TemporaryFolder()
     @get:Rule val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), RiyoDatabase::class.java)
     private val context get() = ApplicationProvider.getApplicationContext<android.app.Application>()
 
@@ -48,13 +49,66 @@ class ProfileStorageTest {
         val db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
         val repo = ProfileRepository(db)
         assertNull(repo.observe().first())
-        assertFalse("invalid email: nothing stored", repo.save("Riyaz", LocalDate.of(1990, 3, 12), "riyaz"))
+        assertFalse("a date in the future: nothing stored", repo.save("Riyaz", LocalDate.now().plusDays(1)))
         assertNull(db.profile().get())
-        assertTrue(repo.save(" Riyaz ", LocalDate.of(1990, 3, 12), "riyaz@example.com"))
+        assertTrue(repo.save(" Riyaz ", LocalDate.of(1990, 3, 12)))
         assertEquals("Riyaz", repo.current()!!.name)
-        assertTrue(repo.save("Riyaz K", LocalDate.of(1990, 3, 12), "riyaz@example.com"))
+        assertTrue(repo.save("Riyaz K", LocalDate.of(1990, 3, 12)))
         assertEquals("Riyaz K", repo.observe().first()!!.name)
         db.close()
+    }
+
+    @Test fun everythingIsOptional_nameOnly_dobOnly_andNothingClearsIt() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
+        val repo = ProfileRepository(db)
+        assertTrue("name only", repo.save("Riyaz", null))
+        assertEquals("Riyaz", repo.current()!!.name); assertNull(repo.current()!!.birth)
+        assertTrue("date only", repo.save("", LocalDate.of(1990, 3, 12)))
+        assertEquals("", repo.current()!!.name); assertEquals(LocalDate.of(1990, 3, 12), repo.current()!!.birth)
+        assertTrue("neither: nothing is kept", repo.save("  ", null))
+        assertNull(repo.current()); assertNull(db.profile().get())
+        // The first-run flow stores nothing at all: no profile row is needed to use Riyo.
+        assertNull(repo.observe().first())
+        db.close()
+    }
+
+    @Test fun noMinimumAge_aRecentButPastDateIsAccepted_aFutureOneIsNot() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
+        val repo = ProfileRepository(db)
+        assertTrue("D-3: the old under-13 refusal is gone", repo.save("A", LocalDate.now().minusYears(5)))
+        assertFalse(repo.save("A", LocalDate.now()))
+        db.close()
+    }
+
+    @Test fun startupBlanksAnOldEmail_once_andLeavesTheRestAlone() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
+        db.profile().put(com.riyo.app.data.local.UserProfileEntity(name = "Riyaz", birthYear = 1990, birthMonth = 3, birthDay = 12,
+            email = "riyaz@example.com", createdAt = 5, updatedAt = 6))
+        val settings = com.riyo.app.data.prefs.SettingsRepository(context, androidx.datastore.preferences.core.PreferenceDataStoreFactory.create { java.io.File(tmp.root, "p.preferences_pb") })
+        val retention = com.riyo.app.data.repository.Retention(db, settings, com.riyo.app.data.repository.NotificationRepository(db, settings = { settings.current() }))
+        retention.run()
+        val after = db.profile().get()!!
+        assertEquals("", after.email)
+        assertEquals("name kept", "Riyaz", after.name)
+        assertEquals("date kept", LocalDate.of(1990, 3, 12), ProfileRepository(db).current()!!.birth)
+        assertEquals("not rewritten otherwise", 6L, after.updatedAt)
+        retention.run()                                    // idempotent: a second start changes nothing
+        assertEquals(after, db.profile().get())
+        assertEquals("no email can be written any more", 0, db.profile().blankEmail())
+        db.close()
+    }
+
+    @Test fun birthdayAlerts_withoutADateOfBirth_doNothingAndDoNotCrash() = runBlocking {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val c = (context as RiyoApplication).container
+        assertTrue(c.profile.save("Riyaz", null))
+        BirthdayAlerts.schedule(context)
+        BirthdayAlerts.fire(context, System.currentTimeMillis())
+        val nm = context.getSystemService(NotificationManager::class.java)
+        assertEquals(0, nm.activeNotifications.count { it.notification.channelId == com.riyo.app.service.MomentAlerts.CHANNEL })
+        assertEquals("Happy birthday.", BirthdayReminders.words(BirthdayReminders.Kind.DAY, " ").title)
+        c.profile.save("", null)
+        BirthdayAlerts.schedule(context); BirthdayAlerts.fire(context, System.currentTimeMillis())
     }
 
     @Test fun birthdayReminder_postsOnce_privateOnTheLockScreen() = runBlocking {
@@ -64,7 +118,7 @@ class ProfileStorageTest {
         val zone = ZoneId.systemDefault()
         val tomorrow = LocalDate.now(zone).plusDays(1)
         val birth = LocalDate.of(1990, tomorrow.monthValue, tomorrow.dayOfMonth.coerceAtMost(28))
-        assertTrue(c.profile.save("Riyaz", birth, "riyaz@example.com"))
+        assertTrue(c.profile.save("Riyaz", birth))
         val eve = BirthdayReminders.next(birth, System.currentTimeMillis() - 3 * 86_400_000L, zone, emptySet())!!
         assertEquals(BirthdayReminders.Kind.EVE, eve.kind)
         val nm = context.getSystemService(NotificationManager::class.java)

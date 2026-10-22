@@ -44,6 +44,8 @@ class Retention(private val db: RiyoDatabase, private val settings: SettingsRepo
         // P3-G1 (contract §11.3): a "Not now" ends on its date (P3-D67) and is then physically removed.
         db.relationships().deleteEndedNotNow(today.toString())
         settings.pruneLearningKeys()
+        // Hardening D-1: email is no longer collected; one already saved is blanked (idempotent: only rows still holding one).
+        runCatching { db.profile().blankEmail() }
     }
 
     private companion object { const val DAY = 86_400_000L }

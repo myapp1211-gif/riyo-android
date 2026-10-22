@@ -296,16 +296,17 @@ class RelayPoster(
         if (!s.standsAlone && held == 0) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
         // Nothing changed: leave it as it is. Only the words of a still-showing notification may change on their own (a waiting
         // time ticking on); a swiped-away one returns only when what it stands for changes (PM-4).
-        val key = DashKey(s.identityKey, s.textKey, held > 0, ids.toList())
+        val key = DashKey(s.identityKey, s.textKey, held > 0, ids.toList(), apps.map { it.pkg to it.count })
         val prev = lastDashboard
         if (key == prev) return
-        val onlyWords = prev != null && prev.identity == key.identity && prev.held == key.held && prev.ids == key.ids
+        val onlyWords = prev != null && prev.identity == key.identity && prev.held == key.held && prev.ids == key.ids && prev.apps == key.apps
         lastDashboard = key
         if (onlyWords && active.none { it.tag == DASHBOARD_TAG }) return
         m.notify(DASHBOARD_TAG, ID, dashboard(s, ids))
     }
 
-    private data class DashKey(val identity: String, val text: String, val held: Boolean, val ids: List<Long>)
+    /** [apps]: what waits per app, so a change in what is held brings back a swiped summary as before (PM-4). Never shown. */
+    private data class DashKey(val identity: String, val text: String, val held: Boolean, val ids: List<Long>, val apps: List<Pair<String, Int>>)
 
     @Volatile private var lastDashboard: DashKey? = null
     /** The last shade view computed (null until the first run: the no-claim words are used meanwhile). */
@@ -319,6 +320,9 @@ class RelayPoster(
 
     /** Ask for a recompute of the shade view (coalesced; safe to call from anywhere, any number of times). */
     fun requestShade() { if (shadeProvider != null) coalescer.request() }
+
+    /** Drops a pending recompute (tests: a finished test's poster must not recount into the next test's shade). */
+    internal fun cancelPendingShade() { coalescer.cancel() }
 
     /**
      * A14 section 2.5 / 2.6 and 0.57.2 Q2/Q10: the one quiet summary. PRIVATE; its lock-screen version has no name, no app and no

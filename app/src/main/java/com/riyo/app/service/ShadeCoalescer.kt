@@ -19,10 +19,11 @@ class ShadeCoalescer(
 ) {
     private val pending = AtomicBoolean(false)
     @Volatile private var lastRunAt: Long? = null
+    @Volatile private var job: kotlinx.coroutines.Job? = null
 
     fun request() {
         if (!pending.compareAndSet(false, true)) return
-        scope.launch {
+        job = scope.launch {
             val last = lastRunAt
             delay(maxOf(settleMs, if (last == null) 0L else last + minGapMs - now()))
             pending.set(false)          // a request during the run schedules the next (trailing) run
@@ -30,6 +31,9 @@ class ShadeCoalescer(
             runCatching { run() }
         }
     }
+
+    /** Drops a pending run (tests and shutdown): a poster that is gone must not recount later. */
+    fun cancel() { job?.cancel(); job = null; pending.set(false) }
 
     companion object {
         const val SETTLE_MS = 2_000L

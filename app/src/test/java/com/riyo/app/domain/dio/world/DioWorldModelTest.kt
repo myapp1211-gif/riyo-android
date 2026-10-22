@@ -363,4 +363,33 @@ class DioWorldModelTest {
         assertTrue("fixture has something that needs you: $detail", hero > 0)
         assertEquals(detail, hero, spec.needsYou.size)
     }
+
+    /** Q12 + matrix 30/36: the mixed case (an urgent thread AND a WAITING person AND dated items) gives ONE number everywhere. */
+    @Test fun mixedCase_homeDioDialAndShadeShareOneNeedsYouSet() {
+        val s = mixed()
+        val bands = homeBands(s)
+        val home = HomeFlow.needsYou(bands)
+        assertTrue("fixture is mixed: more than one needs-you object", home >= 2)
+        val w = world(s)
+        val spec = com.riyo.app.domain.engine.dio.dial.DialModel.project(w, now, zone)
+        val byId = s.all.associateBy { it.id }
+        val items = com.riyo.app.domain.engine.Awareness.of(bands, { o -> DioWorldModel.leadOf(o)?.let(byId::get) }, false, now)
+        val shade = com.riyo.app.service.ShadeRefresher.view(s, VisibilityState.OBSERVING, null, null)
+        val detail = "home=$home dial=${spec.needsYou.size} neverMe=${w.situations.count { it.grammar == DioGrammar.NEEDS_ME }} awareness=${items.size} shade=${shade.itemCount}"
+        assertEquals(detail, home, spec.needsYou.size)
+        assertEquals(detail, home, w.situations.count { it.grammar == DioGrammar.NEEDS_ME })
+        assertEquals(detail, home, items.size)
+        assertEquals(detail, home, shade.itemCount)
+        assertEquals("heroIds are exactly the NEEDS_ME situations", w.situations.filter { it.grammar == DioGrammar.NEEDS_ME }.map { it.id }.toSet(), w.heroIds)
+        assertEquals("shade order is Home's order", bands.flatMap { it.objects }.filter { it.needsYou }.map { it.key }, items.map { it.key })
+    }
+
+    /** Matrix 34: raw volume never becomes the headline. 50 held-looking messages from people who are not waiting add nothing. */
+    @Test fun rawVolumeNeverReachesTheShadeHeadline() {
+        val noise = (1..60).map { dm("Friend$it", 600L + it, "hi") }
+        val s = source(mixed().all + noise, rules = listOf(Msg.prioritizePerson("Asha")))
+        val v = com.riyo.app.service.ShadeRefresher.view(s, VisibilityState.OBSERVING, null, null)
+        assertEquals(HomeFlow.needsYou(homeBands(s)), v.itemCount)
+        assertFalse(v.headline, Regex("""\d{3,}|waiting""").containsMatchIn(v.headline))
+    }
 }

@@ -30,7 +30,10 @@ object RebindWatchdog {
         PendingIntent.getBroadcast(context, REQUEST_CONFIRM, Intent(context, RebindWatchdogReceiver::class.java).setAction(ACTION_CONFIRM), flags)
 
     /** Keeps the watchdog armed while Riyo should be watching, and removes it while paused, locked or erased. Idempotent and cheap. */
-    fun sync(context: Context, paused: Boolean, force: Boolean = false) { if (paused) cancel(context) else arm(context, force) }
+    fun sync(context: Context, paused: Boolean, force: Boolean = false) {
+        // No access, nothing to rebind: no alarm (a connect re-arms it, since a connect means access is granted).
+        if (paused || !NotificationAccess.isGranted(context)) cancel(context) else arm(context, force)
+    }
 
     /** Arms the next tick if none is waiting (so repeated calls never push it back). */
     fun arm(context: Context, force: Boolean = false) {

@@ -33,7 +33,11 @@ class RebindWatchdogTest {
         RebindControl.requester = { requests.incrementAndGet() }
         RebindControl.policy = RebindPolicy { now }
         RebindWatchdog.cancel(app)
+        grant(true)
     }
+
+    private fun grant(on: Boolean) = android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
+        if (on) android.content.ComponentName(app, RiyoNotificationListener::class.java).flattenToString() else "")
 
     @After fun tearDown() { RebindControl.requester = oldRequester; RebindControl.policy = oldPolicy; RebindWatchdog.cancel(app) }
 
@@ -44,6 +48,12 @@ class RebindWatchdogTest {
         assertEquals("repeated sync never stacks or pushes it back", 1, am.scheduledAlarms.size)
         RebindWatchdog.sync(app, paused = true)
         assertTrue("paused, locked or erased: no watchdog", am.scheduledAlarms.isEmpty())
+    }
+
+    @Test fun withoutNotificationAccess_noAlarmIsArmed() {
+        grant(false)
+        RebindWatchdog.sync(app, paused = false, force = true)
+        assertTrue(am.scheduledAlarms.isEmpty())
     }
 
     @Test fun theAlarmIsAboutFifteenMinutesOut() {

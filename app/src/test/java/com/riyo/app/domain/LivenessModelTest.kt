@@ -125,7 +125,7 @@ class LivenessModelTest {
         val night = LivenessModel.onAlive(t0, t0 + 480 * min, marker, 1_000_000L + 470 * min)
         assertNull(night.start); assertEquals(Kind.SUSPEND_NOT_COUNTED, night.kind)
         // And the reconnect report for the same live process (Android repeats it) is no gap either.
-        assertNull(LivenessModel.onConnected(t0, t0 + 480 * min, marker, 1_000_000L + 470 * min, emptyList()).start)
+        assertNull(LivenessModel.onConnected(t0, t0 + 480 * min, marker, 1_000_000L + 477 * min, emptyList()).start)
         // Deep idle (Doze) is the same suspended time; nothing is created.
         assertNull(LivenessModel.onAlive(t0, t0 + 90 * min, marker, 1_000_000L + 88 * min).start)
     }

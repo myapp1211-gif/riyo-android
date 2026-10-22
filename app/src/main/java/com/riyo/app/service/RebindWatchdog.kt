@@ -30,7 +30,7 @@ object RebindWatchdog {
         PendingIntent.getBroadcast(context, REQUEST_CONFIRM, Intent(context, RebindWatchdogReceiver::class.java).setAction(ACTION_CONFIRM), flags)
 
     /** Keeps the watchdog armed while Riyo should be watching, and removes it while paused, locked or erased. Idempotent and cheap. */
-    fun sync(context: Context, paused: Boolean) { if (paused) cancel(context) else arm(context) }
+    fun sync(context: Context, paused: Boolean, force: Boolean = false) { if (paused) cancel(context) else arm(context, force) }
 
     /** Arms the next tick if none is waiting (so repeated calls never push it back). */
     fun arm(context: Context, force: Boolean = false) {
@@ -46,7 +46,8 @@ object RebindWatchdog {
 
     fun cancel(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        am.cancel(tick(context)); am.cancel(confirm(context))
+        // Cancel the PendingIntents too: arm() uses FLAG_NO_CREATE to know whether one is waiting.
+        tick(context).let { am.cancel(it); it.cancel() }; confirm(context).let { am.cancel(it); it.cancel() }
     }
 
     /** One tick or confirmation. Also called directly by tests. */

@@ -146,7 +146,9 @@ open class RiyoApplication : Application() {
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
         runCatching { com.riyo.app.service.RiyoChannels.retireOld(this) }
-        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames } }
+        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames
+            // 0.57.2: the rebind watchdog follows pause/lock (idempotent; cancelled while paused, locked or erased).
+            runCatching { com.riyo.app.service.RebindWatchdog.sync(this@RiyoApplication, com.riyo.app.domain.engine.CaptureClassifier.isPaused(it.processingEnabled, it.captureLocked)) } } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
         // S1 (N1): the "Don't collect" packages for skipped posts, kept in memory from the rules Flow.
@@ -228,6 +230,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.57.1"
-    const val VERSION_CODE = 100
+    const val VERSION = "0.57.2"
+    const val VERSION_CODE = 101
 }

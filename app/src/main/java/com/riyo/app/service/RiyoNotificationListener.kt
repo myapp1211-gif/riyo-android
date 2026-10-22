@@ -116,7 +116,9 @@ class RiyoNotificationListener : NotificationListenerService() {
     private suspend fun markObservingSince(at: Long) {
         runCatching {
             val st = container.settings.current()
-            if (!com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)) container.settings.recordObservingSince(at)
+            val paused = com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)
+            if (!paused) container.settings.recordObservingSince(at)
+            RebindWatchdog.sync(applicationContext, paused, force = true)     // 0.57.2: bound again -> the watchdog is (re)armed unless paused/locked
         }
     }
 

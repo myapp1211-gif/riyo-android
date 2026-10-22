@@ -212,7 +212,18 @@ class RelayPoster(
     internal suspend fun represent() = lock.withLock {
         val pkgs = repository.relayPostedPackages()
         if (pkgs.isEmpty()) nm?.cancel(DASHBOARD_TAG, ID)
-        pkgs.forEach { refreshLocked(it) }
+        // P0 HOTFIX 0.56.3 (RelayExpiryReceiver ANR): read the shade ONCE for the whole run, not once per package. A
+        // binder getActiveNotifications per relayed package was a major cost in the receiver's budget. This is identical:
+        // a package's refreshLocked only inspects and updates its OWN relay tags from this snapshot, and (the poster is
+        // reconciled when represent runs) waitingLocked does not consult the shade at all. The Pull dashboard still reads
+        // the shade fresh inside refreshDashboardLocked, so its "N need you" count reflects alerts cancelled during the run.
+        val active = runCatching { nm?.activeNotifications?.toList() }.getOrNull().orEmpty()
+        // P0 HOTFIX 0.56.3: reschedule the expiry alarm ONCE at the end, not inside every refreshLocked. Each
+        // rescheduleExpiry() does a full load+decode of every relay_posted row through SQLCipher (relayNextExpiry), and
+        // running it per package made represent() do (N+1) full-table decodes per run — a heavy contributor to the
+        // receiver ANR. Only the last reschedule's alarm survives (the clock replaces, never stacks), so computing it
+        // once is identical. relayNextExpiry itself is a pure read; skipping the intermediate calls changes nothing shown.
+        pkgs.forEach { refreshLocked(it, active = active, reschedule = false) }
         rescheduleExpiry()
     }
 
@@ -221,9 +232,13 @@ class RelayPoster(
         runCatching { expiryAlarm(repository.relayNextExpiry()) }
     }
 
-    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList()) {
+    private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList(),
+                                      active: List<android.service.notification.StatusBarNotification>? = null,
+                                      reschedule: Boolean = true) {
         val m = nm ?: return
-        val mine = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
+        // P0 HOTFIX 0.56.3: use the run-wide shade snapshot when represent() supplies one (one binder call per run, not
+        // per package); other callers (deliver, refreshLater) pass none and read once here, exactly as before.
+        val mine = active ?: runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())
         val waiting = waitingLocked(pkg, pending, mine)
         val bySource = waiting.groupBy(RelayBundle::source)
         val alerted = HashSet<String>().apply { justAlerted?.takeIf { bySource.containsKey(it) }?.let { add(it) } }
@@ -238,14 +253,14 @@ class RelayPoster(
             // Decision 1-A: no per-app line; everything but ALERTs is counted on the one dashboard.
             m.cancel(bundleTag(pkg), ID)
             refreshDashboardLocked(pending)
-            rescheduleExpiry()
+            if (reschedule) rescheduleExpiry()
             return
         }
         m.cancel(DASHBOARD_TAG, ID)                                          // Pull mode off: no dashboard
         val rest = waiting.filter { RelayBundle.source(it) !in alerted }
         val view = RelayBundle.of(pkg, rest)
         if (view == null) m.cancel(bundleTag(pkg), ID) else m.notify(bundleTag(pkg), ID, bundle(view, rest))
-        rescheduleExpiry()
+        if (reschedule) rescheduleExpiry()
     }
 
     /**
@@ -484,14 +499,34 @@ object RelayExpiryClock {
     private const val REQUEST = 4410
     private const val WINDOW = 60_000L
 
+    /**
+     * P0 HOTFIX (0.56.3, RelayExpiryReceiver ANR storm): the next expiry alarm is never armed sooner than this floor from
+     * now. [NotificationRepository.relayNextExpiry] returns `nextExpiry + 1`, which is at or just past now the instant an
+     * item is expiring; and [represent] can run longer than the gap to the next expiry on a phone with many relayed rows,
+     * so the alarm it re-arms is already due and AlarmManager fires it at once — a tight loop that ANRs the receiver every
+     * few minutes. The floor guarantees at least [REARM_FLOOR_MS] between self-scheduled refreshes however far [represent]
+     * falls behind, without changing WHICH copies are posted, kept or retired (that is [represent]'s own, unchanged logic)
+     * or when an item expires. An already-expired row is still retired on the very next [represent] run (triggered by this
+     * alarm or by any other event); the floor only bounds how often the refresh alarm may re-fire. The existing 60 s
+     * [WINDOW] already lets an expired copy linger that long, so a 30 s floor is within the established tolerance.
+     */
+    const val REARM_FLOOR_MS = 30_000L
+
+    /**
+     * The instant to actually arm the alarm for a requested time [at], given [now]: never sooner than [now] +
+     * [REARM_FLOOR_MS]. Null stays null (nothing to arm). Pure, so the floor is testable without AlarmManager.
+     */
+    fun flooredAt(at: Long?, now: Long): Long? = at?.let { maxOf(it, now + REARM_FLOOR_MS) }
+
     private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, RelayExpiryReceiver::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** Replace the schedule with one alarm at [at], or none when [at] is null. */
-    fun schedule(context: Context, at: Long?) {
+    /** Replace the schedule with one alarm at [at] (floored so it never re-fires immediately), or none when [at] is null. */
+    fun schedule(context: Context, at: Long?, now: Long = System.currentTimeMillis()) {
         val am = context.getSystemService(android.app.AlarmManager::class.java) ?: return
         am.cancel(intent(context))
-        if (at != null) am.setWindow(android.app.AlarmManager.RTC, at, WINDOW, intent(context))
+        val fire = flooredAt(at, now) ?: return
+        am.setWindow(android.app.AlarmManager.RTC, fire, WINDOW, intent(context))
     }
 }
 

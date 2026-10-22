@@ -26,6 +26,9 @@ object LivenessLog {
     /** Suspended phone time that was NOT counted as blind (the same process stayed alive and bound). */
     fun suspendNotCounted(minutes: Long, processAgeMs: Long) = write("suspend_not_counted minutes=$minutes processAgeMs=$processAgeMs")
 
+    /** The safety-net shade re-read after a long suspend (no gap recorded). Count only. */
+    fun sleepReconcile(minutes: Long, processAgeMs: Long) = write("sleep_reconcile minutes=$minutes processAgeMs=$processAgeMs")
+
     /** A recent process exit that was too short to record as a gap. */
     fun shortExit(blindSeconds: Long, processAgeMs: Long) = write("short_exit seconds=$blindSeconds processAgeMs=$processAgeMs")
 

@@ -218,4 +218,16 @@ class VisibilityRepositoryTest {
         val r = process(); r.onConnected(t0); r.alive(t0); r.alive(t0 + 37 * min)
         assertTrue(ringLines.all { Regex("""(blind|suspend|short)( [a-z]+)? \d+""").matches(it) })
     }
+
+    @Test fun v572_sleepWake_isReportedOnce_forTheSafetyNet_andNeverWithARealGap() = runBlocking {
+        val r = process()
+        r.onConnected(t0); r.alive(t0)
+        suspended += 175 * min
+        assertNull(r.alive(t0 + 180 * min))
+        assertEquals(175 * min, r.takeSleepWake()); assertEquals("taken once", 0L, r.takeSleepWake())
+        r.alive(t0 + 181 * min)
+        assertEquals(0L, r.takeSleepWake())
+        assertNotNull(r.alive(t0 + 181 * min + 40 * min))      // awake starvation: a gap
+        assertEquals("a recorded gap carries no sleep wake (no double reconcile)", 0L, r.takeSleepWake())
+    }
 }

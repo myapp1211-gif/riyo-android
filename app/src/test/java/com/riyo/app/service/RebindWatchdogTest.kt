@@ -32,6 +32,10 @@ class RebindWatchdogTest {
         oldRequester = RebindControl.requester; oldPolicy = RebindControl.policy
         RebindControl.requester = { requests.incrementAndGet() }
         RebindControl.policy = RebindPolicy { now }
+        // The app's own settings collector calls sync() asynchronously; let it settle with access NOT granted (it can only cancel).
+        grant(false)
+        kotlinx.coroutines.runBlocking { app.container.settings.setProcessingEnabled(true); app.container.settings.setCaptureLocked(false) }
+        Thread.sleep(500)
         RebindWatchdog.cancel(app)
         grant(true)
     }

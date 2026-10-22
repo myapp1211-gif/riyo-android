@@ -142,4 +142,14 @@ class LivenessModelTest {
         assertEquals(Kind.DEATH, LivenessModel.onConnected(t0, t0 + 180 * min, null, 0, listOf(ExitRecord(t0 + 100 * min, 10))).kind)
         assertEquals(Kind.UNEXPLAINED, LivenessModel.onAlive(t0, t0 + 60 * min, marker, 1_000_000L).kind)    // starved while awake
     }
+
+    @Test fun sleepReconcile_dueOnlyForLongSuspend_notPaused_withAccess_andRateLimited() {
+        val m = 60_000L
+        assertEquals(true, com.riyo.app.domain.engine.SleepReconcile.due(10 * m, 100 * m, null, paused = false, accessGranted = true))
+        assertEquals(false, com.riyo.app.domain.engine.SleepReconcile.due(10 * m - 1, 100 * m, null, false, true))
+        assertEquals(false, com.riyo.app.domain.engine.SleepReconcile.due(60 * m, 100 * m, null, paused = true, accessGranted = true))
+        assertEquals(false, com.riyo.app.domain.engine.SleepReconcile.due(60 * m, 100 * m, null, false, accessGranted = false))
+        assertEquals(false, com.riyo.app.domain.engine.SleepReconcile.due(60 * m, 100 * m, 91 * m, false, true))
+        assertEquals(true, com.riyo.app.domain.engine.SleepReconcile.due(60 * m, 100 * m, 90 * m, false, true))
+    }
 }

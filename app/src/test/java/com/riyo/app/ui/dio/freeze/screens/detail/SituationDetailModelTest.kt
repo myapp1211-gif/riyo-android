@@ -267,7 +267,7 @@ class SituationDetailModelTest {
                 app = "Portal", pkg = "com.example.portal$i").uniq()
         }
         val s = DioSource(all, SpaceCatalog.EMPTY, now, rules, prefs, emptyMap(), zone)
-        return s to DioWorldModel.of(s, now, zone, now - HOUR, DioObservation(VisibilityState.OBSERVING, emptyList()))
+        return s to DioWorldModel.of(s, now, zone, now - HOUR, DioObservation(VisibilityState.OBSERVING, emptyList(), 1L))
     }
 
     @Test fun realWorld_everySituationMaps_leadsResolveToTheModelsLead_wordingClean() {

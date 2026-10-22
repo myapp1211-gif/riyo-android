@@ -88,7 +88,7 @@ class DioWorldModelTest {
     private fun source(all: List<RiyoNotification>, rules: List<Rule> = emptyList(), prefs: RiyoSettings = RiyoSettings(),
                        reminders: Map<Long, Reminder> = emptyMap()) = DioSource(all, SpaceCatalog.EMPTY, now, rules, prefs, reminders, zone)
 
-    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList())
+    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList(), 1L)
     private fun world(s: DioSource, lastLooked: Long? = null, obs: DioObservation = observing) = DioWorldModel.of(s, now, zone, lastLooked, obs)
 
     /** Home, built independently here exactly as HomeViewModel + HomeScreen build it. */
@@ -278,8 +278,8 @@ class DioWorldModelTest {
     @Test fun coverageComesFromVisibilityPeriods_neverCoveredWhenNotObserved() {
         val s = mixed()
         val gap = BlindPeriod(1, now - 3 * HOUR, now - 2 * HOUR, "ACCESS_LOST")
-        val tiny = BlindPeriod(2, now - 5 * HOUR, now - 5 * HOUR + 30_000L, "UNEXPLAINED")   // under a minute: noise, not a gap (D-6)
-        val w = world(s, obs = DioObservation(VisibilityState.OBSERVING, listOf(gap, tiny)))
+        val tiny = BlindPeriod(2, now - 5 * HOUR, now - 5 * HOUR + 9 * 60_000L, "UNEXPLAINED")   // under 10 minutes: recorded, but not a gap that counts (A18)
+        val w = world(s, obs = DioObservation(VisibilityState.OBSERVING, listOf(gap, tiny), 1L))
         assertEquals(listOf(gap.start..gap.end!!), w.coverageGaps)
         w.areas.forEach { assertEquals(DioCoverage.PARTIAL, it.coverage) }
         val parcel = w.situations.single { it.type == DioSituationType.DELIVERY && it.grammar == DioGrammar.HAPPENING }
@@ -287,7 +287,7 @@ class DioWorldModelTest {
         val fraud = w.situations.single { it.title.contains("Security alert") || it.type == DioSituationType.OTHER && it.grammar == DioGrammar.NEEDS_ME }
         assertEquals("started after the gap", DioCoverage.COVERED, fraud.coverage)
 
-        val blind = world(s, obs = DioObservation(VisibilityState.NO_ACCESS, listOf(BlindPeriod(3, now - HOUR, null, "ACCESS_LOST"))))
+        val blind = world(s, obs = DioObservation(VisibilityState.NO_ACCESS, listOf(BlindPeriod(3, now - HOUR, null, "ACCESS_LOST")), 1L))
         assertEquals(listOf((now - HOUR)..now), blind.coverageGaps)
         blind.areas.forEach { assertEquals(DioCoverage.NOT_OBSERVED, it.coverage) }
         blind.situations.filter { it.grammar != DioGrammar.SETTLED }.forEach { assertEquals(DioCoverage.NOT_OBSERVED, it.coverage) }

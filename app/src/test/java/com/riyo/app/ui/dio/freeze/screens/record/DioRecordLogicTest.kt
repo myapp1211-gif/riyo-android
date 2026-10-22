@@ -71,7 +71,7 @@ class DioRecordLogicTest {
         return DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Asha")), RiyoSettings(), emptyMap(), zone)
     }
 
-    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList())
+    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList(), 1L)
 
     // ------------------------------------------------------------------------------------------------ synthetic builders
 

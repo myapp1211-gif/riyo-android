@@ -138,18 +138,26 @@ class DialModelTest {
         assertEquals("Nothing needs you right now.", only.headline)
     }
 
-    @Test fun headlineNeverCalmOverFog() {
+    @Test fun headlineNeverCalmOverAGapThatCounts() {
         val s = spec(world(gaps = listOf(t(5, 13)..t(6, 55))))
-        assertEquals("Nothing needs you that Riyo could see.", s.headline)
-        assertTrue(s.subline, s.subline.contains("Riyo couldn't see 5:13 to 6:55 am."))
-        assertFalse(s.headline.contains("right now"))
+        assertEquals("A18: the plain count, no verdict and no confession", "0 things on the dial", s.headline)
+        assertEquals("", s.subline)
         val busy = spec(world(
             sit("a", DioGrammar.NEEDS_ME, t(8)), sit("b", DioGrammar.NEEDS_ME, t(8)), sit("c", DioGrammar.NEEDS_ME, t(8)),
             sit("w1", DioGrammar.HAPPENING, t(8)), sit("w2", DioGrammar.HAPPENING, t(8)),
             gaps = listOf(t(5, 13)..t(6, 55)),
         ))
-        assertEquals("Three things need you.", busy.headline)
+        assertEquals("a positive count is always true, never hedged", "Three things need you.", busy.headline)
         assertTrue(busy.subline, busy.subline.contains("Two are on their way"))
+        assertFalse(busy.subline.contains("couldn't see"))
+    }
+
+    @Test fun holdBack_24hAfterAGap_thenTheCalmHeadlineReturns() {
+        assertEquals("0 things on the dial", spec(world(gaps = listOf(yesterday(20)..yesterday(22)))).headline)       // ended 17 h ago
+        val exactly24 = spec(world(gaps = listOf(t(14, 0)..t(15, 0))), at = t(15, 0) + 24 * 3_600_000L)
+        assertEquals("exactly 24 h after it ended: still held", "0 things on the dial", exactly24.headline)
+        val after = spec(world(gaps = listOf(t(14, 0)..t(15, 0))), at = t(15, 0) + 24 * 3_600_000L + 1)
+        assertEquals("Nothing needs you right now.", after.headline)
     }
 
     @Test fun fogFromYesterdayOnlyDoesNotCountAsFogToday() {
@@ -208,10 +216,10 @@ class DialModelTest {
 
     private fun blind(w: DioWorld, since: Long?) = w.copy(blindNow = true, blindSince = since)
 
-    @Test fun neverObservedShowsFogFromMidnightToNow() {
+    @Test fun neverObservedKeepsInternalFog_butSaysOnlyTheConservativeCount() {
         val s = spec(blind(world(), 0L))
-        assertEquals(listOf(0f to 15f), s.fog.map { it.fromHour to it.toHour })
-        assertEquals("Nothing needs you that Riyo could see.", s.headline)
+        assertEquals(listOf(0f to 15f), s.fog.map { it.fromHour to it.toHour })     // recorded internally (feeds coverage), never drawn or worded
+        assertEquals("0 things on the dial", s.headline)
     }
 
     @Test fun pausedSinceElevenShowsFogFromElevenToNow() {
@@ -226,21 +234,20 @@ class DialModelTest {
         assertTrue(spec(world(sit("a", DioGrammar.NEEDS_ME, t(9)))).fog.isEmpty())
     }
 
-    @Test fun blindHeadlineIsAlwaysHedged() {
+    @Test fun blindCountIsNotHedged_itIsTrue() {
         val w = blind(world(
             sit("a", DioGrammar.NEEDS_ME, t(9)), sit("b", DioGrammar.NEEDS_ME, t(9)),
             sit("c", DioGrammar.NEEDS_ME, t(9)), sit("d", DioGrammar.NEEDS_ME, t(9)),
         ), 0L)
-        assertEquals("Four things need you that Riyo could see.", spec(w).headline)
-        assertEquals("One thing needs you that Riyo could see.", spec(blind(world(sit("a", DioGrammar.NEEDS_ME, t(9))), 0L)).headline)
+        assertEquals("Four things need you.", spec(w).headline)
+        assertEquals("One thing needs you.", spec(blind(world(sit("a", DioGrammar.NEEDS_ME, t(9))), 0L)).headline)
     }
 
-    @Test fun grantedMidDayIsFogUntilThenAndSaysSo() {
+    @Test fun grantedMidDay_isNotDrawnAsFog_andNothingSaysWatchingSince() {
         val s = spec(world().copy(observingSince = t(11, 52)))
-        assertEquals(listOf(0f to 11f + 52f / 60f), s.fog.map { it.fromHour to it.toHour }.map { it.first to it.second })
-        assertEquals("Nothing needs you that Riyo could see.", s.headline)
-        assertEquals("Riyo has been watching since 11:52 am.", s.subline)
-        assertFalse(s.subline.contains("all of today"))
+        assertTrue("Q2: no pre-grant hatching", s.fog.isEmpty())
+        assertEquals("Nothing needs you right now.", s.headline)
+        assertEquals("", s.subline)
     }
 
     @Test fun watchedSinceBeforeTodayAddsNoFog() {
@@ -248,27 +255,26 @@ class DialModelTest {
         assertTrue(s.fog.isEmpty()); assertEquals("", s.subline); assertEquals("Nothing needs you right now.", s.headline)
     }
 
-    @Test fun unknownStartOfWatchingAddsNoFogButNeverImpliesTheWholeDay() {
+    @Test fun unknownStartOfWatching_addsNoFogAndNoSentence() {
         val s = spec(world().copy(observingSince = null))
         assertTrue(s.fog.isEmpty())
-        assertEquals("Riyo can't say how much of today it saw.", s.subline)
-        assertFalse(s.subline.contains("all of today"))
-        // with a known start the sentence is absent
+        assertEquals("", s.subline)
         assertEquals("", spec(world()).subline)
     }
 
     @Test fun touchingGapsReadAsOne() {
         val s = spec(world(gaps = listOf(t(8, 50)..t(13, 40), t(14, 30)..t(14, 57), t(14, 57)..t(15, 0))))
         assertEquals(listOf(8f + 50f / 60f, 14.5f), s.fog.map { it.fromHour })
-        assertTrue(s.subline, s.subline.contains("Riyo couldn't see 8:50 am to 1:40 pm and 2:30 to 3:00 pm."))
+        assertEquals("", s.subline)
         val adjacent = spec(world(gaps = listOf(t(14, 30)..t(14, 56), t(14, 57)..t(15, 0))))
         assertEquals(1, adjacent.fog.size)
     }
 
-    @Test fun midnightAndNoonAlwaysCarryAmPm() {
+    @Test fun midnightAndNoonGaps_areInternalFogOnly_noClockSentence() {
         val s = spec(world(gaps = listOf(t(0)..t(11, 51))))
-        assertTrue(s.subline, s.subline.contains("Riyo couldn't see 12:00 am to 11:51 am."))
-        val noon = spec(world(gaps = listOf(t(12)..t(13, 5))))
-        assertTrue(noon.subline, noon.subline.contains("12:00 pm to 1:05 pm."))
+        assertEquals(listOf(0f to 11f + 51f / 60f), s.fog.map { it.fromHour to it.toHour })
+        assertEquals("", s.subline)
+        assertFalse(s.headline.contains("couldn't"))
     }
+
 }

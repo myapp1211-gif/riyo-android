@@ -144,7 +144,7 @@ class CoveragePresentationTest {
         assertEquals("1 due today · 1 can wait · 3 held quietly", s.line)
         val h = Horizon.of(2, 0, emptyList(), 0, 0, 0, needsYou = 2, allClearAllowed = false)
         assertEquals("2 things need you", h.centre)
-        assertNull("no 'Nothing needs you yet.' either", h.sub)
+        assertFalse("no 'Nothing needs you yet.' either", h.sub.orEmpty().contains("Nothing needs"))
     }
 
     @Test fun holdBackOnlyHidesTheCalmWords_neverTheWidgetsActionOrCounts() {

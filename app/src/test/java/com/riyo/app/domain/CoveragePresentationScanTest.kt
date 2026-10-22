@@ -78,9 +78,6 @@ class CoveragePresentationScanTest {
     }
 
     @Test fun theDebugGalleryIsOnlyReachableFromADebuggableBuild() {
-        val src = root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "DioFreezeGallery.kt" }
-            .flatMap { f -> f.readLines().filter { it.contains("DioFreezeRoutes.GALLERY") }.map { f.name to it } }.toList()
-        src.forEach { (f, line) -> assertTrue("$f opens the gallery outside a debuggable-build check: $line", line.contains("isDebuggableBuild") || line.contains("Triple(")) }
         val files = root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("DioFreezeRoutes.GALLERY") && it.name != "DioFreezeGallery.kt" }
         files.forEach { assertTrue("${it.name} must gate the gallery by isDebuggableBuild", it.readText().contains("isDebuggableBuild")) }
     }

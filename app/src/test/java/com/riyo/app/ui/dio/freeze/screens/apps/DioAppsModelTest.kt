@@ -63,7 +63,7 @@ class DioAppsModelTest {
     private fun source(all: List<RiyoNotification>, rules: List<Rule> = emptyList()) =
         DioSource(all, SpaceCatalog.EMPTY, now, rules, RiyoSettings(), emptyMap(), zone)
 
-    private fun world(s: DioSource): DioWorld = DioWorldModel.of(s, now, zone, null, DioObservation(VisibilityState.OBSERVING, emptyList()))
+    private fun world(s: DioSource): DioWorld = DioWorldModel.of(s, now, zone, null, DioObservation(VisibilityState.OBSERVING, emptyList(), 1L))
 
     private fun mixed(): DioSource {
         val all = listOf(

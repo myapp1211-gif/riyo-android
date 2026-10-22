@@ -221,7 +221,7 @@ class DioWorldScreensTest {
             amazon("Delivered", "Your package was delivered. Order #402-5559999-1111111", 15),
             fraud(10), dm("Asha", 5, "can you call me", setOf(Reason.REACH_OUT_ASK)), dm("Ravi", 40, "see you"))
         val s = DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Asha")), RiyoSettings(), emptyMap(), zone)
-        return DioWorldModel.of(s, now, zone, lastLooked, DioObservation(VisibilityState.OBSERVING, emptyList()))
+        return DioWorldModel.of(s, now, zone, lastLooked, DioObservation(VisibilityState.OBSERVING, emptyList(), 1L))
     }
 
     @Test fun areaGrouping_matchesTheModelsAreaCounts_forEveryArea() {

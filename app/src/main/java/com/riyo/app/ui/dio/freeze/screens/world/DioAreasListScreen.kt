@@ -146,7 +146,7 @@ internal fun DioAreasListContent(ui: DioWorldUi, observing: Boolean, go: (String
             item(key = "loading") { Text(DioAreasText.LOADING, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.section)) }
             return@WorldPage
         }
-        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(world.coverageGaps, ui.now, ui.zone, Modifier.padding(top = DioFreezeSpace.gap), observing) }
+        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(world.coverageGaps, ui.now, ui.zone, Modifier.padding(top = DioFreezeSpace.gap), observing, world.observingSince) }
         item(key = "legend") { DioStateLegend("Needs me", "Happening", "Settled", Modifier.padding(top = DioFreezeSpace.gap, bottom = DioFreezeSpace.tight)) }
         if (world.areas.isEmpty()) {
             item(key = "empty") { Text(DioAreasText.EMPTY, style = DioFreezeType.body, color = c.inkSoft) }

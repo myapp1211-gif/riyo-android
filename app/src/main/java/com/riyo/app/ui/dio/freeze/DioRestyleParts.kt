@@ -238,11 +238,16 @@ object DioDayRibbonRules {
         java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
 
     /** The gaps clipped to [start of today, now] as fractions of the 24-hour day (an open gap ends at now). */
-    fun layout(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId): Layout {
+    fun layout(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, observingSince: Long? = NOT_GIVEN): Layout {
         val start = dayStart(now, zone)
+        // D-8: Riyo can only speak for the time since observing_since. Unknown start = nothing claimed (all hatched); a start
+        // inside today makes the hours before it fog. Never inferred, never written.
+        if (observingSince == null && gaps != null) return Layout(start, ((now - start) / DAY.toFloat()).coerceIn(0f, 1f), emptyList(), unknown = true)
+        val since = sinceToday(observingSince, now, zone)
+        val all = if (since != null && gaps != null) gaps + listOf(start..since) else gaps
         val end = java.time.Instant.ofEpochMilli(start).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val len = (end - start).coerceAtLeast(1L).toFloat()
-        val frac = gaps.orEmpty().mapNotNull { g ->
+        val frac = all.orEmpty().mapNotNull { g ->
             val a = maxOf(g.first, start); val b = minOf(g.last, now)
             if (b > a) {
                 // The dial's own rule (DialGeometry.fogSpanOnBar): wide windows unchanged, narrow ones widened to a minimum,
@@ -253,8 +258,25 @@ object DioDayRibbonRules {
                 lo.coerceAtLeast(0f)..hi
             } else null
         }.sortedBy { it.start }
-        return Layout(start, ((now - start) / len).coerceIn(0f, 1f), frac, unknown = gaps == null)
+        return Layout(start, ((now - start) / len).coerceIn(0f, 1f), frac, unknown = all == null)
     }
+
+    /** Marker for callers that pass no start of watching (tests of the plain geometry only). */
+    const val NOT_GIVEN: Long = Long.MIN_VALUE
+
+    /** observing_since when it falls inside today (after midnight, not after now); otherwise null (no fog from it). */
+    fun sinceToday(observingSince: Long?, now: Long, zone: java.time.ZoneId): Long? {
+        val start = dayStart(now, zone)
+        return observingSince?.takeIf { it != NOT_GIVEN && it in (start + 1)..now }
+    }
+
+    /** Overlapping or touching ranges joined, so the same stretch is never named twice. */
+    fun merged(ranges: List<LongRange>): List<LongRange> =
+        ranges.sortedBy { it.first }.fold(mutableListOf<LongRange>()) { acc, r ->
+            val last = acc.lastOrNull()
+            if (last != null && r.first <= last.last) acc[acc.lastIndex] = last.first..maxOf(last.last, r.last) else acc.add(r)
+            acc
+        }
 
     /** The clipped gaps as real clock ranges (for words). */
     fun todaysGaps(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId): List<LongRange> {
@@ -262,22 +284,33 @@ object DioDayRibbonRules {
         return gaps.orEmpty().mapNotNull { g -> val a = maxOf(g.first, start); val b = minOf(g.last, now); if (b > a) a..b else null }.sortedBy { it.first }
     }
 
-    /** "Today: Riyo could not see 5:13 to 6:55 am." / "Today: Riyo saw all of it so far." / unreadable and not-observing variants. */
-    fun describe(gaps: List<LongRange>?, observing: Boolean, now: Long, zone: java.time.ZoneId): String {
+    /**
+     * "Today: Riyo could not see 5:13 to 6:55 am." / "Today: Riyo has been watching since 9:41 am." / unreadable,
+     * not-observing and unknown-start variants. [observingSince] null = Riyo can't say how much of today it saw.
+     */
+    fun describe(gaps: List<LongRange>?, observing: Boolean, now: Long, zone: java.time.ZoneId, observingSince: Long? = NOT_GIVEN): String {
         if (gaps == null) return "Today: Riyo can't say what it saw."
-        val today = todaysGaps(gaps, now, zone)
-        if (today.isEmpty()) return if (observing) "Today: Riyo saw all of it so far." else "Today: no gap recorded, but Riyo can't confirm it is observing now."
+        if (observingSince == null) return "Today: Riyo can't say how much of today it saw."
+        val since = sinceToday(observingSince, now, zone)
+        val today0 = todaysGaps(gaps, now, zone).mapNotNull { g -> if (since == null) g else maxOf(g.first, since).let { a -> if (g.last > a) a..g.last else null } }
+        val today = merged(today0)
+        val from = since?.let { "Riyo has been watching since ${DioTime.point(it, now, zone)}" }
+        if (today.isEmpty()) {
+            return if (observing) (if (from != null) "Today: $from." else "Today: Riyo saw all of it so far.")
+            else (if (from != null) "Today: $from, but can't confirm it is observing now." else "Today: no gap recorded, but Riyo can't confirm it is observing now.")
+        }
         val shown = today.take(2).joinToString(" and ") { "${DioTime.point(it.first, now, zone)} to ${DioTime.point(it.last, now, zone)}" }
         val more = today.size - 2
-        return "Today: Riyo could not see $shown" + (if (more > 0) " and $more more time${if (more == 1) "" else "s"}" else "") + "."
+        val cannot = "Riyo could not see $shown" + (if (more > 0) " and $more more time${if (more == 1) "" else "s"}" else "") + "."
+        return if (from != null) "Today: $from. $cannot" else "Today: $cannot"
     }
 }
 
 @Composable
-fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modifier: Modifier = Modifier, observing: Boolean = true) {
+fun DioDayRibbon(gaps: List<LongRange>?, now: Long, zone: java.time.ZoneId, modifier: Modifier = Modifier, observing: Boolean = true, observingSince: Long?) {
     val c = DioFreezeTheme.colors
-    val text = DioDayRibbonRules.describe(gaps, observing, now, zone)
-    val layout = DioDayRibbonRules.layout(gaps, now, zone)
+    val text = DioDayRibbonRules.describe(gaps, observing, now, zone, observingSince)
+    val layout = DioDayRibbonRules.layout(gaps, now, zone, observingSince)
     Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = text }) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp).clearAndSetSemantics { }) {
             val w = size.width; val h = size.height; val barTop = h * 0.3f; val barH = h * 0.4f

@@ -50,7 +50,7 @@ internal fun DioArchiveContent(w: DioRecordWorld, filter: DioArchiveFilter, setF
         recordHeader(back, DioRecordWords.ARCHIVE_TITLE, DioRecordWords.ARCHIVE_SUBTITLE)
         if (!w.loaded || view == null) { recordLoading(); return@RecordPage }
 
-        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(w.gaps, w.now, w.zone, observing = w.state == com.riyo.app.domain.engine.VisibilityState.OBSERVING) }
+        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(w.gaps, w.now, w.zone, observing = w.state == com.riyo.app.domain.engine.VisibilityState.OBSERVING, observingSince = w.world?.observingSince) }
         item(key = "filter") {
             FilterChips(DioArchiveFilter.entries.map { DioFilter(it.name, it.label) }, filter.name, { setFilter(DioArchiveFilter.valueOf(it)) })
         }

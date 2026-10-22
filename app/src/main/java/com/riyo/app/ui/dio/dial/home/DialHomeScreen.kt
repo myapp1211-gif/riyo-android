@@ -315,20 +315,11 @@ private fun Hero(headline: String, subline: String) {
     }
 }
 
-/** Two lines at most while they would crowd the dial (large fonts); a tap shows the rest. The full text is always what is spoken. */
+/** The whole sentence, wrapped (0.56.1: never cut with an ellipsis, so the times of two or more gaps are always readable). */
 @Composable
 private fun Subline(text: String) {
     val c = DioFreezeTheme.colors
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var overflows by remember { mutableStateOf(false) }
-    Text(
-        text, style = DioFreezeType.tagline, color = c.inkSoft,
-        maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
-        modifier = Modifier.padding(top = DioFreezeSpace.tight).then(
-            if (overflows || expanded) Modifier.clickable(role = Role.Button, onClickLabel = if (expanded) "Show less" else "Show the whole line") { expanded = !expanded } else Modifier,
-        ),
-    )
+    Text(text, style = DioFreezeType.tagline, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.tight))
 }
 
 @Composable

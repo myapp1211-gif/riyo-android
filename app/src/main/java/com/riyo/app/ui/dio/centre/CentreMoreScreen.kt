@@ -28,12 +28,13 @@ import com.riyo.app.ui.screens.dayAndTime
 fun CentreMoreScreen(nav: Nav) {
     val vm: RiyoCentreViewModel = viewModel(factory = RiyoViewModels.Factory)
     val gaps by vm.gaps.collectAsStateWithLifecycle()
-    CentreMoreContent(gaps = gaps, onBack = nav::back, onNavigate = nav::to)
+    val since by vm.observingSince.collectAsStateWithLifecycle()
+    CentreMoreContent(gaps = gaps, observingSince = since, onBack = nav::back, onNavigate = nav::to)
 }
 
 /** Everything More draws, with no ViewModel and no Nav (tests feed it gaps and read the routes it opens). */
 @Composable
-fun CentreMoreContent(gaps: List<BlindPeriod>, onBack: () -> Unit, onNavigate: (String) -> Unit, modifier: Modifier = Modifier) {
+fun CentreMoreContent(gaps: List<BlindPeriod>, observingSince: Long?, onBack: () -> Unit, onNavigate: (String) -> Unit, modifier: Modifier = Modifier, now: Long = System.currentTimeMillis()) {
     CentreFrame(modifier) {
         centreHeader(CentreText.MORE, CentreText.MORE_SUB, onBack)
         item(key = "look-label") { DioSmallCaps("Look back") }
@@ -47,7 +48,7 @@ fun CentreMoreContent(gaps: List<BlindPeriod>, onBack: () -> Unit, onNavigate: (
         // Decision 9: when Riyo couldn't see (30 minutes or more). The interval only, never what was missed.
         // Always present, so More never looks like it lacks the log; empty says so plainly.
         item(key = "gaps-label") { DioSmallCaps(if (gaps.isEmpty()) CentreText.GAPS else "${CentreText.GAPS} · ${gaps.size}") }
-        if (gaps.isEmpty()) item(key = "gaps-none") { CentreNote(CentreText.GAPS_NONE, Modifier.padding(top = 0.dp)) }
+        if (gaps.isEmpty()) item(key = "gaps-none") { CentreNote(CentreText.gapsNone(observingSince, now, java.time.ZoneId.systemDefault()), Modifier.padding(top = 0.dp)) }
         gaps.take(10).forEach { p ->
             item(key = "gap${p.id}") { DioFogMark(Visibility.noticeText(p, ::dayAndTime), null, Modifier.padding(top = 8.dp)) }
         }

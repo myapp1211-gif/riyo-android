@@ -42,9 +42,19 @@ import com.riyo.app.ui.screens.RiyoScaffold
  * Every tappable element is at least 48dp, has a role and a label; meaning is never carried by colour alone.
  */
 
-/** The visible marker for anything outside signed rev 2.6 (docs/prototype/PROTOTYPE_CONFLICTS.md). */
+/**
+ * 0.56.1: the "Prototype ·" chips are review aids, not part of a shipped screen. They are drawn only where this is true:
+ * the sample galleries provide true; tests that check a chip set [PrototypeMarkers.shownByDefault].
+ */
+object PrototypeMarkers { @Volatile var shownByDefault: Boolean = false }
+/** null = follow [PrototypeMarkers.shownByDefault] (read each time, so tests can switch it); the galleries provide true. */
+val LocalPrototypeMarkers = androidx.compose.runtime.compositionLocalOf<Boolean?> { null }
+@Composable fun prototypeMarkersShown(): Boolean = LocalPrototypeMarkers.current ?: PrototypeMarkers.shownByDefault
+
+/** The visible marker for anything outside signed rev 2.6 (docs/prototype/PROTOTYPE_CONFLICTS.md); hidden unless [LocalPrototypeMarkers]. */
 @Composable
 fun PrototypeMarker(modifier: Modifier = Modifier, label: String = "Prototype") {
+    if (!prototypeMarkersShown()) return
     val c = DioTheme.colors
     Text(
         label, style = DioType.marker, color = c.markerInk, maxLines = 1, softWrap = false,

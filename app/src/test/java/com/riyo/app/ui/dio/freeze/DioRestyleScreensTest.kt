@@ -58,6 +58,8 @@ import java.time.ZoneId
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h3200dp")
 class DioRestyleScreensTest {
+    @org.junit.Before fun showPrototypeChips() { com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = true }   // these tests check the chips
+    @org.junit.After fun hidePrototypeChips() { com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = false }
     @get:Rule val compose = createComposeRule()
 
     private val zone: ZoneId = ZoneId.of("UTC")
@@ -85,8 +87,8 @@ class DioRestyleScreensTest {
         sits: List<DioSituation> = listOf(sit("a", DioGrammar.HAPPENING), sit("b", DioGrammar.SETTLED, status = "Delivered", updated = now - 2 * hour),
             sit("c", DioGrammar.NEEDS_ME, area = "FINANCE", type = DioSituationType.BILL, title = "Card bill", status = "Due today", src = listOf("HDFC"))),
         changes: List<DioChange> = listOf(change("a", DioChangeType.PROGRESSED, now - hour), change("b", DioChangeType.SETTLED, now - 2 * hour)),
-        lastLooked: Long? = now - 8 * hour, gaps: List<LongRange> = emptyList(),
-    ) = DioWorld(areas, sits, changes.filter { lastLooked != null && it.at > lastLooked }, lastLooked, gaps, changes)
+        lastLooked: Long? = now - 8 * hour, gaps: List<LongRange> = emptyList(), observingSince: Long? = now - 40 * hour,
+    ) = DioWorld(areas, sits, changes.filter { lastLooked != null && it.at > lastLooked }, lastLooked, gaps, changes, observingSince = observingSince)
 
     private fun ui(w: DioWorld) = DioWorldUi(true, w, now, zone, VisibilityState.OBSERVING, false, 7)
 
@@ -396,6 +398,21 @@ class DioRestyleScreensTest {
         assertTrue(has("Today: Riyo could not see")); assertFalse(has("Riyo saw all of it so far"))
     }
 
+    @Test fun theDayRibbonDoesNotClaimAllSeenWhenTheStartOfWatchingIsUnknown() {
+        val w = world(observingSince = null)
+        show { DioChangesContent(rec(w), null, DioChangeFilter.ALL, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("Today: Riyo can't say how much of today it saw.")); assertFalse(has("Riyo saw all of it so far"))
+    }
+
+    @Test fun theDayRibbonSaysSinceWhenWatchingBeganToday() {
+        val dayStart = DioDayRibbonRules.dayStart(now, zone)
+        val w = world(observingSince = dayStart + 60_000L)
+        show { DioChangesContent(rec(w), null, DioChangeFilter.ALL, {}, {}, go = {}, back = {}) }
+        compose.waitForIdle()
+        assertTrue(has("Riyo has been watching since")); assertFalse(has("Riyo saw all of it so far"))
+    }
+
     @Test fun theDayRibbonOnArchiveAndAppsComposes() {
         val w = world(gaps = listOf(gap))
         show { DioArchiveContent(rec(w), DioArchiveFilter.ALL, {}, go = {}, back = {}) }
@@ -403,7 +420,7 @@ class DioRestyleScreensTest {
     }
 
     @Test fun theDayRibbonOnAppsComposes() {
-        val st = DioAppsState(true, emptyList(), emptyList(), SpioPeriod.TODAY, gap, false, now, zone, listOf(gap))
+        val st = DioAppsState(true, emptyList(), emptyList(), SpioPeriod.TODAY, gap, false, now, zone, listOf(gap), observingSince = now - 40 * hour)
         show { DioAppsContent(st, VisibilityState.OBSERVING, {}, go = {}, back = {}) }
         inEveryMode { assertTrue(has("Today: Riyo could not see")) }
     }

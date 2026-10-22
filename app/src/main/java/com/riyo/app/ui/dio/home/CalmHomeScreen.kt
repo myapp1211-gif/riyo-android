@@ -161,13 +161,15 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val critical = ui.urgent.count { AttentionPlanner.isSafetyCritical(it.lead) }
     val urgentShown = Horizon.standalone(ui.urgent.map { it.thread.ids }, current).size
     // The Valley headline is Home's, unchanged (same counts as the shipped Home, so the words match the widget).
-    val horizon = Horizon.of(ui.urgent.size, critical, current, ui.people.size, bands[1].objects.size, ui.held?.count ?: 0,
+    val showPrototypeChip = com.riyo.app.ui.dio.prototypeMarkersShown()
+    val horizonRaw = Horizon.of(ui.urgent.size, critical, current, ui.people.size, bands[1].objects.size, ui.held?.count ?: 0,
         folded = ui.urgent.size - urgentShown, invites = invites.size, worth = bands[2].objects.size,
         needsYou = HomeFlow.needsYou(bands), allClearAllowed = Visibility.allClear(visibility, gapNotice))
         .copy(now = bands[0].objects.size, next = bands[1].objects.size, later = bands[2].objects.size, kept = 0)
+    val calm = CalmHome.of(bands)
+    val horizon = CalmHome.headline(horizonRaw, calm)   // the headline counts the flagged cards below it
     val empty = bands.all { it.objects.isEmpty() } && horizon.pulse == PulseLevel.STILL
     val quiet = empty && Visibility.allClear(visibility, gapNotice)
-    val calm = CalmHome.of(bands)
 
     fun changeMode(m: AttentionMode) {
         vm.setMode(m) { changed -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changed.confirmation) } }
@@ -191,7 +193,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                 HomeTop(state.now, state.mode, onEndMode = { changeMode(AttentionMode.NORMAL) },
                     waits = inRiyo > 0 || suggestions > 0, onRiyo = { nav.to(Routes.CENTRE) })
             }
-            item(key = "marker") { PrototypeMarker(label = CalmHome.MARKER) }
+            if (showPrototypeChip) item(key = "marker") { PrototypeMarker(label = CalmHome.MARKER) }
             item(key = "storage-notices") { StorageNotices() }
             // Coverage first, with Home's own words (V4 D9).
             if (!granted) item(key = "access") {

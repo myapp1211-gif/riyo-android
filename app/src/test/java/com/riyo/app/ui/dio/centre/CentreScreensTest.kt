@@ -394,7 +394,7 @@ class CentreScreensTest {
     @Test fun moreKeepsHistoryRulesModesSettingsAndTheGapsLog() {
         val routes = ArrayList<String>()
         val gap = BlindPeriod(id = 1, start = now - 3 * 3_600_000, end = now - 2 * 3_600_000, reason = "no_access")
-        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(listOf(gap), {}, { routes += it }) } }
+        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(listOf(gap), 0L, {}, { routes += it }) } }
         compose.onNodeWithText("Riyo couldn't see notifications between", substring = true).assertIsDisplayed()
         listOf("Your week" to Routes.MIRROR, "History" to Routes.HISTORY, "What Riyo learned" to Routes.LEARNED, "Rules" to Routes.LEARNING,
             "Modes" to Routes.MODES, "Settings" to Routes.SETTINGS).forEach { (label, route) ->
@@ -405,7 +405,7 @@ class CentreScreensTest {
     }
 
     @Test fun moreWithoutGapsStillShowsTheLogSayingThereAreNone() {
-        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(emptyList(), {}, {}) } }
+        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(emptyList(), 1L, {}, {}) } }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(CentreText.GAPS_NONE))
         compose.onNodeWithText(CentreText.GAPS.uppercase()).assertExists()   // small-caps label
         compose.onNodeWithText("No gaps of 30 minutes or more in the last 30 days.").assertExists()
@@ -432,7 +432,7 @@ class CentreScreensTest {
                         4 -> CentreCategoryAppsContent(s, Category.PERSONAL, {}, {}, {})
                         5 -> CentreDashboardContent(s, {}, {})
                         6 -> CentreSearchContent(s, "a", {}, waItems + bank, {}, {})
-                        else -> CentreMoreContent(listOf(gap), {}, {})
+                        else -> CentreMoreContent(listOf(gap), 0L, {}, {})
                     }
                 }
             }

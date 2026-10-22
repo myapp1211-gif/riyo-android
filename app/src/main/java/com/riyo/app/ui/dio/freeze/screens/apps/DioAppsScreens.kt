@@ -131,13 +131,15 @@ data class DioAppsState(
     val zone: ZoneId = ZoneId.systemDefault(),
     /** Every observation gap the model reports (for the day ribbon); null = not read. */
     val gaps: List<LongRange>? = null,
+    /** D-8: when Riyo first began watching (read-only, null = unknown); the ribbon claims nothing before it. */
+    val observingSince: Long? = null,
 )
 
 class DioAppsViewModel(c: AppContainer) : ViewModel() {
     val visibility = MutableStateFlow<VisibilityState?>(null)
     val busyPeriod = MutableStateFlow(SpioPeriod.TODAY)
     val state: StateFlow<DioAppsState> = combine(dioAppsWorld(c, visibility), busyPeriod) { (s, w), p ->
-        DioAppsState(true, DioAppsModel.of(s, w), DioAppsModel.busy(s, p), p, recentGap(w.coverageGaps, s.now), s.paused, s.now, s.zone, w.coverageGaps)
+        DioAppsState(true, DioAppsModel.of(s, w), DioAppsModel.busy(s, p), p, recentGap(w.coverageGaps, s.now), s.paused, s.now, s.zone, w.coverageGaps, w.observingSince)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppsState())
 
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioAppsViewModel(it) } }
@@ -163,7 +165,7 @@ internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusy
         item(key = "head") {
             Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, back, action = "Dio settings" to { go(DioAppsRoutes.SETTINGS) })
         }
-        if (st.now > 0) item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(st.gaps ?: listOfNotNull(st.gap).takeIf { st.gap != null }, st.now, st.zone, Modifier.padding(top = DioFreezeSpace.gap), observing) }
+        if (st.now > 0) item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(st.gaps ?: listOfNotNull(st.gap).takeIf { st.gap != null }, st.now, st.zone, Modifier.padding(top = DioFreezeSpace.gap), observing, st.observingSince) }
         coverageItems(coverage, st.gap, st.now, st.zone, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         item(key = "filters") {

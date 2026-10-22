@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsNotSelected
@@ -65,6 +67,8 @@ import java.time.ZoneId
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
 class DialScreensUiTest {
+    @org.junit.Before fun showPrototypeChips() { com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = true }   // these tests check the chips
+    @org.junit.After fun hidePrototypeChips() { com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = false }
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private fun arc(id: String, band: DialBand, title: String, status: String, tone: DialTone = DialTone.AMBER) = DialArc(
@@ -394,5 +398,42 @@ class DialScreensUiTest {
         show(full, onNavigate = { routes += it })
         compose.onNodeWithContentDescription("Riyo Centre").performClick()
         assertEquals(listOf(Routes.CENTRE), routes)
+    }
+
+    // ---- 0.56.1 P2-b: a vertical swipe that starts on the dial scrolls the page and selects nothing
+    @Test fun p2b_verticalSwipeStartingOnTheDialScrollsThePageAndDoesNotSelect() {
+        val picked = ArrayList<String?>()
+        show(full, onSelect = { picked += it })
+        val before = compose.onNodeWithText(DialText.SCALE_LEGEND).getUnclippedBoundsInRoot().top
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(DialText.describe(full))).performTouchInput {
+            swipe(Offset(width / 2f, height * 0.8f), Offset(width / 2f, height * 0.1f), durationMillis = 300)
+        }
+        compose.waitForIdle()
+        assertEquals("a swipe is not a tap", emptyList<String?>(), picked)
+        val moved = compose.onAllNodesWithText(DialText.SCALE_LEGEND).fetchSemanticsNodes().isEmpty() ||
+            compose.onNodeWithText(DialText.SCALE_LEGEND).getUnclippedBoundsInRoot().top < before
+        assertTrue("the page scrolled", moved)
+    }
+
+    // ---- 0.56.1 P2-c: the dial subline with two gaps is never cut, even at 1.3x font
+    @Test fun p2c_sublineWithTwoGapsIsNotTruncatedAtLargeFont() {
+        val sub = "Riyo couldn't see 5:13 to 6:55 am and 9:02 to 10:40 am. Riyo has been watching since 5:13 am. Three more are on their way."
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 1.3f)) {
+                RiyoTheme(dark = false) { DialHomeContent(ui(spec(listOf(hdfc), head = "One thing needs you.", sub = sub)), VisibilityState.OBSERVING, null, {}, {}) }
+            }
+        }
+        val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(sub).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        val lr = layouts.single()
+        assertTrue("whole sentence shown, no ellipsis: overflow=${lr.hasVisualOverflow} maxLines=${lr.layoutInput.maxLines} lines=${lr.lineCount}", lr.layoutInput.overflow != androidx.compose.ui.text.style.TextOverflow.Ellipsis && lr.layoutInput.maxLines == Int.MAX_VALUE)
+        compose.onNodeWithText(sub).assertIsDisplayed()
+    }
+
+    @Test fun p2a_prototypeChipsAreHiddenUnlessAskedFor() {
+        com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = false
+        show(full)
+        compose.onAllNodesWithText(DialText.PROTOTYPE_LABEL).assertCountEquals(0)
     }
 }

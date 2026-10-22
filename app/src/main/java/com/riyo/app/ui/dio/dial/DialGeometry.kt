@@ -206,6 +206,46 @@ object DialGeometry {
         return FogMarker(c, m)
     }
 
+    /** Neighbouring rim markers keep at least this many degrees between their tips (a marker is about 3.6 degrees wide). */
+    const val MARKER_SEPARATION_DEG = 7f
+    /** ...by moving each at most this far from its own true centre (the leader line still joins it to the gap). */
+    const val MARKER_MAX_SEPARATION_NUDGE_DEG = 14f
+
+    /**
+     * Rim markers of gaps that are close together would overlap into one cluster. Pushes neighbours apart (half the
+     * shortfall each, at most [MARKER_MAX_SEPARATION_NUDGE_DEG] from the true centre, kept inside the day) so each stays its
+     * own triangle. Deterministic; the result is in the order given; a marker far from the others is returned unchanged.
+     */
+    fun separateFogMarkers(markers: List<FogMarker>): List<FogMarker> {
+        if (markers.size < 2) return markers
+        val sep = degToHours(MARKER_SEPARATION_DEG)
+        val maxMove = degToHours(MARKER_MAX_SEPARATION_NUDGE_DEG)
+        val order = markers.indices.sortedWith(compareBy({ markers[it].markerHour }, { markers[it].centreHour }, { it }))
+        // Clusters of neighbours that would touch are laid out evenly, centred on where they were (pool adjacent violators).
+        class Cluster(val members: MutableList<Int>) {
+            fun start(): Float = members.indices.map { markers[members[it]].markerHour - it * sep }.average().toFloat()
+            fun end(): Float = start() + (members.size - 1) * sep
+        }
+        val clusters = ArrayList<Cluster>()
+        for (i in order) {
+            clusters.add(Cluster(mutableListOf(i)))
+            while (clusters.size > 1 && clusters[clusters.size - 2].end() + sep > clusters.last().start() + 1e-6f) {
+                val top = clusters.removeAt(clusters.size - 1)
+                clusters.last().members.addAll(top.members)
+            }
+        }
+        val pos = FloatArray(markers.size) { markers[it].markerHour }
+        for (c in clusters) if (c.members.size > 1) {
+            val x = c.start()
+            c.members.forEachIndexed { k, i ->
+                val centre = markers[i].centreHour
+                pos[i] = (x + k * sep).coerceIn(maxOf(0f, centre - maxMove), minOf(MAX_MARKER_HOUR, centre + maxMove))
+            }
+        }
+        return markers.mapIndexed { i, m -> if (pos[i] == m.markerHour) m else FogMarker(m.centreHour, pos[i]) }
+    }
+    private const val MAX_MARKER_HOUR = 23.99f
+
     private fun nearLabel(hour: Float): Boolean = listOf(0f, 6f, 12f, 18f, 24f).any { abs(hour - it) < LABEL_HOURS_NEAR }
 
     /** Radius of the small dot outside a fog notch: 150.5, but pulled inside the label boxes' radius near 12a/6a/12p/6p. */

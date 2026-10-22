@@ -143,6 +143,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
                         Text("People in your life", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
                         Text("The people and days that matter to you. Only what you told Riyo.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
+                    // 0.56.1: the Rio tab carries the Riyo glyph like the other tabs (opens the Centre).
+                    if (asTab) com.riyo.app.ui.screens.RiyoGlyphButton(false) { nav.to(com.riyo.app.ui.Routes.CENTRE) }
                 }
             }
             if (!ui.loaded) { item(key = "loading") { com.riyo.app.ui.design.RiyoSkeleton(height = 240.dp) }; return@LazyColumn }

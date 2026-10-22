@@ -1,7 +1,8 @@
 package com.riyo.app.ui.dio.dial
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -74,12 +75,28 @@ fun DayDial(
             .aspectRatio(1f)
             .semantics { this.contentDescription = contentDescription }
             .pointerInput(Unit) {
-                detectTapGestures { p ->
-                    val unit = size.width / 2f / DialGeometry.EXTENT
-                    val tol = TAP_TOLERANCE_DP * density.density / unit
-                    val x = (p.x - size.width / 2f) / unit
-                    val y = (p.y - size.height / 2f) / unit
-                    currentOnSelect(DialGeometry.hitTest(currentSpec, x, y, tol))
+                // Only a tap is ours. A drag (a vertical swipe that starts on the dial) is never consumed here, so the page scrolls.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val slop = viewConfiguration.touchSlop
+                    var tap = true
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed || (change.position - down.position).getDistance() > slop) tap = false
+                        if (!change.pressed) {
+                            if (tap) {
+                                change.consume()
+                                val p = change.position
+                                val unit = size.width / 2f / DialGeometry.EXTENT
+                                val tol = TAP_TOLERANCE_DP * density.density / unit
+                                val x = (p.x - size.width / 2f) / unit
+                                val y = (p.y - size.height / 2f) / unit
+                                currentOnSelect(DialGeometry.hitTest(currentSpec, x, y, tol))
+                            }
+                            break
+                        }
+                        if (!tap) break
+                    }
                 }
             },
     ) {
@@ -203,11 +220,13 @@ internal class DialScene private constructor(
             val fog = fogWindows.map { f -> DialGeometry.fogSpan(f.fromHour, f.toHour, now).let { sector(it.first, it.second, DialGeometry.GUIDE_INNER, DialGeometry.OUTER) } }
             val notches = fogWindows.map { f -> DialGeometry.fogCentre(f.fromHour, f.toHour).let { off(it, DialGeometry.TICK_FROM) to off(it, FOG_NOTCH_TO) } }
             val marks = fogWindows.map { f -> DialGeometry.fogCentre(f.fromHour, f.toHour).let { off(it, DialGeometry.fogDotRadius(it)) } }
-            val triangles = fogWindows.mapNotNull { f ->
-                DialGeometry.fogMarker(f.fromHour, f.toHour, now)?.let { m ->
+            val triangles = DialGeometry.separateFogMarkers(fogWindows.mapNotNull { f -> DialGeometry.fogMarker(f.fromHour, f.toHour, now) }).let { ms ->
+                ms.map { m ->
+                    run {
                     val t = DialGeometry.markerTriangle(m.markerHour)
                     val path = Path().apply { moveTo(t[0].x, t[0].y); lineTo(t[1].x, t[1].y); lineTo(t[2].x, t[2].y); close() }
                     path to (if (m.hasLeader) off(m.markerHour, DialGeometry.MARKER_TIP + 3f) to off(m.centreHour, DialGeometry.TICK_FROM) else null)
+                    }
                 }
             }
             val last = spec.lastLookedHour?.takeIf { it < now }

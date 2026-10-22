@@ -89,6 +89,17 @@ object CentreText {
     const val CLEAR = "Clear"
     const val MARK_THESE_SEEN = "Mark these seen"
     const val GAPS_NONE = "No gaps of 30 minutes or more in the last 30 days."
+    const val GAPS_NONE_SINCE_UNKNOWN = "Riyo can't say when it began watching, so it can't say there were no gaps."
+
+    /**
+     * D-8: the "no gaps" line may only speak for the time Riyo was watching. Began within the 30 days: it says since when.
+     * Began earlier: the plain 30-day line. Unknown start: no claim.
+     */
+    fun gapsNone(observingSince: Long?, now: Long, zone: java.time.ZoneId): String = when {
+        observingSince == null -> GAPS_NONE_SINCE_UNKNOWN
+        observingSince > now - 30L * 86_400_000L -> "No gaps of 30 minutes or more since Riyo began watching (${com.riyo.app.ui.dio.freeze.DioTime.point(observingSince, now, zone)})."
+        else -> GAPS_NONE
+    }
     const val CLEAR_CONFIRM = "Mark them seen"
     const val CANCEL = "Cancel"
     const val MARK_SEEN = "Mark seen"

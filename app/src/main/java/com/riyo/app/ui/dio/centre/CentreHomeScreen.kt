@@ -72,6 +72,7 @@ fun CentreHomeContent(
     modifier: Modifier = Modifier,
 ) {
     val c = DioFreezeTheme.colors
+    val showChip = com.riyo.app.ui.dio.prototypeMarkersShown()
     var pending by remember { mutableStateOf<ClearRequest?>(null) }
     val d = state.data.dashboard
     val columns = tileColumns()
@@ -82,7 +83,7 @@ fun CentreHomeContent(
     val filteredUnseenIds = apps.flatMap { it.unseenIds }
     CentreFrame(modifier) {
         centreHeader(CentreText.TITLE, CentreText.HOME_SUB, onBack)
-        item(key = "marker") { PrototypeMarker(Modifier.padding(top = DioFreezeSpace.tight)) }
+        if (showChip) item(key = "marker") { PrototypeMarker(Modifier.padding(top = DioFreezeSpace.tight)) }
         item(key = "doors") {
             CentreDoors(
                 listOf(

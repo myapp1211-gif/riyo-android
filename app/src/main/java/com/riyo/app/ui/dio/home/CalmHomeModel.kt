@@ -69,6 +69,18 @@ object CalmHome {
         return CalmHomeModel(now + stays, inDio, routines)
     }
 
+    /**
+     * 0.56.1: the calm Home's "N things need you" counts exactly the cards flagged needs-you on this screen ([CalmHomeModel.needsYou]),
+     * so the headline can never disagree with the list below it. [Horizon] counts urgent threads, which can differ from the
+     * flagged objects (a check-in or boarding event is flagged by Home but is not an urgent thread). Only the count wording of
+     * the STRONG/PRESENT pulse is replaced; the pulse, the sub line and every classification are untouched.
+     */
+    fun headline(h: com.riyo.app.domain.engine.HorizonView, calm: CalmHomeModel): com.riyo.app.domain.engine.HorizonView {
+        val n = calm.needsYou
+        val counted = h.pulse == com.riyo.app.domain.engine.PulseLevel.STRONG || h.pulse == com.riyo.app.domain.engine.PulseLevel.PRESENT
+        return if (counted && n > 0) h.copy(centre = "$n ${if (n == 1) "thing needs" else "things need"} you") else h
+    }
+
     /** The same routing Home's flow uses (HomeScreen onOpen), as data. */
     fun target(o: FlowObject): CalmTarget = when {
         o.kind == FlowKind.WAITING -> CalmTarget.Waiting

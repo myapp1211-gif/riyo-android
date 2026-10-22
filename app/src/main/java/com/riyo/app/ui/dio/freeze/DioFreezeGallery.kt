@@ -122,7 +122,9 @@ private object GallerySamples {
 @Composable
 fun DioFreezeGalleryScreen(onBack: () -> Unit) {
     var dark by rememberSaveable { mutableStateOf(true) }
-    DioFreezeThemeScope(dark) { GalleryBody(dark, { dark = it }, onBack) }
+    androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.dio.LocalPrototypeMarkers provides true) {
+        DioFreezeThemeScope(dark) { GalleryBody(dark, { dark = it }, onBack) }
+    }
 }
 
 @Composable

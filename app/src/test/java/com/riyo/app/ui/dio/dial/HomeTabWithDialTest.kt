@@ -47,11 +47,14 @@ class HomeTabWithDialTest {
     private var fingerprint: String? = null
 
     @Before fun asDevice() {
+        com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = true
         fingerprint = android.os.Build.FINGERPRINT
         ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", "google/emulator/generic:14/test-keys")
     }
 
-    @After fun restore() { ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", fingerprint) }
+    @After fun restore() {
+        com.riyo.app.ui.dio.PrototypeMarkers.shownByDefault = false
+        ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", fingerprint) }
 
     private fun start() {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false

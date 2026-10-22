@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +48,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -425,36 +428,82 @@ fun RiyoToggleRow(title: String, body: String, checked: Boolean, onChange: (Bool
 class RiyoNavItem(val route: String, val label: String, val glyph: RiyoGlyph)
 
 /**
- * Riyo's bottom navigation: warm bar, a soft aqua pill behind the selected icon, full-colour icon
- * when selected, a quiet duotone one otherwise. 48dp+ targets, labelled for screen readers.
+ * Riyo's bottom navigation: a tidy row of seven round tinted orbs on one baseline (the same on every tab). Over the Home
+ * tab's live scene ([overScene]) there is no bar behind it; on every other tab it sits on a calm solid ground (the page
+ * colour) with a hairline above. Labelled, `Role.Tab`, 48dp+ targets.
  */
 @Composable
-fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, overScene: Boolean = false) {
     val c = RiyoTheme.colors
-    Column(modifier.fillMaxWidth().background(c.backgroundSecondary)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xs, vertical = 6.dp)) {
-            items.forEach { item ->
-                val on = item.route == selectedRoute
-                val pill by animateFloatAsState(if (on) 1f else 0f, tween(RiyoMotion.MEDIUM, easing = RiyoMotion.easing), label = "pill")
-                Column(
-                    Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RiyoRadius.medium))
-                        .selectable(on, onClick = { onSelect(item.route) }, role = Role.Tab)
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    // Seven peers (Contract v1.6): the pill fits its slot rather than a fixed 56dp.
+    // Over the scene the list scrolls behind the row, so the row sits on a soft fade (clear at the top, nearly the page colour
+    // where the labels are): text passing behind never collides with an orb or a label.
+    val fade = Brush.verticalGradient(0f to Color.Transparent, 0.30f to c.background.copy(alpha = 0.94f), 1f to c.background.copy(alpha = 0.99f))
+    // Over the scene the row also lies on a soft blue wave (the mockup's), drawn behind the orbs.
+    val wave = if (c.isDark) Color(0xFF2A4658) else Color(0xFFBFD8F2)
+    Column(
+        modifier.fillMaxWidth().then(
+            if (overScene) Modifier.background(fade).drawBehind {
+                val w = size.width; val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, h * 0.42f)
+                    cubicTo(w * 0.25f, h * 0.18f, w * 0.40f, h * 0.55f, w * 0.60f, h * 0.30f)
+                    cubicTo(w * 0.78f, h * 0.10f, w * 0.90f, h * 0.35f, w, h * 0.22f)
+                    lineTo(w, h); lineTo(0f, h); close()
+                }
+                drawPath(path, Brush.verticalGradient(listOf(wave.copy(alpha = if (c.isDark) 0.42f else 0.55f), Color.Transparent), startY = h * 0.1f, endY = h))
+            }.padding(top = 20.dp) else Modifier.background(c.background),
+        ),
+    ) {
+        if (!overScene) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        RiyoOrbNav(items, selectedRoute, onSelect, Modifier)
+    }
+}
+
+/**
+ * The row of orbs over the Home tab's live scene: the same seven peers, labels, order and tab semantics as
+ * [RiyoBottomNav], with no bar behind them (the scene shows through). Tidy by design: every item sits on ONE shared
+ * baseline, with equal width and equal hit areas (>= 48dp), orbs of one size and labels on one line at one height.
+ * Home, in the middle, is the same orb 6dp larger, grown symmetrically about the same centre line (nothing moves).
+ * The selected tab is shown by a soft ring and a stronger tint, never by moving or resizing the item.
+ */
+@Composable
+private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier) {
+    val c = RiyoTheme.colors
+    Row(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xxs).padding(top = 4.dp, bottom = 4.dp)) {
+        items.forEachIndexed { i, item ->
+            val on = item.route == selectedRoute
+            val d = if (i == 3) LiveHomeOrbs.CENTRE_SIZE else LiveHomeOrbs.SIZE
+            Column(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(RiyoRadius.medium))
+                    .selectable(on, onClick = { onSelect(item.route) }, role = Role.Tab).padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top,
+            ) {
+                val fill = LiveHomeOrbs.fill(i, c.isDark)
+                // One slot height for every orb, so the orbs share a centre line and the labels share a y. Home, the sun in the
+                // middle, is larger and glows (a radial gold halo and soft rays); it overflows the slot instead of growing the row.
+                Box(Modifier.fillMaxWidth().height(LiveHomeOrbs.SLOT), contentAlignment = Alignment.Center) {
+                    val sun = i == 3
                     Box(
-                        Modifier.widthIn(max = 56.dp).fillMaxWidth(0.9f).height(32.dp).clip(CircleShape).background(c.aquaContainer.copy(alpha = pill)),
+                        (if (sun) Modifier.requiredSize(d).drawBehind {
+                            val r = size.width / 2f
+                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD36B).copy(alpha = if (c.isDark) 0.35f else 0.65f), Color.Transparent), center = center, radius = r * 1.9f), radius = r * 1.9f)
+                            for (k in 0 until 12) {
+                                val a = k * (Math.PI.toFloat() / 6f)
+                                val cx = kotlin.math.cos(a); val cy = kotlin.math.sin(a)
+                                drawLine(Color(0xFFFFC94A).copy(alpha = if (c.isDark) 0.35f else 0.60f), center + Offset(cx * r * 1.12f, cy * r * 1.12f), center + Offset(cx * r * 1.45f, cy * r * 1.45f), strokeWidth = 1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                        } else Modifier.size(d)).clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(fill.copy(alpha = (fill.alpha + 0.12f).coerceAtMost(1f)), fill)))
+                            .border(2.dp, if (on) LiveHomeOrbs.ring(i, c.isDark) else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (on) RiyoIcon(item.glyph, c.navSelected, size = RiyoIconSize.nav)
-                        else androidx.compose.material3.Icon(item.glyph.vector, null, tint = c.navUnselected, modifier = Modifier.size(RiyoIconSize.nav - 2.dp))
+                        androidx.compose.material3.Icon(item.glyph.vector, null, tint = LiveHomeOrbs.glyph(i, c.isDark), modifier = Modifier.size(if (sun) 30.dp else 20.dp))
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.navSelected else c.textMuted)
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
+                    maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

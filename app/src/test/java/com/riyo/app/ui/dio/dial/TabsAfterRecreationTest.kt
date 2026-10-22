@@ -120,6 +120,8 @@ class TabsAfterRecreationTest {
         tapTab("Dio")
         waitFor(DialText.INFO_LABEL)
         compose.waitUntil(60_000) { !has(DialText.LOADING) }
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("More Dio options")).onFirst().performClick()
+        settle()
         clickText("Apps")
         clickText("Dio settings")
         clickText("Dial samples (prototype)")

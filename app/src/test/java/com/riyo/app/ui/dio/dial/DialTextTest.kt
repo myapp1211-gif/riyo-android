@@ -83,17 +83,22 @@ class DialTextTest {
         val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), head = "H")
         val ui = DialHomeUi(DioWorldUi(loaded = true), s)
         val closed = HomeItems.build(ui, VisibilityState.OBSERVING, settledShown = false).map { it.key }
-        assertEquals(listOf("header", "notices", "hero", "dial", "legend", "section:need", "row:n", "section:way", "row:w", "settled-toggle", "entries"), closed)
+        assertEquals(listOf("header", "notices", "stage", "awareness", "section:way", "row:w", "settled-toggle"), closed)
         assertTrue(HomeItems.build(ui, VisibilityState.OBSERVING, true).any { it is HomeItem.Row && it.arc.id == "s" })
     }
 
     @Test fun notObservingNeverReadsAsCalm() {
         val ui = DialHomeUi(DioWorldUi(loaded = true), spec())
-        val hero = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).filterIsInstance<HomeItem.Hero>().single()
-        assertFalse(hero.headline.contains("Nothing is open"))
-        assertTrue(HomeItems.build(ui, VisibilityState.NO_ACCESS, false).any { it is HomeItem.Visibility })
-        val ok = HomeItems.build(ui, VisibilityState.OBSERVING, false).filterIsInstance<HomeItem.Hero>().single()
-        assertEquals(DialText.EMPTY_HEADLINE, ok.headline)
+        val blind = HomeItems.build(ui, VisibilityState.NO_ACCESS, false)
+        val face = blind.filterIsInstance<HomeItem.Stage>().single().face
+        assertEquals(com.riyo.app.ui.dio.dial.home.DioLookCopy.NOTHING_SEEN, face.label)
+        assertEquals(null, face.active)
+        assertTrue(blind.any { it is HomeItem.Visibility })
+        assertEquals(com.riyo.app.ui.dio.dial.home.DioLookCopy.NOTICE_BLIND, blind.filterIsInstance<HomeItem.Header>().single().notice)
+        assertTrue(blind.filterIsInstance<HomeItem.Header>().single().tapAccess)
+        val ok = HomeItems.build(ui, VisibilityState.OBSERVING, false)
+        assertEquals(com.riyo.app.ui.dio.dial.home.DioLookCopy.NOTHING, ok.filterIsInstance<HomeItem.Stage>().single().face.label)
+        assertEquals(null, ok.filterIsInstance<HomeItem.Header>().single().notice)
     }
 
     private fun gapUi(vararg gaps: LongRange, fog: List<DialFog> = listOf(DialFog(1f, 5f))) = DialHomeUi(
@@ -105,7 +110,6 @@ class DialTextTest {
         val min = 60_000L
         val short = gapUi((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * min))
         val items = HomeItems.build(short, VisibilityState.OBSERVING, false)
-        assertTrue(items.filterIsInstance<HomeItem.Legend>().single().fog)
         assertFalse("a 5 minute gap is fog only", items.any { it is HomeItem.FogCard })
         assertFalse(items.any { it is HomeItem.Visibility })
     }
@@ -128,7 +132,7 @@ class DialTextTest {
         val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY)), fog = listOf(DialFog(1f, 5f)))
         val ui = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, listOf((NOW - 2 * 60_000L)..NOW))), s)
         val keys = HomeItems.build(ui, VisibilityState.NO_ACCESS, false).map { it.key }
-        assertEquals(listOf("header", "notices", "hero", "dial", "legend", "section:need", "row:n", "visibility", "fog", "section:way", "row:w", "entries"), keys)
+        assertEquals(listOf("header", "notices", "stage", "awareness", "visibility", "fog", "section:way", "row:w"), keys)
     }
 
     @Test fun stageWordingForAReachedButUndatedStage() {
@@ -137,6 +141,14 @@ class DialTextTest {
         assertEquals("Not seen directly", com.riyo.app.ui.dio.dial.detail.DialStageText.whenText(undated, com.riyo.app.ui.dio.freeze.StageMark.CURRENT, NOW, zone))
         assertEquals("Not seen directly", com.riyo.app.ui.dio.dial.detail.DialStageText.whenText(undated.copy(current = false), com.riyo.app.ui.dio.freeze.StageMark.DONE, NOW, zone))
         assertEquals(null, com.riyo.app.ui.dio.dial.detail.DialStageText.whenText(undated.copy(reached = false, current = false), com.riyo.app.ui.dio.freeze.StageMark.AHEAD, NOW, zone))
+    }
+
+    @Test fun theOneScreenPageHasOnlyHeaderStageAwarenessAndChanges() {
+        val s = spec(listOf(arc("n", DialBand.NEEDS_YOU), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), fog = listOf(DialFog(1f, 5f)))
+        val ui = DialHomeUi(DioWorldUi(loaded = true, now = NOW, world = com.riyo.app.domain.engine.dio.world.DioWorld(emptyList(), emptyList(), emptyList(), null, listOf((NOW - 2 * 60_000L)..NOW))), s)
+        val keys = HomeItems.build(ui, VisibilityState.NO_ACCESS, false, fit = true).map { it.key }
+        assertEquals(listOf("header", "notices", "stage", "awareness"), keys)      // no banners, no on-its-way, no settled: the header line speaks for the fog
+        assertTrue(HomeItems.build(ui, VisibilityState.NO_ACCESS, false, fit = true).filterIsInstance<HomeItem.Header>().single().tapAccess)
     }
 
     private companion object { const val NOW = 1_760_000_000_000L }

@@ -97,6 +97,51 @@ class RelayExpiryRefreshTest {
         assertNull("no copy left: no alarm", scheduled.last())
     }
 
+    // ── P0 HOTFIX 0.56.3: re-arm floor stops the RelayExpiryReceiver ANR storm ──
+
+    @Test fun rearmFloor_pastOrImmediateNextExpiry_isPushedToAtLeastNowPlusFloor() {
+        val now = 1_000_000_000_000L
+        val floor = RelayExpiryClock.REARM_FLOOR_MS
+        // relayNextExpiry returns `nextExpiry + 1`, which is at/just past now the instant an item expires.
+        assertEquals("an already-past expiry must not arm in the past", now + floor, RelayExpiryClock.flooredAt(now - 5_000L, now))
+        assertEquals("now+1 must not arm immediately (the storm)", now + floor, RelayExpiryClock.flooredAt(now + 1, now))
+        assertEquals("exactly at the floor is kept", now + floor, RelayExpiryClock.flooredAt(now + floor, now))
+        assertEquals("a genuine future expiry past the floor is untouched", now + floor + 10_000L, RelayExpiryClock.flooredAt(now + floor + 10_000L, now))
+        assertNull("nothing to arm stays nothing", RelayExpiryClock.flooredAt(null, now))
+    }
+
+    @Test fun theClock_neverArmsSoonerThanTheFloor_soItCannotReFireInATightLoop() {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val shadow = shadowOf(am)
+        val now = System.currentTimeMillis()
+        // What a tight storm asks for: re-arm at now+1 (an item expiring this instant), repeatedly.
+        repeat(5) { RelayExpiryClock.schedule(context, now + 1, now) }
+        assertEquals("one pending alarm, never a pile", 1, shadow.getScheduledAlarms().size)
+        val next = shadow.getNextScheduledAlarm()!!
+        assertTrue("armed no sooner than now + floor (${next.triggerAtMs - now} ms away)",
+            next.triggerAtMs >= now + RelayExpiryClock.REARM_FLOOR_MS)
+        RelayExpiryClock.schedule(context, null, now)
+        assertEquals(0, shadow.getScheduledAlarms().size)
+    }
+
+    @Test fun manyExpiredRows_processedInOneRun_thenArmsTheNextFutureExpiry_notNow() = runBlocking {
+        val t = System.currentTimeMillis()
+        // Three copies already past expiry, one still in the future.
+        val a = msg("k1", "Asha", "a", t - 2 * day - 10_000L)
+        val b = msg("k2", "Ravi", "b", t - 2 * day - 20_000L)
+        val cc = msg("k3", "Devi", "c", t - 2 * day - 30_000L)
+        val future = msg("k4", "Mira", "d", t - 60_000L)                                  // expires ~2 days out
+        listOf("k1" to a, "k2" to b, "k3" to cc, "k4" to future).forEach { (k, id) ->
+            repo.markRelayed(k); poster.deliver(repo.get(id)!!, RelayKind.BUNDLE)
+        }
+        scheduled.clear()
+        poster.represent()                                                                // the alarm's work
+        // represent() hands the clock the NEXT future expiry (never now/now+1); the clock then floors it when arming.
+        val wanted = scheduled.last()!!
+        assertEquals("the remaining future copy's expiry", AttentionLifecycle.expiresAt(repo.get(future)!!)!! + 1, wanted)
+        assertTrue("that is genuinely in the future, not an immediate re-fire", wanted > t + RelayExpiryClock.REARM_FLOOR_MS)
+    }
+
     @Test fun theClock_isOnePendingAlarm_replacedOrCancelled() {
         val am = context.getSystemService(AlarmManager::class.java)
         val shadow = shadowOf(am)

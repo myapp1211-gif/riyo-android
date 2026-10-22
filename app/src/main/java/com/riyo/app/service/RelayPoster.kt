@@ -484,14 +484,34 @@ object RelayExpiryClock {
     private const val REQUEST = 4410
     private const val WINDOW = 60_000L
 
+    /**
+     * P0 HOTFIX (0.56.3, RelayExpiryReceiver ANR storm): the next expiry alarm is never armed sooner than this floor from
+     * now. [NotificationRepository.relayNextExpiry] returns `nextExpiry + 1`, which is at or just past now the instant an
+     * item is expiring; and [represent] can run longer than the gap to the next expiry on a phone with many relayed rows,
+     * so the alarm it re-arms is already due and AlarmManager fires it at once — a tight loop that ANRs the receiver every
+     * few minutes. The floor guarantees at least [REARM_FLOOR_MS] between self-scheduled refreshes however far [represent]
+     * falls behind, without changing WHICH copies are posted, kept or retired (that is [represent]'s own, unchanged logic)
+     * or when an item expires. An already-expired row is still retired on the very next [represent] run (triggered by this
+     * alarm or by any other event); the floor only bounds how often the refresh alarm may re-fire. The existing 60 s
+     * [WINDOW] already lets an expired copy linger that long, so a 30 s floor is within the established tolerance.
+     */
+    const val REARM_FLOOR_MS = 30_000L
+
+    /**
+     * The instant to actually arm the alarm for a requested time [at], given [now]: never sooner than [now] +
+     * [REARM_FLOOR_MS]. Null stays null (nothing to arm). Pure, so the floor is testable without AlarmManager.
+     */
+    fun flooredAt(at: Long?, now: Long): Long? = at?.let { maxOf(it, now + REARM_FLOOR_MS) }
+
     private fun intent(context: Context) = PendingIntent.getBroadcast(context, REQUEST, Intent(context, RelayExpiryReceiver::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** Replace the schedule with one alarm at [at], or none when [at] is null. */
-    fun schedule(context: Context, at: Long?) {
+    /** Replace the schedule with one alarm at [at] (floored so it never re-fires immediately), or none when [at] is null. */
+    fun schedule(context: Context, at: Long?, now: Long = System.currentTimeMillis()) {
         val am = context.getSystemService(android.app.AlarmManager::class.java) ?: return
         am.cancel(intent(context))
-        if (at != null) am.setWindow(android.app.AlarmManager.RTC, at, WINDOW, intent(context))
+        val fire = flooredAt(at, now) ?: return
+        am.setWindow(android.app.AlarmManager.RTC, fire, WINDOW, intent(context))
     }
 }
 

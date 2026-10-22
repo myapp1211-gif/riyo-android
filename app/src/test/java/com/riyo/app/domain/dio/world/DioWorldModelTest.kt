@@ -340,7 +340,7 @@ class DioWorldModelTest {
         assertTrue(com.riyo.app.data.local.DataInventory.settings.any { "dio_last_looked_at" in it.keys })
     }
 
-    /** A-2: the dial's NEEDS_YOU band is exactly the set behind Home's HERO count (urgent threads when any, else needs-you objects). */
+    /** Q12 (0.57.2): the dial's NEEDS_YOU band is Home's needs-you set (HomeFlow.needsYou), also when urgent threads coexist with other needs-you objects. */
     @Test fun dialNeedsYouEqualsHomeHeroCount() {
         val bill4 = Fixtures.note(title = "Card bill", text = "Card bill of Rs 800 due", pkg = "com.synthetic.card", app = "CardCo",
             event = Fixtures.event(EventType.BILL_DUE, amount = 800.0, dueAt = endOf(today.plusDays(4))), minutesAgo = 90).uniq()
@@ -357,7 +357,7 @@ class DioWorldModelTest {
             model = AttentionInputs.model(s.all, now, p), moment = Moment(p.mode.mode), lastSeenAt = p.lastSeenAt, rules = s.rules,
             declined = p.noticedDeclined, zone = zone, snoozed = AttentionInputs.activeSnoozes(s.reminders, now), billLinks = AttentionInputs.billLinks(p))
         val bands = homeBands(s)
-        val hero = if (ui.urgent.isNotEmpty()) ui.urgent.size else HomeFlow.needsYou(bands)
+        val hero = HomeFlow.needsYou(bands)
         val spec = com.riyo.app.domain.engine.dio.dial.DialModel.project(world(s), now, zone)
         val detail = "hero=$hero urgent=${ui.urgent.map { it.thread.ids }} dial=${spec.needsYou.map { it.title + "/" + it.id }} all=${spec.arcs.map { it.title + ":" + it.band }}"
         assertTrue("fixture has something that needs you: $detail", hero > 0)

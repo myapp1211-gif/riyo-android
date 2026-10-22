@@ -367,11 +367,9 @@ object DioWorldModel {
                 lastChanged = mine.maxOfOrNull { it.updatedAt },
             )
         }
-        // A-2: Home's hero count is the urgent threads when there are any (HomeScreen: Horizon.of(ui.urgent.size, ...)), else HomeFlow.needsYou.
-        val heroIds: Set<String> = ordered.filter { b ->
-            if (parts.urgentIds.isNotEmpty()) b.s.grammar != DioGrammar.SETTLED && b.s.grammar != DioGrammar.UNKNOWN && b.memberIds.any { it in parts.urgentIds }
-            else b.s.grammar == DioGrammar.NEEDS_ME
-        }.map { it.s.id }.toSet()
+        // Q12 (0.57.2, owner-approved): Dio follows Home. The needs-you set is Home's (HomeFlow.needsYou) always, so Dio, Home
+        // and the shade share one number. (The A-2 urgent-thread branch is gone: in the mixed case Dio's number rose to Home's.)
+        val heroIds: Set<String> = ordered.filter { b -> b.s.grammar == DioGrammar.NEEDS_ME }.map { it.s.id }.toSet()
         val blind = observation.state.let { it == VisibilityState.PAUSED || it == VisibilityState.NO_ACCESS || it == VisibilityState.DISCONNECTED }
         val blindSince = if (blind) observation.periods.orEmpty().filter { it.end == null }.minOfOrNull { it.start } ?: 0L else null
         return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince, (observation.observingSince ?: source.prefs.observingSince).takeIf { it > 0L }, heroIds)

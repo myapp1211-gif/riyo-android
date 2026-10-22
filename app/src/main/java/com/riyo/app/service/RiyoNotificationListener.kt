@@ -86,6 +86,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         connected = true
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
+        RebindControl.connected()      // 0.57.2: a successful connect ends any rebind back-off
         // Device precondition for A14 §2.2(b): which redaction mechanism works on this phone (one word; no content).
         runCatching { PilotLog.event("redaction_signal", com.riyo.app.domain.engine.RedactionSignal.mechanism(sensitiveFlagReadable(), redactionPlaceholders()?.first)) }
         seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()
@@ -189,8 +190,22 @@ class RiyoNotificationListener : NotificationListenerService() {
             TrustNotice.scheduleCheck(ctx, p.start)
         } }
         PilotLog.event("listener_disconnected")
+        // 0.57.2: ask Android to bind again at once (guarded: access still granted, capture not paused, back-off in RebindControl).
+        runCatching { (application as RiyoApplication).container.appScope.launch { rebindIfWarranted(ctx) } }
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
+    }
+
+    /**
+     * 0.57.2 "keep Riyo watching": Android unbound the listener without Riyo's doing (access revoked, system housekeeping).
+     * If Riyo should still be watching, ask to be bound again; never when access is gone or capture is paused/locked
+     * (erase locks capture). Content-free log lines only; gap measurement is untouched.
+     */
+    private suspend fun rebindIfWarranted(ctx: android.content.Context) {
+        val st = runCatching { container.settings.current() }.getOrNull() ?: return
+        val why = com.riyo.app.domain.engine.RebindPolicy.refusal(NotificationAccess.isGranted(ctx), st.processingEnabled, st.captureLocked)
+        if (why != null) return
+        if (RebindControl.rebindOnDisconnect) RebindControl.request(ctx, "disconnected")
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

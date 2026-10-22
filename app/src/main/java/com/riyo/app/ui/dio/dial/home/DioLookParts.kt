@@ -98,8 +98,8 @@ import java.time.ZoneId
 
 /** The frosted card fills over the live scene (light: milky white; dark: deep navy glass). The contrast tests hold every text on them. */
 object DioLookSurface {
-    fun card(dark: Boolean): Color = if (dark) Color(0xFF0F1B22).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.72f)
-    fun rim(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.90f)
+    fun card(dark: Boolean): Color = if (dark) Color(0xFF0F1B22).copy(alpha = 0.70f) else Color.White.copy(alpha = 0.80f)
+    fun rim(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.24f) else Color(0xFF8FB3C7).copy(alpha = 0.55f)
     fun rimSelected(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.34f) else Color(0xFF17696A).copy(alpha = 0.55f)
 
     /**
@@ -109,7 +109,15 @@ object DioLookSurface {
     fun heroAccent(c: com.riyo.app.ui.dio.freeze.DioFreezeColors): Color = if (c.isDark) c.energyInk else Color(0xFF0B7371)
 
     /** The opacity of the white halo behind the hero block (light theme only). */
-    const val HERO_HALO = 0.58f
+    const val HERO_HALO = 0.70f
+
+    /** The dark theme's equivalent of the halo: a feathered deep-navy scrim behind the hero block (light ink stays well above 4.5:1). */
+    const val HERO_SCRIM_DARK = 0.34f
+    val HERO_SCRIM_DARK_COLOR = Color(0xFF0B1419)
+
+    /** The eyebrow and supporting line: a step darker (light) or brighter (dark) than inkSoft, so they read without getting louder. */
+    fun heroSoft(c: com.riyo.app.ui.dio.freeze.DioFreezeColors): Color =
+        androidx.compose.ui.graphics.lerp(c.inkSoft, c.ink, if (c.isDark) 0.45f else 0.50f)
 
     /** The soft pill on a row: rose for "Needs attention", amber for "On its way", green for settled; with its text colour. */
     fun chipBg(band: DialBand, dark: Boolean): Color = when (band) {
@@ -204,7 +212,8 @@ private val Card = RoundedCornerShape(22.dp)
 @Composable
 internal fun lookCard(modifier: Modifier = Modifier, selected: Boolean = false, shape: androidx.compose.ui.graphics.Shape = Card): Modifier {
     val dark = DioFreezeTheme.colors.isDark
-    return modifier.clip(shape).background(DioLookSurface.card(dark))
+    return modifier.shadow(if (dark) 3.dp else 2.dp, shape, clip = false, ambientColor = Color(0xFF0B2A3A).copy(alpha = if (dark) 0.55f else 0.30f), spotColor = Color(0xFF0B2A3A).copy(alpha = if (dark) 0.55f else 0.30f))
+        .clip(shape).background(DioLookSurface.card(dark))
         .background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.40f), 0.55f to Color.Transparent))
         .border(1.dp, if (selected) DioLookSurface.rimSelected(dark) else DioLookSurface.rim(dark), shape)
 }
@@ -404,24 +413,25 @@ internal fun LookHero(modifier: Modifier = Modifier, tight: Boolean = false) {
         withStyle(SpanStyle(color = DioLookSurface.heroAccent(c))) { append(DioLookCopy.HEADLINE_ACCENT) }
     }
     Column(
-        modifier.then(if (tight && !c.isDark) Modifier.drawBehind {
+        modifier.then(if (tight) Modifier.drawBehind {
             // A soft light halo behind the headline block (the mockup's pale area): six stacked, growing rounded rects, so the edge
             // feathers out; under the text all six overlap, which is HERO_HALO (the tests measure the teal against it).
-            val a = 1f - Math.pow((1f - DioLookSurface.HERO_HALO).toDouble(), 1.0 / 6.0).toFloat()
+            val a = 1f - Math.pow((1f - (if (c.isDark) DioLookSurface.HERO_SCRIM_DARK else DioLookSurface.HERO_HALO)).toDouble(), 1.0 / 6.0).toFloat()
+            val haloColor = if (c.isDark) DioLookSurface.HERO_SCRIM_DARK_COLOR else Color.White
             for (i in 0 until 6) {
                 val g = (4 + (5 - i) * 5).dp.toPx()
-                drawRoundRect(Color.White.copy(alpha = a), Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), androidx.compose.ui.geometry.CornerRadius((16 + (5 - i) * 4).dp.toPx()))
+                drawRoundRect(haloColor.copy(alpha = a), Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), androidx.compose.ui.geometry.CornerRadius((16 + (5 - i) * 4).dp.toPx()))
             }
         } else Modifier).semantics(mergeDescendants = true) { heading(); contentDescription = DioLookModel.heroSpoken() + " " + DioLookCopy.SUBLINE },
     ) {
-        Text(DioLookCopy.EYEBROW, style = if (tight) DioLookType.eyebrow else DioLookType.eyebrow.copy(fontSize = 12.sp, letterSpacing = 3.sp), color = c.inkSoft)
+        Text(DioLookCopy.EYEBROW, style = if (tight) DioLookType.eyebrow else DioLookType.eyebrow.copy(fontSize = 12.sp, letterSpacing = 3.sp), color = DioLookSurface.heroSoft(c))
         Text(
             headline, style = if (tight) DioLookType.headline else DioLookType.headline.copy(fontSize = 36.sp, lineHeight = 38.sp),
             color = c.ink, modifier = Modifier.padding(top = if (tight) 2.dp else 6.dp),
         )
         Text(
             DioLookCopy.SUBLINE, style = if (tight) DioLookType.subline else DioFreezeType.body.copy(fontSize = 14.sp, lineHeight = 20.sp),
-            color = c.inkSoft, modifier = Modifier.padding(top = if (tight) 0.dp else 8.dp),
+            color = DioLookSurface.heroSoft(c), modifier = Modifier.padding(top = if (tight) 0.dp else 8.dp),
         )
     }
 }
@@ -509,7 +519,7 @@ private fun Orb(face: OrbFace, size: Dp, onClick: () -> Unit, modifier: Modifier
     ) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = if (tight) 6.dp else 0.dp, bottom = if (tight) 18.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (face.active != null) {
-                Text("${face.active}", style = DioFreezeType.display.copy(fontSize = if (tight) 32.sp else 42.sp, lineHeight = if (tight) 34.sp else 44.sp, letterSpacing = (-1).sp), color = c.ink)
+                Text("${face.active}", style = DioFreezeType.display.copy(fontSize = if (tight) 28.sp else 37.sp, lineHeight = if (tight) 30.sp else 39.sp, letterSpacing = (-1).sp), color = c.ink)
                 Text(face.label, style = if (tight) DioLookType.orbLabel else DioFreezeType.rowTitle.copy(fontSize = 15.sp, lineHeight = 20.sp), color = c.ink, textAlign = TextAlign.Center)
                 val small = if (tight) DioLookType.orbSmall else DioFreezeType.meta.copy(fontSize = 12.sp, lineHeight = 16.sp)
                 face.line?.let { Text(it, style = small, color = c.inkSoft, textAlign = TextAlign.Center) }
@@ -798,7 +808,7 @@ internal fun LookChanges(changes: List<DioChange>, now: Long, zone: ZoneId, onOp
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChangeBadge(ch.type, if (large) 30.dp else 20.dp)
                         Spacer(Modifier.width(5.dp))
-                        Text(ch.title, style = if (large) DioFreezeType.rowTitle else DioLookType.changeTitle, color = c.ink, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(ch.title, style = (if (large) DioFreezeType.rowTitle else DioLookType.changeTitle).copy(fontWeight = FontWeight.Bold), color = c.ink, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                     Text("$label \u00B7 $ago", style = if (large) DioFreezeType.meta else DioLookType.changeLine, color = tone.ink, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                     Text(ch.line, style = if (large) DioFreezeType.meta else DioLookType.changeLine, color = c.inkSoft, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)

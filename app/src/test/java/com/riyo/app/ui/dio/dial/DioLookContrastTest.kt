@@ -48,9 +48,16 @@ class DioLookContrastTest {
             // "in motion." sits on the hero's light halo (light theme): measured on the halo-blended ground, worst case the halo's
             // full opacity is not assumed beyond HERO_HALO
             pal.textGrounds.forEachIndexed { i, g ->
-                val ground = if (c.isDark) g else Color.White.copy(alpha = DioLookSurface.HERO_HALO).compositeOver(g)
-                val r = DioContrast.ratio(DioLookSurface.heroAccent(c), ground)
-                assertTrue("$name heroAccent on halo ground #$i = $r", r >= min)
+                val ground = if (c.isDark) DioLookSurface.HERO_SCRIM_DARK_COLOR.copy(alpha = DioLookSurface.HERO_SCRIM_DARK).compositeOver(g) else Color.White.copy(alpha = DioLookSurface.HERO_HALO).compositeOver(g)
+                // the hero's accent, the headline ink and the (darker) eyebrow / supporting line, over the halo (light) or scrim (dark)
+                mapOf("heroAccent" to DioLookSurface.heroAccent(c), "ink" to c.ink, "heroSoft" to DioLookSurface.heroSoft(c)).forEach { (tn, fg) ->
+                    val r = DioContrast.ratio(fg, ground)
+                    assertTrue("$name $tn on halo/scrim ground #$i = $r", r >= min)
+                }
+                // the halo only ever helps: heroSoft is at least as strong as inkSoft was
+                assertTrue("$name heroSoft stronger than inkSoft #$i", DioContrast.ratio(DioLookSurface.heroSoft(c), ground) >= DioContrast.ratio(c.inkSoft, ground) - 0.001)
+                // and, even without the halo (worst case: it fails to draw), heroSoft still holds on the bare ground
+                assertTrue("$name heroSoft on bare ground #$i", DioContrast.ratio(DioLookSurface.heroSoft(c), g) >= min)
             }
         }
     }

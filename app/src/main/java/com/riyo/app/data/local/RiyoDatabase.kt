@@ -603,7 +603,10 @@ abstract class RiyoDatabase : RoomDatabase() {
         /** Contract v4 (Decision 5): deleted content is overwritten, not just unlinked; triggers installed on every open. */
         val OPEN_CALLBACK = object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
-                runCatching { db.query("PRAGMA secure_delete = ON").close() }
+                // Contract V4 Decision 5: deleted content is overwritten, not just unlinked. A pragma cursor only runs when
+                // stepped: close() alone ran nothing on the phone's SQLCipher (same bug class as recursive_triggers below),
+                // so secure_delete stayed at its SQLCipher default. moveToFirst() forces the pragma to execute.
+                runCatching { db.query("PRAGMA secure_delete = ON").use { it.moveToFirst() } }
                 // The uid keep-trigger restores a changed uid with its own UPDATE. With recursive triggers ON (the
                 // SQLCipher build on the phone) that restore re-fires the trigger until "too many levels of trigger
                 // recursion". Pin OFF so the device behaves like SQLite's default (and the JVM tests).

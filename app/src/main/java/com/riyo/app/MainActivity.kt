@@ -19,6 +19,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Hardening D-8: no picture of Riyo in the app switcher (release builds only; debug leaves screenshots open).
+        RecentsProtection.apply(this)
         com.riyo.app.ui.LaunchRoute.offer(intent?.getStringExtra(com.riyo.app.ui.LaunchRoute.EXTRA))
         // Gate C: a birthday card image shared to Riyo (read once; not again after rotation).
         if (savedInstanceState == null) com.riyo.app.ui.IncomingCard.offer(intent)

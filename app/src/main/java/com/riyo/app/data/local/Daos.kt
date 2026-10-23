@@ -43,6 +43,11 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications")
     fun observeCount(): Flow<Int>
 
+    /** 0.57.2: one cheap aggregate over the columns a change to what needs you moves; the shade skips its recount when it is unchanged. Content-free numbers. */
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(id),0) || ':' || COALESCE(MAX(postedAt),0) || ':' || COALESCE(MAX(stateChangedAt),0) || ':' || " +
+        "COALESCE(MAX(reactedAt),0) || ':' || COALESCE(SUM(isRead),0) || ':' || COALESCE(SUM(relayState),0) || ':' || COALESCE(SUM(removedFromShade),0) FROM notifications")
+    suspend fun inputStamp(): String
+
     @Query("UPDATE notifications SET attentionState = :state, stateChangedAt = :at WHERE id = :id")
     suspend fun setState(id: Long, state: String, at: Long)
 
@@ -153,6 +158,9 @@ interface RuleDao {
 
     @Query("SELECT * FROM rules")
     suspend fun getAll(): List<RuleEntity>
+
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(createdAt),0) FROM rules")
+    suspend fun inputStamp(): String
 
     @Insert
     suspend fun insert(rule: RuleEntity): Long
@@ -380,6 +388,9 @@ interface ReminderDao {
     /** Active = not cancelled. At most one per notification is kept active by the repository. */
     @Query("SELECT * FROM reminders WHERE cancelled = 0")
     fun observeActive(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(id),0) || ':' || COALESCE(MAX(remindAt),0) FROM reminders WHERE cancelled = 0")
+    suspend fun inputStamp(): String
 
     @Query("SELECT * FROM reminders WHERE cancelled = 0")
     suspend fun getActive(): List<ReminderEntity>

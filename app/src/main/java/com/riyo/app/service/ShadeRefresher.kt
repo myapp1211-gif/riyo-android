@@ -35,8 +35,31 @@ object ShadeRefresher {
         return ShadeSummary.of(items, state, holdBack, storageProblem, source.prefs.hideNames, source.now)
     }
 
-    /** Reads once (the same reads the widget does) and builds the view. Called by the coalescer, outside the relay lock. */
+    /**
+     * 0.57.2 review: skip the recount when no input changed. [stamp] covers the stored inputs (a cheap aggregate), the visibility
+     * reading, hide names, the mode and a 5-minute bucket (waiting-time ticks come only from the heartbeat). Not content.
+     */
+    class Memo {
+        @Volatile private var stamp: String? = null
+        @Volatile private var view: ShadeView? = null
+        /** The last view when [now] stamp equals the last computed one, else null. */
+        fun hit(now: String): ShadeView? = view?.takeIf { stamp == now }
+        fun store(now: String, v: ShadeView) { stamp = now; view = v }
+        fun clear() { stamp = null; view = null }
+    }
+
+    private val memo = Memo()
+    /** Tests: forget the last computed view. */
+    internal fun resetForTests() = memo.clear()
+
+    fun stampOf(inputs: String, state: VisibilityState, holdBack: BlindPeriod?, storage: Boolean, hide: Boolean, mode: String, now: Long): String =
+        listOf(inputs, state, holdBack?.id, holdBack?.end, storage, hide, mode, now / BUCKET_MS).joinToString("|")
+
+    const val BUCKET_MS = 5 * 60_000L
+
+    /** Reads (the same reads the widget does) and builds the view; skips everything but a few aggregates when nothing changed. Called by the coalescer, outside the relay lock. */
     suspend fun compute(context: Context): ShadeView {
+        val t0 = System.nanoTime()
         val c = (context.applicationContext as RiyoApplication).container
         val prefs = c.settings.current()
         val now = System.currentTimeMillis()
@@ -47,8 +70,14 @@ object ShadeRefresher {
             disconnectedSince = RiyoNotificationListener.disconnectedSince)
         val holdBack = Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
         val storage = c.storageProblem?.let { com.riyo.app.storageWords(it.kind) }
+        val stamp = stampOf(c.repository.inputStamp(), state, holdBack, storage != null, prefs.hideNames, prefs.mode.toString(), now)
+        memo.hit(stamp)?.let { PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=1 items=${it.itemCount}"); return it }
         val source = DioSource(c.repository.observeAll().first(), SpaceCatalog(c.repository.observeCustomSpaces().first()), now,
             c.repository.observeRules().first(), prefs, c.repository.observeReminders().first())
-        return view(source, state, holdBack, storage) { n -> ActiveNotificationCache.isSecret(n.key) }
+        return view(source, state, holdBack, storage) { n -> ActiveNotificationCache.isSecret(n.key) }.also {
+            memo.store(stamp, it)
+            // Numbers only: how long the recount took and how many rows / items it handled. Never content.
+            PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=0 rows=${source.all.size} items=${it.itemCount}")
+        }
     }
 }

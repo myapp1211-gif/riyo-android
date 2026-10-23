@@ -20,15 +20,22 @@ class ShadeCoalescer(
     private val pending = AtomicBoolean(false)
     @Volatile private var lastRunAt: Long? = null
     @Volatile private var job: kotlinx.coroutines.Job? = null
+    @Volatile private var running = false
 
-    fun request() {
-        if (!pending.compareAndSet(false, true)) return
+    /**
+     * [urgent]: the visible state changed (blind or access, connect, hide names). It skips the minimum gap but is still
+     * coalesced behind the settle, so a burst of urgent requests is still one run.
+     */
+    fun request(urgent: Boolean = false) {
+        if (urgent) { if (!running) job?.cancel(); pending.set(true) }
+        else if (!pending.compareAndSet(false, true)) return
         job = scope.launch {
             val last = lastRunAt
-            delay(maxOf(settleMs, if (last == null) 0L else last + minGapMs - now()))
+            delay(if (urgent) settleMs else maxOf(settleMs, if (last == null) 0L else last + minGapMs - now()))
             pending.set(false)          // a request during the run schedules the next (trailing) run
             lastRunAt = now()
-            runCatching { run() }
+            running = true
+            try { runCatching { run() } } finally { running = false }
         }
     }
 
@@ -37,6 +44,7 @@ class ShadeCoalescer(
 
     companion object {
         const val SETTLE_MS = 2_000L
-        const val MIN_GAP_MS = 30_000L
+        /** 0.57.2 review: 60 s between runs; waiting-time ticks come only from the 5-minute heartbeat. */
+        const val MIN_GAP_MS = 60_000L
     }
 }

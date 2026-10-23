@@ -1147,7 +1147,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setHideNames(on: Boolean) = viewModelScope.launch {
         com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = on       // before the write, so the next Home pass already hides
         c.settings.setHideNames(on)
-        c.relay.requestShade()      // 0.57.2 shade: names change at once (coalesced)
+        c.relay.requestShade(urgent = true)      // 0.57.2 shade: names change at once (coalesced)
     }
     fun clearPeople() = viewModelScope.launch { c.people.clearAll() }
     /** Gate 3, Riyo Core: hidden people (to show again), and people being removed (counts only: sealed people are unreadable). */

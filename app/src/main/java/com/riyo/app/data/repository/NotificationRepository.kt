@@ -153,6 +153,9 @@ class NotificationRepository(
 
     fun observeStoredCount(): Flow<Int> = dao.observeCount()
 
+    /** 0.57.2: a cheap, content-free stamp of the stored inputs of "what needs you" (notifications, rules, reminders). */
+    suspend fun inputStamp(): String = dao.inputStamp() + "|" + ruleDao.inputStamp() + "|" + reminderDao.inputStamp()
+
     fun observeLearned(): Flow<List<LearnedPreference>> = behaviorDao.observeAll().map { list ->
         list.map {
             val snap = it.toSnapshot()

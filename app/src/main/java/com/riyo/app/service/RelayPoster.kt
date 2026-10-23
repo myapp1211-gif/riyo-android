@@ -62,7 +62,7 @@ class RelayPoster(
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
     /** The listener's start-up reconciliation ran: earlier marks without a copy are RELAY_REMOVED, refreshes may present. */
-    fun startupReconciled() { reconciled = true; requestShade() }
+    fun startupReconciled() { reconciled = true; requestShade(urgent = true) }
 
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     private val lock = Mutex()
@@ -319,7 +319,7 @@ class RelayPoster(
     }
 
     /** Ask for a recompute of the shade view (coalesced; safe to call from anywhere, any number of times). */
-    fun requestShade() { if (shadeProvider != null) coalescer.request() }
+    fun requestShade(urgent: Boolean = false) { if (shadeProvider != null) coalescer.request(urgent) }
 
     /** Drops a pending recompute (tests: a finished test's poster must not recount into the next test's shade). */
     internal fun cancelPendingShade() { coalescer.cancel() }

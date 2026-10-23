@@ -44,4 +44,17 @@ class ShadeCoalescerTest {
         delay(200)
         assertEquals(0, runs.get())
     }
+
+    /** Review: urgent changes (blind, access, connect, hide names) skip the gap but are still coalesced behind the settle. */
+    @Test fun urgentRequestsBypassTheGap_butStayCoalesced() = runBlocking {
+        val runs = AtomicInteger()
+        val c = ShadeCoalescer(scope, System::currentTimeMillis, settleMs = 50, minGapMs = 5_000) { runs.incrementAndGet() }
+        c.request(); delay(250)
+        assertEquals(1, runs.get())
+        c.request(); delay(250)
+        assertEquals("a normal request waits for the floor", 1, runs.get())
+        repeat(20) { c.request(urgent = true) }
+        delay(300)
+        assertEquals("urgent: one run, not twenty, and not after the floor", 2, runs.get())
+    }
 }

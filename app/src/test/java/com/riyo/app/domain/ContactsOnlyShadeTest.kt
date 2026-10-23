@@ -85,7 +85,7 @@ class ContactsOnlyShadeTest {
 
     @Test fun c44_calmStillAppearsOnlyWhenA18GatesHold_whenTheModeWorks() {
         assertEquals(ShadeTone.CALM, view(mode = on).tone)
-        val gap = BlindPeriod("g", now - 3 * 3_600_000L, now - 600_000L, "ended", true)
+        val gap = BlindPeriod(1L, now - 3 * 3_600_000L, null, "gap")
         assertNotEquals("24 hour hold-back unchanged", ShadeTone.CALM, view(hold = gap, mode = on).tone)
     }
 

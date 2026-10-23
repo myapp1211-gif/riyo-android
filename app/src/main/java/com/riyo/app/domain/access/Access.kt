@@ -72,8 +72,9 @@ enum class AccessKind(
     CONTACTS(
         "Important people", "Know birthdays and saved contacts",
         what = "Names, birthdays and anniversaries saved in your contacts.",
-        why = "So People can remember birthdays, and Home can tell a saved contact from a stranger.",
-        where = "People, and saved-contact recognition in Settings.",
+        why = "So People can remember birthdays, and Home can tell a saved contact from a stranger. " +
+            com.riyo.app.domain.engine.ContactsOnlyCopy.ACCESS_PURPOSE,
+        where = "People, saved-contact recognition in Settings, and choosing people for Contacts only.",
         privacy = "Read on this phone when needed. Riyo never changes your contacts.",
         permission = "android.permission.READ_CONTACTS",
     ),

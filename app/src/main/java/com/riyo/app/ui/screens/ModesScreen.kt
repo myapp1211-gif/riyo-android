@@ -48,7 +48,31 @@ fun ModesScreen(nav: Nav) {
     val mode = AttentionMode.fromName(editing)
     val settings = state.current.settings
 
+    val co: com.riyo.app.ui.ContactsOnlyViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val coCard by co.card.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { co.refresh(); onPauseOrDispose { } }
+    fun contactsGranted() = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CONTACTS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    val coActions = object : ContactsOnlyActions {
+        override fun switchOn(choice: com.riyo.app.domain.engine.TimerChoice) = co.switchOn(choice).let { }
+        override fun switchOff() = co.switchOff().let { }
+        // The contacts permission is asked only on Riyo's access screen, never as a dialog from here (A19-3(c)).
+        override fun setStarred(on: Boolean) { if (on && !contactsGranted()) nav.to(com.riyo.app.ui.Routes.ACCESS) else co.setStarred(on) }
+        override fun choosePeople() { if (!contactsGranted()) nav.to(com.riyo.app.ui.Routes.ACCESS) else nav.to(com.riyo.app.ui.Routes.CONTACTS_ONLY_PEOPLE) }
+        override fun openAccess() = nav.to(com.riyo.app.ui.Routes.ACCESS)
+        override fun openDndGuide() {
+            // A user tap only. Riyo opens a Settings page and changes nothing; if no page opens, the written steps are shown.
+            if (!com.riyo.app.service.DndGuide.open(ctx)) android.widget.Toast.makeText(ctx, com.riyo.app.domain.engine.ContactsOnlyCopy.GUIDE_FALLBACK, android.widget.Toast.LENGTH_LONG).show()
+            co.dismissGuide()
+        }
+        override fun dismissGuide() = co.dismissGuide().let { }
+        override fun add(key: String) {}
+        override fun remove(key: String) {}
+        override fun search(q: String) {}
+    }
     RiyoScaffold(title = "Attention & modes", onBack = nav::back) {
+        coCard?.let { m -> item(key = "contacts-only") { ContactsOnlyCard(m, coActions) } }
         item {
             RiyoCard {
                 Text("You're in ${state.current.mode.label}", style = MaterialTheme.typography.titleMedium)
@@ -65,6 +89,10 @@ fun ModesScreen(nav: Nav) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Riyo does not silence your phone or change Do Not Disturb. Everything is still captured and kept in History.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    com.riyo.app.domain.engine.ContactsOnlyCopy.MODES_SENTENCE,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -31,14 +31,14 @@ class ContactsOnlyTileServiceTest {
 
     @Before fun setUp() {
         ContactsOnlyTileService.healthOverride = { healthy }
-        runBlocking { c.settings.setContactsOnly(false, 0L, null) }
+        runBlocking { c.settings.setContactsOnly(false, 0L, TimerChoice.UNTIL_OFF) }
         tile = Robolectric.buildService(ContactsOnlyTileService::class.java).create().get()
     }
 
     @After fun tearDown() {
         join()
         ContactsOnlyTileService.healthOverride = null
-        runBlocking { c.settings.setContactsOnly(false, 0L, null) }
+        runBlocking { c.settings.setContactsOnly(false, 0L, TimerChoice.UNTIL_OFF) }
     }
 
     private fun join() {

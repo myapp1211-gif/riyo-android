@@ -27,6 +27,8 @@ class EraseEverything(
     private val relay: RelayPoster?,
     /** Closes the database and deletes its files (and its key); returns what could not be deleted. */
     private val deleteDatabaseFiles: () -> List<String> = { defaultDelete(context, database) },
+    /** A19: the in-memory allowed set is forgotten with the stored list. */
+    private val allowed: com.riyo.app.data.repository.AllowedContacts? = null,
 ) {
     suspend fun run(): EraseReport {
         val remaining = ArrayList<String>()
@@ -42,7 +44,7 @@ class EraseEverything(
         runCatching { TrustNotice.cancelCheck(context); TrustNotice.cancelPosted(context) }
         runCatching { RebindWatchdog.cancel(context) }
         // 3. In-memory caches and relay state.
-        ActiveNotificationCache.clearAll(); AppIdentityResolver.clear(); AppLoudness.clear(); relay?.reset()
+        ActiveNotificationCache.clearAll(); AppIdentityResolver.clear(); AppLoudness.clear(); relay?.reset(); allowed?.invalidate()
         // 4. Every table, physically (secure_delete is on; Room checkpoints and vacuums after clearing).
         runCatching { database.clearAllTables() }.onFailure { remaining += "database tables" }
         // 5. Every setting (only the capture lock is written back).

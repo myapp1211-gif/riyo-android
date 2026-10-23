@@ -40,7 +40,7 @@ class ContactsOnlySourceScanTest {
             "android.permission.health.READ_EXERCISE")
         assertEquals("a new uses-permission appeared", emptySet<String>(), perms - baseline)
         assertTrue(m.contains(".service.ContactsOnlyTileService") && m.contains("android.permission.BIND_QUICK_SETTINGS_TILE"))
-        assertFalse(m.contains("INTERNET"))
+        assertFalse(m.contains("android.permission.INTERNET\"")) // comments say "NO android.permission.INTERNET."
     }
 
     @Test fun c58_noNetworkNoAnalytics() {

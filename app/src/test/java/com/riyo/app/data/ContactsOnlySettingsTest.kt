@@ -28,9 +28,12 @@ class ContactsOnlySettingsTest {
     private lateinit var file: File
     private lateinit var settings: SettingsRepository
 
-    private fun open(): SettingsRepository =
-        SettingsRepository(ApplicationProvider.getApplicationContext<android.app.Application>(), PreferenceDataStoreFactory.create { file })
-    @Before fun setUp() { file = File(tmp.root, "prefs.preferences_pb"); settings = open() }
+    private lateinit var store: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>
+    /** A second repository over the same store = a reader that holds nothing in memory (two DataStores on one file are not allowed). */
+    private fun open(): SettingsRepository = SettingsRepository(ApplicationProvider.getApplicationContext<android.app.Application>(), store)
+    @Before fun setUp() {
+        file = File(tmp.root, "prefs.preferences_pb"); store = PreferenceDataStoreFactory.create { file }; settings = open()
+    }
 
     @Test fun defaults_modeOff_starredOff_noList() = runBlocking {
         val s = settings.current()

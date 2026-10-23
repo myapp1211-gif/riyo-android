@@ -96,6 +96,7 @@ object RiyoViewModels {
         initializer { HistoryViewModel(container()) }
         initializer { DiagnosticsViewModel(container()) }
         initializer { ModesViewModel(container()) }
+        initializer { ContactsOnlyViewModel(container()) }
         initializer { ProfileViewModel(container()) }
         initializer { SrioViewModel(container()) }
         initializer { ThreadViewModel(container(), createSavedStateHandle()) }
@@ -1117,7 +1118,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** Decision 6: a true reset, verified, then Riyo restarts at first run with capture locked until onboarding. */
     fun resetEverything() = c.appScope.launch {
         val app = c.appContext
-        com.riyo.app.service.EraseEverything(app, c.database, c.settings, c.relay).run()
+        com.riyo.app.service.EraseEverything(app, c.database, c.settings, c.relay, allowed = c.allowed).run()
         com.riyo.app.service.EraseEverything.restart(app)
     }
     fun loadDemo() = c.appScope.launch { c.repository.loadDemoData() }

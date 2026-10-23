@@ -3,6 +3,7 @@ package com.riyo.app.service
 import android.content.Context
 import com.riyo.app.RiyoApplication
 import com.riyo.app.domain.engine.Awareness
+import com.riyo.app.domain.engine.AwarenessItem
 import com.riyo.app.domain.engine.BlindPeriod
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.ShadeSummary
@@ -22,11 +23,15 @@ import kotlinx.coroutines.flow.first
  */
 object ShadeRefresher {
     /** Pure: the view for one source of stored notifications and one visibility reading. */
-    fun view(source: DioSource, state: VisibilityState, holdBack: BlindPeriod?, storageProblem: Pair<String, String>?,
-             isSecret: (RiyoNotification) -> Boolean = { false }): ShadeView {
+    fun awareness(source: DioSource, isSecret: (RiyoNotification) -> Boolean = { false }): List<AwarenessItem> {
         val bands = DioWorldModel.homeBands(source, source.now, source.zone)
         val byId = source.all.associateBy { it.id }
-        val items = Awareness.of(bands, { o -> DioWorldModel.leadOf(o)?.let(byId::get) }, source.prefs.hideNames, source.now, isSecret)
+        return Awareness.of(bands, { o -> DioWorldModel.leadOf(o)?.let(byId::get) }, source.prefs.hideNames, source.now, isSecret)
+    }
+
+    fun view(source: DioSource, state: VisibilityState, holdBack: BlindPeriod?, storageProblem: Pair<String, String>?,
+             isSecret: (RiyoNotification) -> Boolean = { false }): ShadeView {
+        val items = awareness(source, isSecret)
         return ShadeSummary.of(items, state, holdBack, storageProblem, source.prefs.hideNames, source.now)
     }
 

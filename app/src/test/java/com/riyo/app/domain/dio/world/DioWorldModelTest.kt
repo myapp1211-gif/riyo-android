@@ -392,4 +392,50 @@ class DioWorldModelTest {
         assertEquals(HomeFlow.needsYou(homeBands(s)), v.itemCount)
         assertFalse(v.headline, Regex("""\d{3,}|waiting""").containsMatchIn(v.headline))
     }
+
+    /**
+     * 0.57.2 review: the widget, the calm summary, Home, Dio and the shade share ONE needs-you set and ONE calm state. "All clear"
+     * is said only when nothing is on Home's list AND Riyo is fully observed; across the fixtures and every gap state.
+     */
+    @Test fun widgetCalmSummaryHomeDioShadeAgree_acrossFixturesAndGapStates() {
+        val gaps = listOf<BlindPeriod?>(null,
+            BlindPeriod(1, now - 5 * MIN, null, "x"),
+            BlindPeriod(2, now - 2 * HOUR, now - HOUR, "x"),
+            BlindPeriod(3, now - 3 * DAY, now - 3 * DAY + HOUR, "x"))
+        listOf(mixed(), source(emptyList())).forEach { s ->
+            val home = HomeFlow.needsYou(homeBands(s))
+            val dial = com.riyo.app.domain.engine.dio.dial.DialModel.project(world(s), now, zone).needsYou.size
+            assertEquals(home, dial)
+            VisibilityState.values().forEach { st -> gaps.forEach { g ->
+                val hold = com.riyo.app.domain.engine.Visibility.holdBack(listOfNotNull(g), now)
+                val health = com.riyo.app.domain.engine.GlanceHealth.of(st, hold, null)
+                val widget = com.riyo.app.service.glanceFor(s, health, s.inputs)
+                val shade = com.riyo.app.service.ShadeRefresher.view(s, st, hold, null)
+                val tag = "$st gap=$g needs=$home"
+                assertEquals(tag, home, widget.needYou)
+                assertEquals(tag, home, shade.itemCount)
+                val widgetCalm = widget.title == "All clear"
+                assertEquals(tag, widgetCalm, shade.tone == com.riyo.app.domain.engine.ShadeTone.CALM)
+                if (home > 0) assertFalse("$tag: all clear while something needs you", widgetCalm)
+                assertEquals(tag, com.riyo.app.domain.engine.Visibility.fullyObservedNow(st, listOfNotNull(g), now) && home == 0, widgetCalm)
+            } }
+        }
+    }
+
+    /** Review note: the two fullyObservedNow implementations (Visibility over periods, DioWorldModel over counted gaps) are pinned equal. */
+    @Test fun fullyObservedNow_visibilityAndDioWorldModelAreEqualAcrossTheStateTable() {
+        val periods = listOf<BlindPeriod?>(null,
+            BlindPeriod(1, now - 5 * MIN, null, "x"),
+            BlindPeriod(2, now - 2 * HOUR, now - 2 * HOUR + 9 * MIN, "x"),            // short: ignored by both
+            BlindPeriod(3, now - 2 * HOUR, now - HOUR, "x"),                          // 1 h, ended inside the hold-back
+            BlindPeriod(4, now - 25 * HOUR, now - 24 * HOUR - 1, "x"),                // just outside 24 h
+            BlindPeriod(5, now - 25 * HOUR, now - 24 * HOUR, "x"),                    // boundary, inclusive
+            BlindPeriod(6, now - 3 * DAY, now - 3 * DAY + HOUR, "x"))
+        (VisibilityState.values().toList() + listOf(null)).forEach { st -> periods.forEach { p ->
+            val ps = listOfNotNull(p)
+            val dio = DioWorldModel.fullyObservedNow(st, DioWorldModel.coverageGaps(ps, now, 7), now)
+            val core = st != null && com.riyo.app.domain.engine.Visibility.fullyObservedNow(st, ps, now)
+            assertEquals("$st $p", core, dio)
+        } }
+    }
 }

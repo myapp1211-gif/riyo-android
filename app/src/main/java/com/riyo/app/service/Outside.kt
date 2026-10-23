@@ -53,9 +53,21 @@ internal suspend fun summary(context: Context): GlanceSummary {
     }.getOrDefault(0)
     // The same inputs as Home (reminders, bill links, KNOWN, learning), so the widget and the calm summary say Home's count.
     val all = c.repository.observeAll().first()
-    val inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, c.repository.observeReminders().first(), c.repository.observeRules().first())
-    return GlanceSummary.of(all, now, prefs.mode, health = health, inputs = inputs).copy(birthdaysTomorrow = birthdays)
+    val reminders = c.repository.observeReminders().first()
+    val rules = c.repository.observeRules().first()
+    val inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, reminders, rules)
+    val source = com.riyo.app.ui.dio.DioSource(all, com.riyo.app.domain.model.SpaceCatalog(c.repository.observeCustomSpaces().first()), now, rules, prefs, reminders)
+    return glanceFor(source, health, inputs).copy(birthdaysTomorrow = birthdays)
 }
+
+/**
+ * 0.57.2 review fix: the widget and the calm summary count what needs you from the SAME set as Home, Dio and the shade (Home's
+ * bands, [ShadeRefresher.awareness]), so "All clear" can never be said while Home or the shade list something. Everything else
+ * on the glance (waiting, due today, held) keeps its own planner-based count.
+ */
+internal fun glanceFor(source: com.riyo.app.ui.dio.DioSource, health: GlanceHealth, inputs: com.riyo.app.domain.engine.AttentionInputs): GlanceSummary =
+    GlanceSummary.of(source.all, source.now, source.prefs.mode, source.zone, health, inputs)
+        .copy(needYou = ShadeRefresher.awareness(source).size)
 
 /** The home-screen widget: the sky's colour for the time of day, and what needs you. */
 class RiyoWidget : AppWidgetProvider() {

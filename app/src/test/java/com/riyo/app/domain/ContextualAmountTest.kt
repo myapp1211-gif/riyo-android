@@ -108,4 +108,32 @@ class ContextualAmountTest {
         assertEquals(2500.0, amount("Available balance Rs 50,000. Payment of Rs 2,500 received.")!!, 0.0)
         assertEquals(2500.0, amount("Closing balance Rs 50,000 after Rs 2,500 debited")!!, 0.0)
     }
+
+    // ---- Phase 2C probes: a total is never replaced by the minimum; "Bal." spellings are balances
+
+    @Test fun aTotalDueIsPreferredOverTheMinimumInEveryOrder() {
+        val a = TextSignals.extract("HDFC Bank", "Total Amt Due Rs 12,345 Min Amt Due Rs 617 due 5 Nov")
+        assertEquals(12345.0, a.amountValue!!, 0.0); assertFalse(a.amountIsMinimum); assertEquals("617", a.otherAmount)
+        assertEquals(12345.0, amount("Min Amt Due Rs 617, Total Amt Due Rs 12,345 due 5 Nov")!!, 0.0)
+        assertEquals(12345.0, amount("Minimum due Rs 617. Total due Rs 12,345 by 5 Nov")!!, 0.0)
+        assertEquals(12345.0, amount("MAD Rs 617 Total due Rs 12,345 due 5 Nov")!!, 0.0)
+        assertEquals(12345.0, amount("Outstanding Rs 12,345. Minimum Amount Due Rs 617 payable by 5 Nov")!!, 0.0)
+        assertEquals(12345.0, amount("Total Amt Due Rs 12,345 due on 5 Nov. Min Amt Due Rs 617")!!, 0.0)
+    }
+
+    @Test fun onlyAMinimumIsUsedAndLabelledAsTheMinimum() {
+        val s = TextSignals.extract("HDFC Bank", "Minimum due Rs 600 on card XX1234 due 28 Oct")
+        assertEquals(600.0, s.amountValue!!, 0.0); assertTrue(s.amountIsMinimum)
+        assertTrue(TextSignals.extract("HDFC Bank", "MAD Rs 600 due 28 Oct").amountIsMinimum)
+        assertFalse(TextSignals.extract("HDFC Bank", "Total due Rs 6,000 due 28 Oct").amountIsMinimum)
+        assertNull("a minimum balance is not a minimum due", amount("Rs 5,000 minimum balance required in your account"))
+    }
+
+    @Test fun balDotAndOtherBalanceSpellingsAreBalances() {
+        listOf("Bal. Rs 5,000", "Avl. Bal. Rs 5,000", "Avail Bal. Rs 5,000", "Av Bal Rs 5,000", "Avl Bal Rs 5,000", "Bal: Rs 5,000", "Avl Lmt Rs 5,000").forEach {
+            assertNull(it, amount(it))
+        }
+        assertEquals(500.0, amount("Rs 500 debited from A/c XX1234. Bal. Rs 5,000")!!, 0.0)
+        assertEquals(500.0, amount("Avl. Bal. Rs 5,000. Rs 500 debited at Uber")!!, 0.0)
+    }
 }

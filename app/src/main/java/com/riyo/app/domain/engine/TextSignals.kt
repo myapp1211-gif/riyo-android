@@ -54,6 +54,8 @@ data class TextSignals(
      * never a transaction amount ([amount] stays null for it), but the text still talks about money, see [mentionsMoney].
      */
     val otherAmount: String? = null,
+    /** MIO: [amount] is a MINIMUM due ("Min Amt Due"), the only amount the text gives; a total, when present, is always preferred. */
+    val amountIsMinimum: Boolean = false,
 ) {
     /** A transaction (or due) amount was found. A balance- or limit-only text has none: never a guess, never zero. */
     val hasMoney: Boolean get() = amount != null
@@ -159,6 +161,7 @@ data class TextSignals(
             val base = TextSignals(
                 amount = reading.transaction,
                 otherAmount = reading.other,
+                amountIsMinimum = reading.transactionIsMinimum,
                 isDebit = DEBIT.containsMatchIn(all),
                 isCredit = CREDIT.containsMatchIn(all),
                 isBillOrDue = DUE.containsMatchIn(all),

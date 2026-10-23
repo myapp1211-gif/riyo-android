@@ -14,7 +14,7 @@ package com.riyo.app.domain.engine
  */
 internal object ContextualAmount {
     /** [transaction] = the amount of the money movement or due; [other] = the first balance/limit amount, kept only so the text still counts as money talk. */
-    data class Reading(val transaction: String?, val other: String?)
+    data class Reading(val transaction: String?, val other: String?, val transactionIsMinimum: Boolean = false)
 
     private val opts = setOf(RegexOption.IGNORE_CASE)
     private val AMOUNT = Regex("""(?:₹|\bRs\.?|\bINR)\s?([0-9](?:[0-9,]*[0-9])?(?:\.[0-9]{1,2})?)""", opts)  // never swallows a trailing comma: "Rs 750, due 25 Oct"
@@ -24,7 +24,7 @@ internal object ContextualAmount {
     // Balance named before the amount: "Available balance Rs 50,000", "Avl Bal: Rs.5,000", "Bal after txn Rs 900", "balance is Rs 10".
     private val BALANCE_BEFORE = Regex("""\bbal(?:ance)?\b(?:\s+(?:after|post)\s+(?:this\s+)?(?:txn|transaction|debit|credit))?$SEP(?:is|of|as\s+on\s+\S+|left|now)?$SEP$""", opts)
     // Balance named after the amount: "Rs 50,000 is your available balance".
-    private val BALANCE_AFTER = Regex("""^\s*(?:is|as|are)?\s*(?:your\s+|the\s+)?(?:available\s+|avl\.?\s+|avbl\.?\s+|current\s+|closing\s+|ledger\s+)?bal(?:ance)?\b""", opts)
+    private val BALANCE_AFTER = Regex("""^\s*(?:is|as|are)?\s*(?:your\s+|the\s+)?(?:available\s+|avl\.?\s+|avbl\.?\s+|current\s+|closing\s+|ledger\s+|minimum\s+|min\s+)?bal(?:ance)?\b""", opts)
 
     // A limit is a ceiling, not an amount that moved or is owed.
     private val LIMIT_BEFORE = Regex("""\b(?:limit|lmt)\b(?:\s+(?:is|of|available|left|remaining))*$SEP$""", opts)
@@ -34,6 +34,9 @@ internal object ContextualAmount {
     private val MOVED_BEFORE = Regex("""\b(?:$MOVED|payment|purchase|txn|transaction)\b(?:\s+(?:of|for|by|with|worth|amount|amt|total|an|a|the))*$SEP$""", opts)
     private val MOVED_AFTER = Regex("""^\s*(?:has\s+been\s+|have\s+been\s+|is\s+|was\s+|were\s+|got\s+|successfully\s+)?(?:$MOVED)\b""", opts)
     private val DUE_BEFORE = Regex("""\b(?:due|dues|emi|premium|bill|outstanding|payable|minimum|min|instal?lment)\b(?:\s+(?:of|amount|amt|is))*$SEP$""", opts)
+    // A MINIMUM due ("Min Amt Due", "Minimum due", "MAD") is never preferred over a total: it understates what is payable.
+    private val MINIMUM_BEFORE = Regex("""\b(?:min(?:imum)?|mad)\b(?:\s+(?:amt|amount|due|payment|pymt))*(?:\s+(?:of|is))?$SEP$""", opts)
+    private val MINIMUM_AFTER = Regex("""^\s*is\s+(?:the\s+)?(?:min(?:imum)?|mad)\b(?!\s+bal)""", opts)
     private val DUE_AFTER = Regex("""^\s*(?:is\s+)?(?:due|overdue|payable|outstanding)\b""", opts)
 
     /** The text before [index] in the same sentence/line, at most [max] characters. */
@@ -50,18 +53,28 @@ internal object ContextualAmount {
         return if (cut != null) raw.substring(0, cut) else raw
     }
 
+    /** "Bal." / "Avl. Bal." / "Avail Bal." / "Min." : the dot after an abbreviation is not a sentence end. Same length, so offsets still match. */
+    private val ABBREVIATION_DOT = Regex("""\b(?:bal|avl|avail|av|amt|min|no)\.(?=\s)""", opts)
+    private fun flattenAbbreviations(text: String) = ABBREVIATION_DOT.replace(text) { it.value.dropLast(1) + " " }
+
     fun read(text: String): Reading {
         var best: String? = null
         var bestScore = -1
         var other: String? = null
+        var minimum: String? = null
+        val flat = flattenAbbreviations(text)
         for (m in AMOUNT.findAll(text)) {
             val value = m.groupValues[1]
-            val pre = before(text, m.range.first)
-            val post = after(text, m.range.last + 1)
+            val pre = before(flat, m.range.first)
+            val post = after(flat, m.range.last + 1)
             if (BALANCE_BEFORE.containsMatchIn(pre) || BALANCE_AFTER.containsMatchIn(post) ||
                 LIMIT_BEFORE.containsMatchIn(pre) || LIMIT_AFTER.containsMatchIn(post)
             ) {
                 if (other == null) other = value
+                continue
+            }
+            if (MINIMUM_BEFORE.containsMatchIn(pre) || MINIMUM_AFTER.containsMatchIn(post)) {
+                if (minimum == null) minimum = value
                 continue
             }
             var score = 1
@@ -71,6 +84,8 @@ internal object ContextualAmount {
             if (DUE_AFTER.containsMatchIn(post)) score += 2
             if (score > bestScore) { best = value; bestScore = score }   // strictly greater: ties keep the earliest
         }
-        return Reading(best, other)
+        // Only a minimum was named: use it, labelled as the minimum. When a total (or any other amount) is there, the minimum goes aside.
+        if (best == null && minimum != null) return Reading(minimum, other, transactionIsMinimum = true)
+        return Reading(best, other ?: minimum)
     }
 }

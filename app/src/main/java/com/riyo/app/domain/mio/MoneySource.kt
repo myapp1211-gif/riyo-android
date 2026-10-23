@@ -53,6 +53,16 @@ object FinancialSemantics {
         RegexOption.IGNORE_CASE,
     )
 
+    private val DUE = Regex("""\b(emi|due|overdue|bill|instal?lment|pay by|payable|outstanding)\b""", RegexOption.IGNORE_CASE)
+
+    /** The wording of an obligation (a bill, a card bill, an EMI falling due). Never a debit or a credit. */
+    fun isDueWording(title: String, text: String): Boolean {
+        val all = "$title\n$text"
+        if (!DUE.containsMatchIn(all)) return false
+        val s = TextSignals.extract(title, text)
+        return !s.isPromotional && !s.isDebit && !s.isCredit
+    }
+
     fun isStrong(title: String, text: String): Boolean {
         val all = "$title\n$text"
         if (!STRONG.containsMatchIn(all)) return false
@@ -93,10 +103,40 @@ object MoneySources {
     )
 
     /** Business-shaped: a DLT header ("AX-ABCDEF"), a company-style name, or an address. People are not saved like this. */
-    private val BUSINESS_NAME = Regex("""\b(ltd|limited|pvt|private|inc|corp|bank|payments?|billing|services?|finance|capital|insurance|alerts?|no-?reply|support|care)\b""", RegexOption.IGNORE_CASE)
+    private val BUSINESS_NAME = Regex(
+        """\b(ltd|limited|pvt|private|inc|corp|llp|bank|payments?|pay|billing|services?|finance|finserv|fin|capital|insurance|assurance|life|general|credit|cards?|""" +
+            """housing|mutual fund|securities|broking|wealth|loans?|lending|technologies|technology|solutions|alerts?|no-?reply|support|care|emi)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Words that make a sender PERSON-SHAPED: relationship words and common given names and surnames. A short shipped list, not a
+     * name database: an unlisted person is not recognised as one. That fails towards keeping an observation for a due notice only
+     * (see [classify]); debits and credits are never kept on this basis.
+     */
+    private val PERSON_WORDS = setOf(
+        "mom", "mum", "mummy", "dad", "papa", "amma", "appa", "bhai", "didi", "bro", "sis", "wife", "hubby", "uncle", "aunty", "boss",
+        "ravi", "ramesh", "suresh", "rahul", "rohit", "amit", "ajay", "vijay", "sanjay", "anil", "sunil", "manoj", "deepak", "vikram", "arun",
+        "kiran", "priya", "pooja", "neha", "anita", "sunita", "kavita", "meena", "asha", "rekha", "sandeep", "mahesh", "ganesh", "naveen",
+        "kumar", "singh", "sharma", "gupta", "patel", "shah", "reddy", "iyer", "nair", "verma", "yadav", "mehta", "joshi", "das", "rao",
+    )
+
+    private fun personShaped(s: String): Boolean =
+        s.isNotBlank() && Regex("""[A-Za-z]+""").findAll(s).any { it.value.lowercase() in PERSON_WORDS }
+
     private fun businessStyle(s: String): Boolean = s.isNotBlank() && (BUSINESS_HEADER.matches(s) || BUSINESS_NAME.containsMatchIn(s) || '@' in s)
 
     private fun bankNamed(s: String): Boolean = s.isNotBlank() && TextSignals.extract(s, "").bankMentioned
+
+    /** How well the sender is known. UNRECOGNISED = a business-style or unlisted sender kept on its wording: INFERRED, at most MEDIUM, never shown as a confirmed biller. */
+    enum class SourceTrust { RECOGNISED, UNRECOGNISED }
+
+    fun trustOf(e: SourceEvidence): SourceTrust {
+        if (e.packageName !in SMS_OR_MAIL) return SourceTrust.RECOGNISED
+        val header = e.title.trim(); val who = e.sender?.trim().orEmpty()
+        val known = bankNamed(header) || bankNamed(who) || BILLER_SENDER.containsMatchIn(header) || BILLER_SENDER.containsMatchIn(who)
+        return if (known) SourceTrust.RECOGNISED else SourceTrust.UNRECOGNISED
+    }
 
     fun classify(e: SourceEvidence): MoneySourceClass {
         val pkg = e.packageName
@@ -118,7 +158,10 @@ object MoneySources {
                 bankNamed(header) || bankNamed(who) -> MoneySourceClass.BANK_CARD
                 BILLER_SENDER.containsMatchIn(header) || BILLER_SENDER.containsMatchIn(who) -> MoneySourceClass.BILL_PAYMENT
                 businessStyle(header) || businessStyle(who) -> if (strong) MoneySourceClass.BILL_PAYMENT else MoneySourceClass.AMBIGUOUS
-                // Not a bank, not a biller, not business-shaped: probably a person. Strong wording makes it ambiguous, never financial.
+                // Not a bank, biller or business-shaped by name. A DUE notice (a bill, a card bill, an EMI) from a sender that is not
+                // person-shaped is KEPT: dropping it would hide an obligation (Phase 2C). Debits and credits never take this road.
+                strong && FinancialSemantics.isDueWording(e.title, e.text) && !personShaped(header) && !personShaped(who) -> MoneySourceClass.BILL_PAYMENT
+                // Otherwise probably a person. Strong wording makes it ambiguous, never financial.
                 else -> if (strong) MoneySourceClass.AMBIGUOUS else MoneySourceClass.CONVERSATIONAL
             }
         }

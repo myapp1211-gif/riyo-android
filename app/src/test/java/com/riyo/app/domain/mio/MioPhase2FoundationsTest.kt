@@ -76,9 +76,9 @@ class MioPhase2FoundationsTest {
 
     // ---------------------------------------------------------------- Workspace and Home models
 
-    @Test fun theWorkspaceHasTenSectionsEachInExactlyOneHonestState() {
+    @Test fun theWorkspaceHasTwelveSectionsEachInExactlyOneHonestState() {
         val ws = MioWorkspaceState.initial(MioPeriod.CurrentMonth)
-        assertEquals(10, MioWorkspaceSection.entries.size)
+        assertEquals("ten of the prompt plus A22 Subscriptions and AutoPay", 12, MioWorkspaceSection.entries.size)
         assertEquals(MioWorkspaceSection.entries.toSet(), ws.sections.keys)
         assertTrue(ws.section(MioWorkspaceSection.TRENDS) is MioSectionState.Insufficient)
         assertTrue(ws.section(MioWorkspaceSection.INVESTMENTS) is MioSectionState.Unavailable)

@@ -22,6 +22,8 @@ object EventLabel {
      * the label itself never contains title words. Other kinds return their stored title (Riyo wording or a derived fact).
      */
     @Suppress("UNUSED_PARAMETER")
+    // [PROPOSED WORDING] the four labels below are not yet owner-approved strings (they match existing Riyo wording; approval of
+    // the 'remaining matching strings' line is pending, OWNER-WORDING-DECISIONS-APPROVED-1023). Do not ship until approved.
     fun of(e: ExtractedEvent, appName: String? = null): String = when (e.type) {
         EventType.TRAVEL_CHANGE -> "Travel plan changed"
         EventType.MEETING_CHANGE -> "Meeting changed"

@@ -453,11 +453,14 @@ internal fun NotificationDetailCard(note: com.riyo.app.domain.model.RiyoNotifica
 }
 
 /**
- * [PROPOSED WORDING: the signed BASELINE of owner decision OWNER-A20-R1-SIGNED-1023 Q8; the owner's final user-facing words
- * must be shown to him before this ships] Onboarding and Privacy centre, beside the existing storage statement.
+ * Owner-approved wording D12 23 Oct (OWNER-WORDING-DECISIONS-APPROVED-1023): the QUALIFIED sentence, because the baseline
+ * "it never shows you the message text" overstates (Live now text and derived facts such as amounts and shop names are shown).
+ * Used in onboarding and the Privacy centre, beside the storage statement.
  */
 internal const val A20_TEXT_NOT_SHOWN_SENTENCE =
-    "Riyo keeps a copy of notification text, encrypted on this phone, to sort your notifications; it never shows you the message text."
+    "Riyo keeps a copy of notification text, encrypted on this phone, to sort your notifications. " +
+        "It doesn't show you that text in its own screens, except for items still in progress under Live now. " +
+        "Details Riyo works out from it, such as an amount or a shop name, can be shown."
 
 /**
  * [PROPOSED WORDING, owner's final words required before shipping] The one line that replaces the message words on the detail

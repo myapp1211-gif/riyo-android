@@ -166,4 +166,17 @@ class A20SourceScanTest {
         assertFalse(settings.lowercase().contains("a20"))
         assertFalse(code("RiyoApplication.kt").contains("EventLabel"))
     }
+
+    // owner-approved wording D12 23 Oct
+    @Test fun d12_privacyAndOnboardingWording() {
+        val priv = src("ui/screens/PrivacyCenterScreen.kt")
+        val onb = src("ui/screens/OnboardingScreen.kt")
+        val det = src("ui/screens/NotificationDetailScreen.kt")
+        assertFalse(priv.contains("secure hardware"))
+        assertTrue(priv.contains("Android Keystore") && onb.contains("Android Keystore"))
+        assertTrue("onboarding uses the A20 sentence", onb.contains("A20_TEXT_NOT_SHOWN_SENTENCE"))
+        assertTrue("privacy page uses the A20 sentence", priv.contains("A20_TEXT_NOT_SHOWN_SENTENCE"))
+        assertTrue(det.contains("except for items still in progress under Live now"))
+        assertFalse("the overstating baseline is gone", det.contains("it never shows you the message text"))
+    }
 }

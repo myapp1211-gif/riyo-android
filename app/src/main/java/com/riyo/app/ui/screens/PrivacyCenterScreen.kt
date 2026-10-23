@@ -148,7 +148,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             RiyoCard {
                 Text("Encrypted on this phone, always", style = MaterialTheme.typography.titleSmall)
                 Text("Riyo stores the title and text of your notifications on this phone for ${s.retentionDays} ${if (s.retentionDays == 1) "day" else "days"} " +
-                    "(you choose 1, 3, 7 or 30 above), encrypted with a key kept in the phone's secure hardware. It can't be turned off, and nothing leaves the phone. " +
+                    "(you choose 1, 3, 7 or 30 above), encrypted with a key kept in this phone's Android Keystore. It can't be turned off, and nothing leaves the phone. " +
                     A20_TEXT_NOT_SHOWN_SENTENCE,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

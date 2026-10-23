@@ -152,7 +152,7 @@ object ContactsOnlyCopy {
     const val STARRED = "Also include my starred contacts"
     const val CHOOSE = "Choose people"
     const val EMPTY = "No one yet. Messages from everyone else wait in Riyo."
-    const val NO_PERMISSION = "Riyo can't see your contacts, so only people on your priority list pass."
+    const val NO_PERMISSION = "Riyo has no access to your contacts, so only people on your priority list pass."
     const val OPEN_ACCESS = "Open Riyo access"
     // owner-approved wording D4 23 Oct: replaces "Always reaches you: ..." (that phrase must not ship).
     const val STAYS_ON_PHONE = "Stays on your phone as usual: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency alerts, bank fraud alerts, and anything in progress. Whether they ring depends on your phone's own settings, including Do Not Disturb."
@@ -182,7 +182,7 @@ object ContactsOnlyCopy {
         "Apps Riyo doesn't collect, and apps you set to Don't collect, are not touched.",
         "Some things always stay on the phone: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency and system alerts, and things in progress.",
         "Riyo recognises people by the name an app shows. If an app shows a different name than your contacts, it won't match and the message will wait in Riyo.",
-        "If Riyo can't see your notifications, this mode can't work, and Riyo says so.",
+        "If Riyo has no notification access, this mode can't work, and Riyo says so.",
         "While this is on, Riyo's own alerts still obey Android's Do Not Disturb unless you allowed them (guide).",
         "People on your priority list still alert however late their message reached Riyo. A message from someone you chose that reached Riyo more than 15 minutes late waits in Riyo.",
         // owner-approved wording D4 23 Oct: replaces "Messages Riyo holds are never deleted..." (that phrase must not ship).

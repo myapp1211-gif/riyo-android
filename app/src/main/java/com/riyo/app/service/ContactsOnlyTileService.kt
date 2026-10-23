@@ -84,6 +84,8 @@ class ContactsOnlyTileService : TileService() {
         }
     }
 
+    // The Intent overload is used only below API 34 (the PendingIntent one is used from 34).
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openRiyo() {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(com.riyo.app.ui.LaunchRoute.EXTRA, com.riyo.app.ui.Routes.MODES)

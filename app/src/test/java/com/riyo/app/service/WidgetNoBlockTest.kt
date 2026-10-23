@@ -128,7 +128,8 @@ class WidgetNoBlockTest {
         // The database is ready: the widget catches up with the real summary, without another broadcast.
         val expected = runBlocking { summary(app) }
         assertTrue("the fixture gives a real count to show: ${expected.title} / ${expected.line}", (expected.title + expected.line).any { it.isDigit() })
-        waitFor("the real summary replaces the interim state") { text(R.id.widget_title) == expected.title }
+        // The no-claim title ("Riyo") is both the interim and a real title when Home has nothing for you, so wait on the line too.
+        waitFor("the real summary replaces the interim state") { text(R.id.widget_title) == expected.title && text(R.id.widget_line) == expected.line }
         assertEquals(expected.line, text(R.id.widget_line))
     }
 

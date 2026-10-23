@@ -243,7 +243,7 @@ sealed interface MioSectionState<out T> {
     data object Empty : MioSectionState<Nothing>
     /** "Not enough information to calculate this yet." */
     data class Insufficient(val why: String) : MioSectionState<Nothing>
-    /** "Balance unavailable from the connected source." The source does not give it. */
+    /** The source does not give it (no connected source exists: the words, when a screen exists, are "Balance unavailable. Riyo only sees a balance when an alert states one."). */
     data class Unavailable(val why: String) : MioSectionState<Nothing>
     /** "Couldn't load this information." */
     data object Error : MioSectionState<Nothing>

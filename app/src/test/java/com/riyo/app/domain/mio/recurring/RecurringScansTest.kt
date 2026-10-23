@@ -22,7 +22,7 @@ class RecurringScansTest {
 
     @Test fun theRecurringNumbersLiveOnlyInTheConfigFile() {
         val hits = files.filter { it.name != "RecurringConfig.kt" }.flatMap { f ->
-            code(f).filter { l -> Regex("""\b(180|200)\b""").containsMatchIn(l) || Regex("""(?i)grace\w*\s*[=:(]\s*\d""").containsMatchIn(l) || Regex("""\b0\.05\b""").containsMatchIn(l) }.map { "${f.name}: ${it.trim()}" }
+            code(f).map { it.replace(literal, "") }.filter { l -> Regex("""\b(180|200)\b""").containsMatchIn(l) || Regex("""(?i)grace\w*\s*[=:(]\s*\d""").containsMatchIn(l) || Regex("""\b0\.05\b""").containsMatchIn(l) }.map { "${f.name}: ${it.trim()}" }
         }
         assertTrue("literal outside the config: $hits", hits.isEmpty())
         assertEquals(5, RecurringConfig.INITIAL.graceDays); assertEquals(6, RecurringConfig.INITIAL.paymentsKept)

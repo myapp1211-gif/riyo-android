@@ -165,7 +165,7 @@ class RecurringLifecycleTest {
     @Test fun noHolidayCalendarIsUsedAndTheLimitIsDisclosed() {
         // A Saturday or a holiday changes nothing: 23 Nov 2026 is a Monday, 28 Nov a Saturday; the grace is plain days.
         assertEquals(CycleStatus.PAYMENT_PENDING, CycleStatuses.of(monthly23(), d(2026, 11, 28), covered, CFG))
-        assertTrue(RecurringStrings.NO_HOLIDAY_CALENDAR.contains("bank holidays"))
+        assertEquals("Riyo doesn't know bank holidays, so it waits 5 days before it asks.", RecurringStrings.noHolidayCalendar(CFG.graceDays))
     }
 
     @Test fun neverAutoCancelAcrossTwentyFourSilentCycles() {
@@ -316,8 +316,8 @@ class RecurringLifecycleTest {
         val r = monthly23()
         val c = AmountChanges.detect(r, fact("Streamflix", d(2026, 11, 23), 64_900L), CFG)!!
         assertEquals(49_900L, c.fromMinor); assertEquals(64_900L, c.toMinor)
-        val text = RecurringStrings.amountChanged(rupees(c.fromMinor), rupees(c.toMinor))
-        assertEquals("Your payment changed from ₹499 to ₹649.", text)
+        val text = RecurringStrings.amountChanged("Streamflix", rupees(c.fromMinor), rupees(c.toMinor))
+        assertEquals("Your Streamflix payment changed from ₹499 to ₹649.", text)
         listOf("price", "increase", "because", "plan", "hike").forEach { assertFalse(it, text.lowercase().contains(it)) }
         assertNull(AmountChanges.detect(r, fact("Streamflix", d(2026, 11, 23), 51_000L), CFG))      // 2.2%: inside the band
         assertNull(AmountChanges.detect(r, fact("Streamflix", d(2026, 11, 23), 52_000L), CFG.copy(amountChangeRelative = 0.2)))

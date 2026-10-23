@@ -153,7 +153,9 @@ class RecurringAutopayAndWorkspaceTest {
         // A yearly record discloses its long memory; a hand-added or extra payment is labelled.
         val yearly = record("y", "Domain", d(2024, 3, 9), d(2025, 3, 9), d(2026, 3, 9), interval = RecurringInterval.ANNUAL)
         val dy = RecurringViews.detail(yearly, 1, 1, d(2026, 6, 1), covered, CFG, emptyList(), emptyList(), ShowAmounts.DEFAULT)
-        assertTrue(dy.disclosures.contains(RecurringStrings.YEARLY_DISCLOSURE))
+        assertTrue(dy.disclosures.contains("Riyo keeps payments back to 9 Mar 2024"))     // D7: the year when it is not this year
+        assertTrue(dy.disclosures.contains(RecurringStrings.UNLISTED_MERCHANT_NOTE))
+        assertTrue(dy.disclosures.contains("Riyo doesn't know bank holidays, so it waits 5 days before it asks."))
         val labelled = r.copy(payments = r.payments + RecurringPayment(d(2026, 10, 26), 49_900L, PaymentRole.EXTRA, true, EntrySource.HAND_ADDED))
         val h = RecurringViews.detail(labelled, 1, 1, d(2026, 11, 10), covered, CFG, emptyList(), emptyList(), ShowAmounts.DEFAULT).history.first()
         assertTrue(h.extra && h.mayIncludeDuplicate && h.youAddedThis)

@@ -76,6 +76,13 @@ class MioPhase2FoundationsTest {
 
     // ---------------------------------------------------------------- Workspace and Home models
 
+    @Test fun approvedWordingD10TheShowAmountsExplanationAndTheStarterCategories() {
+        assertEquals("Show amounts also shows shop names.", ShowAmounts.FIRST_USE)
+        assertEquals("Hide amounts also hides shop names.", ShowAmounts.FIRST_USE_HIDING)
+        assertEquals(listOf("Food", "Transport", "Shopping", "Bills and utilities", "Health", "Travel", "Entertainment", "Education", "Home", "Other"), MioCategories.STARTER)
+        assertFalse(MioCategories.STARTER.contains(MioCategories.UNCLASSIFIED))
+    }
+
     @Test fun theWorkspaceHasTwelveSectionsEachInExactlyOneHonestState() {
         val ws = MioWorkspaceState.initial(MioPeriod.CurrentMonth)
         assertEquals("ten of the prompt plus A22 Subscriptions and AutoPay", 12, MioWorkspaceSection.entries.size)
@@ -84,6 +91,8 @@ class MioPhase2FoundationsTest {
         assertTrue(ws.section(MioWorkspaceSection.INVESTMENTS) is MioSectionState.Unavailable)
         assertTrue(ws.section(MioWorkspaceSection.GOALS) is MioSectionState.Unavailable)
         assertTrue(ws.section(MioWorkspaceSection.OVERVIEW) is MioSectionState.Loading)
+        assertEquals("Money goals", MioWorkspaceSection.GOALS.title)                                       // owner-approved wording D2, 23 Oct
+        assertEquals("Money goals are not available yet.", (ws.section(MioWorkspaceSection.GOALS) as MioSectionState.Unavailable).why)
         assertTrue(ws.sections.values.none { it is MioSectionState.Ready<*> })     // no figure exists before data does
     }
 

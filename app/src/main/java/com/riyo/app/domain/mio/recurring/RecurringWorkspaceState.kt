@@ -93,8 +93,9 @@ object RecurringViews {
             else -> null
         }
         val disclosures = buildList {
-            add(RecurringStrings.NO_HOLIDAY_CALENDAR)
-            if (r.interval == RecurringInterval.ANNUAL) add(RecurringStrings.YEARLY_DISCLOSURE)
+            add(RecurringStrings.noHolidayCalendar(config.graceDays))
+            r.payments.minByOrNull { it.day }?.let { add(RecurringStrings.keptBackTo(it.day, today)) }       // D7: any interval, the year when not this year
+            add(RecurringStrings.UNLISTED_MERCHANT_NOTE)                                                      // D8 (no well-known-name list exists)
         }
         val canAnswer = status == CycleStatus.PAYMENT_NOT_OBSERVED
         return DetailState(

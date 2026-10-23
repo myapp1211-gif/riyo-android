@@ -33,6 +33,9 @@ data class ShowAmounts(val visible: Boolean = false) {
     fun display(text: String): String = if (visible) text else MASK
 
     companion object {
+        /** Owner-approved wording D10, 23 Oct: the first-use explanation and its counterpart (the control covers shop names too). */
+        const val FIRST_USE = "Show amounts also shows shop names."
+        const val FIRST_USE_HIDING = "Hide amounts also hides shop names."
         const val MASK = "••••"
         /** Every new surface starts here. */
         val DEFAULT = ShowAmounts(false)
@@ -42,7 +45,7 @@ data class ShowAmounts(val visible: Boolean = false) {
 /** The sections of the MIO Workspace (the ten of the owner's prompt plus A22's Subscriptions and AutoPay). */
 enum class MioWorkspaceSection(val title: String) {
     OVERVIEW("Overview"), TRANSACTIONS("Transactions"), CATEGORIES("Categories"), MERCHANTS("Merchants"), BUDGETS("Budgets"),
-    DUES_COMMITMENTS("Dues & Commitments"), ACCOUNTS("Accounts"), GOALS("Goals"), INVESTMENTS("Investments"), TRENDS("Trends"),
+    DUES_COMMITMENTS("Dues & Commitments"), ACCOUNTS("Accounts"), GOALS("Money goals"), INVESTMENTS("Investments"), TRENDS("Trends"),
     /** A22: the owner's kept subscriptions (a pure state model in R0; nothing is stored until A22's stored stage). */
     SUBSCRIPTIONS("Subscriptions"),
     /** A22: the owner's AutoPay list ("detected, you confirm"). */
@@ -72,7 +75,7 @@ data class MioWorkspaceState(
             sections = MioWorkspaceSection.entries.associateWith { sec ->
                 when (sec) {
                     MioWorkspaceSection.TRENDS -> MioSectionState.Insufficient("Not enough history is kept to compare periods yet.")
-                    MioWorkspaceSection.GOALS -> MioSectionState.Unavailable("Goals are not available yet.")
+                    MioWorkspaceSection.GOALS -> MioSectionState.Unavailable("Money goals are not available yet.")   // owner-approved wording D2, 23 Oct
                     MioWorkspaceSection.INVESTMENTS -> MioSectionState.Unavailable("Riyo only sees investment alerts that reach this phone.")
                     MioWorkspaceSection.SUBSCRIPTIONS, MioWorkspaceSection.AUTOPAY -> MioSectionState.Unavailable("Not available yet.")
                     else -> MioSectionState.Loading
@@ -123,4 +126,10 @@ object MioSituations {
     }
 
     private fun meaningful(c: ChangeAssessment?) = c is ChangeAssessment.Compared && c.verdict == ChangeVerdict.MEANINGFUL
+}
+
+/** Owner-approved wording D10, 23 Oct: the starter category list exactly as signed ("Unclassified" is the default and is not choosable). */
+object MioCategories {
+    val STARTER = listOf("Food", "Transport", "Shopping", "Bills and utilities", "Health", "Travel", "Entertainment", "Education", "Home", "Other")
+    const val UNCLASSIFIED = "Unclassified"
 }

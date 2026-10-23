@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 
 /*
  * CONTACTS ONLY (signed amendment A19, 23 Oct 2026). A delivery rule of the core relay (A14): while it is on, only people the
- * user chose may produce an ALERT; every other message is HELD (counted in Riyo's one quiet summary, never deleted, never
+ * user chose may produce an ALERT; every other message is HELD (counted in Riyo's one quiet summary, not deleted by this mode, never
  * loud). It is NOT an attention mode: ModePolicy and the mode cycle are untouched.
  *
  * Pure: no Android types, no Contacts access, no clock of its own (the caller passes `now`). Riyo never changes Do Not
@@ -19,7 +19,7 @@ import java.time.format.DateTimeFormatter
  *  - The PRIORITY LIST alerts however late a message reached Riyo (existing A14 rule), while an ALLOWED person keeps the
  *    15-minute rule: an allowed person's message that reached Riyo more than 15 minutes after it was posted is held and
  *    counted, not sounded. Intended (sign sheet item 1), so a late message from an allowed person is no surprise.
- *  - Held items are NEVER deleted by Riyo; they stay held when the mode ends and are not alerted afterwards.
+ *  - Riyo does not delete held items because of this mode (they follow the retention setting); they stay held when the mode ends and are not alerted afterwards.
  */
 
 /** The mode's stored switch (on/off, end as wall-clock ms, 0 = until turned off) and the "include starred contacts" switch. */
@@ -142,7 +142,8 @@ object ContactsOnly {
 /** Every word Riyo says about the mode. All of it is PROPOSED wording until the owner approves it (A19 section 11). */
 object ContactsOnlyCopy {
     const val TITLE = "Contacts only"
-    const val SUBTITLE = "Only people you choose alert you. Everything else waits in Riyo."
+    // owner-approved wording D4 23 Oct (WORDING_DECISIONS_AND_FINAL_TEXTS_2026-10-23): replaces the "Only people you choose..." subtitle.
+    const val SUBTITLE = "People you choose and people on your priority list still alert you, and so do safety alerts such as bank fraud and emergency alerts. Everything else waits in Riyo."
     const val TURN_ON = "Turn on"
     const val TURN_OFF = "Turn off"
     const val TIMER_HOUR = "For 1 hour"
@@ -153,7 +154,8 @@ object ContactsOnlyCopy {
     const val EMPTY = "No one yet. Messages from everyone else wait in Riyo."
     const val NO_PERMISSION = "Riyo can't see your contacts, so only people on your priority list pass."
     const val OPEN_ACCESS = "Open Riyo access"
-    const val ALWAYS = "Always reaches you: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency alerts, bank fraud alerts, and anything in progress."
+    // owner-approved wording D4 23 Oct: replaces "Always reaches you: ..." (that phrase must not ship).
+    const val STAYS_ON_PHONE = "Stays on your phone as usual: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency alerts, bank fraud alerts, and anything in progress. Whether they ring depends on your phone's own settings, including Do Not Disturb."
     const val MODES_SENTENCE = "Contacts only moves other apps' notifications into Riyo; it can't silence a sound already played."
     const val GUIDE_BODY = "Want only your contacts' calls to ring? Android can do that. Open Do Not Disturb, then People, then Calls, and choose Contacts. Riyo won't change it."
     const val GUIDE_ACTION = "Open Do Not Disturb"
@@ -168,9 +170,10 @@ object ContactsOnlyCopy {
     const val ADD = "Allow"
     const val REMOVE = "Remove"
     const val LIMIT_REACHED = "You can choose up to 50 people."
-    const val PICKER_PRIVACY = "Riyo keeps the names you pick, encrypted on this phone, and never your contacts' numbers."
-    /** PROPOSED added sentence for the contacts purpose text (A19 section 11): shown to the owner before shipping. */
-    const val ACCESS_PURPOSE = "Contacts is also used if you choose people for Contacts only: Riyo then keeps the names you pick, encrypted on this phone, and never your contacts' numbers."
+    // owner-approved wording D9 23 Oct: discloses the Android contact key.
+    const val PICKER_PRIVACY = "For each person you pick, Riyo keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers."
+    /** Owner-approved wording D9 23 Oct: the added sentence of the Contacts access row. */
+    const val ACCESS_PURPOSE = "Contacts is also used if you choose people for Contacts only. For each person you pick, Riyo then keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers."
 
     /** A19-15 items 1-7 (verbatim) plus the two notes Phase 2C asked to be stated. */
     val LIMITS: List<String> = listOf(
@@ -182,7 +185,8 @@ object ContactsOnlyCopy {
         "If Riyo can't see your notifications, this mode can't work, and Riyo says so.",
         "While this is on, Riyo's own alerts still obey Android's Do Not Disturb unless you allowed them (guide).",
         "People on your priority list still alert however late their message reached Riyo. A message from someone you chose that reached Riyo more than 15 minutes late waits in Riyo.",
-        "Messages Riyo holds are never deleted. They stay in Riyo when this ends.",
+        // owner-approved wording D4 23 Oct: replaces "Messages Riyo holds are never deleted..." (that phrase must not ship).
+        "Riyo doesn't delete messages it holds because of this mode. They stay in Riyo when this ends, and are removed after your retention setting (1, 3, 7 or 30 days) like any other alert, or when you delete them.",
     )
 
     fun refusal(b: ContactsOnly.Block): String = when (b) {
@@ -222,13 +226,15 @@ object ContactsOnlyCopy {
         Regex("""(?i)\b(quiet|calm|silent|silenced|protected|safe)\b"""), Regex("""(?i)\ball clear\b"""), Regex("""(?i)nothing is reaching you"""),
         // A19-8(d): no claim that only contacts' calls will ring (Riyo can't observe the Android setting).
         Regex("""(?i)\bcalls will (only )?ring\b"""), Regex("""(?i)\bonly (your )?contacts can (call|ring)\b"""), Regex("""(?i)\bonly contacts' calls ring\b"""),
+        // Owner-approved wording D4 (23 Oct): two phrases that overstate and must not ship.
+        Regex("""(?i)\bnever deleted\b"""), Regex("""(?i)\balways reaches you\b"""),
     )
 
     /** The banned words or claims found in [s] (empty = clean). */
     fun violations(s: String): List<String> = BANNED.mapNotNull { it.find(s)?.value }
 
     /** Every string above, for the copy scan. */
-    fun allStrings(): List<String> = listOf(TITLE, SUBTITLE, TURN_ON, TURN_OFF, TIMER_HOUR, TIMER_EIGHT, TIMER_OFF, STARRED, CHOOSE, EMPTY, NO_PERMISSION, OPEN_ACCESS, ALWAYS,
+    fun allStrings(): List<String> = listOf(TITLE, SUBTITLE, TURN_ON, TURN_OFF, TIMER_HOUR, TIMER_EIGHT, TIMER_OFF, STARRED, CHOOSE, EMPTY, NO_PERMISSION, OPEN_ACCESS, STAYS_ON_PHONE,
         MODES_SENTENCE, GUIDE_BODY, GUIDE_ACTION, GUIDE_DISMISS, GUIDE_REOPEN, GUIDE_FALLBACK, LIMITS_TITLE, NOT_WORKING_LINE, NO_LONGER, MUTED, SEARCH_HINT, ADD, REMOVE,
         LIMIT_REACHED, PICKER_PRIVACY, ACCESS_PURPOSE, heldLine(3)) + LIMITS + ContactsOnly.Block.entries.map { refusal(it) } +
         listOf(ContactsOnlyState.On(0L), ContactsOnlyState.NotWorking(ContactsOnly.Why.RELAY_OFF)).flatMap { listOfNotNull(modeLine(it, ZoneId.of("UTC")), tileSubtitle(it, ZoneId.of("UTC"))) }

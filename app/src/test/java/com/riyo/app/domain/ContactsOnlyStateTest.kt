@@ -119,6 +119,21 @@ class ContactsOnlyStateTest {
         assertTrue(ContactsOnlyCopy.violations("You are protected").isNotEmpty())
     }
 
+    @Test fun d4_d9_approvedTexts_areExactly_andTheOverstatingPhrasesDoNotShip() {
+        assertEquals("People you choose and people on your priority list still alert you, and so do safety alerts such as bank fraud and emergency alerts. Everything else waits in Riyo.", ContactsOnlyCopy.SUBTITLE)
+        assertTrue(ContactsOnlyCopy.STAYS_ON_PHONE.startsWith("Stays on your phone as usual: calls, missed calls,"))
+        assertTrue(ContactsOnlyCopy.STAYS_ON_PHONE.endsWith("including Do Not Disturb."))
+        assertEquals("Riyo doesn't delete messages it holds because of this mode. They stay in Riyo when this ends, and are removed after your retention setting (1, 3, 7 or 30 days) like any other alert, or when you delete them.", ContactsOnlyCopy.LIMITS.last())
+        assertEquals("For each person you pick, Riyo keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers.", ContactsOnlyCopy.PICKER_PRIVACY)
+        assertTrue(ContactsOnlyCopy.ACCESS_PURPOSE.contains("their name and Android's contact key") && ContactsOnlyCopy.ACCESS_PURPOSE.contains("does not keep their phone numbers"))
+        ContactsOnlyCopy.allStrings().forEach {
+            assertFalse(it, it.contains("never deleted", true)); assertFalse(it, it.contains("Always reaches you", true))
+            assertFalse(it, it.contains("never your contacts' numbers", true))
+        }
+        assertTrue(ContactsOnlyCopy.violations("Messages Riyo holds are never deleted.").isNotEmpty())
+        assertTrue(ContactsOnlyCopy.violations("Always reaches you: calls").isNotEmpty())
+    }
+
     @Test fun c60_theGuideNeverClaimsOnlyContactsRing() {
         assertTrue(ContactsOnlyCopy.GUIDE_BODY.contains("Riyo won't change it"))
         assertTrue(ContactsOnlyCopy.violations(ContactsOnlyCopy.GUIDE_BODY).isEmpty())

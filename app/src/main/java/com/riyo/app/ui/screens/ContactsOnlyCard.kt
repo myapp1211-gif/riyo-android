@@ -119,7 +119,7 @@ fun ContactsOnlyCard(model: ContactsOnlyCardModel, actions: ContactsOnlyActions)
             Text(ContactsOnlyCopy.NO_PERMISSION, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(8.dp))
-        Text(ContactsOnlyCopy.ALWAYS, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(ContactsOnlyCopy.STAYS_ON_PHONE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (model.guideVisible) {
             Spacer(Modifier.height(8.dp))
             Text(ContactsOnlyCopy.GUIDE_BODY, style = MaterialTheme.typography.bodyMedium)

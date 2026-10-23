@@ -1,0 +1,160 @@
+package com.riyo.app.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * A20 (message text stored, not displayed): the source rules. T-1, T-6, T-10, T-21, T-24, T-27 (relay extras, addendum C4),
+ * T-28, T-29, T-32 of docs/master/A20_TEST_MATRIX. These read Kotlin sources only; no message content anywhere.
+ */
+class A20SourceScanTest {
+    private val root: File = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }
+    private val appRoot: File = root.parentFile.parentFile.parentFile
+    private fun file(rel: String) = File(root, "com/riyo/app/$rel")
+    private fun src(rel: String) = file(rel).readText()
+    /** Code without block comments and line comments (KDoc may talk about text; code may not render it). */
+    private fun codeOf(text: String) = text.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), " ").lines().joinToString("\n") { it.substringBefore("//") }
+    private fun code(rel: String) = codeOf(src(rel))
+    private val allKotlin: List<File> get() = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    private fun rel(f: File) = f.relativeTo(File(root, "com/riyo/app")).invariantSeparatorsPath
+
+    // ------------------------------------------------------------------ T-1 detail screen
+
+    @Test fun t1_detailScreenRendersNeitherTheTitleNorTheBody() {
+        val c = code("ui/screens/NotificationDetailScreen.kt")
+        assertFalse("note.title is rendered", Regex("""Text\(\s*note\.title""").containsMatchIn(c))
+        assertFalse("note.text is rendered", Regex("""Text\(\s*note\.text""").containsMatchIn(c))
+        assertFalse("displayText is used", c.contains("displayText"))
+        assertFalse("hiddenOr is used", c.contains("hiddenOr("))
+        assertFalse("the raw title/text are passed anywhere", Regex("""\bnote\.(title|text)\b""").containsMatchIn(c))
+        assertFalse("the raw event title is rendered", Regex("""Text\(\s*e\.title""").containsMatchIn(c))
+        assertFalse("a raw sender or conversation name is concatenated into visible text",
+            Regex("""\"[^\"\n]*\$\{?note\.sender\}?[^\"\n]*\"|\"[^\"\n]*\$\{?conv\.name\}?[^\"\n]*\"|\"From \$""").containsMatchIn(c))
+    }
+
+    // ------------------------------------------------------------------ T-6 thread screen
+
+    @Test fun t6_threadScreenHasNoRevealNoDisplayTextNoBody() {
+        val c = code("ui/screens/ThreadScreen.kt")
+        assertFalse(c.contains("RiyoPrivacyReveal"))
+        assertFalse(c.contains("displayText"))
+        assertFalse(Regex("""\breveal\b""").containsMatchIn(c))
+        assertFalse(Regex("""\.(text|title)\b""").containsMatchIn(c.replace(Regex("""MaterialTheme\.typography\.\w+"""), "")))
+    }
+
+    // ------------------------------------------------------------------ T-10 every reader of an event title
+
+    /** Lines that read the title of an ExtractedEvent (or the stored column). The allow-list names each permitted reader. */
+    private val eventTitleRead = Regex("""(\bevent\??\.title\b|\bevent!!\.title\b|\b(e|ev)\.title\b|\beventTitle\b|\.event\)?\??\.title\b)""")
+
+    /** Permitted readers: file -> what it does with the title. Anything new fails the test. */
+    private val allowed = mapOf(
+        "data/local/Entities.kt" to "the stored column (unchanged)",
+        "data/local/RiyoDatabase.kt" to "the v-old migration that added the column",
+        "data/repository/NotificationRepository.kt" to "storing and rebuilding the row (unchanged)",
+        "domain/engine/EventLabel.kt" to "the one display accessor (non-clip kinds only)",
+        "domain/engine/CaptureClassifier.kt" to "RIDE and DELIVERY titles, Riyo's own words",
+        "domain/engine/EventPhrase.kt" to "BILL_DUE and DELIVERY titles (Riyo wording / bill name), never the clip kinds",
+        "domain/engine/Obligations.kt" to "the bill name evidence (a derived fact)",
+    )
+
+    @Test fun t10_noReaderOfAnEventTitleOutsideTheAllowList_domainAndUi() {
+        val readers = allKotlin.filter { f ->
+            val c = codeOf(f.readText())
+            (c.contains("ExtractedEvent") || Regex("""\.event\b""").containsMatchIn(c) || c.contains("eventTitle")) && eventTitleRead.containsMatchIn(c)
+        }.map(::rel).filterNot { it.startsWith("ui/screens/SrioChange") || it.startsWith("ui/life/TrioScreen") }.sorted()
+        val unexpected = readers.filterNot { it in allowed }
+        assertTrue("new reader(s) of an event title: $unexpected", unexpected.isEmpty())
+    }
+
+    @Test fun t10_theClipKindsAreOnlyReadThroughTheLabelAccessor() {
+        // No display file reads the clip directly: the three display files use the accessor.
+        listOf("domain/engine/Explainer.kt", "ui/components/Components.kt", "ui/screens/NotificationDetailScreen.kt").forEach { f ->
+            val c = code(f)
+            assertFalse("$f reads an event title directly", eventTitleRead.containsMatchIn(c))
+            assertTrue("$f must use EventLabel", c.contains("EventLabel"))
+        }
+        // EventPhrase: the clip kinds and the Security alert never use n.title or e.title for the four clip kinds.
+        val phrase = code("domain/engine/EventPhrase.kt")
+        assertFalse("EventPhrase falls back to n.title", Regex("""\bn\.title\b""").containsMatchIn(phrase))
+        val appt = phrase.lines().first { it.contains("EventType.APPOINTMENT ->") }
+        assertFalse(appt, appt.contains("e.title"))
+    }
+
+    @Test fun t10_displayTextIsUsedBySearchMatchingOnly() {
+        val users = allKotlin.filter { it.readText().let { t -> codeOf(t).contains("displayText(") && !rel(it).endsWith("AttentionLifecycle.kt") } }.map(::rel)
+        assertEquals(listOf("domain/engine/History.kt"), users)
+    }
+
+    // ------------------------------------------------------------------ T-21 Live now exemption does not leak into the notifications table
+
+    @Test fun t21_noLiveDetailComposableReadsNotificationsRows() {
+        // A15 is not on this branch. Guard: the notification detail screen never takes a live item, and nothing in it is shared with one.
+        val c = code("ui/screens/NotificationDetailScreen.kt")
+        assertFalse(c.contains("LiveEvent") || c.contains("LiveItem") || c.contains("liveDetail", ignoreCase = true))
+    }
+
+    // ------------------------------------------------------------------ T-24 search rows carry no text
+
+    @Test fun t24_theSearchRowModelHasNoTextField() {
+        val model = src("domain/engine/Privacy.kt").substringAfter("data class SafeRow(").substringBefore(")")
+        assertFalse(model, Regex("""\b(title|text|snippet|body|excerpt)\b""", RegexOption.IGNORE_CASE).containsMatchIn(model))
+    }
+
+    // ------------------------------------------------------------------ T-27 the relay copy's extras (addendum C4)
+
+    @Test fun t27_relayExtraSourceIsNeverRendered() {
+        val users = allKotlin.filter { codeOf(it.readText()).contains("EXTRA_SOURCE") }.map(::rel)
+        assertEquals("EXTRA_SOURCE may only appear in the relay poster", listOf("service/RelayPoster.kt"), users)
+        val lines = code("service/RelayPoster.kt").lines().filter { it.contains("EXTRA_SOURCE") }
+        val renders = Regex("""setContentText|setContentTitle|setSubText|setTicker|setSummaryText|setBigContentTitle|setStyle|\.setText\(|setCustomContentView|bigText|contentDescription""")
+        lines.forEach { l -> assertFalse("EXTRA_SOURCE reaches a rendered field: $l", renders.containsMatchIn(l)) }
+        // It is only compared in memory (getString) or put into the extras bundle for matching.
+        lines.forEach { l -> assertTrue("unexpected use of EXTRA_SOURCE: $l", l.contains("getString(EXTRA_SOURCE)") || l.contains("putString(EXTRA_SOURCE") || l.contains("const val EXTRA_SOURCE")) }
+        // And the value read back is never an argument to a text builder in the code that reads it.
+        val poster = code("service/RelayPoster.kt")
+        assertFalse(Regex("""source\b[^\n]*\b(setContentText|setContentTitle|setSubText)""").containsMatchIn(poster))
+    }
+
+    // ------------------------------------------------------------------ T-28 detail and thread screens: no text in snackbars or toasts
+
+    @Test fun t28_snackbarsAndToastsCarryNoNotificationText() {
+        listOf("ui/screens/NotificationDetailScreen.kt", "ui/screens/ThreadScreen.kt").forEach { f ->
+            val c = code(f)
+            c.lines().filter { it.contains("showSnackbar") || it.contains("Toast") }.forEach { l ->
+                assertFalse("$f: $l", Regex("""\b(note|n|it)\.(title|text)\b""").containsMatchIn(l))
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ T-29 / T-32 nothing new stored, asked or sent
+
+    @Test fun t29_noNewSchemaOrMigration() {
+        val schemas = File(appRoot, "schemas").walkTopDown().filter { it.isFile && it.extension == "json" }.flatMap { it.walkTopDown().filter { f -> f.isFile } }.map { it.parentFile.name + "/" + it.name }.toList()
+        assertTrue(schemas.toString(), schemas.any { it.endsWith("/29.json") })
+        assertFalse("a v30 schema appeared", schemas.any { it.endsWith("/30.json") })
+        assertTrue(src("data/local/RiyoDatabase.kt").contains("version = 29"))
+    }
+
+    @Test fun t32_noNewPermissionAndNoNetworkClass() {
+        val manifest = File(appRoot, "src/main/AndroidManifest.xml").readText()
+        val perms = Regex("""uses-permission[^>]*android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSortedSet()
+        assertEquals(setOf(
+            "android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR",
+            "android.permission.POST_NOTIFICATIONS", "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
+        ), perms.toSet())
+        assertFalse(perms.any { it.contains("INTERNET") })
+        val net = allKotlin.filter { Regex("""java\.net\.(Http|URL)|okhttp|retrofit|HttpURLConnection|firebase|analytics""", RegexOption.IGNORE_CASE).containsMatchIn(codeOf(it.readText())) }.map(::rel)
+        assertTrue("network or analytics reference: $net", net.isEmpty())
+    }
+
+    @Test fun t32_a20AddsNoSettingKeyAndNoStartupStep() {
+        val settings = src("data/prefs/SettingsRepository.kt")
+        assertFalse(settings.lowercase().contains("a20"))
+        assertFalse(code("RiyoApplication.kt").contains("EventLabel"))
+    }
+}

@@ -27,11 +27,18 @@ object HomeSnapshot {
 
     private val mutex = Mutex()
     @Volatile private var last: Pair<String, Snap>? = null
+    @Volatile private var lastAt = 0L
 
     fun stampOf(inputs: String, hide: Boolean, mode: String, now: Long): String = listOf(inputs, hide, mode, now / ShadeRefresher.BUCKET_MS).joinToString("|")
 
     /** The snapshot for the current stamp: cached, or computed once. [fresh] tells the caller which it was. */
-    suspend fun get(context: Context, onComputed: (Snap) -> Unit = {}): Pair<Snap, Boolean> {
+    /**
+     * [maxAgeMs]: the widget's tolerance. A snapshot computed less than this long ago is returned as it is, even if the stamp has
+     * moved, so a widget refresh never forces a recount inside the 5-minute floor (the shade's own run is the one that recounts, 0 =
+     * the stamp decides). The widget's health (calm or blind) is still read fresh by the caller.
+     */
+    suspend fun get(context: Context, maxAgeMs: Long = 0L, onComputed: (Snap) -> Unit = {}): Pair<Snap, Boolean> {
+        if (maxAgeMs > 0L) last?.takeIf { System.currentTimeMillis() - lastAt < maxAgeMs }?.let { return it.second to false }
         val c = (context.applicationContext as RiyoApplication).container
         val prefs = c.settings.current()
         val now = System.currentTimeMillis()
@@ -52,11 +59,12 @@ object HomeSnapshot {
             val done = ShadeRefresher.computeFrom(source) { n -> ActiveNotificationCache.isSecret(n.key) }
             val snap = Snap(done.items, done.glance, rows.size, stored, (tRows - t0) / 1_000_000, (System.nanoTime() - tRows) / 1_000_000)
             last = stamp to snap
+            lastAt = System.currentTimeMillis()
             onComputed(snap)
             snap to true
         }
     }
 
-    internal fun resetForTests() { last = null }
+    internal fun resetForTests() { last = null; lastAt = 0L }
 
 }

@@ -218,4 +218,21 @@ class PullDashboardDeliveryTest {
         assertEquals("Riyo is watching your notifications", text())
         assertFalse(listOf(title(), text(), sub() ?: "").joinToString().lowercase().contains("quiet"))
     }
+
+    /** Owner decision 23 Oct: a stale snapshot must never turn into an all-clear. CALM is shown only while Riyo is fully observed NOW (read at build time). */
+    @Test fun aCachedCalmIsReCheckedAtReadTime_neverServedStale() = runBlocking {
+        var observed = true
+        val guarded = RelayPoster(context, repo, CoroutineScope(Dispatchers.Unconfined), calmStillTrue = { observed })
+        guarded.shade = shadeOf(emptyList())
+        val a = msg("w1", wa, "WhatsApp", "Asha", "x"); repo.markRelayed("w1")
+        assertTrue(guarded.deliver(repo.get(a)!!, RelayKind.BUNDLE))
+        assertEquals("Nothing needs your awareness", title())
+        observed = false                                          // Riyo stopped being able to see since the view was computed
+        guarded.refreshDashboard()
+        assertEquals("no claim, not the cached calm", "Riyo", title())
+        assertEquals("Open Riyo", text())
+        observed = true
+        guarded.refreshDashboard()
+        assertEquals("Nothing needs your awareness", title())
+    }
 }

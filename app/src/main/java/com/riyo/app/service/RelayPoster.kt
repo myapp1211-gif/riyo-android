@@ -58,6 +58,11 @@ class RelayPoster(
      * model) = the notification uses the no-claim words. Always called outside the relay lock.
      */
     private val shadeProvider: (suspend () -> ShadeView)? = null,
+    /**
+     * 0.57.4: whether Riyo is fully observed NOW (Visibility.fullyObservedNow, evaluated when the notification is built, never
+     * cached). A cached CALM view is shown only while this is true; otherwise the no-claim words. Null (tests) = trust the view.
+     */
+    private val calmStillTrue: (suspend () -> Boolean)? = null,
 ) {
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
@@ -292,7 +297,8 @@ class RelayPoster(
             com.riyo.app.domain.engine.DashboardApp(p, rest.first().appName, rest.size)
         }
         val held = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = 0)?.waiting ?: 0
-        val s = shade ?: NO_SHADE
+        var s = shade ?: NO_SHADE
+        if (s.tone == ShadeTone.CALM && calmStillTrue != null && !runCatching { calmStillTrue!!.invoke() }.getOrDefault(false)) s = NO_SHADE
         if (!s.standsAlone && held == 0) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
         // Nothing changed: leave it as it is. Only the words of a still-showing notification may change on their own (a waiting
         // time ticking on); a swiped-away one returns only when what it stands for changes (PM-4).

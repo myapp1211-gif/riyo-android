@@ -59,8 +59,11 @@ class ShadeCoalescer(
 
     companion object {
         const val SETTLE_MS = 2_000L
-        /** 0.57.2 review: 60 s between runs; waiting-time ticks come only from the 5-minute heartbeat. */
-        const val MIN_GAP_MS = 60_000L
+        /**
+         * Owner decision 23 Oct: the shade and widget recount at most every 5 MINUTES. Every ordinary trigger (a notification, the
+         * heartbeat, an expiry, a connect) goes through this floor. Only a real visible-state change is urgent.
+         */
+        const val MIN_GAP_MS = 300_000L
         private const val POLL_MS = 200L
     }
 }

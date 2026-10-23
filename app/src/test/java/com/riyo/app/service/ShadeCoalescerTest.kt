@@ -76,4 +76,26 @@ class ShadeCoalescerTest {
         assertEquals("a trailing run after the first, never two at once", 1, maxActive.get())
         assertTrue("runs=${runs.get()}", runs.get() in 2..3)
     }
+
+    /**
+     * Owner decision 23 Oct (floor 300 s), run at 1/100 scale: 20 ordinary requests across "4 minutes" (2.4 s) give ONE run, the next
+     * lands only after the floor (3 s), and a visible-state change still lands within the settle.
+     */
+    @Test fun burstOverFourMinutes_oneRun_nextOnlyAfterTheFloor_visibleChangeStillLands() = runBlocking {
+        val times = java.util.Collections.synchronizedList(ArrayList<Long>())
+        val t0 = System.currentTimeMillis()
+        val c = ShadeCoalescer(scope, System::currentTimeMillis, settleMs = 20, minGapMs = 3_000) { times += System.currentTimeMillis() - t0 }
+        repeat(20) { c.request(); delay(120) }                       // 2.4 s ~ 4 minutes
+        assertEquals("one run in the burst: ${times.toList()}", 1, times.size)
+        delay(1_200)                                                  // past the floor (3.0 s after run 1)
+        assertEquals("the next lands after the floor: ${times.toList()}", 2, times.size)
+        assertTrue("and not before it: ${times.toList()}", times[1] - times[0] >= 2_900)
+        val before = times.size
+        val t1 = System.currentTimeMillis()
+        c.request(urgent = true)
+        delay(700)
+        assertEquals("a visible-state change lands within the settle, not after the floor", before + 1, times.size)
+        assertTrue(System.currentTimeMillis() - t1 < 1_500)
+        assertEquals(300_000L, ShadeCoalescer.MIN_GAP_MS)
+    }
 }

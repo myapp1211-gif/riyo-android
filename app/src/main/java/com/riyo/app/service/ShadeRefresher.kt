@@ -76,6 +76,19 @@ object ShadeRefresher {
 
     const val BUCKET_MS = 5 * 60_000L
 
+    /** Fully observed NOW, read fresh from the live state (the calm claim is never served from a cache). */
+    suspend fun fullyObservedNow(context: Context): Boolean {
+        val c = (context.applicationContext as RiyoApplication).container
+        if (c.storageProblem != null) return false
+        val prefs = c.settings.current()
+        val now = System.currentTimeMillis()
+        val state = Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
+            accessGranted = NotificationAccess.isGranted(context), connected = RiyoNotificationListener.connected,
+            lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
+            disconnectedSince = RiyoNotificationListener.disconnectedSince)
+        return Visibility.fullyObservedNow(state, listOfNotNull(Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)), now)
+    }
+
     /** Reads (the same reads the widget does) and builds the view; skips everything but a few aggregates when nothing changed. Called by the coalescer, outside the relay lock. */
     suspend fun compute(context: Context): ShadeView {
         val t0 = System.nanoTime()

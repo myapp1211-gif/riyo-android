@@ -53,7 +53,7 @@ internal suspend fun summary(context: Context): GlanceSummary {
     }.getOrDefault(0)
     // 0.57.4: Home's needs-you count and the glance counts come from the ONE shared snapshot the shade uses (same stamp, no second
     // compute; a miss is single-flight and decodes only the rows the bands can need).
-    val snap = HomeSnapshot.get(context).first
+    val snap = HomeSnapshot.get(context, maxAgeMs = ShadeCoalescer.MIN_GAP_MS).first
     return snap.glance.copy(health = health, birthdaysTomorrow = birthdays)
 }
 

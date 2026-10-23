@@ -75,8 +75,20 @@ class ShadeComputeCostTest {
         assertNotEquals(base, ShadeRefresher.stampOf("x", VisibilityState.OBSERVING, null, true, false, "m", 10 * 60_000L))
     }
 
-    @Test fun theFloorIsSixtySeconds() {
-        assertEquals(60_000L, ShadeCoalescer.MIN_GAP_MS)
+    @Test fun theFloorIsFiveMinutes() {
+        assertEquals(300_000L, ShadeCoalescer.MIN_GAP_MS)
         assertEquals(2_000L, ShadeCoalescer.SETTLE_MS)
+    }
+
+    /** Owner decision 23 Oct: a widget refresh inside the floor never forces a recount; it shows the shared snapshot. */
+    @Test fun aWidgetRefreshInsideTheFloorReusesTheSnapshot_theShadeOwnRunStillRecomputes() = runBlocking {
+        val (a, f1) = HomeSnapshot.get(app)
+        assertTrue(f1)
+        c.repository.ingest(RawNotification("k-w-1", "com.whatsapp", "WhatsApp", "Asha", "hello", sender = "Asha", androidCategory = "msg",
+            postedAt = System.currentTimeMillis() - 60_000L, messageAt = System.currentTimeMillis() - 60_000L))
+        val (b, f2) = HomeSnapshot.get(app, maxAgeMs = ShadeCoalescer.MIN_GAP_MS)       // the widget
+        assertFalse("no recount inside the floor", f2); assertSame(a, b)
+        val (_, f3) = HomeSnapshot.get(app)                                              // the shade's run: the stamp decides
+        assertTrue(f3)
     }
 }

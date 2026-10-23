@@ -108,6 +108,7 @@ class WidgetNoBlockTest {
             assertNotNull(app.container.repository.ingest(RawNotification("nb-1", "com.example.app", "Example", "Server down",
                 "Production is down, please look now", postedAt = System.currentTimeMillis() - 60_000)))
         }
+        HomeSnapshot.resetForTests()      // the widget reuses a snapshot up to 5 minutes old; the fixture must be seen
         val busy = Busy(app)
         try {
             val started = System.currentTimeMillis()
@@ -128,7 +129,8 @@ class WidgetNoBlockTest {
         // The database is ready: the widget catches up with the real summary, without another broadcast.
         val expected = runBlocking { summary(app) }
         assertTrue("the fixture gives a real count to show: ${expected.title} / ${expected.line}", (expected.title + expected.line).any { it.isDigit() })
-        waitFor("the real summary replaces the interim state") { text(R.id.widget_title) == expected.title }
+        // The no-claim title ("Riyo") is both the interim and a real title when Home has nothing for you, so wait on the line too.
+        waitFor("the real summary replaces the interim state") { text(R.id.widget_title) == expected.title && text(R.id.widget_line) == expected.line }
         assertEquals(expected.line, text(R.id.widget_line))
     }
 
@@ -138,6 +140,7 @@ class WidgetNoBlockTest {
             assertNotNull(app.container.repository.ingest(RawNotification("nb-2", "com.example.app", "Example", "Server down",
                 "Production is down, please look now", postedAt = System.currentTimeMillis() - 60_000)))
         }
+        HomeSnapshot.resetForTests()      // the widget reuses a snapshot up to 5 minutes old; the fixture must be seen
         val expected = runBlocking { summary(app) }
         val future = deliverUpdate()
         future.get(finishWithinMs, TimeUnit.MILLISECONDS)

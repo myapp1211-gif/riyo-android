@@ -121,22 +121,18 @@ class PullModeTest {
         assertEquals(listOf(30, 8, 7, 6, 5, 4), v.apps.map { it.count })
         assertEquals(3, v.moreApps); assertEquals(1 + 2 + 3, v.moreItems)
         assertEquals(30 + 36, v.waiting)
-        assertEquals("66 waiting · 2 need you", v.text)
-        assertEquals("Riyo", v.title)
     }
 
     @Test fun dashboard_onlyNeedYou_andTies() {
         val v = PullDashboard.of(emptyList(), needYou = 1)!!
-        assertEquals("0 waiting · 1 need you", v.text)
         val t = PullDashboard.of(listOf(DashboardApp("b", "beta", 2), DashboardApp("a", "Alpha", 2)), needYou = 0)!!
         assertEquals(listOf("Alpha", "beta"), t.apps.map { it.appName })
-        assertEquals("4 waiting", t.text)
+        assertEquals(4, t.waiting)
     }
 
     @Test fun dashboard_countsOnly_PM3() {
         val v = PullDashboard.of(listOf(DashboardApp(wa, "WhatsApp", 3)), needYou = 1)!!
-        assertEquals(v.text, v.publicText)
-        assertFalse(v.text.contains("WhatsApp"))
+        assertEquals(3, v.waiting)      // 0.57.2: the view carries counts only for the Centre; no text of its own reaches the shade
     }
 
     @Test fun badge() {

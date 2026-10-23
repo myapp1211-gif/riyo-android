@@ -237,7 +237,7 @@ object DioWorldModel {
         val place: (RiyoNotification) -> DioPlace? = { n -> areaOf(n).let { DioPlace(it, catalog.label(it)) } }
 
         val retentionDays = source.prefs.retentionDays.coerceIn(1, 30)
-        val cov = Cov(observation, now, retentionDays)
+        val cov = Cov(observation.copy(observingSince = observation.observingSince ?: source.prefs.observingSince.takeIf { it > 0L }), now, retentionDays)
 
         // ---- engines (read-only)
         val parts = homeParts(source, now, zone)
@@ -367,11 +367,9 @@ object DioWorldModel {
                 lastChanged = mine.maxOfOrNull { it.updatedAt },
             )
         }
-        // A-2: Home's hero count is the urgent threads when there are any (HomeScreen: Horizon.of(ui.urgent.size, ...)), else HomeFlow.needsYou.
-        val heroIds: Set<String> = ordered.filter { b ->
-            if (parts.urgentIds.isNotEmpty()) b.s.grammar != DioGrammar.SETTLED && b.s.grammar != DioGrammar.UNKNOWN && b.memberIds.any { it in parts.urgentIds }
-            else b.s.grammar == DioGrammar.NEEDS_ME
-        }.map { it.s.id }.toSet()
+        // Q12 (0.57.2, owner-approved): Dio follows Home. The needs-you set is Home's (HomeFlow.needsYou) always, so Dio, Home
+        // and the shade share one number. (The A-2 urgent-thread branch is gone: in the mixed case Dio's number rose to Home's.)
+        val heroIds: Set<String> = ordered.filter { b -> b.s.grammar == DioGrammar.NEEDS_ME }.map { it.s.id }.toSet()
         val blind = observation.state.let { it == VisibilityState.PAUSED || it == VisibilityState.NO_ACCESS || it == VisibilityState.DISCONNECTED }
         val blindSince = if (blind) observation.periods.orEmpty().filter { it.end == null }.minOfOrNull { it.start } ?: 0L else null
         return DioWorld(areas, situations, since, lastLooked, cov.gaps.orEmpty(), changes, blind, blindSince, (observation.observingSince ?: source.prefs.observingSince).takeIf { it > 0L }, heroIds)
@@ -386,7 +384,12 @@ object DioWorldModel {
      */
     fun homeBands(s: DioSource, now: Long, zone: ZoneId): List<FlowBand> = homeParts(s, now, zone).bands
 
-    private class HomeParts(val bands: List<FlowBand>, val urgentIds: Set<Long>)
+    /** Home's bands with the snapshot and UI model they were built from (0.57.4: the widget's glance reuses the same plan, no second planner pass). */
+    class HomeFull(val bands: List<FlowBand>, val snap: com.riyo.app.domain.engine.DashboardSnapshot, val ui: com.riyo.app.ui.HomeUiState)
+
+    fun homeFull(s: DioSource, now: Long, zone: ZoneId): HomeFull = homeParts(s, now, zone).let { HomeFull(it.bands, it.snap, it.ui) }
+
+    private class HomeParts(val bands: List<FlowBand>, val urgentIds: Set<Long>, val snap: com.riyo.app.domain.engine.DashboardSnapshot, val ui: com.riyo.app.ui.HomeUiState)
 
     private fun homeParts(s: DioSource, now: Long, zone: ZoneId): HomeParts {
         val prefs = s.prefs
@@ -399,7 +402,7 @@ object DioWorldModel {
             snoozed = AttentionInputs.activeSnoozes(s.reminders, now), billLinks = AttentionInputs.billLinks(prefs))
         val bands = HomeFlow.of(ui.live.filter { Horizon.isNow(it) }, ui.live.filter { !Horizon.isNow(it) }, ui.urgent, ui.waiting, ui.people,
             ui.upcoming, ui.asks, now = now, zone = zone)
-        return HomeParts(bands, ui.urgent.flatMap { it.thread.ids }.toSet())
+        return HomeParts(bands, ui.urgent.flatMap { it.thread.ids }.toSet(), snap, ui)
     }
 
     /** Home's needs-you objects (HomeFlow.needsYou counts exactly these). */
@@ -684,16 +687,19 @@ object DioWorldModel {
     /**
      * THE coverage rule for a window [from]..[to], public so screens never copy it:
      *  - [open] (the window reaches now) and Riyo is not observing now (paused, no access, disconnected) -> NOT_OBSERVED;
-     *  - gaps not provided ([gaps] == null), a gap overlapping the window, or an unknown state -> PARTIAL;
+     *  - gaps not provided ([gaps] == null), a gap overlapping the window, an unknown state, or [observingSince] unknown or
+     *    later than [from] (D-8 first day) -> PARTIAL;
      *  - otherwise COVERED. Never COVERED by default.
      * [gaps] are the surfaced gaps ([coverageGaps], i.e. DioWorld.coverageGaps).
      */
-    fun windowCoverage(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long, open: Boolean = true): DioCoverage {
+    fun windowCoverage(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long, open: Boolean = true, observingSince: Long? = null): DioCoverage {
         val notObserving = state != null && state != VisibilityState.OBSERVING && state != VisibilityState.UNKNOWN
         if (open && notObserving) return DioCoverage.NOT_OBSERVED
         val g = gaps ?: return DioCoverage.PARTIAL
         if (g.any { it.first <= to && it.last >= from }) return DioCoverage.PARTIAL
         if (state == null || state == VisibilityState.UNKNOWN) return DioCoverage.PARTIAL
+        // D-8 first-day rule (A18): COVERED needs Riyo's first watching known and no later than the window start.
+        if (!(observingSince != null && observingSince > 0L && observingSince <= from)) return DioCoverage.PARTIAL
         return DioCoverage.COVERED
     }
 
@@ -701,21 +707,23 @@ object DioWorldModel {
     fun gapsIn(gaps: List<LongRange>?, from: Long, to: Long): List<LongRange> =
         gaps.orEmpty().filter { it.first <= to && it.last >= from }.sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })
 
-    /** Recorded periods shorter than this are treated as noise (sub-minute flaps) and are not fog. */
-    const val MIN_FOG_MS = 60_000L
+    /**
+     * A18 (Decision 9, one number): a recorded period counts for presentation only when it is still open or lasted at least
+     * [Visibility.NOTICE_AFTER_MS] (10 minutes). Anything shorter stays recorded (VisibilityRepository) and influences no surface.
+     */
+    const val MIN_FOG_MS = Visibility.NOTICE_AFTER_MS
 
     /**
-     * BANNER rule (unchanged Decision 9 ladder): a gap earns a banner only when it is still open (reaches [now]) or lasted
-     * 10 minutes or more. Shorter gaps stay in [coverageGaps] as fog marks, hatch, ribbon and search text, never as a banner.
+     * BANNER rule: a gap is "counting" when it is still open (reaches [now]) or lasted 10 minutes or more. Kept for the debug
+     * gallery and the hold-back; no release screen words it any more (A18).
      */
     fun bannerGaps(gaps: List<LongRange>, now: Long): List<LongRange> =
         gaps.filter { it.last >= now || it.last - it.first >= Visibility.NOTICE_AFTER_MS }
 
     /**
-     * Every recorded gap (fog), clipped to retention, oldest first: open periods always, closed ones when they lasted at
-     * least [MIN_FOG_MS] (shorter flaps are ignored as noise). DIO is where "missing data is never quiet" is made visible,
-     * so the 10-minute notice ladder (Visibility.level) does NOT filter fog; it only governs notices and notifications
-     * (see [bannerGaps]). null = periods not provided (Riyo can't vouch).
+     * The gaps that count (A18): open periods always, closed ones when they lasted at least [MIN_FOG_MS] (10 min), clipped to
+     * retention, oldest first. Shorter periods are recorded and ignored. null = periods not provided (Riyo can't vouch).
+     * Nothing paints or words these on a release screen; they decide only what Riyo may claim ([fullyObservedNow]).
      */
     fun coverageGaps(periods: List<BlindPeriod>?, now: Long, retentionDays: Int): List<LongRange>? = periods?.let { ps ->
         val from = now - retentionDays * DAY
@@ -725,9 +733,25 @@ object DioWorldModel {
             .sortedWith(compareBy<LongRange> { it.first }.thenBy { it.last })
     }
 
+    /**
+     * FULLY OBSERVED NOW (A18 2.1) over the counted [gaps]: observing now, gaps provided, and no counted gap is open or ended
+     * within the last 24 hours ([Visibility.NOTICE_LIFETIME_MS], inclusive). The only state allowed to say "Nothing needs you".
+     */
+    fun fullyObservedNow(state: VisibilityState?, gaps: List<LongRange>?, now: Long): Boolean =
+        state == VisibilityState.OBSERVING && gaps != null && gaps.none { it.last >= now - Visibility.NOTICE_LIFETIME_MS }
+
+    /**
+     * FULLY OBSERVED over the window [from]..[to] (A18 2.1, D-8): [windowCoverage] is COVERED, and Riyo's first watching
+     * ([observingSince]) is known and no later than the window start. The first day, or an unknown start, never claims a day.
+     */
+    fun coveredWindow(coverage: DioCoverage, observingSince: Long?, from: Long): Boolean =
+        coverage == DioCoverage.COVERED && observingSince != null && observingSince > 0L && observingSince <= from
+
     private class Cov(o: DioObservation, now: Long, retentionDays: Int) {
         val state = o.state
         val gaps: List<LongRange>? = coverageGaps(o.periods, now, retentionDays)
-        fun of(from: Long, to: Long, open: Boolean): DioCoverage = windowCoverage(state, gaps, from, to, open)
+        /** D-8 first-day rule: a window that starts before Riyo began watching (or when that is unknown) is never COVERED. */
+        val since: Long? = (o.observingSince ?: 0L).takeIf { it > 0L }
+        fun of(from: Long, to: Long, open: Boolean): DioCoverage = windowCoverage(state, gaps, from, to, open, since)
     }
 }

@@ -83,7 +83,6 @@ fun dioSituationDescription(s: DioSituation, appLabel: (String) -> String, now: 
     append(s.title); append(". "); append(s.statusLine); append(". ")
     if (s.sources.isNotEmpty()) append("From ${s.sources.indices.joinToString(", ") { dioSourceLabel(s, it, appLabel) }}. ")
     append("Updated ${DioTime.point(s.updatedAt, now, zone)}.")
-    DioCoverageText.areaLine(s.coverage)?.let { append(" "); append(it) }
 }
 
 /**

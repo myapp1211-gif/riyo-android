@@ -74,7 +74,7 @@ class DioWorldScreensTest {
         val three = world(listOf(area("A", act = 1f), area("B", act = 1f), area("C", act = 1f)))
         assertEquals("3 areas are equally active today.", DioWorldHomeText.line(three, VisibilityState.OBSERVING).text)
         val partial = world(listOf(area("PERSONAL", "Personal", act = 1f, cov = DioCoverage.PARTIAL)))
-        assertEquals("In what Riyo could see, Personal is most active today.", DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text)
+        assertEquals("A18: no hedge prefix", "Personal is most active today.", DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text)
     }
 
     @Test fun homeLine_nothingKept_isOnlyUnqualifiedWhileFullyObserving() {
@@ -82,11 +82,11 @@ class DioWorldScreensTest {
         assertEquals("Riyo kept no notifications today.", DioWorldHomeText.line(covered, VisibilityState.OBSERVING).text)
         listOf(VisibilityState.PAUSED, VisibilityState.NO_ACCESS, VisibilityState.DISCONNECTED, VisibilityState.UNKNOWN, null).forEach { v ->
             val t = DioWorldHomeText.line(covered, v).text
-            assertTrue("$v: $t", t.contains("couldn't observe"))
+            assertEquals("$v: $t", "No situations to show.", t)
         }
         val partial = world(listOf(area("PERSONAL", cov = DioCoverage.PARTIAL)))
-        assertTrue(DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text.contains("couldn't observe"))
-        assertTrue(DioWorldHomeText.line(world(emptyList()), VisibilityState.OBSERVING).text.contains("couldn't observe"))
+        assertEquals("No situations to show.", DioWorldHomeText.line(partial, VisibilityState.OBSERVING).text)
+        assertEquals("No situations to show.", DioWorldHomeText.line(world(emptyList()), VisibilityState.OBSERVING).text)
     }
 
     @Test fun kindsLine_ordersByCountThenType_andCapsAtThree() {
@@ -105,39 +105,45 @@ class DioWorldScreensTest {
         assertEquals("2 things changed while you were away.", DioWorldHomeText.awayEntry(w))
     }
 
-    @Test fun treeCoverage_gapInLast24hOrAnyUncoveredAreaMarksTheTreeIncomplete() {
-        val a = listOf(area("PERSONAL"))
-        assertFalse(DioWorldHomeText.coverageIncomplete(world(a), now))
-        val old = (now - 3 * day)..(now - 3 * day + hour)
-        assertFalse("a gap outside the tree's 24 h", DioWorldHomeText.coverageIncomplete(world(a, gaps = listOf(old)), now))
-        val recent = (now - 2 * hour)..(now - hour)
-        assertEquals(recent, DioWorldHomeText.treeGap(world(a, gaps = listOf(old, recent)), now))
-        assertTrue(DioWorldHomeText.coverageIncomplete(world(a, gaps = listOf(recent)), now))
-        assertTrue(DioWorldHomeText.coverageIncomplete(world(listOf(area("X", cov = DioCoverage.NOT_OBSERVED))), now))
+    /** A18 / D-8 first-day rule: the away page claims the whole period only when Riyo was already watching at lastLooked. */
+    @Test fun awayFirstDayRule_beforeWatchingUnknownAfterAndBoundary() {
+        val ll = now - 5 * hour
+        fun cov(since: Long?) = DioAwayText.coverage(ll, now, emptyList(), VisibilityState.OBSERVING, 7, since)
+        val before = cov(ll + hour)                       // Riyo began watching after the user left Dio
+        assertFalse(before.full); assertTrue(before.beforeWatching)
+        assertEquals("No changes to show.", DioAwayText.headline(0, before))
+        assertNull(DioAwayText.quietLine(3, before))
+        val unknown = cov(null)
+        assertFalse(unknown.full); assertEquals("No changes to show.", DioAwayText.headline(0, unknown)); assertNull(DioAwayText.quietLine(3, unknown))
+        assertFalse(cov(0L).full)
+        val after = cov(ll - hour)
+        assertTrue(after.full); assertEquals("Nothing changed while you were away.", DioAwayText.headline(0, after)); assertEquals(DioAwayText.QUIET, DioAwayText.quietLine(3, after))
+        assertTrue("boundary: watching since exactly lastLooked is covered", cov(ll).full)
+        assertFalse("boundary: one millisecond later is not", cov(ll + 1).full)
     }
 
     // ------------------------------------------------------------------ while you were away
 
     @Test fun quietLine_onlyWhenTheWholeAwayPeriodWasObserved() {
         val ll = now - 5 * hour
-        val full = DioAwayText.coverage(ll, now, emptyList(), VisibilityState.OBSERVING, 7)
+        val full = DioAwayText.coverage(ll, now, emptyList(), VisibilityState.OBSERVING, 7, ll - hour)
         assertTrue(full.full)
         assertEquals(DioAwayText.QUIET, DioAwayText.quietLine(3, full))
         assertNull("nothing changed: the headline says so, no 'else'", DioAwayText.quietLine(0, full))
 
-        val gap = DioAwayText.coverage(ll, now, listOf((now - 3 * hour)..(now - 2 * hour)), VisibilityState.OBSERVING, 7)
+        val gap = DioAwayText.coverage(ll, now, listOf((now - 3 * hour)..(now - 2 * hour)), VisibilityState.OBSERVING, 7, ll - hour)
         assertFalse(gap.full); assertEquals(1, gap.gaps.size)
         assertNull(DioAwayText.quietLine(3, gap))
 
-        val before = DioAwayText.coverage(ll, now, listOf((now - 9 * hour)..(now - 6 * hour)), VisibilityState.OBSERVING, 7)
+        val before = DioAwayText.coverage(ll, now, listOf((now - 9 * hour)..(now - 6 * hour)), VisibilityState.OBSERVING, 7, ll - hour)
         assertTrue("a gap before lastLooked is not in the away period", before.full)
 
         listOf(VisibilityState.PAUSED, VisibilityState.NO_ACCESS, VisibilityState.DISCONNECTED, VisibilityState.UNKNOWN, null).forEach { v ->
-            val c = DioAwayText.coverage(ll, now, emptyList(), v, 7)
+            val c = DioAwayText.coverage(ll, now, emptyList(), v, 7, ll - hour)
             assertNull("$v", DioAwayText.quietLine(3, c))
             assertEquals("Riyo recorded no changes while you were away.", DioAwayText.headline(0, c))
         }
-        val old = DioAwayText.coverage(now - 10 * day, now, emptyList(), VisibilityState.OBSERVING, 7)
+        val old = DioAwayText.coverage(now - 10 * day, now, emptyList(), VisibilityState.OBSERVING, 7, now - 11 * day)
         assertTrue(old.beyondRetention); assertNull(DioAwayText.quietLine(3, old))
         assertTrue(DioAwayText.limits(old, 7).single().contains("7 days"))
         assertEquals("Nothing changed while you were away.", DioAwayText.headline(0, full))
@@ -232,7 +238,7 @@ class DioWorldScreensTest {
             amazon("Delivered", "Your package was delivered. Order #402-5559999-1111111", 15),
             fraud(10), dm("Asha", 5, "can you call me", setOf(Reason.REACH_OUT_ASK)), dm("Ravi", 40, "see you"))
         val s = DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Asha")), RiyoSettings(), emptyMap(), zone)
-        return DioWorldModel.of(s, now, zone, lastLooked, DioObservation(VisibilityState.OBSERVING, emptyList()))
+        return DioWorldModel.of(s, now, zone, lastLooked, DioObservation(VisibilityState.OBSERVING, emptyList(), 1L))
     }
 
     @Test fun areaGrouping_matchesTheModelsAreaCounts_forEveryArea() {

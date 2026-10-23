@@ -391,24 +391,19 @@ class CentreScreensTest {
         assertNoSecrets()
     }
 
-    @Test fun moreKeepsHistoryRulesModesSettingsAndTheGapsLog() {
+    @Test fun moreKeepsHistoryRulesModesSettings_andShowsNoGapLog() {
         val routes = ArrayList<String>()
-        val gap = BlindPeriod(id = 1, start = now - 3 * 3_600_000, end = now - 2 * 3_600_000, reason = "no_access")
-        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(listOf(gap), 0L, {}, { routes += it }) } }
-        compose.onNodeWithText("Riyo couldn't see notifications between", substring = true).assertIsDisplayed()
+        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent({}, { routes += it }) } }
         listOf("Your week" to Routes.MIRROR, "History" to Routes.HISTORY, "What Riyo learned" to Routes.LEARNED, "Rules" to Routes.LEARNING,
             "Modes" to Routes.MODES, "Settings" to Routes.SETTINGS).forEach { (label, route) ->
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).performClick()
             assertEquals(route, routes.last())
         }
-    }
-
-    @Test fun moreWithoutGapsStillShowsTheLogSayingThereAreNone() {
-        compose.setContent { RiyoTheme(dark = false) { CentreMoreContent(emptyList(), 1L, {}, {}) } }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(CentreText.GAPS_NONE))
-        compose.onNodeWithText(CentreText.GAPS.uppercase()).assertExists()   // small-caps label
-        compose.onNodeWithText("No gaps of 30 minutes or more in the last 30 days.").assertExists()
+        // A18 (Q4): no gap list, no "no gaps" line, no "couldn't see" anywhere on More.
+        listOf("couldn't see", "No gaps", "When Riyo", "may be missing").forEach {
+            assertTrue("More must not say '$it'", compose.onAllNodes(hasText(it, substring = true, ignoreCase = true)).fetchSemanticsNodes().isEmpty())
+        }
     }
 
     // ------------------------------------------------------------------ every screen: dark / light / large font, copy
@@ -432,7 +427,7 @@ class CentreScreensTest {
                         4 -> CentreCategoryAppsContent(s, Category.PERSONAL, {}, {}, {})
                         5 -> CentreDashboardContent(s, {}, {})
                         6 -> CentreSearchContent(s, "a", {}, waItems + bank, {}, {})
-                        else -> CentreMoreContent(listOf(gap), 0L, {}, {})
+                        else -> CentreMoreContent({}, {})
                     }
                 }
             }

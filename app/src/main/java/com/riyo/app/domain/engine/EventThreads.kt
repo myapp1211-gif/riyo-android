@@ -443,7 +443,21 @@ object EventThreads {
      * Links [items] into threads. Returns every thread, keyed by each member's notification id.
      * Items without a recognised stage are not in the map. [memo] only saves work; it never changes the result.
      */
-    fun link(items: List<RiyoNotification>, memo: LinkMemo? = null): Map<Long, EventThread> {
+    private val sharedMemo = ThreadLocal<LinkMemo?>()
+
+    /**
+     * 0.57.4: inside [block], every [link] on this thread shares one [LinkMemo], so the planner, Home's live events and the rest
+     * read each notification's stage and identifiers once instead of once per pass. The memo only saves work (see [LinkMemo]); the
+     * result of every call is exactly the same.
+     */
+    fun <T> withSharedMemo(block: () -> T): T {
+        if (sharedMemo.get() != null) return block()
+        sharedMemo.set(LinkMemo())
+        try { return block() } finally { sharedMemo.remove() }
+    }
+
+    fun link(items: List<RiyoNotification>, memoArg: LinkMemo? = null): Map<Long, EventThread> {
+        val memo = memoArg ?: sharedMemo.get()
         val done = mutableListOf<Open>()
         val open = mutableListOf<Open>()
         fun stageFor(n: RiyoNotification) = if (memo != null) memo.stage(n) else stageOf(n)

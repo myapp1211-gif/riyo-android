@@ -88,7 +88,7 @@ class DioWorldModelTest {
     private fun source(all: List<RiyoNotification>, rules: List<Rule> = emptyList(), prefs: RiyoSettings = RiyoSettings(),
                        reminders: Map<Long, Reminder> = emptyMap()) = DioSource(all, SpaceCatalog.EMPTY, now, rules, prefs, reminders, zone)
 
-    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList())
+    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList(), 1L)
     private fun world(s: DioSource, lastLooked: Long? = null, obs: DioObservation = observing) = DioWorldModel.of(s, now, zone, lastLooked, obs)
 
     /** Home, built independently here exactly as HomeViewModel + HomeScreen build it. */
@@ -278,8 +278,8 @@ class DioWorldModelTest {
     @Test fun coverageComesFromVisibilityPeriods_neverCoveredWhenNotObserved() {
         val s = mixed()
         val gap = BlindPeriod(1, now - 3 * HOUR, now - 2 * HOUR, "ACCESS_LOST")
-        val tiny = BlindPeriod(2, now - 5 * HOUR, now - 5 * HOUR + 30_000L, "UNEXPLAINED")   // under a minute: noise, not a gap (D-6)
-        val w = world(s, obs = DioObservation(VisibilityState.OBSERVING, listOf(gap, tiny)))
+        val tiny = BlindPeriod(2, now - 5 * HOUR, now - 5 * HOUR + 9 * 60_000L, "UNEXPLAINED")   // under 10 minutes: recorded, but not a gap that counts (A18)
+        val w = world(s, obs = DioObservation(VisibilityState.OBSERVING, listOf(gap, tiny), 1L))
         assertEquals(listOf(gap.start..gap.end!!), w.coverageGaps)
         w.areas.forEach { assertEquals(DioCoverage.PARTIAL, it.coverage) }
         val parcel = w.situations.single { it.type == DioSituationType.DELIVERY && it.grammar == DioGrammar.HAPPENING }
@@ -287,7 +287,7 @@ class DioWorldModelTest {
         val fraud = w.situations.single { it.title.contains("Security alert") || it.type == DioSituationType.OTHER && it.grammar == DioGrammar.NEEDS_ME }
         assertEquals("started after the gap", DioCoverage.COVERED, fraud.coverage)
 
-        val blind = world(s, obs = DioObservation(VisibilityState.NO_ACCESS, listOf(BlindPeriod(3, now - HOUR, null, "ACCESS_LOST"))))
+        val blind = world(s, obs = DioObservation(VisibilityState.NO_ACCESS, listOf(BlindPeriod(3, now - HOUR, null, "ACCESS_LOST")), 1L))
         assertEquals(listOf((now - HOUR)..now), blind.coverageGaps)
         blind.areas.forEach { assertEquals(DioCoverage.NOT_OBSERVED, it.coverage) }
         blind.situations.filter { it.grammar != DioGrammar.SETTLED }.forEach { assertEquals(DioCoverage.NOT_OBSERVED, it.coverage) }
@@ -340,7 +340,7 @@ class DioWorldModelTest {
         assertTrue(com.riyo.app.data.local.DataInventory.settings.any { "dio_last_looked_at" in it.keys })
     }
 
-    /** A-2: the dial's NEEDS_YOU band is exactly the set behind Home's HERO count (urgent threads when any, else needs-you objects). */
+    /** Q12 (0.57.2): the dial's NEEDS_YOU band is Home's needs-you set (HomeFlow.needsYou), also when urgent threads coexist with other needs-you objects. */
     @Test fun dialNeedsYouEqualsHomeHeroCount() {
         val bill4 = Fixtures.note(title = "Card bill", text = "Card bill of Rs 800 due", pkg = "com.synthetic.card", app = "CardCo",
             event = Fixtures.event(EventType.BILL_DUE, amount = 800.0, dueAt = endOf(today.plusDays(4))), minutesAgo = 90).uniq()
@@ -357,10 +357,85 @@ class DioWorldModelTest {
             model = AttentionInputs.model(s.all, now, p), moment = Moment(p.mode.mode), lastSeenAt = p.lastSeenAt, rules = s.rules,
             declined = p.noticedDeclined, zone = zone, snoozed = AttentionInputs.activeSnoozes(s.reminders, now), billLinks = AttentionInputs.billLinks(p))
         val bands = homeBands(s)
-        val hero = if (ui.urgent.isNotEmpty()) ui.urgent.size else HomeFlow.needsYou(bands)
+        val hero = HomeFlow.needsYou(bands)
         val spec = com.riyo.app.domain.engine.dio.dial.DialModel.project(world(s), now, zone)
         val detail = "hero=$hero urgent=${ui.urgent.map { it.thread.ids }} dial=${spec.needsYou.map { it.title + "/" + it.id }} all=${spec.arcs.map { it.title + ":" + it.band }}"
         assertTrue("fixture has something that needs you: $detail", hero > 0)
         assertEquals(detail, hero, spec.needsYou.size)
+    }
+
+    /** Q12 + matrix 30/36: the mixed case (an urgent thread AND a WAITING person AND dated items) gives ONE number everywhere. */
+    @Test fun mixedCase_homeDioDialAndShadeShareOneNeedsYouSet() {
+        val s = mixed()
+        val bands = homeBands(s)
+        val home = HomeFlow.needsYou(bands)
+        assertTrue("fixture is mixed: more than one needs-you object", home >= 2)
+        val w = world(s)
+        val spec = com.riyo.app.domain.engine.dio.dial.DialModel.project(w, now, zone)
+        val byId = s.all.associateBy { it.id }
+        val items = com.riyo.app.domain.engine.Awareness.of(bands, { o -> DioWorldModel.leadOf(o)?.let(byId::get) }, false, now)
+        val shade = com.riyo.app.service.ShadeRefresher.view(s, VisibilityState.OBSERVING, null, null)
+        val detail = "home=$home dial=${spec.needsYou.size} neverMe=${w.situations.count { it.grammar == DioGrammar.NEEDS_ME }} awareness=${items.size} shade=${shade.itemCount}"
+        assertEquals(detail, home, spec.needsYou.size)
+        assertEquals(detail, home, w.situations.count { it.grammar == DioGrammar.NEEDS_ME })
+        assertEquals(detail, home, items.size)
+        assertEquals(detail, home, shade.itemCount)
+        assertEquals("heroIds are exactly the NEEDS_ME situations", w.situations.filter { it.grammar == DioGrammar.NEEDS_ME }.map { it.id }.toSet(), w.heroIds)
+        assertEquals("shade order is Home's order", bands.flatMap { it.objects }.filter { it.needsYou }.map { it.key }, items.map { it.key })
+    }
+
+    /** Matrix 34: raw volume never becomes the headline. 50 held-looking messages from people who are not waiting add nothing. */
+    @Test fun rawVolumeNeverReachesTheShadeHeadline() {
+        val noise = (1..60).map { dm("Friend$it", 600L + it, "hi") }
+        val s = source(mixed().all + noise, rules = listOf(Msg.prioritizePerson("Asha")))
+        val v = com.riyo.app.service.ShadeRefresher.view(s, VisibilityState.OBSERVING, null, null)
+        assertEquals(HomeFlow.needsYou(homeBands(s)), v.itemCount)
+        assertFalse(v.headline, Regex("""\d{3,}|waiting""").containsMatchIn(v.headline))
+    }
+
+    /**
+     * 0.57.2 review: the widget, the calm summary, Home, Dio and the shade share ONE needs-you set and ONE calm state. "All clear"
+     * is said only when nothing is on Home's list AND Riyo is fully observed; across the fixtures and every gap state.
+     */
+    @Test fun widgetCalmSummaryHomeDioShadeAgree_acrossFixturesAndGapStates() {
+        val gaps = listOf<BlindPeriod?>(null,
+            BlindPeriod(1, now - 5 * MIN, null, "x"),
+            BlindPeriod(2, now - 2 * HOUR, now - HOUR, "x"),
+            BlindPeriod(3, now - 3 * DAY, now - 3 * DAY + HOUR, "x"))
+        listOf(mixed(), source(emptyList())).forEach { s ->
+            val home = HomeFlow.needsYou(homeBands(s))
+            val dial = com.riyo.app.domain.engine.dio.dial.DialModel.project(world(s), now, zone).needsYou.size
+            assertEquals(home, dial)
+            VisibilityState.values().forEach { st -> gaps.forEach { g ->
+                val hold = com.riyo.app.domain.engine.Visibility.holdBack(listOfNotNull(g), now)
+                val health = com.riyo.app.domain.engine.GlanceHealth.of(st, hold, null)
+                val widget = com.riyo.app.service.glanceFor(s, health, s.inputs)
+                val shade = com.riyo.app.service.ShadeRefresher.view(s, st, hold, null)
+                val tag = "$st gap=$g needs=$home"
+                assertEquals(tag, home, widget.needYou)
+                assertEquals(tag, home, shade.itemCount)
+                val widgetCalm = widget.title == "All clear"
+                assertEquals(tag, widgetCalm, shade.tone == com.riyo.app.domain.engine.ShadeTone.CALM)
+                if (home > 0) assertFalse("$tag: all clear while something needs you", widgetCalm)
+                assertEquals(tag, com.riyo.app.domain.engine.Visibility.fullyObservedNow(st, listOfNotNull(g), now) && home == 0, widgetCalm)
+            } }
+        }
+    }
+
+    /** Review note: the two fullyObservedNow implementations (Visibility over periods, DioWorldModel over counted gaps) are pinned equal. */
+    @Test fun fullyObservedNow_visibilityAndDioWorldModelAreEqualAcrossTheStateTable() {
+        val periods = listOf<BlindPeriod?>(null,
+            BlindPeriod(1, now - 5 * MIN, null, "x"),
+            BlindPeriod(2, now - 2 * HOUR, now - 2 * HOUR + 9 * MIN, "x"),            // short: ignored by both
+            BlindPeriod(3, now - 2 * HOUR, now - HOUR, "x"),                          // 1 h, ended inside the hold-back
+            BlindPeriod(4, now - 25 * HOUR, now - 24 * HOUR - 1, "x"),                // just outside 24 h
+            BlindPeriod(5, now - 25 * HOUR, now - 24 * HOUR, "x"),                    // boundary, inclusive
+            BlindPeriod(6, now - 3 * DAY, now - 3 * DAY + HOUR, "x"))
+        (VisibilityState.values().toList() + listOf(null)).forEach { st -> periods.forEach { p ->
+            val ps = listOfNotNull(p)
+            val dio = DioWorldModel.fullyObservedNow(st, DioWorldModel.coverageGaps(ps, now, 7), now)
+            val core = st != null && com.riyo.app.domain.engine.Visibility.fullyObservedNow(st, ps, now)
+            assertEquals("$st $p", core, dio)
+        } }
     }
 }

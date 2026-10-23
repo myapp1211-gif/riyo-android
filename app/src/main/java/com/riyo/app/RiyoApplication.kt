@@ -52,9 +52,17 @@ class AppContainer(context: Context, opened: StorageOpen) {
     /** Contract v4 Decision 9: liveness, unobserved intervals, the one trust notification per loss. */
     val visibility = com.riyo.app.data.repository.VisibilityRepository(database,
         notify = { p -> com.riyo.app.service.TrustNotice.post(context.applicationContext, p) },
-        inRiyo = { com.riyo.app.service.AppForeground.visible })
+        inRiyo = { com.riyo.app.service.AppForeground.visible },
+        exits = { com.riyo.app.service.ProcessExits.recent(appContext) },
+        ring = object : com.riyo.app.data.repository.VisibilityRepository.Ring {
+            override fun blind(reason: String, minutes: Long) = com.riyo.app.service.LivenessLog.blind(reason, minutes, com.riyo.app.service.LivenessLog.processAgeMs())
+            override fun suspendNotCounted(minutes: Long) = com.riyo.app.service.LivenessLog.suspendNotCounted(minutes, com.riyo.app.service.LivenessLog.processAgeMs())
+            override fun shortExit(seconds: Long) = com.riyo.app.service.LivenessLog.shortExit(seconds, com.riyo.app.service.LivenessLog.processAgeMs())
+        })
     val relay: com.riyo.app.service.RelayPoster by lazy { com.riyo.app.service.RelayPoster(context.applicationContext, repository, appScope, awaitsStartupReconciliation = true,
-        expiryAlarm = { at -> com.riyo.app.service.RelayExpiryClock.schedule(context.applicationContext, at) }) }
+        expiryAlarm = { at -> com.riyo.app.service.RelayExpiryClock.schedule(context.applicationContext, at) },
+        shadeProvider = { com.riyo.app.service.ShadeRefresher.compute(context.applicationContext) },
+        calmStillTrue = { basis -> com.riyo.app.service.ShadeRefresher.calmStillTrue(context.applicationContext, basis) }) }
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
     /** App names and declared categories (for Srio). */
@@ -136,11 +144,14 @@ open class RiyoApplication : Application() {
         com.riyo.app.service.PilotLog.init(this)
         com.riyo.app.service.PilotCrashHook.install()   // debug builds only; the release stub does nothing
         com.riyo.app.service.PilotUsage.init(this)
+        com.riyo.app.service.LivenessLog.init(this)
         container = AppContainer(this, openStorage())
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
         runCatching { com.riyo.app.service.RiyoChannels.retireOld(this) }
-        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames } }
+        container.appScope.launch { container.settings.settings.collect { container.contacts.enabled = it.useContacts; com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = it.hideNames
+            // 0.57.2: the rebind watchdog follows pause/lock (idempotent; cancelled while paused, locked or erased).
+            runCatching { com.riyo.app.service.RebindWatchdog.sync(this@RiyoApplication, com.riyo.app.domain.engine.CaptureClassifier.isPaused(it.processingEnabled, it.captureLocked)) } } }
         // Phase 3B: from now on, mode periods are recorded (so focus time can be measured).
         container.appScope.launch { container.settings.startModeHistory() }
         // S1 (N1): the "Don't collect" packages for skipped posts, kept in memory from the rules Flow.
@@ -197,6 +208,8 @@ open class RiyoApplication : Application() {
         }
         // Data minimization: enforce the retention window every time the app process starts.
         container.appScope.launch {
+            // 0.57.2 instrumentation: the previous process's exit (reason code and time only) goes to the liveness ring.
+            runCatching { com.riyo.app.service.ProcessExits.recent(this@RiyoApplication, 1).firstOrNull()?.let { com.riyo.app.service.LivenessLog.previousExit(it) } }
             container.retention.run()
             // v0.1 → v0.2 upgrade: read events for notifications stored before events existed.
             container.repository.backfillEvents()
@@ -220,6 +233,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.57.1"
-    const val VERSION_CODE = 100
+    const val VERSION = "0.57.4"
+    const val VERSION_CODE = 103
 }

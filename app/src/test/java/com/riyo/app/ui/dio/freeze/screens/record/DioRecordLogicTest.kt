@@ -71,7 +71,7 @@ class DioRecordLogicTest {
         return DioSource(all, SpaceCatalog.EMPTY, now, listOf(Msg.prioritizePerson("Asha")), RiyoSettings(), emptyMap(), zone)
     }
 
-    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList())
+    private val observing = DioObservation(VisibilityState.OBSERVING, emptyList(), 1L)
 
     // ------------------------------------------------------------------------------------------------ synthetic builders
 
@@ -100,7 +100,7 @@ class DioRecordLogicTest {
         // and through the view, for each scope
         val ll = now - 25 * MIN
         DioChangeScope.entries.forEach { sc ->
-            val v = DioRecordChanges.view(retained, sc, DioChangeFilter.ALL, ll, now, zone, VisibilityState.OBSERVING, emptyList(), 7)
+            val v = DioRecordChanges.view(retained, sc, DioChangeFilter.ALL, ll, now, zone, VisibilityState.OBSERVING, emptyList(), 7, 1L)
             assertEquals(sc.name, com.riyo.app.ui.dio.freeze.dioDistinctChanges(DioWorldModel.of(s, now, zone, v.from, observing).changesSince), v.inWindow)
         }
     }
@@ -126,7 +126,7 @@ class DioRecordLogicTest {
             change("c", DioChangeType.NEEDS_YOU, now - 20 * MIN), change("f", DioChangeType.SETTLED, now + MIN),
             change("x", DioChangeType.CHANGED, now - HOUR),
         )
-        val v = DioRecordChanges.view(list, DioChangeScope.SINCE, DioChangeFilter.NEEDS, now - HOUR, now, zone, VisibilityState.OBSERVING, emptyList(), 7)
+        val v = DioRecordChanges.view(list, DioChangeScope.SINCE, DioChangeFilter.NEEDS, now - HOUR, now, zone, VisibilityState.OBSERVING, emptyList(), 7, 1L)
         assertEquals("future and exactly-at-lastLooked excluded", listOf("a", "b", "c"), v.inWindow.map { it.situationId })
         assertEquals(3, v.count(DioChangeFilter.ALL))
         assertEquals(2, v.count(DioChangeFilter.NEEDS))
@@ -138,14 +138,14 @@ class DioRecordLogicTest {
     @Test fun sinceWithoutLastLooked_fallsBackToTheLast24Hours() {
         assertEquals(DioChangeScope.TODAY, DioRecordChanges.defaultScope(null))
         assertEquals(DioChangeScope.SINCE, DioRecordChanges.defaultScope(now - HOUR))
-        val v = DioRecordChanges.view(emptyList(), DioChangeScope.SINCE, DioChangeFilter.ALL, null, now, zone, VisibilityState.OBSERVING, emptyList(), 7)
+        val v = DioRecordChanges.view(emptyList(), DioChangeScope.SINCE, DioChangeFilter.ALL, null, now, zone, VisibilityState.OBSERVING, emptyList(), 7, 1L)
         assertEquals(DioChangeScope.TODAY, v.scope)
         assertEquals(now - DAY, v.from)
     }
 
     @Test fun emptyLine_saysNothingChangedOnlyWhenTheWindowWasFullyObserved() {
         fun v(state: VisibilityState?, gaps: List<LongRange>?, filter: DioChangeFilter = DioChangeFilter.ALL, list: List<DioChange> = emptyList()) =
-            DioRecordChanges.view(list, DioChangeScope.SINCE, filter, now - 2 * HOUR, now, zone, state, gaps, 7)
+            DioRecordChanges.view(list, DioChangeScope.SINCE, filter, now - 2 * HOUR, now, zone, state, gaps, 7, 1L)
 
         val covered = v(VisibilityState.OBSERVING, emptyList())
         assertEquals(DioCoverage.COVERED, covered.coverage)
@@ -165,7 +165,7 @@ class DioRecordLogicTest {
             assertEquals(expected, view.coverage)
             val line = DioRecordChanges.emptyLine(view, VisibilityState.PAUSED.takeIf { expected == DioCoverage.NOT_OBSERVED })
             assertFalse("never claims nothing changed when not fully observed: $line", line.startsWith("Nothing changed"))
-            assertTrue(line, line.contains("couldn't observe") || line.contains("can't tell"))
+            assertTrue(line, line == "No changes to show." || line == "No change of this kind to show." || line.contains("can't tell"))
         }
         assertEquals(listOf(gap), v(VisibilityState.OBSERVING, listOf(gap, (now - 5 * HOUR)..(now - 4 * HOUR))).gaps)
 
@@ -210,7 +210,7 @@ class DioRecordLogicTest {
             sit("e", DioGrammar.SETTLED, updated = now - 35 * DAY, src = listOf("Bank"), area = "FINANCE"),     // August → retention 30 drops it
             areas = listOf(DioAreaSummary("SHOPPING", "Shopping", 0, 0, 2, 0f, DioCoverage.COVERED), DioAreaSummary("TRAVEL_DELIVERY", "Travel", 0, 0, 1, 0f, DioCoverage.COVERED)),
         )
-        val all = DioRecordArchive.view(w, DioArchiveFilter.ALL, now, zone, 30, { it }, VisibilityState.OBSERVING, emptyList())
+        val all = DioRecordArchive.view(w, DioArchiveFilter.ALL, now, zone, 30, { it }, VisibilityState.OBSERVING, emptyList(), 1L)
         assertEquals(listOf("This week", "Earlier this month"), all.groups.map { it.label })
         assertEquals(listOf("a", "b", "d"), all.groups[0].items.map { it.id })
         assertEquals(DioCoverage.COVERED, all.coverage)
@@ -219,14 +219,14 @@ class DioRecordLogicTest {
         val oct3 = java.time.ZonedDateTime.of(2026, 10, 3, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals("September", DioRecordArchive.periodLabel(DioRecordArchive.periodKey(earlySep - 10 * DAY, oct3, zone), earlySep - 10 * DAY, zone))
 
-        val apps = DioRecordArchive.view(w, DioArchiveFilter.APPS, now, zone, 30, { "L:$it" }, VisibilityState.OBSERVING, emptyList())
+        val apps = DioRecordArchive.view(w, DioArchiveFilter.APPS, now, zone, 30, { "L:$it" }, VisibilityState.OBSERVING, emptyList(), 1L)
         assertEquals(listOf("L:Amazon", "L:Uber", DioRecordArchive.UNKNOWN_SOURCE), apps.groups.map { it.label })
         assertEquals(listOf("a", "c"), apps.groups[0].items.map { it.id })
 
-        val areas = DioRecordArchive.view(w, DioArchiveFilter.AREAS, now, zone, 30, { it }, VisibilityState.OBSERVING, emptyList())
+        val areas = DioRecordArchive.view(w, DioArchiveFilter.AREAS, now, zone, 30, { it }, VisibilityState.OBSERVING, emptyList(), 1L)
         assertEquals(listOf("Shopping", "Travel", "OTHER"), areas.groups.map { it.label })
 
-        val dates = DioRecordArchive.view(w, DioArchiveFilter.DATES, now, zone, 30, { it }, VisibilityState.OBSERVING, emptyList())
+        val dates = DioRecordArchive.view(w, DioArchiveFilter.DATES, now, zone, 30, { it }, VisibilityState.OBSERVING, emptyList(), 1L)
         assertEquals(listOf("Today", "Mon 28 Sep", "Sun 20 Sep"), dates.groups.map { it.label })
         assertEquals(listOf("b", "d"), dates.groups[1].items.map { it.id })
 
@@ -236,12 +236,14 @@ class DioRecordLogicTest {
 
     @Test fun archiveEmptyLineAndRetentionWording() {
         val empty = world()
-        val covered = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, emptyList())
+        val covered = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, emptyList(), 1L)
         assertEquals("Nothing has settled within what Riyo keeps.", DioRecordArchive.emptyLine(covered, VisibilityState.OBSERVING))
-        val partial = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf((now - 3 * DAY)..(now - 2 * DAY)))
+        val firstDay = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, emptyList(), now - HOUR)
+        assertEquals("D-8: began watching after the window start", DioCoverage.PARTIAL, firstDay.coverage)
+        val partial = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf((now - 3 * DAY)..(now - 2 * DAY)), 1L)
         assertEquals(DioCoverage.PARTIAL, partial.coverage)
-        assertFalse(DioRecordArchive.emptyLine(partial, VisibilityState.OBSERVING).startsWith("Nothing has settled"))
-        val gapBeforeRetention = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf((now - 9 * DAY)..(now - 8 * DAY)))
+        assertEquals("Nothing settled to show.", DioRecordArchive.emptyLine(partial, VisibilityState.OBSERVING))
+        val gapBeforeRetention = DioRecordArchive.view(empty, DioArchiveFilter.ALL, now, zone, 7, { it }, VisibilityState.OBSERVING, listOf((now - 9 * DAY)..(now - 8 * DAY)), 1L)
         assertEquals(DioCoverage.COVERED, gapBeforeRetention.coverage)
         assertTrue(DioRecordArchive.retentionLine(7).startsWith("Riyo keeps notifications for 7 days, then deletes them automatically."))
         assertTrue(DioRecordArchive.retentionLine(1).startsWith("Riyo keeps notifications for 1 day,"))
@@ -370,14 +372,14 @@ class DioRecordLogicTest {
                 listOf(DioChangeFilter.ALL, DioChangeFilter.CHANGED).forEach { f ->
                     val st = when (cov) { DioCoverage.COVERED -> VisibilityState.OBSERVING; DioCoverage.PARTIAL -> null; DioCoverage.NOT_OBSERVED -> VisibilityState.PAUSED }
                     val gaps = if (cov == DioCoverage.PARTIAL) null else emptyList<LongRange>()
-                    val v = DioRecordChanges.view(listOf(change("a", DioChangeType.SETTLED, now - MIN)), sc, f, now - HOUR, now, zone, st, gaps, 7)
+                    val v = DioRecordChanges.view(listOf(change("a", DioChangeType.SETTLED, now - MIN)), sc, f, now - HOUR, now, zone, st, gaps, 7, 1L)
                     add(DioRecordChanges.emptyLine(v, st))
                 }
             } }
             VisibilityState.entries.forEach { add(notObservedLine(it)) }
             listOf(VisibilityState.OBSERVING, VisibilityState.PAUSED).forEach { st ->
                 listOf(emptyList<LongRange>(), null).forEach { g ->
-                    add(DioRecordArchive.emptyLine(DioRecordArchive.view(world(), DioArchiveFilter.ALL, now, zone, 7, { it }, st, g), st))
+                    add(DioRecordArchive.emptyLine(DioRecordArchive.view(world(), DioArchiveFilter.ALL, now, zone, 7, { it }, st, g, 1L), st))
                 }
             }
             (1..30).forEach { add(DioRecordArchive.retentionLine(it)) }

@@ -40,6 +40,7 @@ class EraseEverything(
         runCatching { MomentAlerts.cancel(context) }
         runCatching { BirthdayAlerts.cancel(context) }
         runCatching { TrustNotice.cancelCheck(context); TrustNotice.cancelPosted(context) }
+        runCatching { RebindWatchdog.cancel(context) }
         // 3. In-memory caches and relay state.
         ActiveNotificationCache.clearAll(); AppIdentityResolver.clear(); AppLoudness.clear(); relay?.reset()
         // 4. Every table, physically (secure_delete is on; Room checkpoints and vacuums after clearing).

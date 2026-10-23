@@ -130,33 +130,53 @@ class DialScreensUiTest {
         assertEquals(listOf(DioWorldRoutes.situation("c:2")), routes)
     }
 
-    @Test fun shortGapIsANoticeWithNoBannerOrAction() {
-        show(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 5.3f)), head = "One thing needs you.", sub = "Riyo couldn't see 5:12 to 5:18 am."),
-            gaps = listOf((NOW - 3_600_000L)..(NOW - 3_600_000L + 5 * 60_000L)))
-        compose.onNodeWithText("Riyo couldn't see 5:12 to 5:18 am").assertIsDisplayed()
-        assertTrue(compose.onAllNodes(hasText(DialText.FOG_ACTION)).fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodes(hasText(DialText.FOG_EXPLAIN)).fetchSemanticsNodes().isEmpty())
+    private fun assertNoGapWords() {
+        listOf("couldn't see", "could not see", "Fog", "fog", "Hatch", "watching since", "may be missing", "that Riyo could see", "Check notification access").forEach {
+            assertTrue("no '$it' on the Dio tab", compose.onAllNodes(hasText(it, substring = true)).fetchSemanticsNodes().isEmpty())
+            assertTrue("no '$it' in spoken text", compose.onAllNodes(hasContentDescription(it, substring = true)).fetchSemanticsNodes().isEmpty())
+        }
     }
 
-    @Test fun fogStateShowsTheNoticeAccessActionAndNeverCalm() {
+    @Test fun shortGapChangesNothing_noChipNoSentenceNoBannerNoAction() {
+        // A 5 minute gap is below 10 minutes: not in the counted gaps the model hands over, and nothing here words it either.
+        show(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 5.3f)), head = "One thing needs you.", sub = "Riyo couldn't see 5:12 to 5:18 am."))
+        assertNoGapWords()
+    }
+
+    @Test fun openGapTodayHoldsBackTheCalmClaim_andShowsTheConservativeCount_withNoSentence() {
         val routes = ArrayList<String>()
         val fogged = spec(emptyList(), fog = listOf(DialFog(8.48f, 21f)), sub = "Riyo couldn't see 8:28 am to 9:00 pm.")
         show(fogged, gaps = listOf((NOW - 3_600_000L)..NOW), onNavigate = { routes += it })
         assertTrue(compose.onAllNodes(hasText(DialText.EMPTY_HEADLINE)).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithContentDescription("${DioLookCopy.NOTHING_SEEN}.").assertIsDisplayed()
-        compose.onNodeWithText("Riyo couldn't see 8:28 am to 9:00 pm").assertIsDisplayed()
-        // one screen: the fog banner is the tappable honesty line in the header
-        compose.onNodeWithText("Riyo couldn't see 8:28 am to 9:00 pm").performClick()
-        assertEquals(listOf(Routes.ACCESS), routes)
+        assertTrue("never the calm words", compose.onAllNodes(hasContentDescription("${DioLookCopy.NOTHING}.")).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("0 active situations.").assertIsDisplayed()
+        compose.onNodeWithText("0").assertIsDisplayed()
+        assertNoGapWords()
+        assertTrue(routes.isEmpty())
     }
 
     @Config(sdk = [34], qualifiers = "w393dp-h700dp-xxhdpi")
-    @Test fun onAShortWindowTheFogBannerCardAndItsActionAreShown() {
-        val routes = ArrayList<String>()
-        show(spec(emptyList(), fog = listOf(DialFog(8.48f, 21f))), gaps = listOf((NOW - 3_600_000L)..NOW), onNavigate = { routes += it })
-        scrollToText(DialText.FOG_ACTION)
-        compose.onNodeWithText(DialText.FOG_ACTION).performClick()
-        assertEquals(listOf(Routes.ACCESS), routes)
+    @Test fun onAShortWindowThereIsNoFogCardAndNoAccessActionForAPastGap() {
+        show(spec(emptyList(), fog = listOf(DialFog(8.48f, 21f))), gaps = listOf((NOW - 3_600_000L)..NOW))
+        assertNoGapWords()
+    }
+
+    @Test fun closedTenMinuteGap_withinTheDay_holdsBackNothingNeedsYou() {
+        show(spec(emptyList()), gaps = listOf((NOW - 2 * 3_600_000L)..(NOW - 2 * 3_600_000L + 10 * 60_000L)))
+        assertTrue(compose.onAllNodes(hasContentDescription("${DioLookCopy.NOTHING}.")).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("0 active situations.").assertIsDisplayed()
+    }
+
+    @Test fun holdBackExpires_after24hPlus1ms_andTheCalmClaimReturns() {
+        val end = NOW - 24 * 3_600_000L - 1
+        show(spec(emptyList()), gaps = listOf((end - 10 * 60_000L)..end))
+        compose.onNodeWithContentDescription("${DioLookCopy.NOTHING}.").assertIsDisplayed()
+    }
+
+    @Test fun holdBackStillHolds_atExactly24h() {
+        val end = NOW - 24 * 3_600_000L
+        show(spec(emptyList()), gaps = listOf((end - 10 * 60_000L)..end))
+        compose.onNodeWithContentDescription("0 active situations.").assertIsDisplayed()
     }
 
     @Test fun infoSheetOpensWithTheFourPoints() {
@@ -171,11 +191,18 @@ class DialScreensUiTest {
         compose.onNodeWithContentDescription("${DioLookCopy.NOTHING}.").assertIsDisplayed()
     }
 
-    @Test fun emptyWhileNotObservingIsNeverCalm() {
+    @Test fun emptyWhileNotObservingIsNeverCalm_andAsksForAccess() {
         show(spec(emptyList()), visibility = VisibilityState.NO_ACCESS)
         assertTrue(compose.onAllNodes(hasContentDescription("${DioLookCopy.NOTHING}.")).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithContentDescription("${DioLookCopy.NOTHING_SEEN}.").assertIsDisplayed()
-        compose.onNodeWithText(DioLookCopy.NOTICE_BLIND.trimEnd('.')).assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 active situations.").assertIsDisplayed()
+        compose.onNodeWithText("Riyo needs notification access").assertIsDisplayed()
+        assertNoGapWords()
+    }
+
+    @Test fun unknownVisibility_isNeverCalm_andAsksForNothing() {
+        show(spec(emptyList()), visibility = VisibilityState.UNKNOWN)
+        compose.onNodeWithContentDescription("0 active situations.").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("Riyo needs", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun theDoorsLiveInTheOverflowMenuAndStayReachable() {
@@ -348,9 +375,8 @@ class DialScreensUiTest {
         assertTrue("the page scrolled (${state.value})", state.value > 0)
     }
 
-    // ---- 0.56.1 P2-c: two gaps and since-when are never cut. On the approved Dio tab the honesty chip shows the short words and carries
-    // the whole sentence as its spoken description and tap target; the sentence itself is never altered or truncated at 1.3x font.
-    @Test fun p2c_sublineWithTwoGapsIsWhollySpokenAtLargeFont() {
+    // ---- 0.57.2 A18 (replaces 0.56.1 P2-c): two gaps and since-when are never worded, not even in the spoken description.
+    @Test fun p2c_twoGaps_andSinceWhen_areNeverWordedOrSpoken_atLargeFont() {
         val sub = "Riyo couldn't see 5:13 to 6:55 am and 9:02 to 10:40 am. Riyo has been watching since 5:13 am."
         compose.setContent {
             val d = LocalDensity.current
@@ -358,7 +384,9 @@ class DialScreensUiTest {
                 RiyoTheme(dark = false) { DialHomeContent(ui(spec(listOf(hdfc), fog = listOf(DialFog(5.2f, 6.9f), DialFog(9f, 10.6f)), head = "One thing needs you.", sub = sub)), VisibilityState.OBSERVING, {}) }
             }
         }
-        compose.onNodeWithContentDescription(sub).assertExists()
+        compose.onNodeWithContentDescription(sub).assertDoesNotExist()
+        assertNoGapWords()
+        compose.onNodeWithContentDescription("1 active situation. 1 needs your awareness.").assertExists()
     }
 
     @Test fun p2a_prototypeChipsAreHiddenUnlessAskedFor() {

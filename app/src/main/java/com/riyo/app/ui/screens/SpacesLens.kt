@@ -188,8 +188,12 @@ internal fun SpaceLens.statLines(): List<String> =
 private const val NBSP = ' '
 internal fun SpaceLens.secondaryLine(): String? = summary.stats.joinToString(" · ") { it.text.replace(' ', NBSP) }.ifEmpty { null }
 
-/** The card's attention state: "2 need attention", or "All clear" when the area has activity but nothing for you. */
-internal fun SpaceLens.attentionState(): String = if (summary.needsAttention > 0) summary.attentionLine else "All clear"
+/**
+ * The card's attention state: "2 need attention"; "All clear" only when the area has activity, nothing is for you AND Riyo is
+ * fully observed now (A18); otherwise the plain count of what it holds.
+ */
+internal fun SpaceLens.attentionState(fullyObserved: Boolean = false): String =
+    if (summary.needsAttention > 0) summary.attentionLine else if (fullyObserved) "All clear" else summary.notificationsLine
 
 /** One quiet context line: the area's volume if it isn't Smart, then its own headline ("Card payment · Tomorrow"). */
 internal fun SpaceLens.contextLine(): String? =

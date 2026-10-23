@@ -43,6 +43,23 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM notifications")
+    suspend fun count(): Int
+
+    /**
+     * 0.57.4: only the rows Home's bands can need. A row posted before [recent] (now - 49 h) that is not pinned, not an event,
+     * not a dated item and not a learning signal (feedback or an opened original) is expired for good (AttentionLifecycle: 48 h
+     * without a deadline) and cannot reach Attention, an event thread, an obligation or the learned model. Same set as HomeRows.keep.
+     */
+    @Query("SELECT * FROM notifications WHERE postedAt >= :since AND (postedAt >= :recent OR isPinned = 1 OR (eventType IS NOT NULL AND eventType != 'MESSAGE') OR eventDueAt IS NOT NULL " +
+        "OR feedback != 0 OR shadeReaction = 1) ORDER BY postedAt DESC")
+    suspend fun homeRows(since: Long, recent: Long): List<NotificationEntity>
+
+    /** 0.57.2: one cheap aggregate over the columns a change to what needs you moves; the shade skips its recount when it is unchanged. Content-free numbers. */
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(id),0) || ':' || COALESCE(MAX(postedAt),0) || ':' || COALESCE(MAX(stateChangedAt),0) || ':' || " +
+        "COALESCE(MAX(reactedAt),0) || ':' || COALESCE(SUM(isRead),0) || ':' || COALESCE(SUM(relayState),0) || ':' || COALESCE(SUM(removedFromShade),0) FROM notifications")
+    suspend fun inputStamp(): String
+
     @Query("UPDATE notifications SET attentionState = :state, stateChangedAt = :at WHERE id = :id")
     suspend fun setState(id: Long, state: String, at: Long)
 
@@ -153,6 +170,9 @@ interface RuleDao {
 
     @Query("SELECT * FROM rules")
     suspend fun getAll(): List<RuleEntity>
+
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(createdAt),0) FROM rules")
+    suspend fun inputStamp(): String
 
     @Insert
     suspend fun insert(rule: RuleEntity): Long
@@ -380,6 +400,9 @@ interface ReminderDao {
     /** Active = not cancelled. At most one per notification is kept active by the repository. */
     @Query("SELECT * FROM reminders WHERE cancelled = 0")
     fun observeActive(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(id),0) || ':' || COALESCE(MAX(remindAt),0) || ':' || COALESCE(SUM(remindAt <= :now),0) FROM reminders WHERE cancelled = 0")
+    suspend fun inputStamp(now: Long): String
 
     @Query("SELECT * FROM reminders WHERE cancelled = 0")
     suspend fun getActive(): List<ReminderEntity>

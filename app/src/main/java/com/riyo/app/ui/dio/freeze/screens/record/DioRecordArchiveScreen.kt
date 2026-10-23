@@ -12,7 +12,6 @@ import com.riyo.app.domain.engine.dio.world.DioCoverage
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.dio.freeze.ArchiveItem
 import com.riyo.app.ui.dio.freeze.DioFilter
-import com.riyo.app.ui.dio.freeze.DioFogMark
 import com.riyo.app.ui.dio.freeze.DioFreezeSectionHeader
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioSmallCaps
@@ -23,8 +22,7 @@ import com.riyo.app.ui.dio.rememberDioCoverage
 /*
  * dio/w/archive — ARCHIVE (DAY DIAL language; TideArchive mockup). The model's SETTLED situations within the existing
  * retention window (no new storage, no ledger), newest first. All and Dates are one chronological list with a header per
- * period/day and a fog mark wherever Riyo couldn't see (a settled thing in those hours may be missing); Apps and Areas
- * group instead, with the gaps listed above. The retention line closes the page. Each row opens its situation
+ * period/day (A18: no gap is listed or worded); Apps and Areas group instead. The retention line closes the page. Each row opens its situation
  * (dio/w/situation/{id}). The title stays the neutral "Archive" ("Washed ashore" is only the mockup's name).
  */
 @Composable
@@ -43,23 +41,20 @@ internal fun DioArchiveContent(w: DioRecordWorld, filter: DioArchiveFilter, setF
     val appLabel = rememberAppLabel()
     val world = w.world
     val view = remember(world, filter, w.now, w.state, w.gaps, w.retentionDays) {
-        world?.let { DioRecordArchive.view(it, filter, w.now, w.zone, w.retentionDays, appLabel, w.state, w.gaps) }
+        world?.let { DioRecordArchive.view(it, filter, w.now, w.zone, w.retentionDays, appLabel, w.state, w.gaps, it.observingSince) }
     }
 
     RecordPage {
         recordHeader(back, DioRecordWords.ARCHIVE_TITLE, DioRecordWords.ARCHIVE_SUBTITLE)
         if (!w.loaded || view == null) { recordLoading(); return@RecordPage }
 
-        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(w.gaps, w.now, w.zone, observing = w.state == com.riyo.app.domain.engine.VisibilityState.OBSERVING, observingSince = w.world?.observingSince) }
         item(key = "filter") {
             FilterChips(DioArchiveFilter.entries.map { DioFilter(it.name, it.label) }, filter.name, { setFilter(DioArchiveFilter.valueOf(it)) })
         }
         recordObservingNotice(w.state, go)
         val chronological = filter == DioArchiveFilter.ALL || filter == DioArchiveFilter.DATES
-        // Chronological lists carry their fog inline; grouped lists list the gaps above.
-        if (view.coverage != DioCoverage.COVERED && !chronological) recordGaps(view.gaps, w.now, w.zone, go)
 
-        if (view.items.isEmpty() && (!chronological || view.gaps.isEmpty())) {
+        if (view.items.isEmpty()) {
             item(key = "empty") { RecordEmpty(DioRecordArchive.emptyLine(view, w.state)) }
         } else if (chronological) {
             DioRecordArchive.timeline(view, w.now, w.zone).forEachIndexed { i, e ->
@@ -67,9 +62,6 @@ internal fun DioArchiveContent(w: DioRecordWorld, filter: DioArchiveFilter, setF
                     is DioRecordArchive.Entry.Header -> item(key = "h:${e.key}:$i") { DioSmallCaps(e.label) }
                     is DioRecordArchive.Entry.Item -> item(key = "s:${e.situation.id}") {
                         ArchiveItem(e.situation, appLabel, w.zone, onOpen = { go(DioRecordRoutes.situation(it.id)) })
-                    }
-                    is DioRecordArchive.Entry.Fog -> item(key = "fog:${e.gap.first}") {
-                        DioFogMark(e.title, e.body, Modifier.padding(vertical = DioFreezeSpace.tight))
                     }
                 }
             }
@@ -82,9 +74,6 @@ internal fun DioArchiveContent(w: DioRecordWorld, filter: DioArchiveFilter, setF
                     }
                 }
             }
-        }
-        if (view.coverage != DioCoverage.COVERED && view.items.isNotEmpty()) {
-            item(key = "partial") { RecordCaption(DioRecordWords.PARTIAL_NOTE, Modifier.padding(top = DioFreezeSpace.tight)) }
         }
         item(key = "retention") {
             RecordCaption(DioRecordArchive.retentionLine(w.retentionDays), Modifier.padding(top = DioFreezeSpace.section))

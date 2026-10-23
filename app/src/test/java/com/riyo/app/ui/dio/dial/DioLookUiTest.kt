@@ -111,21 +111,20 @@ class DioLookUiTest {
         assertTrue(compose.onAllNodes(hasContentDescription("open situation", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun fogKeepsTheOrbHonestAndSaysWhatRiyoCouldNotSee() {
-        show(ui(emptyList(), world(emptyList()), head = "Nothing needs you that Riyo could see.", fog = listOf(DialFog(5f, 7f)), sub = "Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am."))
-        compose.onNodeWithContentDescription("${DioLookCopy.NOTHING_SEEN}.").assertIsDisplayed()
-        compose.onNodeWithText("Riyo couldn't see 5:00 to 7:00 am").assertIsDisplayed()
-        // the full text (every window and since when) is the spoken description of the chip
-        compose.onNodeWithContentDescription("Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am.").assertExists()
+    @Test fun fogKeepsTheOrbHonest_andNothingSaysWhatRiyoCouldNotSee() {
+        show(ui(emptyList(), world(emptyList()).copy(coverageGaps = listOf((NOW - 3_600_000L)..NOW)), head = "0 things on the dial", fog = listOf(DialFog(5f, 7f)), sub = "Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am."))
+        compose.onNodeWithContentDescription("0 active situations.").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("couldn't see", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription("couldn't see", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun orbHedgesACountWhenMostlyFogAndOrbOpensTheSituationsList() {
+    @Test fun orbNeverHedgesACount_evenOverFog_andOpensTheSituationsList() {
         val routes = ArrayList<String>()
         val fog = listOf(DialFog(0f, 12f))
         show(ui(listOf(arc("a", "Offer"), arc("w", "Parcel", DialBand.ON_ITS_WAY)), world(listOf(sit("a", "WORK"))), fog = fog, sub = "Riyo couldn't see 12:00 am to 12:00 pm."),
             onNavigate = { routes += it })
-        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness that Riyo could see.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness that Riyo could see.").performClick()
+        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 active situations. 1 needs your awareness.").performClick()
         assertEquals(listOf(com.riyo.app.ui.dio.DioRoutes.SITUATIONS), routes)
     }
 
@@ -218,9 +217,9 @@ class DioLookUiTest {
 
     @Test fun theOneScreenPageHasNoDoorsRowNoDialAndNoBannerCards() {
         show(ui(listOf(arc("a", "Offer")), world(listOf(sit("a", "WORK")))), visibility = VisibilityState.NO_ACCESS)
-        compose.onNodeWithText(DioLookCopy.NOTICE_BLIND.trimEnd('.')).assertIsDisplayed()
+        compose.onNodeWithText("Riyo needs notification access").assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasText("Riyo Centre")).fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodes(hasText(DialText.FOG_ACTION)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText(DialText.ACCESS_ACTION)).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasContentDescription("Day dial", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
@@ -249,7 +248,7 @@ class DioLookUiTest {
         assertTrue("What's Changing ends at $bottom, must be <= 775dp", bottom <= 775.dp)
         // and nothing scrolls: every block is already on screen
         compose.onNodeWithText(DioLookCopy.CHANGING).assertIsDisplayed()
-        compose.onNodeWithText(DioLookCopy.AWARENESS.let { "What Riyo knows" }).assertIsDisplayed()
+        compose.onNodeWithText(DioLookCopy.AWARENESS).assertIsDisplayed()
     }
 
     @Test fun theCentreStaysOneTapFromTheLeafOrb() {

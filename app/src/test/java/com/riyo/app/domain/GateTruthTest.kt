@@ -47,7 +47,7 @@ class GateTruthTest {
             assertFalse("$s", t.title == "All clear" || t.line.contains("No need to check")); assertFalse(t.quiet)
         }
         val recovering = empty.copy(health = GlanceHealth.of(VisibilityState.OBSERVING, gap, null))
-        assertFalse("unresolved gap", recovering.title == "All clear"); assertEquals("Riyo couldn't confirm what happened", recovering.title)
+        assertFalse("unresolved gap", recovering.title == "All clear"); assertEquals("A18: the NO-CLAIM title, no confession", "Riyo", recovering.title); assertEquals("Open Riyo", recovering.line)
         val storage = empty.copy(health = GlanceHealth.of(VisibilityState.OBSERVING, null, "Riyo couldn't encrypt your data" to "Riyo isn't reading notifications right now."))
         assertEquals("Riyo couldn't encrypt your data", storage.title)
         assertEquals("something needs you is still said", "1 thing needs you", GlanceSummary(1, 0, 0, 0, 0).title)

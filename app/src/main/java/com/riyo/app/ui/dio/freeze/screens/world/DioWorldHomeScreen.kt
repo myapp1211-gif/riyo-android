@@ -40,7 +40,6 @@ import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.dio.DioIcons
 import com.riyo.app.ui.dio.DioRoutes
 import com.riyo.app.ui.dio.PrototypeMarker
-import com.riyo.app.ui.dio.freeze.CoverageBanner
 import com.riyo.app.ui.dio.freeze.DigitalWorld
 import com.riyo.app.ui.dio.freeze.DioChangeStyle
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
@@ -101,13 +100,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeBody(nav: Nav, ui
         }
         return
     }
-    DioWorldHomeText.treeGap(world, ui.now)?.let { gap ->
-        item(key = "gap") { CoverageBanner(gap, ui.now, ui.zone, onReview = { nav.to(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.tight)) }
-    }
     item(key = "tree") {
         Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap)) {
-            DigitalWorld(world.areas, onOpen = { a, _ -> nav.to(DioWorldRoutes.area(a.areaId)) },
-                coverageIncomplete = DioWorldHomeText.coverageIncomplete(world, ui.now))
+            DigitalWorld(world.areas, onOpen = { a, _ -> nav.to(DioWorldRoutes.area(a.areaId)) })
             Text(DioWorldHomeText.TOUCH, style = DioFreezeType.meta, color = DioFreezeTheme.colors.inkFaint, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = DioFreezeSpace.hair))
         }
@@ -154,9 +149,6 @@ private fun HomeLineCard(world: DioWorld, visibility: VisibilityState, nav: Nav)
     ) {
         Text(line.text, style = DioFreezeType.title, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         line.detail?.let { Text(it, style = DioFreezeType.body, color = c.inkSoft) }
-        if (top != null && top.coverage != DioCoverage.COVERED) com.riyo.app.ui.dio.freeze.DioCoverageText.areaLine(top.coverage)?.let {
-            Text(it, style = DioFreezeType.meta, color = c.coverageInk)
-        }
     }
 }
 
@@ -169,10 +161,12 @@ private fun ReviewFooter(nav: Nav) {
     val c = DioFreezeTheme.colors
     Column(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.section), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Prototype for review", style = DioFreezeType.meta, color = c.inkFaint, textAlign = TextAlign.Center)
-        listOf(
+        listOfNotNull(
             Triple("Open the current Dio (signed rev 2.6)", "Open the current Dio", DioRoutes.CLASSIC),
             Triple("Open the previous prototype landing", "Open the previous prototype landing", DioRoutes.PREVIOUS_LANDING),
-            Triple("Open the component gallery", "Open the component gallery", com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY),
+            // A18: the gallery draws fog and gap text, so only a debuggable build reaches it.
+            Triple("Open the component gallery", "Open the component gallery", com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY)
+                .takeIf { com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current) },
         ).forEach { (text, label, route) ->
             Text(text, style = DioFreezeType.meta, color = c.energyInk, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = DioFreezeSpace.touch)

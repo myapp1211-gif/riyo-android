@@ -137,7 +137,7 @@ object DioBusyWords {
 
     fun emptyTitle(p: SpioPeriod, observing: Boolean): String =
         if (observing) "Riyo kept no notifications ${span(p)}."
-        else "Riyo can't fully see your notifications right now, so this may be incomplete."
+        else "No situations to show."
 
     const val EMPTY_BODY = "Apps that send you notifications appear here, with how many Riyo kept from each."
     const val SCOPE = "Riyo counts notifications only. It does not read how long you use apps."

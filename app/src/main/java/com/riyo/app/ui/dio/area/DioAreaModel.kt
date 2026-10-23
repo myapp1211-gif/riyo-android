@@ -328,7 +328,7 @@ object DioAreaWords {
     fun state(label: String, kept: Int, p: SpioPeriod, observing: Boolean): String = when {
         kept > 0 -> "Riyo kept ${notes(kept)} in $label ${span(p)}."
         observing -> "Riyo kept no notifications in $label ${span(p)}."
-        else -> "Riyo kept no notifications in $label ${span(p)}. It can't fully see your notifications right now, so this may be incomplete."
+        else -> "No situations to show."
     }
 
     /** SpaceStats' own counts, joined ("4 conversations · 2 meetings"). */

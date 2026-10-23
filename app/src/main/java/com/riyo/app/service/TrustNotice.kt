@@ -16,9 +16,10 @@ import com.riyo.app.domain.engine.Visibility
 import kotlinx.coroutines.launch
 
 /**
- * THE TRUST NOTIFICATION (Contract v4, Decisions 1 and 9): the only notification Riyo originates about itself. At most one
- * per material loss of visibility (30 minutes or more), posted live or on recovery; never repeated, never for recovery,
- * no call to action. Tapping it opens Home, which states what Riyo can't see.
+ * THE ACCESS PROMPT (Contract v4, Decisions 1 and 9, as amended by A18): the only notification Riyo originates about itself.
+ * Posted ONLY while Riyo is blind right now (an open loss of 30 minutes or more), at most once per loss, and it asks for
+ * something the user can do: "Riyo needs notification access / Turn it on to see what needs you." Never posted for a loss
+ * that already ended, and cancelled the moment the listener is bound again. Tapping it opens Home, which shows the same prompt.
  */
 object TrustNotice {
     const val CHANNEL = "riyo_trust_v1"
@@ -29,12 +30,11 @@ object TrustNotice {
         if (!Digest.canPost(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Riyo's visibility", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Only when Riyo loses sight of your notifications for 30 minutes or more. Once per loss."
+            description = "Only when Riyo needs notification access to keep watching. Once per loss."
             setShowBadge(false)
         })
-        val time = { t: Long -> com.riyo.app.ui.components.formatTime(t) }
-        val (title, text) = if (p.end == null) "Riyo can't see your notifications" to "Notification access was turned off or interrupted. Riyo may miss important activity."
-            else Visibility.noticeTitle(p) to Visibility.noticeText(p, time)
+        if (p.end != null) return                                   // A18: a gap that already ended never notifies
+        val (title, text) = Visibility.ACCESS_TITLE to Visibility.ACCESS_BODY
         val open = PendingIntent.getActivity(context, REQUEST, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(NOTIFICATION_ID, NotificationCompat.Builder(context, CHANNEL)
@@ -46,7 +46,7 @@ object TrustNotice {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)          // content-free: times only
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)          // content-free
             .build())
     }
 

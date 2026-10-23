@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.engine.Visibility
 import com.riyo.app.domain.engine.VisibilityState
+import com.riyo.app.domain.engine.dio.world.DioWorldModel
 import com.riyo.app.domain.engine.dio.dial.DialArc
 import com.riyo.app.domain.engine.dio.dial.DialBand
 import com.riyo.app.domain.engine.dio.dial.DialTone
@@ -84,8 +85,8 @@ import com.riyo.app.ui.screens.StorageNotices
  * rest of the situations and the quiet doors. The Day Dial is NOT on this page (owner decision, 19 Oct): the DayDial
  * code, the detail screens and the Dial samples gallery are untouched. See DioLookModel for what each thing shows.
  *
- * Honesty: a screen is never calm over fog (the orb hedges "that Riyo could see", a notice says what Riyo could not see,
- * the fog banner appears for an open gap or one of 10 minutes or more); the counts and statusLines come from DialModel.
+ * Honesty (A18): the orb says "Nothing needs you" only when fully observed, else "0 Active Situations"; nothing words or
+ * draws a gap; the only notice is the blind-now action (access off, paused, reconnect). The counts and statusLines come from DialModel.
  */
 
 /** The Dio tab. Same lastLooked behaviour as the world home (marks the user as having left on ON_STOP / dispose). */
@@ -184,7 +185,6 @@ fun DialHomeContent(
                         onOrb = { onNavigate(DioRoutes.SITUATIONS) },
                         onBubble = { onNavigate(DioWorldRoutes.area(it.areaId)) },
                     )
-                    HomeItem.FogCard -> Box(gutter) { FogCard { onNavigate(Routes.ACCESS) } }
                     is HomeItem.Awareness -> Column(gutter.then(lookCard(Modifier.fillMaxWidth().padding(top = 0.dp))).padding(if (fit) 5.dp else DioFreezeSpace.gap)) {
                         LookSectionHeader(item.title, item.count, dot = item.count > 0, canExpand = item.canExpand, expanded = item.expanded,
                             onToggle = { if (fit) onNavigate(DioRoutes.SITUATIONS) else needsAll = !needsAll }, inCard = true)
@@ -241,7 +241,6 @@ internal sealed interface HomeItem {
     data object Loading : HomeItem { override val key = "loading" }
     /** The hero words, the centre orb and the floating area bubbles. */
     data class Stage(val face: OrbFace, val bubbles: List<AreaBubble>) : HomeItem { override val key = "stage" }
-    data object FogCard : HomeItem { override val key = "fog" }
     /** The Needs Your Awareness card: its header and the rows shown (the first 3, or all after "View all"). */
     data class Awareness(val title: String, val count: Int, val rows: List<DialArc>, val canExpand: Boolean, val expanded: Boolean) : HomeItem { override val key = "awareness" }
     data class Section(val id: String, val title: String, val count: Int) : HomeItem { override val key = "section:$id" }
@@ -258,25 +257,21 @@ internal object HomeItems {
     fun build(ui: DialHomeUi, visibility: VisibilityState, settledShown: Boolean, needsAll: Boolean = false, fit: Boolean = false): List<HomeItem> {
         val spec = ui.spec
         val out = ArrayList<HomeItem>()
-        // The fog banners (Riyo is blind now; a gap that is open or lasted 10 minutes or more) keep their rule; on the one-screen
-        // page they are the tappable honesty line in the header instead of a card.
-        val banner = DialText.hasFog(spec) && (ui.bannerGaps.isNotEmpty() || visibility != VisibilityState.OBSERVING)
-        val blindBanner = visibility != VisibilityState.OBSERVING
-        out += HomeItem.Header(DioLookModel.notice(spec, visibility).takeIf { ui.loaded }, tapAccess = ui.loaded && (blindBanner || banner), chip = DioLookModel.noticeChip(spec, visibility).takeIf { ui.loaded })
+        // A18: the only header notice is the blind-now ACTION (access off, paused, reconnect); gaps are never worded.
+        val blindBanner = Visibility.headline(visibility) != null
+        out += HomeItem.Header(DioLookModel.notice(visibility).takeIf { ui.loaded }, tapAccess = ui.loaded && (visibility == VisibilityState.NO_ACCESS || visibility == VisibilityState.DISCONNECTED),
+            chip = DioLookModel.noticeChip(visibility).takeIf { ui.loaded })
         out += HomeItem.Notices
         if (!ui.loaded) { out += HomeItem.Loading; return out }
-        out += HomeItem.Stage(DioLookModel.orb(spec, visibility), DioLookModel.bubbles(ui.world.world, ui.world.now))
+        val fullyObserved = DioWorldModel.fullyObservedNow(visibility, ui.world.world?.coverageGaps, ui.world.now)
+        out += HomeItem.Stage(DioLookModel.orb(spec, visibility, fullyObserved), DioLookModel.bubbles(ui.world.world, ui.world.now))
         val banners = ArrayList<HomeItem>()
-        if (!fit) {
-            if (blindBanner) banners += HomeItem.Visibility
-            if (banner) banners += HomeItem.FogCard
-        }
-        val knows = DialText.mostlyFog(spec)
+        if (!fit && blindBanner) banners += HomeItem.Visibility
         val needs = spec.needsYou
         if (needs.isEmpty()) out += banners
         needs.takeIf { it.isNotEmpty() }?.let { l ->
             val shown = DioLookModel.visibleNeeds(l, needsAll && !fit, null)
-            out += HomeItem.Awareness(if (knows) "What Riyo knows" else DioLookCopy.AWARENESS, l.size, shown,
+            out += HomeItem.Awareness(DioLookCopy.AWARENESS, l.size, shown,
                 canExpand = l.size > DioLookCopy.AWARENESS_LIMIT, expanded = shown.size == l.size)
             out += banners
         }
@@ -300,15 +295,6 @@ internal object HomeItems {
 /** The same Riyo tokens the dial itself draws with (DayDial); kept for the dial detail screens. */
 @Composable
 fun DialTone.color(): Color = com.riyo.app.ui.theme.RiyoTheme.colors.let { com.riyo.app.ui.dio.dial.DialPalette.tone(this, it) }
-
-@Composable
-private fun FogCard(onCheck: () -> Unit) {
-    val c = DioFreezeTheme.colors
-    GlassSurface(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap), tint = c.coverageContainer) {
-        Text(DialText.FOG_EXPLAIN, style = DioFreezeType.body, color = c.ink)
-        CardAction(DialText.FOG_ACTION, onCheck, c.coverageInk)
-    }
-}
 
 @Composable
 private fun SectionHeader(title: String, count: Int) {

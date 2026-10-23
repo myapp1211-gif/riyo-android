@@ -55,9 +55,11 @@ object Horizon {
      *   is above zero, nothing here says that nothing needs you.
      * @param allClearAllowed whether Riyo may claim that nothing needs you at all (observing, storage healthy, no
      *   unresolved gap: [Visibility.allClear]). Required: no caller gets an all-clear by omission.
+     * @param updated A18 NO-CLAIM state: when the all-clear is not allowed and nothing is up, the centre says "Updated {updated}"
+     *   (the clock time of Riyo's last read), never "Nothing needs you".
      */
     fun of(urgent: Int, critical: Int, live: List<LiveEvent>, waitingPeople: Int, next: Int, held: Int, folded: Int = 0, invites: Int = 0, worth: Int = 0,
-           needsYou: Int, allClearAllowed: Boolean): HorizonView {
+           needsYou: Int, allClearAllowed: Boolean, updated: String? = null): HorizonView {
         val current = live.filter { !it.done }
         // [folded] urgent threads are shown as their event: they still move the pulse, but are one object.
         // [invites]: a life moment or one Lio question. They sit in NOW (gentle), but never move the pulse.
@@ -75,9 +77,9 @@ object Horizon {
             PulseLevel.GENTLE -> (current.firstOrNull()?.let { "${it.title} · ${it.stage.label}" }
                 ?: if (waitingPeople > 0) "$waitingPeople ${if (waitingPeople == 1) "person is" else "people are"} waiting on you"
                 else "$needsYou ${if (needsYou == 1) "thing needs" else "things need"} you") to
-                (if (mayDenyNeeds) "Nothing needs you yet." else null)
+                (if (mayDenyNeeds) "Nothing needs you yet." else null)   // FO-gated: needsYou == 0 && allClearAllowed
             PulseLevel.STILL -> when {
-                !allClearAllowed -> "Riyo can't confirm what needs you" to null
+                !allClearAllowed -> (if (updated != null) "Updated $updated" else "Riyo") to null
                 invites > 0 -> "Nothing urgent." to "One small thing is in Now, whenever you have a moment."
                 else -> "Nothing needs you." to (if (next > 0) "$next coming up next. Nothing urgent." else "Go live your life.")
             }

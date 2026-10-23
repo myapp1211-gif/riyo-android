@@ -36,13 +36,14 @@ internal suspend fun summary(context: Context): GlanceSummary {
     val c = (context.applicationContext as RiyoApplication).container
     val prefs = c.settings.current()
     val now = System.currentTimeMillis()
-    // Invariant 1: say "All clear" only when Riyo can vouch for it (observing now, storage healthy, no unresolved gap).
+    // Invariant 1 (A18): say "All clear" only when Riyo is fully observed now (observing, storage healthy, no open or 24 h hold-back gap).
     val health = c.storageProblem?.let { p -> com.riyo.app.domain.engine.GlanceHealth(false, com.riyo.app.storageWords(p.kind).first, "Riyo isn't reading notifications right now.") }
         ?: run {
             val state = com.riyo.app.domain.engine.Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
                 accessGranted = com.riyo.app.service.NotificationAccess.isGranted(context),
-                connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value)
-            val gap = com.riyo.app.domain.engine.Visibility.notice(c.visibility.periods(now - 2 * 86_400_000L), now)
+                connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
+                disconnectedSince = RiyoNotificationListener.disconnectedSince)
+            val gap = com.riyo.app.domain.engine.Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
             com.riyo.app.domain.engine.GlanceHealth.of(state, gap, null)
         }
     val today = java.time.LocalDate.now()
@@ -50,11 +51,25 @@ internal suspend fun summary(context: Context): GlanceSummary {
         com.riyo.app.domain.profile.BirthdayReminders.countTomorrow(c.profile.current()?.birth,
             c.people.moments().filter { it.kind == com.riyo.app.domain.people.MomentKind.BIRTHDAY }.map { it.month to it.day }, today)
     }.getOrDefault(0)
-    // The same inputs as Home (reminders, bill links, KNOWN, learning), so the widget and the calm summary say Home's count.
-    val all = c.repository.observeAll().first()
-    val inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, c.repository.observeReminders().first(), c.repository.observeRules().first())
-    return GlanceSummary.of(all, now, prefs.mode, health = health, inputs = inputs).copy(birthdaysTomorrow = birthdays)
+    // 0.57.4: Home's needs-you count and the glance counts come from the ONE shared snapshot the shade uses (same stamp, no second
+    // compute; a miss is single-flight and decodes only the rows the bands can need).
+    val snap = HomeSnapshot.get(context, maxAgeMs = ShadeCoalescer.MIN_GAP_MS).first
+    // Phase 2 guard: a snapshot up to 5 minutes old must not say "All clear" once the stored inputs have moved (a new notification may need you).
+    val moved = snap.glance.needYou == 0 && health.allClear && HomeSnapshot.changedSince(context, snap)
+    return snap.glance.copy(health = calmGuard(health, snap.glance.needYou, moved), birthdaysTomorrow = birthdays)
 }
+
+/** A calm health from a stale snapshot becomes the no-claim words; a count view and a blind-now action are never touched. */
+internal fun calmGuard(health: GlanceHealth, needYou: Int, inputsChanged: Boolean): GlanceHealth =
+    if (inputsChanged && needYou == 0 && health.allClear) GlanceHealth.NO_CLAIM else health
+
+/**
+ * 0.57.2 review fix: the widget and the calm summary count what needs you from the SAME set as Home, Dio and the shade (Home's
+ * bands, [ShadeRefresher.awareness]), so "All clear" can never be said while Home or the shade list something. Everything else
+ * on the glance (waiting, due today, held) keeps its own planner-based count.
+ */
+internal fun glanceFor(source: com.riyo.app.ui.dio.DioSource, health: GlanceHealth, @Suppress("UNUSED_PARAMETER") inputs: com.riyo.app.domain.engine.AttentionInputs): GlanceSummary =
+    ShadeRefresher.computeFrom(source).glance.copy(health = health)
 
 /** The home-screen widget: the sky's colour for the time of day, and what needs you. */
 class RiyoWidget : AppWidgetProvider() {

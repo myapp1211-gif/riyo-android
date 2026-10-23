@@ -208,22 +208,24 @@ class RiyoUiTest {
     /** Contract v4 Decision 9 (regressions 1–3): the all-clear is a claim about visibility. */
     @Test fun blindOrUnknownOrPausedHome_neverSaysNothingNeedsYou() {
         start(demo = false, observed = null)                                           // access on, listener never confirmed
-        runCatching { compose.waitUntil(10_000) { allText().contains("Checking Riyo's connection") } }
-        assertTrue(allText().joinToString(" | "), allText().contains("Checking Riyo's connection"))
+        runCatching { compose.waitUntil(10_000) { allText().any { it.startsWith("Updated ") } } }
+        assertTrue(allText().joinToString(" | "), allText().any { it.startsWith("Updated ") })
         assertFalse("unknown is not healthy", allText().contains("Nothing needs you."))
+        assertFalse("A18: no 'Checking' confession either", allText().any { it.contains("Checking Riyo") || it.contains("couldn't see") })
     }
 
     @Test fun disconnectedHome_saysWhatRiyoCantSee() {
         start(demo = false, observed = false)
-        runCatching { compose.waitUntil(10_000) { allText().contains("Riyo isn't receiving notifications") } }
-        assertTrue(allText().joinToString(" | "), allText().contains("Riyo isn't receiving notifications"))
+        runCatching { compose.waitUntil(10_000) { allText().contains("Riyo needs to reconnect") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("Riyo needs to reconnect"))
         assertFalse(allText().contains("Nothing needs you."))
     }
 
     @Test fun noAccessHome_neverAllClear() {
         start(demo = false, access = false)
-        runCatching { compose.waitUntil(10_000) { allText().contains("Riyo can't see your notifications") } }
-        assertTrue(allText().joinToString(" | "), allText().contains("Riyo can't see your notifications"))
+        runCatching { compose.waitUntil(10_000) { allText().contains("Riyo needs notification access") } }
+        assertTrue(allText().joinToString(" | "), allText().contains("Riyo needs notification access"))
+        assertTrue(allText().contains("Turn it on to see what needs you."))
         assertFalse(allText().contains("Nothing needs you."))
     }
 

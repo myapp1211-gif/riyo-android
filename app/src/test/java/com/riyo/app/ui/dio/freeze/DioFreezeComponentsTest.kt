@@ -103,7 +103,7 @@ class DioFreezeComponentsTest {
         assertTrue(AreaGlowRule.alpha(5f, DioCoverage.COVERED) <= 0.70001f)
         assertTrue(AreaGlowRule.dim(area("NEWS")))
         assertFalse(AreaGlowRule.dim(area("NEWS", needs = 1)))
-        assertTrue(AreaGlowRule.uncertain(area("NEWS", cov = DioCoverage.PARTIAL)))
+        assertFalse("A18: partial coverage draws no ring or overlay", AreaGlowRule.uncertain(area("NEWS", cov = DioCoverage.PARTIAL)))
     }
 
     @Test fun onlyHappeningAreasBreathe() {
@@ -115,7 +115,7 @@ class DioFreezeComponentsTest {
     @Test fun leafDescriptionCarriesRealCountsAndNoBannedWords() {
         val d = dioLeafDescription(area("Shopping", needs = 2, hap = 1, settled = 3, cov = DioCoverage.PARTIAL))
         assertTrue(d, d.contains("2 in Needs me") && d.contains("1 happening") && d.contains("3 settled recently"))
-        assertTrue(d.contains("only part"))
+        assertFalse("A18: no coverage sentence", d.contains("only part") || d.contains("observe"))
         val empty = dioLeafDescription(area("News"))
         assertFalse(empty, Regex("(?i)quiet|peace|calm|nothing happened").containsMatchIn(empty))
     }
@@ -165,12 +165,6 @@ class DioFreezeComponentsTest {
 
     // ---------------------------------------------------------------- wording
 
-    @Test fun coverageBannerWording() {
-        val t = DioCoverageText.banner((now - 3 * hour)..(now - 2 * hour), now, zone)
-        assertTrue(t, t.startsWith("Your digital world may be incomplete. Riyo couldn't observe activity from "))
-        assertTrue(t, Regex("""from \d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M\.$""").containsMatchIn(t))
-    }
-
     @Test fun relativeTimeIsDeterministic() {
         assertEquals("Now", DioTime.ago(now, now, zone))
         assertEquals("5m", DioTime.ago(now - 5 * 60_000L, now, zone))
@@ -187,8 +181,7 @@ class DioFreezeComponentsTest {
 
     @Test fun copyNeverUsesBannedWords() {
         val copy = DioGrammar.entries.map(DioGrammarStyle::title) + DioChangeType.entries.map(DioChangeStyle::label) +
-            listOf(UNKNOWN_TITLE, DioCoverageText.TITLE, DioCoverageText.ACTION, DioCoverageText.TREE, DioSearchIntents.PLACEHOLDER) +
-            DioCoverage.entries.mapNotNull(DioCoverageText::areaLine)
+            listOf(UNKNOWN_TITLE, DioSearchIntents.PLACEHOLDER)
         copy.forEach { assertFalse(it, banned.containsMatchIn(it)) }
     }
 

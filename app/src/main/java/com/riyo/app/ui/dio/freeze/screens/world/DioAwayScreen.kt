@@ -18,13 +18,11 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.Routes
 import com.riyo.app.ui.dio.PrototypeMarker
 import com.riyo.app.ui.dio.freeze.ChangeCard
-import com.riyo.app.ui.dio.freeze.CoverageBanner
 import com.riyo.app.ui.dio.freeze.DioFreezeSectionHeader
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
 import com.riyo.app.ui.dio.freeze.DioTime
-import com.riyo.app.ui.dio.freeze.DioFogMark
 import com.riyo.app.ui.dio.freeze.DioHeroHeader
 import com.riyo.app.ui.dio.freeze.DioStateLegend
 import com.riyo.app.ui.dio.freeze.tone
@@ -66,7 +64,7 @@ internal fun DioAwayContent(ui: DioWorldUi, visibility: VisibilityState, go: (St
             item(key = "first") { Text(DioAwayText.FIRST_VISIT_DETAIL, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.gap)) }
             if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
         } else {
-            val coverage = DioAwayText.coverage(lastLooked, ui.now, world.coverageGaps, ui.visibility, ui.retentionDays)
+            val coverage = DioAwayText.coverage(lastLooked, ui.now, world.coverageGaps, ui.visibility, ui.retentionDays, world.observingSince)
             val n = com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince).size
             item(key = "top") {
                 DioHeroHeader(DioAwayText.headline(n, coverage), "Since you left Dio at ${DioTime.point(lastLooked, ui.now, ui.zone)}", back,
@@ -75,12 +73,8 @@ internal fun DioAwayContent(ui: DioWorldUi, visibility: VisibilityState, go: (St
             }
             item(key = "legend") { DioStateLegend("Needs me", "Moved or changed", "Settled", Modifier.padding(top = DioFreezeSpace.gap)) }
             if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
-            com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(coverage.gaps, ui.now).forEachIndexed { i, gap ->
-                item(key = "gap-$i-${gap.first}") { CoverageBanner(gap, ui.now, ui.zone, onReview = { go(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.tight)) }
-            }
-            // The Visibility notice above already says Riyo isn't observing now; don't say it twice.
-            DioAwayText.limits(if (visibility != VisibilityState.OBSERVING) coverage.copy(notObservingNow = false) else coverage, ui.retentionDays).forEachIndexed { i, line ->
-                item(key = "limit-$i") { DioFogMark(line, null, Modifier.padding(top = DioFreezeSpace.tight)) }
+            DioAwayText.limits(coverage, ui.retentionDays).forEachIndexed { i, line ->
+                item(key = "limit-$i") { Text(line, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.tight)) }
             }
             DioAwayText.groups(world.changesSince).forEach { g ->
                 item(key = "h-${g.type}") {
@@ -95,8 +89,6 @@ internal fun DioAwayContent(ui: DioWorldUi, visibility: VisibilityState, go: (St
             DioAwayText.quietLine(n, coverage)?.let { q ->
                 item(key = "quiet") { Text(q, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.section)) }
             }
-            // The honest closing line, said only when Riyo observed the whole away period (the same rule as the quiet line).
-            if (coverage.full) item(key = "whole") { Text(DioAwayText.WHOLE_WINDOW, style = DioFreezeType.meta, color = c.inkFaint, modifier = Modifier.padding(top = DioFreezeSpace.tight)) }
         }
     }
 }

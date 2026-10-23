@@ -40,8 +40,9 @@ private fun dayOf(at: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(at).
  *  - otherwise COVERED. Never COVERED by default.
  */
 object DioWindowCoverage {
-    fun of(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long): DioCoverage =
-        com.riyo.app.domain.engine.dio.world.DioWorldModel.windowCoverage(state, gaps, from, to, open = true)
+    /** [observingSince] (D-8): COVERED needs it known and no later than [from]; the first day, or an unknown start, is never COVERED. */
+    fun of(state: VisibilityState?, gaps: List<LongRange>?, from: Long, to: Long, observingSince: Long? = null): DioCoverage =
+        com.riyo.app.domain.engine.dio.world.DioWorldModel.windowCoverage(state, gaps, from, to, open = true, observingSince = observingSince)
 
     /** The gaps that overlap the window, oldest first. */
     fun gapsIn(gaps: List<LongRange>?, from: Long, to: Long): List<LongRange> =
@@ -132,7 +133,7 @@ object DioRecordChanges {
 
     fun view(
         retained: List<DioChange>, scope: DioChangeScope, filter: DioChangeFilter, lastLooked: Long?, now: Long, zone: ZoneId,
-        state: VisibilityState?, gaps: List<LongRange>?, retentionDays: Int,
+        state: VisibilityState?, gaps: List<LongRange>?, retentionDays: Int, observingSince: Long? = null,
     ): DioChangesView {
         val effective = if (scope == DioChangeScope.SINCE && lastLooked == null) DioChangeScope.TODAY else scope
         val from = windowStart(effective, lastLooked, now)
@@ -140,14 +141,14 @@ object DioRecordChanges {
         val shown = if (filter.type == null) inWindow else inWindow.filter { it.type == filter.type }
         return DioChangesView(
             scope = effective, filter = filter, from = from, to = now, inWindow = inWindow, groups = group(shown, now, zone),
-            coverage = DioWindowCoverage.of(state, gaps, from, now), gaps = DioWindowCoverage.gapsIn(gaps, from, now),
+            coverage = DioWindowCoverage.of(state, gaps, from, now, observingSince), gaps = DioWindowCoverage.gapsIn(gaps, from, now),
             limitedByRetention = effective == DioChangeScope.WEEK && retentionDays.coerceIn(1, 30) < 7,
         )
     }
 
     /**
-     * The honest empty line. "Nothing changed since you last looked" ONLY when the window was fully observed; otherwise
-     * it says what Riyo couldn't see. A filtered empty list says so without claiming nothing changed at all.
+     * The honest empty line. "Nothing changed since you last looked" ONLY when the window was fully observed; otherwise the
+     * neutral "No changes to show." (A18: no sentence about what Riyo could not see). A filtered empty list says so.
      */
     fun emptyLine(v: DioChangesView, state: VisibilityState?): String {
         val span = when (v.scope) {
@@ -158,9 +159,7 @@ object DioRecordChanges {
         val filtered = v.filter != DioChangeFilter.ALL && v.inWindow.isNotEmpty()
         return when (v.coverage) {
             DioCoverage.COVERED -> if (filtered) "No change of this kind $span." else "Nothing changed $span."
-            DioCoverage.PARTIAL ->
-                (if (filtered) "No change of this kind $span" else "Riyo found no change $span") +
-                    ", but it couldn't observe all of this time, so something may have changed without Riyo seeing it."
+            DioCoverage.PARTIAL -> if (filtered) "No change of this kind to show." else "No changes to show."
             DioCoverage.NOT_OBSERVED -> notObservedLine(state)
         }
     }
@@ -227,7 +226,7 @@ object DioRecordArchive {
 
     fun view(
         world: DioWorld, filter: DioArchiveFilter, now: Long, zone: ZoneId, retentionDays: Int, appLabel: (String) -> String,
-        state: VisibilityState?, gaps: List<LongRange>?,
+        state: VisibilityState?, gaps: List<LongRange>?, observingSince: Long? = null,
     ): DioArchiveView {
         val items = settled(world, now, retentionDays)
         val areaLabel = world.areas.associate { it.areaId to it.label }
@@ -245,34 +244,23 @@ object DioRecordArchive {
                 .sortedWith(compareByDescending<DioArchiveGroup> { it.items.first().updatedAt }.thenBy { it.label })
         }
         val from = since(now, retentionDays)
-        return DioArchiveView(filter, items, groups, DioWindowCoverage.of(state, gaps, from, now), DioWindowCoverage.gapsIn(gaps, from, now))
+        return DioArchiveView(filter, items, groups, DioWindowCoverage.of(state, gaps, from, now, observingSince), DioWindowCoverage.gapsIn(gaps, from, now))
     }
 
-    /** One thing in the Archive's chronological list: a period/day header, a settled situation, or a fog mark (a gap). */
+    /** One thing in the Archive's chronological list: a period/day header or a settled situation (A18: no gap entries). */
     sealed interface Entry {
         data class Header(val key: String, val label: String) : Entry
         data class Item(val situation: DioSituation) : Entry
-        data class Fog(val gap: LongRange, val title: String, val body: String) : Entry
     }
 
-    const val FOG_BODY = "Anything that settled in these hours may be missing."
-
-    /** "Riyo couldn't see 5:13 to 6:55 am" (an open gap reads "from 5:13 am until now"). */
-    fun fogTitle(gap: LongRange, now: Long, zone: ZoneId): String =
-        if (gap.last >= now) "Riyo couldn't see from ${com.riyo.app.ui.dio.freeze.DioTime.point(gap.first, now, zone)} until now"
-        else "Riyo couldn't see ${com.riyo.app.ui.dio.freeze.DioTime.point(gap.first, now, zone)} to ${com.riyo.app.ui.dio.freeze.DioTime.point(gap.last, now, zone)}"
-
     /**
-     * The chronological list (All and Dates): settled situations and the gaps in the window merged newest first, with a
-     * header whenever the period (All) or the day (Dates) changes. A gap sits at its END, so the fog is read between the
-     * things that settled before and after it. Other filters group by app or area and have no timeline (their gaps are
-     * shown above the list).
+     * The chronological list (All and Dates): settled situations newest first, with a header whenever the period (All) or
+     * the day (Dates) changes. Other filters group by app or area and have no timeline.
      */
     fun timeline(v: DioArchiveView, now: Long, zone: ZoneId): List<Entry> {
         val byDay = v.filter == DioArchiveFilter.DATES
         data class At(val at: Long, val entry: Entry, val order: Int)
-        val points = v.items.map { At(it.updatedAt, Entry.Item(it), 1) } +
-            v.gaps.map { g -> At(minOf(g.last, now), Entry.Fog(g, fogTitle(g, now, zone), FOG_BODY), 0) }
+        val points = v.items.map { At(it.updatedAt, Entry.Item(it), 1) }
         val ordered = points.sortedWith(compareByDescending<At> { it.at }.thenBy { it.order })
         val out = mutableListOf<Entry>()
         var lastKey: String? = null
@@ -301,7 +289,7 @@ object DioRecordArchive {
 
     fun emptyLine(v: DioArchiveView, state: VisibilityState?): String = when (v.coverage) {
         DioCoverage.COVERED -> "Nothing has settled within what Riyo keeps."
-        DioCoverage.PARTIAL -> "Nothing settled that Riyo could see. It couldn't observe all of this time, so something may have ended without Riyo seeing it."
+        DioCoverage.PARTIAL -> "Nothing settled to show."
         DioCoverage.NOT_OBSERVED -> notObservedLine(state)
     }
 }
@@ -333,7 +321,7 @@ data class DioSearchView(
 
 /** The four fixed questions Search offers before the user types (deterministic; each is a filter or a link, never a model). */
 enum class DioAsk(val label: String) {
-    NEEDS("What needs me"), WAY("What's on its way"), CHANGED("What changed since I looked"), FOG("What Riyo couldn't see");
+    NEEDS("What needs me"), WAY("What's on its way"), CHANGED("What changed since I looked");
 }
 
 object DioRecordSearch {
@@ -344,18 +332,7 @@ object DioRecordSearch {
     fun askFocus(a: DioAsk): DioSearchFocus? = when (a) {
         DioAsk.NEEDS -> DioSearchFocus(a.label, T_NEEDS)
         DioAsk.WAY -> DioSearchFocus(a.label, T_WAY)
-        DioAsk.CHANGED, DioAsk.FOG -> null
-    }
-
-    /** What the "couldn't see" ask says when there is no gap to list, or the gap list could not be read. Null = list the gaps. */
-    fun fogLine(gaps: List<LongRange>?, state: VisibilityState?, retentionDays: Int): String? {
-        val d = retentionDays.coerceIn(1, 30)
-        return when {
-            gaps == null -> "Riyo couldn't read its list of unobserved times, so it can't say what it missed."
-            gaps.isEmpty() && state == VisibilityState.OBSERVING -> "Riyo recorded no gaps in the last $d day${if (d == 1) "" else "s"}, and it is observing now."
-            gaps.isEmpty() -> "Riyo recorded no gaps in the last $d day${if (d == 1) "" else "s"}, but it can't confirm it is observing now."
-            else -> null
-        }
+        DioAsk.CHANGED -> null
     }
 
     const val NEEDS_PHRASE = "Show me what needs my attention"
@@ -481,11 +458,9 @@ object DioRecordWords {
     const val CLEAR = "Clear"
     const val SHOWING = "Showing"
     const val LOADING = "Loading your digital world…"
-    /** Under a non-empty list when Riyo couldn't observe all of its window. */
-    const val PARTIAL_NOTE = "Riyo couldn't observe all of this time, so this list may be incomplete."
 
     fun all(): List<String> = listOf(CHANGES_TITLE, CHANGES_SUBTITLE, ARCHIVE_TITLE, ARCHIVE_SUBTITLE, SEARCH_TITLE, SEARCH_SUBTITLE,
-        SEARCH_SCOPE, NO_LAST_LOOKED, RETENTION_WEEK, CHANGES_SOURCE, BACK, CLEAR, SHOWING, LOADING, PARTIAL_NOTE,
+        SEARCH_SCOPE, NO_LAST_LOOKED, RETENTION_WEEK, CHANGES_SOURCE, BACK, CLEAR, SHOWING, LOADING,
         DioRecordSearch.NEEDS_PHRASE, DioRecordSearch.TRAVEL_PHRASE, DioRecordArchive.UNKNOWN_SOURCE) +
         DioChangeScope.entries.map { it.label } + DioChangeFilter.entries.map { it.label } +
         DioArchiveFilter.entries.map { it.label } + DioSearchChip.entries.map { it.label } +

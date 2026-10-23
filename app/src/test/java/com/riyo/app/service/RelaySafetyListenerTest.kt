@@ -73,6 +73,8 @@ class RelaySafetyListenerTest {
     @After fun tearDown() {
         try {
             runCatching { listener.onDestroy() }
+            c.relay.cancelPendingShade()
+            c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()      // 0.57.2: a finished test's background work (the shade recount) must not touch the next test's shade
             nm.cancelAll()
         } finally {
             runBlocking {
@@ -679,7 +681,7 @@ class RelaySafetyListenerTest {
         // §2.5: quiet items are counted in the one summary; its lock-screen version is a count only.
         assertEquals(RelayPoster.DASHBOARD_TAG, copy.tag)
         assertEquals("Riyo", pub!!.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-        assertEquals("1 waiting", pub.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals("no claim, no count (0.57.2 Q2)", "Riyo", pub.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
     }
 
     /** A14: an ordinary chat copy keeps its usual lock-screen version (app and count). */
@@ -824,7 +826,7 @@ class RelaySafetyListenerTest {
         val copy = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(r.id) == true }
         assertEquals(RelayPoster.DASHBOARD_TAG, copy.tag)
         val pub = copy.notification.publicVersion!!.extras
-        assertEquals("1 waiting", pub.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals("no claim, no count (0.57.2 Q2)", "Riyo", pub.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         assertFalse("no app name", listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT).any { pub.getCharSequence(it)?.toString()?.contains(r.appName) == true })
     }
 
@@ -834,7 +836,7 @@ class RelaySafetyListenerTest {
         val o = row(other.key)
         val c2 = nm.activeNotifications.first { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.contains(o.id) == true }
         assertEquals(Notification.VISIBILITY_PRIVATE, c2.notification.visibility)
-        assertEquals("1 waiting", c2.notification.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals("no claim, no count (0.57.2 Q2)", "Riyo", c2.notification.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         assertFalse("no type line", c2.notification.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("message"))
     }
 

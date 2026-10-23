@@ -103,7 +103,6 @@ fun dioLeafDescription(a: DioAreaSummary): String = buildString {
         if (a.settledRecentCount > 0) add("${a.settledRecentCount} settled recently")
     }
     if (parts.isEmpty()) append("No open or recently settled situations.") else append(parts.joinToString(", ") + ".")
-    DioCoverageText.areaLine(a.coverage)?.let { append(" "); append(it) }
 }
 
 @Composable
@@ -120,7 +119,6 @@ fun DigitalWorld(
     areas: List<DioAreaSummary>,
     onOpen: (DioAreaSummary, WorldTransition.Origin) -> Unit,
     modifier: Modifier = Modifier,
-    coverageIncomplete: Boolean = areas.any(AreaGlowRule::uncertain),
 ) {
     val c = DioFreezeTheme.colors
     val scale = animatorScale()
@@ -153,7 +151,7 @@ fun DigitalWorld(
         modifier.fillMaxWidth()
             .onGloballyPositioned { val b = it.boundsInWindow(); onScreen = b.height > 1f && b.width > 1f }
             .semantics {
-                contentDescription = "Your digital world: ${areas.size} areas." + if (coverageIncomplete) " ${DioCoverageText.TREE}." else ""
+                contentDescription = "Your digital world: ${areas.size} areas."
             },
     ) {
         val wDp = maxWidth
@@ -195,27 +193,7 @@ fun DigitalWorld(
                             .background(c.canvas.copy(alpha = 0.72f)).padding(horizontal = 6.dp))
                 }
             } }
-            if (coverageIncomplete) TreeCoverageOverlay(Modifier.align(Alignment.BottomStart).padding(DioFreezeSpace.tight))
         }
-    }
-}
-
-/** The tree's coverage-incomplete overlay: dashed pill, a sign and words (never colour alone). */
-@Composable
-private fun TreeCoverageOverlay(modifier: Modifier) {
-    val c = DioFreezeTheme.colors
-    Row(
-        modifier.clip(DioFreezeShape.pill).background(c.coverageContainer.copy(alpha = 0.6f))
-            .drawBehind {
-                drawRoundRect(c.coverage, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
-                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-            }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(RiyoGlyphs.Offline.vector, contentDescription = null, tint = c.coverageInk, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(DioCoverageText.TREE, style = DioFreezeType.meta, color = c.coverageInk)
     }
 }
 

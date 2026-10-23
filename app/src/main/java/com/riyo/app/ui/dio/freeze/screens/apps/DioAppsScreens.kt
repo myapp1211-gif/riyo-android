@@ -69,7 +69,6 @@ import com.riyo.app.ui.dio.freeze.AppProvenanceRow
 import com.riyo.app.ui.dio.freeze.DioAppProvenance
 import com.riyo.app.ui.dio.freeze.CardAction
 import com.riyo.app.ui.dio.freeze.Chevron
-import com.riyo.app.ui.dio.freeze.CoverageBanner
 import com.riyo.app.ui.dio.freeze.DioFilter
 import com.riyo.app.ui.dio.freeze.DioFreezePage
 import com.riyo.app.ui.dio.freeze.DioCalmRow
@@ -129,9 +128,9 @@ data class DioAppsState(
     val paused: Boolean = false,
     val now: Long = 0,
     val zone: ZoneId = ZoneId.systemDefault(),
-    /** Every observation gap the model reports (for the day ribbon); null = not read. */
+    /** Every counted observation gap the model reports (open, or 10 minutes or more); null = not read. Decides only what Riyo may claim. */
     val gaps: List<LongRange>? = null,
-    /** D-8: when Riyo first began watching (read-only, null = unknown); the ribbon claims nothing before it. */
+    /** D-8: when Riyo first began watching (read-only, null = unknown). */
     val observingSince: Long? = null,
 )
 
@@ -157,7 +156,8 @@ fun DioAppsScreen(nav: Nav) {
 /** The Apps page for a given state (the screen without its ViewModel and NavController: shown by tests). */
 @Composable
 internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusyPeriod: (SpioPeriod) -> Unit, go: (String) -> Unit, back: () -> Unit) {
-    val observing = coverage == VisibilityState.OBSERVING
+    // A18: the calm words only when fully observed now (observing, no open or 24 h hold-back gap).
+    val observing = com.riyo.app.domain.engine.dio.world.DioWorldModel.fullyObservedNow(coverage, st.gaps, st.now)
     var filter by rememberSaveable { mutableStateOf(DioAppsFilter.ALL) }
     val c = DioFreezeTheme.colors
 
@@ -165,8 +165,7 @@ internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusy
         item(key = "head") {
             Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, back, action = "Dio settings" to { go(DioAppsRoutes.SETTINGS) })
         }
-        if (st.now > 0) item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(st.gaps ?: listOfNotNull(st.gap).takeIf { st.gap != null }, st.now, st.zone, Modifier.padding(top = DioFreezeSpace.gap), observing, st.observingSince) }
-        coverageItems(coverage, st.gap, st.now, st.zone, go)
+        coverageItems(coverage, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         item(key = "filters") {
             FilterChips(
@@ -271,7 +270,7 @@ data class DioAppDetailState(
     val week: DioBusyApp? = null,
     val areaLabels: Map<String, String> = emptyMap(),
     val label: (String) -> String = { it },
-    val gap: LongRange? = null,
+    val gaps: List<LongRange>? = null,
     val paused: Boolean = false,
     val now: Long = 0,
     val zone: ZoneId = ZoneId.systemDefault(),
@@ -289,7 +288,7 @@ class DioAppDetailViewModel(c: AppContainer, private val pkg: String) : ViewMode
             week = app?.let { DioAppsModel.busyFor(s, p, SpioPeriod.WEEK) },
             areaLabels = app?.areaIds.orEmpty().associateWith { s.areaLabel(it) },
             label = DioAppsModel.labelOf(apps),
-            gap = recentGap(w.coverageGaps, s.now), paused = s.paused, now = s.now, zone = s.zone,
+            gaps = w.coverageGaps, paused = s.paused, now = s.now, zone = s.zone,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppDetailState())
 
@@ -308,7 +307,7 @@ fun DioAppDetailScreen(nav: Nav, pkg: String) {
 /** The app detail page for a given state (shown by tests without a ViewModel or NavController). */
 @Composable
 internal fun DioAppDetailContent(st: DioAppDetailState, coverage: VisibilityState, go: (String) -> Unit, back: () -> Unit) {
-    val observing = coverage == VisibilityState.OBSERVING
+    val observing = com.riyo.app.domain.engine.dio.world.DioWorldModel.fullyObservedNow(coverage, st.gaps, st.now)
     val c = DioFreezeTheme.colors
     val app = st.app
 
@@ -317,7 +316,7 @@ internal fun DioAppDetailContent(st: DioAppDetailState, coverage: VisibilityStat
             Header(app?.label ?: DioAppsWords.TITLE, DioAppsWords.DETAIL_SUBTITLE, back,
                 leading = app?.let { a -> { AppIcon(a.pkg, a.label, 40.dp) } })
         }
-        coverageItems(coverage, st.gap, st.now, st.zone, go)
+        coverageItems(coverage, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         if (app == null) {
             item(key = "none") {
@@ -388,6 +387,7 @@ fun DioSettingsScreen(nav: Nav) = DioSettingsContent(go = { nav.to(it) }, back =
 /** The Dio settings page (shown by tests without a NavController). */
 @Composable
 internal fun DioSettingsContent(go: (String) -> Unit, back: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     AppsPage {
         item(key = "head") { Header(DioAppsWords.SETTINGS_TITLE, DioAppsWords.SETTINGS_SUBTITLE, back) }
         item(key = "gap") { Spacer(Modifier.height(DioFreezeSpace.gap)) }
@@ -395,7 +395,8 @@ internal fun DioSettingsContent(go: (String) -> Unit, back: () -> Unit) {
             LinkRow(glyphOf(r.key), r.title, r.body) { go(r.route) }
         }
         // PROTOTYPE: the day dial's sample days (spread, rest, fog, empty, crowded; dark and light) live in the component gallery.
-        item(key = "dial-samples") {
+        // A18: the gallery shows fog, so it is reachable only from a debuggable build.
+        if (com.riyo.app.ui.dio.freeze.isDebuggableBuild(ctx)) item(key = "dial-samples") {
             Column(Modifier.padding(top = DioFreezeSpace.gap)) {
                 LinkRow(RiyoGlyphs.Data, "Dial samples (prototype)", "Realistic sample days to review the day dial.") { go(com.riyo.app.ui.dio.freeze.DioFreezeRoutes.GALLERY) }
                 PrototypeMarker(Modifier.padding(start = DioFreezeSpace.inset, top = DioFreezeSpace.hair))
@@ -436,8 +437,8 @@ private fun Header(title: String, subtitle: String, back: () -> Unit, leading: (
     })
 }
 
-/** Coverage first: the current visibility state (with the existing way to fix it) and the latest observation gap, as fog marks. */
-private fun LazyListScope.coverageItems(coverage: VisibilityState, gap: LongRange?, now: Long, zone: ZoneId, go: (String) -> Unit) {
+/** Coverage first: ONLY the current visibility action (access off, paused, reconnect), with the existing way to fix it. A18: no gap is worded. */
+private fun LazyListScope.coverageItems(coverage: VisibilityState, go: (String) -> Unit) {
     Visibility.headline(coverage)?.let { (title, body) ->
         item(key = "coverage-state") {
             val c = DioFreezeTheme.colors
@@ -447,9 +448,6 @@ private fun LazyListScope.coverageItems(coverage: VisibilityState, gap: LongRang
                 else -> null
             })
         }
-    }
-    if (gap != null && now > 0) item(key = "coverage-gap") {
-        CoverageBanner(gap, now, zone, onReview = { go(Routes.ACCESS) }, Modifier.padding(top = DioFreezeSpace.gap))
     }
 }
 

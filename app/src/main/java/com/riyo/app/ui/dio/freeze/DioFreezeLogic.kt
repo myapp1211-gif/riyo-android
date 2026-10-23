@@ -73,7 +73,8 @@ object AreaGlowRule {
     /** Only areas with HAPPENING situations may breathe (addendum: subtle motion only there). */
     fun breathes(a: DioAreaSummary): Boolean = a.happening > 0 && a.coverage != DioCoverage.NOT_OBSERVED
     /** Coverage is incomplete: drawn dashed, never as certainty. */
-    fun uncertain(a: DioAreaSummary): Boolean = a.coverage != DioCoverage.COVERED
+    /** A18: no ring, mark or overlay is drawn for partial coverage on a release screen. */
+    fun uncertain(a: DioAreaSummary): Boolean = false
 }
 
 // ------------------------------------------------------------------ tree layout
@@ -220,20 +221,6 @@ object DioTime {
     }
 
     fun date(at: Long, zone: ZoneId): String = dayMonth.format(Instant.ofEpochMilli(at).atZone(zone))
-}
-
-object DioCoverageText {
-    const val TITLE = "Your digital world may be incomplete."
-    const val ACTION = "Review coverage"
-    fun banner(gap: LongRange, now: Long, zone: ZoneId): String =
-        "$TITLE Riyo couldn't observe activity from ${DioTime.point(gap.first, now, zone)} to ${DioTime.point(gap.last, now, zone)}."
-    /** The tree overlay line when any area or the period is not fully observed. */
-    const val TREE = "Coverage incomplete"
-    fun areaLine(c: DioCoverage): String? = when (c) {
-        DioCoverage.COVERED -> null
-        DioCoverage.PARTIAL -> "Riyo could observe only part of this area."
-        DioCoverage.NOT_OBSERVED -> "Riyo couldn't observe this area."
-    }
 }
 
 // ------------------------------------------------------------------ one situation, once

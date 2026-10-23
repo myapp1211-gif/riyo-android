@@ -62,7 +62,7 @@ class DioLookModelTest {
             val sits = List(n) { sit("d:$it", "FINANCE", DioGrammar.NEEDS_ME) } + sit("e:x", "WORK", DioGrammar.HAPPENING)
             val w = world(*sits.toTypedArray(), areas = listOf(area("FINANCE", "Money", n), area("WORK", "Work", 0, 1)))
             val spec = DialModel.project(w, now, zone)
-            val orb = DioLookModel.orb(spec, VisibilityState.OBSERVING)
+            val orb = DioLookModel.orb(spec, VisibilityState.OBSERVING, true)
             assertEquals("active = needs you + on its way", n + 1, orb.active)
             assertEquals(n, orb.needs)
             assertEquals(n, spec.needsYou.size)
@@ -78,67 +78,71 @@ class DioLookModelTest {
         }
     }
 
-    @Test fun neverAHardCodedCountEmptyHasNoNumber() {
-        val orb = DioLookModel.orb(spec(), VisibilityState.OBSERVING)
+    @Test fun neverAHardCodedCount_fullyObservedEmptyHasNoNumber() {
+        val orb = DioLookModel.orb(spec(), VisibilityState.OBSERVING, true)
         assertNull(orb.active)
         assertEquals(DioLookCopy.NOTHING, orb.label)
     }
 
-    @Test fun emptyOrbIsNeverCalmOverFogOrWhileBlind() {
-        val fogged = DioLookModel.orb(spec(fog = listOf(DialFog(5f, 7f))), VisibilityState.OBSERVING)
-        assertEquals(DioLookCopy.NOTHING_SEEN, fogged.label)
-        val blind = DioLookModel.orb(spec(), VisibilityState.NO_ACCESS)
-        assertEquals(DioLookCopy.NOTHING_SEEN, blind.label)
-        assertNull(blind.active)
-        assertFalse(blind.spoken.contains("peace") || blind.spoken.contains("quiet"))
+    @Test fun emptyOrbIsNeverCalm_whenNotFullyObserved_or_blind_theConservativeCountShows() {
+        val held = DioLookModel.orb(spec(), VisibilityState.OBSERVING, false)
+        assertEquals(0, held.active)
+        assertEquals("Active Situations", held.label)
+        assertNull("no second line", held.line)
+        assertEquals("0 active situations.", held.spoken)
+        val blind = DioLookModel.orb(spec(), VisibilityState.NO_ACCESS, true)
+        assertEquals(0, blind.active)
+        assertEquals("0 active situations.", blind.spoken)
+        listOf("Nothing needs you", "Everything is fine", "No issues", "peace", "quiet", "could see").forEach {
+            assertFalse(it, blind.spoken.contains(it, ignoreCase = true) || held.spoken.contains(it, ignoreCase = true) || held.label.contains(it, ignoreCase = true))
+        }
     }
 
-    @Test fun aCountWhileBlindIsHedged() {
-        val orb = DioLookModel.orb(spec(arc("a"), arc("b")), VisibilityState.NO_ACCESS)
+    @Test fun everyNonObservingState_isConservative_evenWhenGapsAreEmpty() {
+        VisibilityState.entries.filter { it != VisibilityState.OBSERVING }.forEach { v ->
+            assertEquals("$v", "0 active situations.", DioLookModel.orb(spec(), v, true).spoken)
+        }
+    }
+
+    @Test fun aCountIsAlwaysTrue_soItIsNeverHedged_blindOrNot() {
+        val orb = DioLookModel.orb(spec(arc("a"), arc("b")), VisibilityState.NO_ACCESS, false)
         assertEquals(2, orb.active)
         assertEquals(2, orb.needs)
-        assertEquals(DioLookCopy.COULD_SEE, orb.hedge)
-        assertTrue(orb.spoken.contains(DioLookCopy.COULD_SEE))
-        val calm = DioLookModel.orb(spec(arc("a")), VisibilityState.OBSERVING)
-        assertNull(calm.hedge)
+        assertEquals("2 active situations. 2 need your awareness.", orb.spoken)
+        assertFalse(orb.spoken.contains("could see"))
+        val calm = DioLookModel.orb(spec(arc("a")), VisibilityState.OBSERVING, true)
         assertEquals(DioLookCopy.ACTIVE_ONE, calm.label)
         assertEquals("1 needs your awareness", calm.line)
     }
 
     @Test fun activeIsNeedsPlusOnItsWayAndSettledIsNotActive() {
-        val orb = DioLookModel.orb(spec(arc("a"), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), VisibilityState.OBSERVING)
+        val orb = DioLookModel.orb(spec(arc("a"), arc("w", DialBand.ON_ITS_WAY), arc("s", DialBand.SETTLED)), VisibilityState.OBSERVING, true)
         assertEquals(2, orb.active)
         assertEquals(1, orb.needs)
         assertEquals("1 needs your awareness", orb.line)
-        val none = DioLookModel.orb(spec(arc("w", DialBand.ON_ITS_WAY)), VisibilityState.OBSERVING)
+        val none = DioLookModel.orb(spec(arc("w", DialBand.ON_ITS_WAY)), VisibilityState.OBSERVING, true)
         assertEquals("None need your awareness", none.line)
     }
 
-    @Test fun theNoticeSaysWhatRiyoCouldNotSeeOnlyWhenThereIsFogOrBlindness() {
-        val fog = listOf(DialFog(5f, 7f))
-        val s = spec(fog = fog).copy(subline = "Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am. Three are on their way.")
-        assertEquals("Riyo couldn't see 5:00 to 7:00 am. Riyo has been watching since 7:00 am.", DioLookModel.notice(s, VisibilityState.OBSERVING))
-        assertEquals(DioLookCopy.NOTICE_BLIND, DioLookModel.notice(s, VisibilityState.NO_ACCESS))
-        assertEquals(DioLookCopy.NOTICE_BLIND, DioLookModel.notice(spec(), VisibilityState.PAUSED))
-        assertNull(DioLookModel.notice(spec().copy(subline = "Three are on their way."), VisibilityState.OBSERVING))
-        assertEquals("Riyo can't say how much of today it saw.", DioLookModel.notice(spec().copy(subline = "Riyo can't say how much of today it saw."), VisibilityState.OBSERVING))
+    @Test fun theHeaderNoticeIsOnlyTheBlindNowAction_neverAGapSentence() {
+        assertNull(DioLookModel.notice(VisibilityState.OBSERVING))
+        assertNull("a start-up or short unbind asks for nothing", DioLookModel.notice(VisibilityState.UNKNOWN))
+        assertEquals("Riyo needs notification access", DioLookModel.notice(VisibilityState.NO_ACCESS))
+        assertEquals("Paused", DioLookModel.notice(VisibilityState.PAUSED))
+        assertEquals("Riyo needs to reconnect", DioLookModel.notice(VisibilityState.DISCONNECTED))
+        val chip = DioLookModel.noticeChip(VisibilityState.NO_ACCESS)!!
+        assertEquals(chip.short, chip.full)
+        assertNull(DioLookModel.noticeChip(VisibilityState.OBSERVING))
     }
 
-    @Test fun theNoticeChipIsOneShortLineAndKeepsTheFullTextForSpeech() {
-        val fog = listOf(DialFog(0f, 3.1f), DialFog(3.47f, 11.38f))
-        val sp = spec(fog = fog).copy(subline = "Riyo couldn't see 12:00 am to 3:06 am and 3:28 to 11:22 am. Riyo has been watching since 11:22 am.")
-        val chip = DioLookModel.noticeChip(sp, VisibilityState.OBSERVING)!!
-        assertEquals("Riyo couldn't see parts of today", chip.short)                 // several windows: no single misleading range
-        assertTrue(chip.full.contains("12:00 am to 3:06 am") && chip.full.contains("watching since"))
-        assertTrue(chip.short.length < chip.full.length)
-        val blind = DioLookModel.noticeChip(sp, VisibilityState.NO_ACCESS)!!
-        assertEquals("Riyo can't see your notifications right now", blind.short)
-        assertNull(DioLookModel.noticeChip(spec(), VisibilityState.OBSERVING))      // nothing to say: no chip, nothing moves
-    }
-
-    @Test fun oneFogWindowKeepsItsRangeInTheChip() {
-        val sp = spec(fog = listOf(DialFog(3.47f, 11.38f))).copy(subline = "Riyo couldn't see 3:28 to 11:22 am. Riyo has been watching since 11:22 am.")
-        assertEquals("Riyo couldn't see 3:28 to 11:22 am", DioLookModel.noticeChip(sp, VisibilityState.OBSERVING)!!.short)
+    @Test fun modelProjection_withFogAndSince_hasNoGapSentence_andTheOrbIgnoresTheSubline() {
+        val w = world(sit("d:1", "FINANCE", DioGrammar.NEEDS_ME), areas = listOf(area("FINANCE", "Money", 1)), gaps = listOf((now - 3 * hour)..(now - 2 * hour)))
+            .copy(observingSince = now - 5 * hour)
+        val spec = DialModel.project(w, now, zone)
+        listOf("couldn't see", "watching since", "can't say", "that Riyo could see").forEach {
+            assertFalse("'$it' in '${spec.headline} ${spec.subline}'", (spec.headline + " " + spec.subline).contains(it, ignoreCase = true))
+        }
+        assertEquals("One thing needs you.", spec.headline)
     }
 
     @Test fun rowDetailIsRealCountsOrNull() {

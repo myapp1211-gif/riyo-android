@@ -46,14 +46,13 @@ internal fun DioChangesContent(
     val world = w.world
     val scope = scopeChoice ?: DioRecordChanges.defaultScope(w.lastLooked)
     val view = remember(world, scope, filter, w.lastLooked, w.now, w.state, w.gaps, w.retentionDays) {
-        world?.let { DioRecordChanges.view(it.changes, scope, filter, w.lastLooked, w.now, w.zone, w.state, w.gaps, w.retentionDays) }
+        world?.let { DioRecordChanges.view(it.changes, scope, filter, w.lastLooked, w.now, w.zone, w.state, w.gaps, w.retentionDays, it.observingSince) }
     }
 
     RecordPage {
         recordHeader(back, DioRecordWords.CHANGES_TITLE, DioRecordWords.CHANGES_SUBTITLE)
         if (!w.loaded || view == null) { recordLoading(); return@RecordPage }
 
-        item(key = "ribbon") { com.riyo.app.ui.dio.freeze.DioDayRibbon(w.gaps, w.now, w.zone, observing = w.state == com.riyo.app.domain.engine.VisibilityState.OBSERVING, observingSince = w.world?.observingSince) }
         item(key = "scope") {
             val scopes = DioChangeScope.entries.filter { it != DioChangeScope.SINCE || w.lastLooked != null }
             FilterChips(scopes.map { DioFilter(it.name, it.label) }, view.scope.name, { setScope(DioChangeScope.valueOf(it)) })
@@ -74,7 +73,6 @@ internal fun DioChangesContent(
             }
         }
         recordObservingNotice(w.state, go)
-        recordGaps(view.gaps, w.now, w.zone, go)
 
         if (view.isEmpty) {
             item(key = "empty") { RecordEmpty(DioRecordChanges.emptyLine(view, w.state)) }
@@ -87,9 +85,6 @@ internal fun DioChangesContent(
                     }
                 }
             }
-        }
-        if (!view.isEmpty && view.coverage != com.riyo.app.domain.engine.dio.world.DioCoverage.COVERED) {
-            item(key = "partial") { RecordCaption(DioRecordWords.PARTIAL_NOTE, Modifier.padding(top = DioFreezeSpace.tight)) }
         }
         item(key = "source") { RecordCaption(DioRecordWords.CHANGES_SOURCE, Modifier.padding(top = DioFreezeSpace.gap)) }
     }

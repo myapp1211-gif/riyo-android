@@ -59,6 +59,10 @@ fun NavGraphBuilder.dioFreezeRoutes(nav: Nav) {
     composable(DioFreezeRoutes.GALLERY) { DioFreezeGalleryScreen(onBack = nav::back) }
 }
 
+/** A18: whether this is a debuggable build (the only build that may reach the gallery, which draws fog and gap text). */
+fun isDebuggableBuild(context: android.content.Context): Boolean =
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
 const val GALLERY_LABEL = "Component gallery · sample values"
 
 private object GallerySamples {
@@ -234,3 +238,17 @@ private fun GalleryBody(dark: Boolean, setDark: (Boolean) -> Unit, onBack: () ->
 
 @Composable
 private fun Section(title: String) = DioFreezeSectionHeader(title)
+
+// A18: debug gallery only. This banner words a gap, so no release screen uses it.
+/** An observation interruption in the period: a fog mark (hatched), the exact window, and a way to review coverage. */
+@Composable
+internal fun CoverageBanner(gap: LongRange, now: Long, zone: ZoneId, onReview: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val c = DioFreezeTheme.colors
+    DioFogMark(
+        title = "Your digital world may be incomplete.",
+        body = "Riyo couldn't observe activity from ${DioTime.point(gap.first, now, zone)} to ${DioTime.point(gap.last, now, zone)}.",
+        modifier = modifier,
+        action = if (onReview != null) ({ CardAction("Review coverage", onReview, c.coverageInk, Modifier.padding(start = 22.dp)) }) else null,
+    )
+}
+

@@ -20,7 +20,6 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.dio.freeze.CardAction
 import com.riyo.app.ui.dio.freeze.DioCalmRow
 import com.riyo.app.ui.dio.freeze.DioFilter
-import com.riyo.app.ui.dio.freeze.DioFogMark
 import com.riyo.app.ui.dio.freeze.DioFreezeSectionHeader
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
@@ -50,19 +49,18 @@ fun DioRecordSearchScreen(nav: Nav) {
     val query by vm.query.collectAsStateWithLifecycle()
     val chip by vm.chip.collectAsStateWithLifecycle()
     val focus by vm.focus.collectAsStateWithLifecycle()
-    val fog by vm.fog.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = w.paused, now = w.now.takeIf { it > 0 } ?: System.currentTimeMillis())
     LaunchedEffect(coverage) { vm.visibility.value = coverage }
-    DioSearchContent(w, query, chip, focus, fog,
-        setQuery = { vm.query.value = it }, setChip = { vm.chip.value = it }, setFocus = { vm.focus.value = it }, setFog = { vm.fog.value = it },
+    DioSearchContent(w, query, chip, focus,
+        setQuery = { vm.query.value = it }, setChip = { vm.chip.value = it }, setFocus = { vm.focus.value = it },
         go = { nav.to(it) }, back = nav::back)
 }
 
 /** The Search page for a given state (the screen without its ViewModel and NavController: shown by tests). */
 @Composable
 internal fun DioSearchContent(
-    w: DioRecordWorld, query: String, chip: DioSearchChip, focus: DioSearchFocus?, fog: Boolean,
-    setQuery: (String) -> Unit, setChip: (DioSearchChip) -> Unit, setFocus: (DioSearchFocus?) -> Unit, setFog: (Boolean) -> Unit,
+    w: DioRecordWorld, query: String, chip: DioSearchChip, focus: DioSearchFocus?,
+    setQuery: (String) -> Unit, setChip: (DioSearchChip) -> Unit, setFocus: (DioSearchFocus?) -> Unit,
     go: (String) -> Unit, back: () -> Unit,
 ) {
     val appLabel = rememberAppLabel()
@@ -74,9 +72,9 @@ internal fun DioSearchContent(
         recordHeader(back, DioRecordWords.SEARCH_TITLE, DioRecordWords.SEARCH_SUBTITLE, marker = view?.groups?.none { it.first == DioGrammar.NEEDS_ME } ?: true)
         if (!w.loaded || view == null || world == null) { recordLoading(); return@RecordPage }
 
-        item(key = "search") { SearchField(query, { setQuery(it); if (fog) setFog(false) }) }
+        item(key = "search") { SearchField(query, { setQuery(it) }) }
 
-        val asking = query.isBlank() && focus == null && !fog
+        val asking = query.isBlank() && focus == null
         if (asking) {
             item(key = "ask-h") { DioSmallCaps(DioRecordSearch.OR_ASK) }
             DioAsk.entries.forEach { a ->
@@ -85,14 +83,12 @@ internal fun DioSearchContent(
                         DioAsk.NEEDS -> world.situations.count { it.grammar == DioGrammar.NEEDS_ME }
                         DioAsk.WAY -> world.situations.count { it.grammar == DioGrammar.HAPPENING }
                         DioAsk.CHANGED -> if (w.lastLooked == null) null else com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince).size
-                        DioAsk.FOG -> w.gaps?.size
                     }
                     DioCalmRow(
                         title = a.label, line = null, barColor = null, spoken = a.label + (count?.let { ", $it" } ?: ""),
                         onClick = {
                             when (a) {
                                 DioAsk.CHANGED -> go(DioRecordRoutes.CHANGES)
-                                DioAsk.FOG -> setFog(true)
                                 else -> setFocus(DioRecordSearch.askFocus(a))
                             }
                         },
@@ -107,7 +103,7 @@ internal fun DioSearchContent(
                 item(key = "intent:${i.target}") { IntentLine(i) { onIntent(i, setFocus, setQuery, go) } }
             }
         }
-        if (!fog) item(key = "chips") {
+        item(key = "chips") {
             FilterChips(DioSearchChip.entries.map { c -> DioFilter(c.name, c.label, DioRecordSearch.chipCount(world, query, focus, c, appLabel)) }, chip.name,
                 { setChip(DioSearchChip.valueOf(it)) })
         }
@@ -122,18 +118,6 @@ internal fun DioSearchContent(
                     }
                 }
             }
-        }
-        if (fog) {
-            item(key = "fog-head") {
-                val c = DioFreezeTheme.colors
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(DioAsk.FOG.label, style = DioFreezeType.serifTitle, color = c.ink, modifier = Modifier.weight(1f))
-                    CardAction(DioRecordWords.CLEAR, { setFog(false) }, c.energyInk)
-                }
-            }
-            val line = DioRecordSearch.fogLine(w.gaps, w.state, w.retentionDays)
-            if (line != null) item(key = "fog-line") { RecordEmpty(line) }
-            else recordGaps(w.gaps.orEmpty(), w.now, w.zone, go)
         }
         recordObservingNotice(w.state, go)
 

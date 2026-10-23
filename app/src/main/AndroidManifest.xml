@@ -147,6 +147,10 @@
         <receiver
             android:name=".service.TrustCheckReceiver"
             android:exported="false" />
+        <!-- 0.57.2: inexact ~15 min watchdog that asks Android to bind the notification listener again if it is not bound. -->
+        <receiver
+            android:name=".service.RebindWatchdogReceiver"
+            android:exported="false" />
         <receiver
             android:name=".service.RelaySwipeReceiver"
             android:exported="false" />

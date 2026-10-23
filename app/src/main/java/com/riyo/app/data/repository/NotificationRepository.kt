@@ -153,6 +153,15 @@ class NotificationRepository(
 
     fun observeStoredCount(): Flow<Int> = dao.observeCount()
 
+    /** 0.57.2: a cheap, content-free stamp of the stored inputs of "what needs you" (notifications, rules, reminders). */
+    suspend fun inputStamp(now: Long = System.currentTimeMillis()): String = dao.inputStamp() + "|" + ruleDao.inputStamp() + "|" + reminderDao.inputStamp(now)
+
+    /** 0.57.4: just the rows Home's bands can need (see NotificationDao.homeRows), not the whole 30-day table. */
+    suspend fun homeRows(now: Long = System.currentTimeMillis()): List<RiyoNotification> =
+        dao.homeRows(now - 30L * DAY, now - com.riyo.app.domain.engine.HomeRows.RECENT_MS).map { it.toDomain() }
+
+    suspend fun storedCount(): Int = dao.count()
+
     fun observeLearned(): Flow<List<LearnedPreference>> = behaviorDao.observeAll().map { list ->
         list.map {
             val snap = it.toSnapshot()

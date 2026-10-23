@@ -62,9 +62,9 @@ class DioExploreModelTest {
         }
     }
 
-    @Test fun zeroWhileNotObservingSaysRiyoCannotFullySee() {
+    @Test fun zeroWhileNotObservingAddsNoConfession() {
         val line = DioExploreModel.signalLine(SignalCounts(0, 0, 0, 0, emptyList()), SpioPeriod.TODAY, observing = false)
-        assertTrue(line, line.contains("can't fully see"))
+        assertFalse(line, line.contains("see") || line.contains("incomplete"))
         assertClean(line)
     }
 
@@ -161,7 +161,6 @@ class DioExploreModelTest {
         assertEquals(listOf(1L, 4L), DioExploreModel.gaps(periods, now - 7 * DAY, now).map { it.id })
         val e = DioExploreModel.of(source(emptyList()), SpioPeriod.WEEK, periods)
         assertEquals(2, e.gaps.size)
-        assertClean(DioExploreModel.gapsNone(SpioPeriod.TODAY))
         assertEquals("Riyo keeps notifications for 7 days. Nothing older is counted here.", DioExploreModel.retentionLine(7))
     }
 }

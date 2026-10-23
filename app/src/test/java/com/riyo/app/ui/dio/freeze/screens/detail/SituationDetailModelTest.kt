@@ -96,7 +96,7 @@ class SituationDetailModelTest {
             val without = map(sit(type = t))
             assertTrue("$t without a path draws no lifecycle", without.stages.isEmpty())
             assertNull("$t: no expectedNext → no Next line", without.next)
-            assertEquals(5, without.facts.size)
+            assertEquals("A18: no Coverage row when covered", 4, without.facts.size)
             assertClean(withPath); assertClean(without)
         }
     }
@@ -207,13 +207,16 @@ class SituationDetailModelTest {
         assertEquals("Based on 1 notification", SituationDetailMapper.evidence(1))
         assertEquals("Based on 4 notifications", SituationDetailMapper.evidence(4))
         val f = map(sit(coverage = DioCoverage.PARTIAL, evidence = 2)).facts.associate { it.label to it.value }
-        assertEquals(listOf("Started", "Updated", "Evidence", "Coverage", "Confidence"), map(sit()).facts.map { it.label })
+        // A18: no Coverage row for COVERED or PARTIAL ("Observed throughout" / "only part of this time" were removed); only blind-now is worded.
+        assertEquals(listOf("Started", "Updated", "Evidence", "Confidence"), map(sit()).facts.map { it.label })
         assertEquals("Based on 2 notifications", f["Evidence"])
-        assertEquals(SituationDetailMapper.PARTIAL_LINE, f["Coverage"])
+        assertFalse(f.containsKey("Coverage"))
         assertEquals(SituationDetailMapper.NOT_OBSERVED_LINE, SituationDetailMapper.coverageLine(DioCoverage.NOT_OBSERVED))
-        assertEquals(SituationDetailMapper.COVERED_LINE, SituationDetailMapper.coverageLine(DioCoverage.COVERED))
+        assertEquals(null, SituationDetailMapper.coverageLine(DioCoverage.COVERED))
+        assertEquals(null, SituationDetailMapper.coverageLine(DioCoverage.PARTIAL))
+        assertEquals(listOf("Started", "Updated", "Evidence", "Coverage", "Confidence"), map(sit(coverage = DioCoverage.NOT_OBSERVED)).facts.map { it.label })
         // Missing data is never called quiet, peaceful or nothing.
-        DioCoverage.entries.forEach { assertFalse(Regex("(?i)quiet|peaceful|nothing happened").containsMatchIn(SituationDetailMapper.coverageLine(it))) }
+        DioCoverage.entries.forEach { assertFalse(Regex("(?i)quiet|peaceful|nothing happened").containsMatchIn(SituationDetailMapper.coverageLine(it).orEmpty())) }
         assertEquals(mapOf("Shop" to lead.packageName), map(sit()).sourcePackages)
     }
 
@@ -264,7 +267,7 @@ class SituationDetailModelTest {
                 app = "Portal", pkg = "com.example.portal$i").uniq()
         }
         val s = DioSource(all, SpaceCatalog.EMPTY, now, rules, prefs, emptyMap(), zone)
-        return s to DioWorldModel.of(s, now, zone, now - HOUR, DioObservation(VisibilityState.OBSERVING, emptyList()))
+        return s to DioWorldModel.of(s, now, zone, now - HOUR, DioObservation(VisibilityState.OBSERVING, emptyList(), 1L))
     }
 
     @Test fun realWorld_everySituationMaps_leadsResolveToTheModelsLead_wordingClean() {

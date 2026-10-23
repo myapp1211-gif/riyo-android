@@ -88,7 +88,5 @@ class DioRecordSearchViewModel(c: AppContainer) : DioRecordViewModel(c) {
     val query = MutableStateFlow("")
     val chip = MutableStateFlow(DioSearchChip.ALL)
     val focus = MutableStateFlow<DioSearchFocus?>(null)
-    /** Whether the "What Riyo couldn't see" ask is open. In memory only. */
-    val fog = MutableStateFlow(false)
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioRecordSearchViewModel(it) } }
 }

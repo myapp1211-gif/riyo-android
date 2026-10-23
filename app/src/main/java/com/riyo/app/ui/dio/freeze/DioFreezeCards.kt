@@ -182,19 +182,6 @@ fun UnknownCard(
 
 const val UNKNOWN_TITLE = "Riyo isn't sure what this means yet"
 
-/** An observation interruption in the period: a fog mark (hatched), the exact window, and a way to review coverage. */
-@Composable
-fun CoverageBanner(gap: LongRange, now: Long, zone: ZoneId, onReview: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val c = DioFreezeTheme.colors
-    val text = DioCoverageText.banner(gap, now, zone)
-    DioFogMark(
-        title = DioCoverageText.TITLE,
-        body = text.removePrefix(DioCoverageText.TITLE).trim(),
-        modifier = modifier,
-        action = if (onReview != null) ({ CardAction(DioCoverageText.ACTION, onReview, c.coverageInk, Modifier.padding(start = 22.dp)) }) else null,
-    )
-}
-
 /** The search field alone (DAY DIAL language: a quiet outlined pill). Nothing typed is stored by this component. */
 @Composable
 fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {

@@ -69,23 +69,45 @@ class RiyoNotificationListener : NotificationListenerService() {
      * never healthy) and what is in the shade now is reconciled: anything still showing that Riyo missed is captured
      * (dedupe makes this idempotent). Notifications removed during the gap can't be known, and nothing claims they were.
      */
-    private suspend fun evidence() {
+    internal suspend fun evidence() {
         val now = System.currentTimeMillis()
         lastAliveAt = now
-        val gap = runCatching { container.visibility.alive(now) }.getOrNull() ?: return
+        val gap = runCatching { container.visibility.alive(now) }.getOrNull()
+        val slept = container.visibility.takeSleepWake()
+        if (gap == null) { if (slept > 0L) sleepReconcile(slept); return }          // a recorded gap reconciles below; never both
         val active = runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName }
         val inGap = active.count { it.postTime in gap.start..now }
         active.forEach { runCatching { handle(it) } }
         PilotLog.event("gap_reconciled", "${(now - gap.start) / 60_000L}m shade=${active.size} postedInGap=$inGap")   // counts only
     }
 
+    /**
+     * 0.57.2 safety net: a long suspend in this live process records no gap, so the shade is re-read once here (the same
+     * idempotent read the gap path does), at most once per wake and once per 10 minutes, never while paused/locked or
+     * without access. Records no gap; one content-free line (minutes only).
+     */
+    internal suspend fun sleepReconcile(suspendedMs: Long, nowElapsed: Long = android.os.SystemClock.elapsedRealtime()) {
+        val st = runCatching { container.settings.current() }.getOrNull() ?: return
+        val paused = com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)
+        if (!com.riyo.app.domain.engine.SleepReconcile.due(suspendedMs, nowElapsed, lastSleepReconcile, paused, NotificationAccess.isGranted(this))) return
+        val active = runCatching { activeNotifications }.getOrNull() ?: return      // read failed: nothing re-read, nothing claimed
+        lastSleepReconcile = nowElapsed
+        active.filter { it.packageName != packageName }.forEach { runCatching { handle(it) } }
+        LivenessLog.sleepReconcile(suspendedMs / 60_000L, LivenessLog.processAgeMs())
+        PilotLog.event("sleep_reconcile", "${suspendedMs / 60_000L}m shade=${active.size}")   // counts only
+    }
+    private var lastSleepReconcile: Long? = null
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         ingestHold.reset()
         LiveDeliveries.connected()
         connected = true
+        disconnectedSince = null
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
+        RebindControl.connected()      // 0.57.2: a successful connect ends any rebind back-off
+        runCatching { container.relay.requestShade(urgent = container.relay.shadeNeedsFastRefresh()) }      // 0.57.2 shade: the blind state may have ended (coalesced, never per notification)
         // Device precondition for A14 §2.2(b): which redaction mechanism works on this phone (one word; no content).
         runCatching { PilotLog.event("redaction_signal", com.riyo.app.domain.engine.RedactionSignal.mechanism(sensitiveFlagReadable(), redactionPlaceholders()?.first)) }
         seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()
@@ -96,7 +118,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         catchUp?.cancel()
         catchUp = scope.launch {
             // Decision 9: the listener is confirmed bound. Close the unobserved interval (or record the one Riyo slept through).
-            runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); container.visibility.onConnected() }
+            runCatching { TrustNotice.cancelCheck(this@RiyoNotificationListener); TrustNotice.cancelPosted(this@RiyoNotificationListener); container.visibility.onConnected() }
             // D-8 (OWNER-D8-1017): the first confirmed connect marks where the observable timeline begins (write-once, no polling).
             markObservingSince(connectedAt)
             lastAliveAt = System.currentTimeMillis()
@@ -115,7 +137,9 @@ class RiyoNotificationListener : NotificationListenerService() {
     private suspend fun markObservingSince(at: Long) {
         runCatching {
             val st = container.settings.current()
-            if (!com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)) container.settings.recordObservingSince(at)
+            val paused = com.riyo.app.domain.engine.CaptureClassifier.isPaused(st.processingEnabled, st.captureLocked)
+            if (!paused) container.settings.recordObservingSince(at)
+            RebindWatchdog.sync(applicationContext, paused, force = true)     // 0.57.2: bound again -> the watchdog is (re)armed unless paused/locked
         }
     }
 
@@ -179,6 +203,7 @@ class RiyoNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         connected = false
+        disconnectedSince = System.currentTimeMillis()
         live = null
         seenWatch?.cancel(); seenWatch = null; unregisterScreenOn()
         heartbeat?.cancel(); heartbeat = null
@@ -189,8 +214,24 @@ class RiyoNotificationListener : NotificationListenerService() {
             TrustNotice.scheduleCheck(ctx, p.start)
         } }
         PilotLog.event("listener_disconnected")
+        // 0.57.2 shade: show the blind-now action now, and again once 10 minutes unobserved make it a prompt (the heartbeat stops with the binding).
+        runCatching { (application as RiyoApplication).container.let { c -> c.appScope.launch { c.relay.requestShade(urgent = true); kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.NOTICE_AFTER_MS + 5_000L); c.relay.requestShade(urgent = true) } } }
+        // 0.57.2: ask Android to bind again at once (guarded: access still granted, capture not paused, back-off in RebindControl).
+        runCatching { (application as RiyoApplication).container.appScope.launch { rebindIfWarranted(ctx) } }
         ActiveNotificationCache.clear()
         Log.i(TAG, "Listener disconnected")
+    }
+
+    /**
+     * 0.57.2 "keep Riyo watching": Android unbound the listener without Riyo's doing (access revoked, system housekeeping).
+     * If Riyo should still be watching, ask to be bound again; never when access is gone or capture is paused/locked
+     * (erase locks capture). Content-free log lines only; gap measurement is untouched.
+     */
+    private suspend fun rebindIfWarranted(ctx: android.content.Context) {
+        val st = runCatching { container.settings.current() }.getOrNull() ?: return
+        val why = com.riyo.app.domain.engine.RebindPolicy.refusal(NotificationAccess.isGranted(ctx), st.processingEnabled, st.captureLocked)
+        if (why != null) return
+        if (RebindControl.rebindOnDisconnect) RebindControl.request(ctx, "disconnected")
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -431,7 +472,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         val s = container.settings.current()
         val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !s.processingEnabled || s.captureLocked,
             accessGranted = NotificationAccess.isGranted(this), connected = connected, lastAliveAt = lastAliveAt,
-            now = System.currentTimeMillis(), reconciling = reconciling.value)
+            now = System.currentTimeMillis(), reconciling = reconciling.value, disconnectedSince = disconnectedSince)
         return com.riyo.app.domain.engine.RelayHealth.Input(listenerConnected = connected == true, visibility = visibility,
             storageHealthy = container.storageProblem == null, ingestHeld = ingestHold.holding,
             rowReadBack = rowReadBack, canNotify = canNotify)
@@ -769,9 +810,12 @@ class RiyoNotificationListener : NotificationListenerService() {
         /** The last confirmed sign of life in this process (Decision 9); null = none yet. */
         @Volatile var lastAliveAt: Long? = null
             private set
+        /** When Android last unbound the listener in this process (null = bound, or not unbound in this process). A18: a short unbind asks for nothing. */
+        @Volatile var disconnectedSince: Long? = null
+            private set
 
         /** Tests only: Robolectric never binds a listener. */
-        internal fun markObservedForTests(on: Boolean?, at: Long? = System.currentTimeMillis()) { connected = on; lastAliveAt = at }
+        internal fun markObservedForTests(on: Boolean?, at: Long? = System.currentTimeMillis(), disconnectedAt: Long? = null) { connected = on; lastAliveAt = at; disconnectedSince = disconnectedAt }
         /** The running listener (Android creates it; Riyo never does). */
         @Volatile private var live: java.lang.ref.WeakReference<RiyoNotificationListener>? = null
 

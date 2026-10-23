@@ -141,7 +141,7 @@ class DioBusyAppsTest {
             assertNull(DioBusyWords.summary(emptyList(), p))
             val span = if (p == SpioPeriod.TODAY) "today" else "in the last 7 days"
             assertEquals("Riyo kept no notifications $span.", DioBusyWords.emptyTitle(p, observing = true))
-            assertTrue(DioBusyWords.emptyTitle(p, observing = false).contains("can't fully see"))
+            assertEquals("No situations to show.", DioBusyWords.emptyTitle(p, observing = false))
             assertClean(DioBusyWords.emptyTitle(p, true)); assertClean(DioBusyWords.emptyTitle(p, false))
         }
     }

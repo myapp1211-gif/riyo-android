@@ -72,15 +72,6 @@ class RiyoCentreViewModel(private val c: AppContainer) : ViewModel() {
     val results: StateFlow<List<RiyoNotification>> = combine(state, query) { s, q -> CentreModel.search(s.data, q, s.now) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    /** Decision 9: gaps of 30 minutes or more in the last 30 days (interval only), logged in the Centre (shown under More). */
-    val gaps: StateFlow<List<BlindPeriod>> = c.visibility.observePeriods(System.currentTimeMillis() - 30 * DAY)
-        .map { ps -> ps.filter { it.end != null && Visibility.level(it.duration(it.end)) == GapLevel.NOTICE_AND_NOTIFY } }
-        .catch { emit(emptyList()) }.stateIn(viewModelScope, whileSubscribed, emptyList())
-
-    /** D-8: when Riyo first began watching (read-only; null = not recorded). The gap log claims nothing before it. */
-    val observingSince: StateFlow<Long?> = c.settings.settings.map { it.observingSince.takeIf { t -> t > 0L } }
-        .distinctUntilChanged().stateIn(viewModelScope, whileSubscribed, null)
-
     /** Marks the scope's notifications seen. No deletion, no learning, Android's shade untouched. */
     fun clear(scope: CentreClearScope) {
         val s = state.value

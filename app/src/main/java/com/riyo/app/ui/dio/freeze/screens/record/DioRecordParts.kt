@@ -36,7 +36,6 @@ import com.riyo.app.ui.Routes
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.dio.PrototypeMarker
 import com.riyo.app.ui.dio.freeze.CardAction
-import com.riyo.app.ui.dio.freeze.CoverageBanner
 import com.riyo.app.ui.dio.freeze.DioFreezePage
 import com.riyo.app.ui.dio.freeze.DioFreezeShape
 import com.riyo.app.ui.dio.freeze.DioFreezeSpace
@@ -70,7 +69,6 @@ internal fun LazyListScope.recordHeader(back: () -> Unit, title: String, subtitl
 /** When Riyo isn't observing now: Riyo's existing headline + body (Visibility.headline) and the existing way to fix it. */
 internal fun LazyListScope.recordObservingNotice(state: VisibilityState?, go: (String) -> Unit) {
     val (title, body) = state?.let(Visibility::headline) ?: return
-    if (state == VisibilityState.UNKNOWN) return       // the coverage lines already say Riyo can't vouch
     item(key = "observing") {
         val c = DioFreezeTheme.colors
         com.riyo.app.ui.dio.freeze.DioFogMark(title, body, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, action = when (state) {
@@ -80,28 +78,6 @@ internal fun LazyListScope.recordObservingNotice(state: VisibilityState?, go: (S
         })
     }
 }
-
-/**
- * EVERY recorded gap in a window (DioWorld.coverageGaps: 1 minute or more), most recent first. Only gaps that earn a
- * BANNER (still open, or 10 minutes or more: DioWorldModel.bannerGaps) are drawn as banners (up to three); every other
- * gap is a fog mark. So a list, its count and its text always agree, and a short gap never produces a banner.
- */
-internal fun LazyListScope.recordGaps(gaps: List<LongRange>, now: Long, zone: ZoneId, go: (String) -> Unit) {
-    val all = gaps.sortedByDescending { it.first }
-    val banners = com.riyo.app.domain.engine.dio.world.DioWorldModel.bannerGaps(all, now).take(3)
-    banners.forEach { g -> item(key = "gap:${g.first}") { CoverageBanner(g, now, zone, onReview = { go(Routes.CENTRE) }) } }
-    val rest = all.filter { it !in banners }
-    rest.take(GAP_LIST_CAP).forEach { g ->
-        item(key = "gap:${g.first}") {
-            com.riyo.app.ui.dio.freeze.DioFogMark(DioRecordArchive.fogTitle(g, now, zone), DioRecordArchive.FOG_BODY)
-        }
-    }
-    if (rest.size > GAP_LIST_CAP) item(key = "gap-more") {
-        RecordCaption("Riyo also couldn't observe ${rest.size - GAP_LIST_CAP} other time${if (rest.size - GAP_LIST_CAP == 1) "" else "s"} in this period.")
-    }
-}
-
-private const val GAP_LIST_CAP = 12
 
 @Composable
 internal fun RecordCaption(text: String, modifier: Modifier = Modifier) {

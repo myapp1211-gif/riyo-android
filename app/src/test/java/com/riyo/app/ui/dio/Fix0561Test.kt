@@ -6,9 +6,7 @@ import com.riyo.app.ui.FlowBand
 import com.riyo.app.ui.FlowKind
 import com.riyo.app.ui.FlowObject
 import com.riyo.app.ui.FlowZone
-import com.riyo.app.ui.dio.centre.CentreText
 import com.riyo.app.ui.dio.dial.DialGeometry
-import com.riyo.app.ui.dio.freeze.DioDayRibbonRules
 import com.riyo.app.ui.dio.home.CalmHome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,47 +23,7 @@ class Fix0561Test {
     private val h = 3_600_000L
     private val now = midnight + 15 * h
 
-    // ---- P1-a: the ribbon claims nothing before observing_since
-
-    @Test fun unknownStartOfWatching_isNeverSawAllOfIt_andTheBarIsAllHatched() {
-        assertEquals("Today: Riyo can't say how much of today it saw.", DioDayRibbonRules.describe(emptyList(), true, now, zone, null))
-        val l = DioDayRibbonRules.layout(emptyList(), now, zone, null)
-        assertTrue(l.unknown); assertTrue(l.gaps.isEmpty())
-    }
-
-    @Test fun startedWatchingToday_hoursBeforeItAreFog_andTheWordsSaySince() {
-        val since = midnight + 9 * h
-        val l = DioDayRibbonRules.layout(emptyList(), now, zone, since)
-        assertFalse(l.unknown)
-        val fog = l.gaps.single()
-        assertEquals(0f, fog.start, 1e-4f); assertEquals(9f / 24f, fog.endInclusive, 1e-3f)
-        val text = DioDayRibbonRules.describe(emptyList(), true, now, zone, since)
-        assertTrue(text, text.startsWith("Today: Riyo has been watching since "))
-        assertFalse(text, text.contains("saw all of it"))
-    }
-
-    @Test fun gapsBeforeWatchingBegan_areNotReportedAgain_butLaterOnesAre() {
-        val since = midnight + 9 * h
-        val early = (midnight + 4 * h)..(midnight + 5 * h)
-        val later = (midnight + 11 * h)..(midnight + 12 * h)
-        val text = DioDayRibbonRules.describe(listOf(early, later), true, now, zone, since)
-        assertTrue(text, text.contains("could not see"))
-        assertTrue(text, text.contains("11:00") && !text.contains("4:00"))
-    }
-
-    @Test fun startedBeforeToday_orNotGiven_keepsTheOldWording() {
-        assertEquals("Today: Riyo saw all of it so far.", DioDayRibbonRules.describe(emptyList(), true, now, zone, midnight - 5 * h))
-        assertTrue(DioDayRibbonRules.layout(emptyList(), now, zone, midnight - 5 * h).gaps.isEmpty())
-    }
-
-    @Test fun centreMoreNoGapsLine_speaksOnlyForTheTimeRiyoWasWatching() {
-        val day = 86_400_000L
-        assertEquals(CentreText.GAPS_NONE_SINCE_UNKNOWN, CentreText.gapsNone(null, now, zone))
-        assertEquals(CentreText.GAPS_NONE, CentreText.gapsNone(now - 40 * day, now, zone))
-        val recent = CentreText.gapsNone(now - 3 * day, now, zone)
-        assertTrue(recent, recent.startsWith("No gaps of 30 minutes or more since Riyo began watching ("))
-        assertFalse(recent.contains("30 days"))
-    }
+    // ---- P1-a (ribbon / Centre "no gaps" line): removed by A18 (OWNER-0572-COVERAGE-Q1/Q2/Q4); the first-day rule lives in DioWorldModel (CoveragePresentationTest).
 
     // ---- P1-b: the headline counts exactly the flagged cards
 
@@ -118,16 +76,5 @@ class Fix0561Test {
 
     @Test fun prototypeChipsAreOffByDefault() {
         assertFalse(PrototypeMarkers.shownByDefault)
-    }
-}
-
-class Fix0561MergeTest {
-    @Test fun theSameStretchIsNeverNamedTwice() {
-        val zone = ZoneId.of("UTC")
-        val midnight = ZonedDateTime.of(2026, 10, 17, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val h = 3_600_000L
-        val g = (midnight + 8 * h)..(midnight + 9 * h)
-        val text = DioDayRibbonRules.describe(listOf(g, g, (midnight + 8 * h + 60_000)..(midnight + 9 * h)), true, midnight + 15 * h, zone, midnight - h)
-        assertEquals("Today: Riyo could not see 8:00 AM to 9:00 AM.", text)
     }
 }

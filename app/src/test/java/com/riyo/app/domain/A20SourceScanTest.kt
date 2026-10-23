@@ -183,6 +183,6 @@ class A20SourceScanTest {
     // T-34: de-duplication keys on the stored title and text exactly as before.
     @Test fun t34_contentHashIsUnchanged() {
         val c = code("data/repository/NotificationRepository.kt")
-        assertTrue(c.contains("(raw.title + \"\u0000\" + raw.text + (raw.messageAt?.let { \"\u0000$it\" } ?: \"\")).hashCode()"))
+        assertTrue(c.contains("(raw.title + \"\\u0000\" + raw.text + (raw.messageAt?.let { \"\\u0000${'$'}it\" } ?: \"\")).hashCode()"))
     }
 }

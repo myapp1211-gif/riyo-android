@@ -242,9 +242,7 @@ class A20DetailUiTest {
         // Owner Q10 = NO: today's note is unchanged.
         assertFalse(openInMessage(ActiveNotificationCache.OpenResult.OPENED_APP, "WhatsApp")!!.contains("can't show you the message"))
     }
-}
 
-private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertIsNotEnabled() = this.assertIsNotEnabled(
     // T-25: a search/cross-app Centre row (and its spoken description) carries no title or text.
     @Test fun t25_searchRowHasNoMessageWordsInTextOrContentDescription() {
         val n = note(space = Category.PERSONAL, title = title, text = body, app = "Notes App", pkg = "com.example.notes")
@@ -252,8 +250,7 @@ private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertIsNotEnabled
             com.riyo.app.ui.dio.centre.CentreNotificationRow(n, hideNames = false, seen = false, awareness = false, showDay = false,
                 showApp = true, onOpen = {}, onMarkSeen = null)
         } }
-        val all = everything().joinToString("
-")
+        val all = everything().joinToString("\n")
         assertFalse(all, all.contains("SENTINEL"))
         assertTrue(all.contains("Notes App"))
     }

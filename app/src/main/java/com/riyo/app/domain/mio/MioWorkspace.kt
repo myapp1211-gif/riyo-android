@@ -39,10 +39,14 @@ data class ShowAmounts(val visible: Boolean = false) {
     }
 }
 
-/** The ten sections of the MIO Workspace. */
+/** The sections of the MIO Workspace (the ten of the owner's prompt plus A22's Subscriptions and AutoPay). */
 enum class MioWorkspaceSection(val title: String) {
     OVERVIEW("Overview"), TRANSACTIONS("Transactions"), CATEGORIES("Categories"), MERCHANTS("Merchants"), BUDGETS("Budgets"),
     DUES_COMMITMENTS("Dues & Commitments"), ACCOUNTS("Accounts"), GOALS("Goals"), INVESTMENTS("Investments"), TRENDS("Trends"),
+    /** A22: the owner's kept subscriptions (a pure state model in R0; nothing is stored until A22's stored stage). */
+    SUBSCRIPTIONS("Subscriptions"),
+    /** A22: the owner's AutoPay list ("detected, you confirm"). */
+    AUTOPAY("AutoPay"),
 }
 
 /** The whole Workspace state: the period, "Show amounts", and exactly one state per section. In memory only. */
@@ -70,6 +74,7 @@ data class MioWorkspaceState(
                     MioWorkspaceSection.TRENDS -> MioSectionState.Insufficient("Not enough history is kept to compare periods yet.")
                     MioWorkspaceSection.GOALS -> MioSectionState.Unavailable("Goals are not available yet.")
                     MioWorkspaceSection.INVESTMENTS -> MioSectionState.Unavailable("Riyo only sees investment alerts that reach this phone.")
+                    MioWorkspaceSection.SUBSCRIPTIONS, MioWorkspaceSection.AUTOPAY -> MioSectionState.Unavailable("Not available yet.")
                     else -> MioSectionState.Loading
                 }
             },

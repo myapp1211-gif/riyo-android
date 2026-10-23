@@ -121,6 +121,10 @@ class ReleaseHardeningScanTest {
         val mainNames = kotlinFiles(main).map { it.name }.toSet()
         kotlinFiles(tools).forEach { assertFalse("${it.name} exists in both main and tools", it.name in mainNames) }
         // The release build keeps the build guards of build.gradle.kts.
+        // The guard must hang off every artifact task, including the AAB (bundle) that Play receives and package (the APK).
+        val wiring = gradle.lines().single { it.contains("tasks.matching") && it.contains("package\$cap") }
+        listOf("assemble\$cap", "package\$cap", "bundle\$cap").forEach { assertTrue("guard not wired to $it", wiring.contains(it)) }
+        assertTrue(gradle.contains("dependsOn(hardening)"))
         listOf("verifyReleaseHardening", "verifyNoInternet", "verifyNoNetworkLibraries", "isDebuggable").forEach { assertTrue(it, gradle.contains(it)) }
     }
 

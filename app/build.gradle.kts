@@ -143,7 +143,9 @@ androidComponents {
                             "remove them from releasePermissionAllowList too, so the list stays exact.")
                 }
             }
-            tasks.matching { it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+            // assemble, package AND bundle: the Play upload is an AAB built with bundle<Variant>, which does not run assemble<Variant>.
+            val cap = variant.name.replaceFirstChar { c -> c.uppercase() }
+            tasks.matching { it.name == "assemble$cap" || it.name == "package$cap" || it.name == "bundle$cap" }
                 .configureEach { dependsOn(hardening) }
         }
 

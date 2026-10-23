@@ -34,6 +34,10 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications WHERE postedAt >= :since")
     suspend fun getSince(since: Long): List<NotificationEntity>
 
+    /** A22: the ids of every row that still exists (the retention step keeps a payment's private key only while its source row exists). */
+    @Query("SELECT id FROM notifications")
+    suspend fun allIds(): List<Long>
+
     @Query("SELECT * FROM notifications WHERE packageName = :pkg AND postedAt >= :since")
     suspend fun getByPackageSince(pkg: String, since: Long): List<NotificationEntity>
 

@@ -105,14 +105,14 @@ class RecurringAutopayAndWorkspaceTest {
         assertTrue("outside the lead days nothing is said", RecurringSituations.compute(listOf(active), d(2026, 11, 1), covered, CFG).isEmpty())
     }
 
-    @Test fun theCoreSignalIsBuiltButOffAndCarriesNoMerchantOrAmount() {
-        assertFalse(CoreSignal.ENABLED)
-        val sits = RecurringSituations.compute(listOf(monthly23()), d(2026, 11, 29), covered, CFG)
-        assertTrue("never delivers while off", CoreSignal.outbound(sits).isEmpty())
+    @Test fun theCoreSignalIsOnlyATypeWithNoMerchantNoAmountNoProducerAndNoSwitch() {
         val fields = MioAttentionSignal::class.java.declaredFields.map { it.name }.filterNot { it.startsWith("$") }.toSet()
         assertEquals(setOf("kind", "ref", "day"), fields)
-        val sig = CoreSignal.toSignal(sits.single())
-        assertFalse(sig.ref.contains("Streamflix", ignoreCase = true))
+        // No producer, no publisher, no switch: nothing in the package builds one or names a way to turn it on (addendum 9, ST-90).
+        val src = java.io.File("src/main/java/com/riyo/app/domain/mio/recurring").absoluteFile.let { if (it.isDirectory) it else java.io.File("app/src/main/java/com/riyo/app/domain/mio/recurring").absoluteFile }
+        val code = src.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { f -> f.readLines().filter { l -> !l.trimStart().startsWith("*") && !l.trimStart().startsWith("//") && !l.trimStart().startsWith("/*") } }.toList()
+        assertTrue(code.none { it.contains("MioAttentionSignal(") && !it.contains("class MioAttentionSignal") })
+        assertTrue(code.none { Regex("""\bENABLED\b|\b(?i:outbound|publish|deliver)\b""").containsMatchIn(it) })
     }
 
     // ---------------------------------------------------------------- the pure Register, Detail and AutoPay models

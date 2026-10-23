@@ -121,7 +121,10 @@ class DataInventoryTest {
         listOf("evidence_items", "evidence_links", "evidence_outbox", "consent_registry", "purpose_consents", "user_profile")
             .forEach { assertEquals(it, SyncCandidacy.DEVICE_ONLY, cls(it)) }
         assertTrue(DataInventory.all.filter { it.sensitivity == DataInventory.Sensitivity.SECRET }.all { it.sync == SyncCandidacy.DEVICE_ONLY })
-        assertFalse("Mio is not built: nothing is owned by Mio", DataInventory.all.any { it.owner == DataInventory.Owner.MIO })
+        // Old assertion (M-A): "Mio is not built: nothing is owned by Mio". New (A22 R1): Mio owns exactly the three tables of the signed
+        // A22 amendment (the shared allow-list test MioTableAllowListTest keeps this equal to the schema), and nothing else.
+        assertEquals(setOf("mio_recurring", "mio_recurring_payments", "mio_recurring_dismissed"),
+            DataInventory.all.filter { it.owner == DataInventory.Owner.MIO }.map { it.name }.toSet())
         // Gate 3: RIO owns exactly its relationship context; the People Directory is Core's; remembered dates stay Lio's.
         assertEquals(setOf("relationship_context", "relationship_intentions", "intention_people", "relationship_anchors", "anchor_people", "relationship_suggestion_suppressions"),
             DataInventory.all.filter { it.owner == DataInventory.Owner.RIO }.map { it.name }.toSet())

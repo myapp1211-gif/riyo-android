@@ -49,19 +49,10 @@ object RecurringSituations {
     }
 }
 
-/** The content-free value Mio could hand to Riyo Core: a kind, a reference and a day. No merchant, no amount, by construction. */
-data class MioAttentionSignal(val kind: RecurringSituationKind, val ref: String, val day: LocalDate)
-
 /**
- * The Core signal is BUILT but OFF and UNWIRED (A22 R2): a Mio-side type with no connection to Core code (no import of the attention
- * pipeline). Turning it on needs an A21-3 amendment and a #48 routing change, neither of which exists. While [ENABLED] is false nothing
- * is produced for delivery, and there is no delivery function at all.
+ * The content-free value Mio could one day hand to Riyo Core: a kind, a reference and a day. No merchant, no amount, by construction.
+ * (A22 R2-8(b), addendum 9): a Mio-side TYPE only. It has no producer wired to any consumer, no publisher, no switch, no setting, no
+ * flag and no constant that turns it on, and nothing outside domain/mio and ui/mio refers to it. Enabling it later needs the five
+ * items of A22-R2-8(a) and a separate owner decision. Mio never alerts; Riyo Core decides attention and alerts.
  */
-object CoreSignal {
-    const val ENABLED = false
-
-    fun toSignal(s: RecurringSituation) = MioAttentionSignal(s.kind, "${s.kind}:${s.recordId}", s.day)
-
-    /** What would be handed over. Empty while the signal is off. */
-    fun outbound(situations: List<RecurringSituation>): List<MioAttentionSignal> = if (!ENABLED) emptyList() else situations.map(::toSignal)
-}
+data class MioAttentionSignal(val kind: RecurringSituationKind, val ref: String, val day: LocalDate)

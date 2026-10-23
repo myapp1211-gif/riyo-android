@@ -104,7 +104,7 @@ androidComponents {
                 }
             }
         }
-        tasks.matching { it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+        tasks.matching { n -> val cap = variant.name.replaceFirstChar { c -> c.uppercase() }; n.name == "assemble$cap" || n.name == "package$cap" || n.name == "bundle$cap" }
             .configureEach { dependsOn(guard) }
 
         // Public-release hardening: a release-like variant (anything that is not "debug") must not be debuggable, must not
@@ -179,7 +179,7 @@ androidComponents {
                         "Riyo must stay offline until a contract approves networking.")
             }
         }
-        tasks.matching { it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+        tasks.matching { n -> val cap = variant.name.replaceFirstChar { c -> c.uppercase() }; n.name == "assemble$cap" || n.name == "package$cap" || n.name == "bundle$cap" }
             .configureEach { dependsOn(netGuard) }
     }
 }

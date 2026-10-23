@@ -104,6 +104,9 @@ object FinancialParser {
         }
     }
 
+    /** The payee (outgoing) or payer (incoming) the text names, as written, or null. Shared with MIO's candidate reader. */
+    internal fun counterpartyOf(text: String, outgoing: Boolean): String? = name(if (outgoing) TO else FROM, text)
+
     private fun name(re: Regex, text: String): String? =
         re.find(text)?.groupValues?.get(1)?.trim()
             ?.takeIf { it.length in 2..40 && it.lowercase() !in NOT_A_NAME && !it.first().isDigit() }

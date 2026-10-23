@@ -36,14 +36,6 @@ class HomeMomentsTest {
         assertEquals("3 PM", marks.single().time); assertEquals("Meeting", marks.single().label); assertEquals(15f, marks.single().hour, 0.01f)
     }
 
-    @Test fun clearUntilOnlyFromKnownMoments() {
-        val marks = HomeMoments.dayMarks(listOf(meeting(15)), now, zone)
-        assertEquals("You're clear until your 3 PM meeting.", HomeMoments.clearUntil(marks, false, now, zone))
-        assertEquals("Nothing scheduled for the rest of today.", HomeMoments.clearUntil(emptyList(), false, now, zone))
-        assertNull(HomeMoments.clearUntil(emptyList(), dueTodayUntimed = true, now = now, zone = zone))      // the brief says it instead
-        assertEquals("Nothing scheduled for the rest of tonight.", HomeMoments.clearUntil(emptyList(), false, at(19), zone))
-    }
-
     @Test fun theTideRisesWithWhatIsWaitingAndIsCalmWhenClear() {
         assertEquals(0f, HomeMoments.tide(0, 0), 0f)
         assertTrue(HomeMoments.tide(1, 0) > HomeMoments.tide(0, 2))
@@ -70,7 +62,8 @@ class HomeMomentsTest {
         val held = 14
         val r = HomeMoments.ritual(emptyList(), at(7), zone, lastSeenAt = at(7) - 10 * HOUR, seen = emptySet(), needYou = 0, held = held, keptOutToday = 0)!!
         assertEquals(RitualKind.MORNING, r.kind)
-        assertEquals("While you slept: 14 held quietly, nothing urgent.", r.line)
+        assertEquals("While you slept: 14 held quietly.", r.line)
+        assertNull("nothing to count: no calm sentence", HomeMoments.ritual(emptyList(), at(7), zone, lastSeenAt = at(7) - 10 * HOUR, seen = emptySet(), needYou = 0, held = 0, keptOutToday = 0))
         assertNull(HomeMoments.ritual(emptyList(), at(7), zone, at(7) - 10 * HOUR, setOf(r.key), 0, held, 0))      // shown once
         assertNull(HomeMoments.ritual(emptyList(), at(9), zone, lastSeenAt = at(8), seen = emptySet(), needYou = 0, held = held, keptOutToday = 0))   // not the first look
     }

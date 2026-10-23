@@ -78,18 +78,6 @@ object HomeMoments {
             .take(max).toList()
     }
 
-    /**
-     * When nothing needs the user: how long they can put the phone down, from KNOWN timed moments only.
-     * "You're clear until your 3 PM meeting." / "Nothing scheduled for the rest of today." Null when
-     * something is due today without a time (the brief says that instead).
-     */
-    fun clearUntil(marks: List<DayMark>, dueTodayUntimed: Boolean, now: Long, zone: ZoneId): String? {
-        marks.firstOrNull { it.at > now }?.let { return "You're clear until your ${it.time} ${it.label.lowercase()}." }
-        if (dueTodayUntimed) return null
-        val h = Instant.ofEpochMilli(now).atZone(zone).hour
-        return if (h >= 17) "Nothing scheduled for the rest of tonight." else "Nothing scheduled for the rest of today."
-    }
-
     /** The tide: 0 when clear, rising with what's waiting (urgent counts most), never quite full. */
     fun tide(urgent: Int, waiting: Int): Float {
         val load = urgent * 1.0 + waiting * 0.35
@@ -134,10 +122,13 @@ object HomeMoments {
             val firstLook = lastSeenAt < startOfDay + 5 * HOUR
             if (key in seen || !firstLook) return null
             val title = "Good morning"
-            val line = "While you slept: " + listOfNotNull(
+            // 0.57.2: only counts Riyo knows. Never "nothing urgent": that is a calm claim this model cannot back.
+            val parts = listOfNotNull(
                 if (held > 0) "$held held quietly" else null,
-                when (needYou) { 0 -> "nothing urgent"; 1 -> "1 thing needs you"; else -> "$needYou things need you" },
-            ).joinToString(", ") + "."
+                when (needYou) { 0 -> null; 1 -> "1 thing needs you"; else -> "$needYou things need you" },
+            )
+            if (parts.isEmpty()) return null
+            val line = "While you slept: " + parts.joinToString(", ") + "."
             return Ritual(RitualKind.MORNING, key, title, line)
         }
         if (local.hour >= 21) {

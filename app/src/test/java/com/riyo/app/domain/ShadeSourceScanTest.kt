@@ -34,7 +34,7 @@ class ShadeSourceScanTest {
         val shade = code("domain/engine/ShadeSummary.kt") + code("domain/engine/Awareness.kt")
         listOf("AttentionPlanner", "AttentionValue", "NeedsYou.count", "PriorityLevel", "dio.").forEach { assertFalse("shade must not use $it", shade.contains(it)) }
         val refresher = code("service/ShadeRefresher.kt")
-        assertTrue(refresher.contains("DioWorldModel.homeBands") && refresher.contains("Awareness.of"))
+        assertTrue(refresher.contains("DioWorldModel.homeFull") && refresher.contains("Awareness.of"))
     }
 
     @Test fun relayExpiryAndReceiversDoNoShadeWork() {

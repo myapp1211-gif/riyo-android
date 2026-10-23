@@ -36,7 +36,8 @@ class ShadeComputeCostTest {
     private val c get() = app.container
 
     @Before fun reset() {
-        ShadeRefresher.resetForTests()
+        ShadeRefresher.resetForTests(); HomeSnapshot.resetForTests()
+        // other tests in the same JVM may leave capture off in the shared settings: ingest must work here
         prepareSettings(c)
     }
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
@@ -68,7 +69,7 @@ class ShadeComputeCostTest {
             postedAt = System.currentTimeMillis() - 60_000L, messageAt = System.currentTimeMillis() - 60_000L))
         ShadeRefresher.compute(app)
         val line = lastLine()
-        assertTrue(line, Regex("""ms=\d+ skipped=[01] rows=\d+ items=\d+""").matches(line))
+        assertTrue(line, Regex("""ms=\d+ skipped=[01]( fresh=[01] stampMs=\d+ snapMs=\d+ loadMs=\d+ bandsMs=\d+ rows=\d+ stored=\d+)? items=\d+""").matches(line))
         listOf("Priya", "Rubrik", "secret", "WhatsApp").forEach { assertFalse(it, line.contains(it)) }
     }
 
@@ -81,8 +82,34 @@ class ShadeComputeCostTest {
         assertNotEquals(base, ShadeRefresher.stampOf("x", VisibilityState.OBSERVING, null, true, false, "m", 10 * 60_000L))
     }
 
-    @Test fun theFloorIsSixtySeconds() {
-        assertEquals(60_000L, ShadeCoalescer.MIN_GAP_MS)
+    /** Phase 2 guard: has the stored input set moved since a snapshot / view was computed? (the cheap aggregates only) */
+    @Test fun inputsChangedSinceTheSnapshot_isDetectedByTheCheapStamp_andNotWhenNothingMoved() = runBlocking {
+        val (snap, _) = HomeSnapshot.get(app)
+        assertFalse("nothing moved", HomeSnapshot.changedSince(app, snap))
+        assertTrue(ShadeRefresher.inputsUnchanged(app, snap.inputs))
+        c.repository.ingest(RawNotification("k-g-1", "com.whatsapp", "WhatsApp", "Asha", "hello", sender = "Asha", androidCategory = "msg",
+            postedAt = System.currentTimeMillis() - 60_000L, messageAt = System.currentTimeMillis() - 60_000L))
+        assertTrue("an ingest moves the stamp", HomeSnapshot.changedSince(app, snap))
+        assertFalse(ShadeRefresher.inputsUnchanged(app, snap.inputs))
+        val (again, fresh) = HomeSnapshot.get(app)
+        assertTrue(fresh); assertFalse("a recount restores it", HomeSnapshot.changedSince(app, again))
+        assertTrue("a view without a basis is trusted (tests)", ShadeRefresher.inputsUnchanged(app, null))
+    }
+
+    @Test fun theFloorIsFiveMinutes() {
+        assertEquals(300_000L, ShadeCoalescer.MIN_GAP_MS)
         assertEquals(2_000L, ShadeCoalescer.SETTLE_MS)
+    }
+
+    /** Owner decision 23 Oct: a widget refresh inside the floor never forces a recount; it shows the shared snapshot. */
+    @Test fun aWidgetRefreshInsideTheFloorReusesTheSnapshot_theShadeOwnRunStillRecomputes() = runBlocking {
+        val (a, f1) = HomeSnapshot.get(app)
+        assertTrue(f1)
+        c.repository.ingest(RawNotification("k-w-1", "com.whatsapp", "WhatsApp", "Asha", "hello", sender = "Asha", androidCategory = "msg",
+            postedAt = System.currentTimeMillis() - 60_000L, messageAt = System.currentTimeMillis() - 60_000L))
+        val (b, f2) = HomeSnapshot.get(app, maxAgeMs = ShadeCoalescer.MIN_GAP_MS)       // the widget
+        assertFalse("no recount inside the floor", f2); assertSame(a, b)
+        val (_, f3) = HomeSnapshot.get(app)                                              // the shade's run: the stamp decides
+        assertTrue(f3)
     }
 }

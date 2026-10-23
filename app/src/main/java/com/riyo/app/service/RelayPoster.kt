@@ -58,11 +58,17 @@ class RelayPoster(
      * model) = the notification uses the no-claim words. Always called outside the relay lock.
      */
     private val shadeProvider: (suspend () -> ShadeView)? = null,
+    /**
+     * 0.57.4: whether a cached CALM view still holds: Riyo is fully observed NOW (Visibility.fullyObservedNow, evaluated when the
+     * notification is built, never cached) AND the stored inputs are unchanged since the view's [ShadeView.basis] (a notification that
+     * arrived since the last recount could need you). Otherwise the no-claim words until the next recount. Null (tests) = trust the view.
+     */
+    private val calmStillTrue: (suspend (basis: String?) -> Boolean)? = null,
 ) {
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
     /** The listener's start-up reconciliation ran: earlier marks without a copy are RELAY_REMOVED, refreshes may present. */
-    fun startupReconciled() { reconciled = true; requestShade(urgent = true) }
+    fun startupReconciled() { reconciled = true; requestShade() }
 
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     private val lock = Mutex()
@@ -292,7 +298,8 @@ class RelayPoster(
             com.riyo.app.domain.engine.DashboardApp(p, rest.first().appName, rest.size)
         }
         val held = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = 0)?.waiting ?: 0
-        val s = shade ?: NO_SHADE
+        var s = shade ?: NO_SHADE
+        if (s.tone == ShadeTone.CALM && calmStillTrue != null && !runCatching { calmStillTrue!!.invoke(s.basis) }.getOrDefault(false)) s = NO_SHADE
         if (!s.standsAlone && held == 0) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
         // Nothing changed: leave it as it is. Only the words of a still-showing notification may change on their own (a waiting
         // time ticking on); a swiped-away one returns only when what it stands for changes (PM-4).
@@ -323,6 +330,9 @@ class RelayPoster(
 
     /** Drops a pending recompute (tests: a finished test's poster must not recount into the next test's shade). */
     internal fun cancelPendingShade() { coalescer.cancel() }
+
+    /** The shade is showing a state Riyo's own recovery ends (blind, storage): a connect should refresh it without waiting for the floor. */
+    fun shadeNeedsFastRefresh(): Boolean = shade?.tone.let { it == ShadeTone.BLIND || it == ShadeTone.STORAGE }
 
     /**
      * A14 section 2.5 / 2.6 and 0.57.2 Q2/Q10: the one quiet summary. PRIVATE; its lock-screen version has no name, no app and no

@@ -218,4 +218,44 @@ class PullDashboardDeliveryTest {
         assertEquals("Riyo is watching your notifications", text())
         assertFalse(listOf(title(), text(), sub() ?: "").joinToString().lowercase().contains("quiet"))
     }
+
+    /**
+     * Owner decision 23 Oct + Phase 2 honesty guard: a stale snapshot must never turn into an all-clear. A CALM view is shown only while
+     * Riyo is fully observed NOW and the stored inputs are the ones it was computed under; otherwise the no-claim words, until a recount.
+     */
+    @Test fun aCachedCalmIsReCheckedAtReadTime_neverServedStale() = runBlocking {
+        var observed = true
+        var inputsNow = "A"
+        val guarded = RelayPoster(context, repo, CoroutineScope(Dispatchers.Unconfined), calmStillTrue = { basis -> observed && (basis == null || basis == inputsNow) })
+        guarded.shade = shadeOf(emptyList()).copy(basis = "A")
+        val a = msg("w1", wa, "WhatsApp", "Asha", "x"); repo.markRelayed("w1")
+        assertTrue(guarded.deliver(repo.get(a)!!, RelayKind.BUNDLE))
+        assertEquals("stamp unchanged: calm is still served (no needless downgrade)", "Nothing needs your awareness", title())
+        guarded.refreshDashboard()
+        assertEquals("Nothing needs your awareness", title())
+        observed = false                                          // Riyo stopped being able to see since the view was computed
+        guarded.refreshDashboard()
+        assertEquals("no claim, not the cached calm", "Riyo", title())
+        assertEquals("Open Riyo", text())
+        observed = true
+        guarded.refreshDashboard()
+        assertEquals("Nothing needs your awareness", title())
+        inputsNow = "B"                                           // a notification arrived (stored inputs changed); no recount yet
+        guarded.refreshDashboard()
+        assertEquals("changed inputs: no claim until the next recount", "Riyo", title())
+        assertEquals("Open Riyo", text())
+        guarded.shade = shadeOf(emptyList()).copy(basis = "B")  // the recount
+        guarded.refreshDashboard()
+        assertEquals("a recount restores calm", "Nothing needs your awareness", title())
+    }
+
+    /** A stale AWARE (or any count) view is not downgraded: it never claims nothing needs you. */
+    @Test fun aStaleAwareViewIsUnchanged() = runBlocking {
+        val guarded = RelayPoster(context, repo, CoroutineScope(Dispatchers.Unconfined), calmStillTrue = { false })
+        guarded.shade = shadeOf(listOf(item("a", "Priya"))).copy(basis = "OLD")
+        hold2(guarded)
+        assertEquals("1 thing needs your awareness", title())
+    }
+
+    private suspend fun hold2(p: RelayPoster) { val a = msg("h2", wa, "WhatsApp", "Asha", "x"); repo.markRelayed("h2"); assertTrue(p.deliver(repo.get(a)!!, RelayKind.BUNDLE)) }
 }

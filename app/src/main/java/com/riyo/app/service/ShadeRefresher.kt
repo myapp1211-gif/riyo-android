@@ -23,10 +23,29 @@ import kotlinx.coroutines.flow.first
  */
 object ShadeRefresher {
     /** Pure: the view for one source of stored notifications and one visibility reading. */
-    fun awareness(source: DioSource, isSecret: (RiyoNotification) -> Boolean = { false }): List<AwarenessItem> {
-        val bands = DioWorldModel.homeBands(source, source.now, source.zone)
+    fun awareness(source: DioSource, isSecret: (RiyoNotification) -> Boolean = { false }): List<AwarenessItem> = computeFrom(source, isSecret).items
+
+    /** Home's needs-you set AND the widget's glance counts from ONE pass over Home's bands (one planner run, one event link). */
+    class Computed(val items: List<AwarenessItem>, val glance: com.riyo.app.domain.engine.GlanceSummary)
+
+    fun computeFrom(source: DioSource, isSecret: (RiyoNotification) -> Boolean = { false }): Computed {
+        val full = com.riyo.app.domain.engine.EventThreads.withSharedMemo { DioWorldModel.homeFull(source, source.now, source.zone) }
         val byId = source.all.associateBy { it.id }
-        return Awareness.of(bands, { o -> DioWorldModel.leadOf(o)?.let(byId::get) }, source.prefs.hideNames, source.now, isSecret)
+        val now = source.now
+        val items = Awareness.of(full.bands, { o -> DioWorldModel.leadOf(o)?.let(byId::get) }, source.prefs.hideNames, now, isSecret)
+        // The glance counts exactly as GlanceSummary.of computes them (a test pins them equal), reusing Home's plan and live events.
+        val inputs = com.riyo.app.domain.engine.AttentionInputs.of(source.all, now, source.prefs, source.reminders, source.rules)
+        val plan = full.snap.plan
+        val oldNeed = com.riyo.app.domain.engine.NeedsYou.count(plan, now, inputs.model)
+        val waiting = (plan[com.riyo.app.domain.engine.AttentionBucket.NOW].size - oldNeed) + plan[com.riyo.app.domain.engine.AttentionBucket.TODAY].size +
+            plan[com.riyo.app.domain.engine.AttentionBucket.LATER].size
+        val held = source.all.count {
+            !it.needsAttention && it.level.isFiltered && com.riyo.app.domain.engine.AttentionLifecycle.effectiveState(it, now) == com.riyo.app.domain.model.AttentionState.OPEN
+        } + plan.heldBack.size
+        val up = inputs.comingUp(source.all, now, source.zone)
+        val glance = com.riyo.app.domain.engine.GlanceSummary(items.size, waiting, up.count { it.overdue || it.whenLine == "Today" }, held,
+            full.ui.live.count { !it.done }, com.riyo.app.domain.engine.GlanceHealth.UNKNOWN)
+        return Computed(items, glance)
     }
 
     fun view(source: DioSource, state: VisibilityState, holdBack: BlindPeriod?, storageProblem: Pair<String, String>?,
@@ -57,6 +76,29 @@ object ShadeRefresher {
 
     const val BUCKET_MS = 5 * 60_000L
 
+    /** True while the stored inputs are the ones [basis] was computed under (null = not tied to a stamp). Fails safe: unreadable = changed. */
+    suspend fun inputsUnchanged(context: Context, basis: String?): Boolean {
+        if (basis == null) return true
+        val c = (context.applicationContext as RiyoApplication).container
+        return runCatching { c.repository.inputStamp(System.currentTimeMillis()) == basis }.getOrDefault(false)
+    }
+
+    /** What the poster re-checks every time it builds the notification: observed now AND the stored inputs unchanged since the view. */
+    suspend fun calmStillTrue(context: Context, basis: String?): Boolean = fullyObservedNow(context) && inputsUnchanged(context, basis)
+
+    /** Fully observed NOW, read fresh from the live state (the calm claim is never served from a cache). */
+    suspend fun fullyObservedNow(context: Context): Boolean {
+        val c = (context.applicationContext as RiyoApplication).container
+        if (c.storageProblem != null) return false
+        val prefs = c.settings.current()
+        val now = System.currentTimeMillis()
+        val state = Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
+            accessGranted = NotificationAccess.isGranted(context), connected = RiyoNotificationListener.connected,
+            lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
+            disconnectedSince = RiyoNotificationListener.disconnectedSince)
+        return Visibility.fullyObservedNow(state, listOfNotNull(Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)), now)
+    }
+
     /** Reads (the same reads the widget does) and builds the view; skips everything but a few aggregates when nothing changed. Called by the coalescer, outside the relay lock. */
     suspend fun compute(context: Context): ShadeView {
         val t0 = System.nanoTime()
@@ -70,14 +112,18 @@ object ShadeRefresher {
             disconnectedSince = RiyoNotificationListener.disconnectedSince)
         val holdBack = Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
         val storage = c.storageProblem?.let { com.riyo.app.storageWords(it.kind) }
-        val stamp = stampOf(c.repository.inputStamp(), state, holdBack, storage != null, prefs.hideNames, prefs.mode.toString(), now)
-        memo.hit(stamp)?.let { PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=1 items=${it.itemCount}"); return it }
-        val source = DioSource(c.repository.observeAll().first(), SpaceCatalog(c.repository.observeCustomSpaces().first()), now,
-            c.repository.observeRules().first(), prefs, c.repository.observeReminders().first())
-        return view(source, state, holdBack, storage) { n -> ActiveNotificationCache.isSecret(n.key) }.also {
-            memo.store(stamp, it)
-            // Numbers only: how long the recount took and how many rows / items it handled. Never content.
-            PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=0 rows=${source.all.size} items=${it.itemCount}")
-        }
+        val stamp = stampOf(c.repository.inputStamp(now), state, holdBack, storage != null, prefs.hideNames, prefs.mode.toString(), now)
+        val t1 = System.nanoTime()
+        memo.hit(stamp)?.let { PilotLog.event("shade_ms", "ms=${(t1 - t0) / 1_000_000} skipped=1 items=${it.itemCount}"); return it }
+        // The needs-you set comes from the shared snapshot (also the widget's): computed once per input stamp, decoding only what the bands need.
+        val (snap, fresh) = HomeSnapshot.get(context)
+        val t2 = System.nanoTime()
+        val v0 = ShadeSummary.of(snap.items, state, holdBack, storage, prefs.hideNames, now)
+        val v = v0.copy(basis = snap.inputs)
+        memo.store(stamp, v)
+        // Numbers only (never content): total, stamp, load, bands, rows decoded of rows stored, items; fresh=0 = the widget had already computed it.
+        PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=0 fresh=${if (fresh) 1 else 0} stampMs=${(t1 - t0) / 1_000_000} " +
+            "snapMs=${(t2 - t1) / 1_000_000} loadMs=${snap.loadMs} bandsMs=${snap.bandsMs} rows=${snap.decoded} stored=${snap.stored} items=${v.itemCount}")
+        return v
     }
 }

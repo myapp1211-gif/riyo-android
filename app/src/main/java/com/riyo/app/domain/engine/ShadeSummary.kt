@@ -37,6 +37,8 @@ data class ShadeView(
     val tapOpensAccess: Boolean,
     /** Present even when nothing is held (an action the user can take, or something needs awareness). */
     val standsAlone: Boolean,
+    /** The stored-inputs stamp this view was computed under (a recount sets it); null = not tied to a stamp (tests). A CALM view is trusted only while it still matches. */
+    val basis: String? = null,
 ) {
     /** The line under the headline when collapsed. */
     val collapsedLine: String? get() = lines.firstOrNull() ?: blindLine

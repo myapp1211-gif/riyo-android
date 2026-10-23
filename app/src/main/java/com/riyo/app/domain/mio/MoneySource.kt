@@ -81,8 +81,17 @@ object MoneySources {
     )
 
     /** Package ids that name what the app is: "...bank...", "...pay...", "...finance...". App identity, never message words. */
-    private val PACKAGE_BANK = Regex("""(^|[._])\w*bank\w*""", RegexOption.IGNORE_CASE)
-    private val PACKAGE_FINANCIAL = Regex("""(^|[._])\w*(pay|payments|wallet|finance|finserv|insurance|loans?|lending|credit|upi|capital|broking|invest)\w*""", RegexOption.IGNORE_CASE)
+    /**
+     * App identity from the package id, by WHOLE SEGMENTS (split on "." and "_"), never by a substring anywhere: a segment counts when it
+     * IS a short money word ("pay", "upi", "credit", "capital", "loan", "loans", "invest", "broking") or when it STARTS WITH or ENDS WITH a
+     * longer one ("bank", "wallet", "finance", "finserv", "insurance", "lending"). So "com.synthetic.bank" and "com.example.walletpay" count,
+     * but a game package such as "com.example.payday" or "com.studio.creditsroll" does not.
+     */
+    private val WHOLE_WORDS = setOf("pay", "payments", "payment", "upi", "credit", "capital", "loan", "loans", "invest", "investing", "broking")
+    private val LONG_WORDS = listOf("bank", "wallet", "finance", "finserv", "insurance", "lending")
+    private fun segments(pkg: String) = pkg.lowercase().split('.', '_').filter { it.isNotEmpty() }
+    private fun packageNamesBank(pkg: String) = segments(pkg).any { it.startsWith("bank") || it.endsWith("bank") || it == "banking" }
+    private fun packageNamesMoney(pkg: String) = segments(pkg).any { s -> s in WHOLE_WORDS || LONG_WORDS.any { s.startsWith(it) || s.endsWith(it) } }
 
     private val BANK_PACKAGE = Regex("""^com\.(sbi|hdfc|icici|axis|msf\.kbank|bankofbaroda|idfcfirstbank|snapwork\.hdfc|csam\.icici)""", RegexOption.IGNORE_CASE)
 
@@ -133,7 +142,10 @@ object MoneySources {
     private fun bankNamed(s: String): Boolean = s.isNotBlank() && TextSignals.extract(s, "").bankMentioned
 
     /** How well the sender is known. UNRECOGNISED = a business-style or unlisted sender kept on its wording: INFERRED, at most MEDIUM, never shown as a confirmed biller. */
-    enum class SourceTrust { RECOGNISED, UNRECOGNISED }
+    enum class SourceTrust(val provenance: com.riyo.app.evidence.Provenance, val maxConfidence: com.riyo.app.evidence.Confidence) {
+        RECOGNISED(com.riyo.app.evidence.Provenance.OBSERVED, com.riyo.app.evidence.Confidence.HIGH),
+        UNRECOGNISED(com.riyo.app.evidence.Provenance.INFERRED, com.riyo.app.evidence.Confidence.MEDIUM),
+    }
 
     fun trustOf(e: SourceEvidence): SourceTrust {
         if (e.packageName !in SMS_OR_MAIL) return SourceTrust.RECOGNISED
@@ -185,8 +197,8 @@ object MoneySources {
             known == Category.SHOPPING || known == Category.TRAVEL_DELIVERY || known == Category.ENTERTAINMENT -> if (bankNamed(header)) MoneySourceClass.BANK_CARD else MoneySourceClass.BILL_PAYMENT
             known != null -> MoneySourceClass.AMBIGUOUS
             // The app's own identity (its package id names a bank, a payment or a lending app) is source evidence, not message text.
-            PACKAGE_BANK.containsMatchIn(pkg) -> MoneySourceClass.BANK_CARD
-            PACKAGE_FINANCIAL.containsMatchIn(pkg) -> MoneySourceClass.FINANCIAL_SYSTEM
+            packageNamesBank(pkg) -> MoneySourceClass.BANK_CARD
+            packageNamesMoney(pkg) -> MoneySourceClass.FINANCIAL_SYSTEM
             bankNamed(header) -> MoneySourceClass.BANK_CARD
             FinancialSemantics.isStrong(e.title, e.text) && (BILLER_SENDER.containsMatchIn(header) || businessStyle(header)) -> MoneySourceClass.BILL_PAYMENT
             else -> MoneySourceClass.AMBIGUOUS

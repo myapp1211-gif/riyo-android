@@ -149,24 +149,24 @@ class ContactsOnlyUiTest {
         assertEquals(listOf("dnd"), log)
     }
 
-    @Test fun c52_largeFontAndDark_everyStringRenders_andTargetsAre48dp() {
-        for (dark in listOf(false, true)) {
-            log.clear()
-            compose.setContent {
-                val d = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(d.density, 1.3f)) {
-                    RiyoTheme(dark = dark) { androidx.compose.foundation.lazy.LazyColumn { item { ContactsOnlyCard(card(ContactsOnlyState.On(0L), guide = true), actions) } } }
-                }
+    private fun largeFontCheck(dark: Boolean) {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, 1.3f)) {
+                RiyoTheme(dark = dark) { androidx.compose.foundation.lazy.LazyColumn { item { ContactsOnlyCard(card(ContactsOnlyState.On(0L), guide = true), actions) } } }
             }
-            val t = texts()
-            assertTrue(t.any { it == "Contacts only" }); assertTrue(t.contains(ContactsOnlyCopy.GUIDE_BODY))
-            ContactsOnlyCopy.LIMITS.forEach { assertTrue(it, it in t) }
-            val d = compose.density.density
-            val clickable = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()
-            assertTrue(clickable.isNotEmpty())
-            clickable.forEach { n -> assertTrue("tap target ${n.size.height / d}dp", n.size.height / d >= 47.5f) }
         }
+        val t = texts()
+        assertTrue(t.any { it == "Contacts only" }); assertTrue(t.contains(ContactsOnlyCopy.GUIDE_BODY))
+        ContactsOnlyCopy.LIMITS.forEach { assertTrue(it, it in t) }
+        val d = compose.density.density
+        val clickable = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()
+        assertTrue(clickable.isNotEmpty())
+        clickable.forEach { n -> assertTrue("tap target ${n.size.height / d}dp for ${n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }}", n.size.height / d >= 47.5f) }
     }
+
+    @Test fun c52_largeFont_light_everyStringRenders_andTargetsAre48dp() = largeFontCheck(dark = false)
+    @Test fun c52_largeFont_dark_everyStringRenders_andTargetsAre48dp() = largeFontCheck(dark = true)
 
     @Test fun c51_nothingOnTheScreensShowsAMessageText() {
         // The screens are given no notification content at all; the only strings are Riyo's copy and the chosen names.

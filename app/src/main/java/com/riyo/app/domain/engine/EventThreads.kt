@@ -1,5 +1,12 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.domain.mio.FinancialCandidate
+import com.riyo.app.domain.mio.FinancialCandidates
+import com.riyo.app.domain.mio.FlowDirection
+import com.riyo.app.domain.mio.MatchKind
+import com.riyo.app.domain.mio.MioEvidenceGate
+import com.riyo.app.domain.mio.PaymentConfirmation
+import com.riyo.app.domain.mio.PaymentMatching
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.RiyoNotification
@@ -30,8 +37,10 @@ enum class EventKind(val label: String, val windowMs: Long) {
     APPLICATION("Application", 90 * DAY),
     MEETING("Meeting", 1 * DAY),
     /**
-     * One money movement reported by several apps (bank SMS, bank app, UPI app, email). The only
-     * kind linked *across* apps, and only for the same amount and direction within 30 minutes.
+     * One money movement reported by several apps (bank SMS, bank app, UPI app, email). The only kind linked *across* apps,
+     * within 30 minutes. MIO M-A (owner Q2 A, 2026-10-23): amount and direction alone NEVER join two reports; they join only
+     * when [PaymentMatching] finds a shared reference id or enough agreeing identity evidence (account last-4, merchant,
+     * issuer) with no conflict. When in doubt they stay two.
      */
     TRANSACTION("Transaction", 30 * 60_000L);
 
@@ -263,6 +272,9 @@ object EventThreads {
     private val REQUEST_ID = Regex("""\b(?:booking|reservation|confirmation|request|complaint|ticket|case|application|return|sr)\s*(?:id|no\.?|number|ref)?\s*[:#]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,})""", opts)
     private val TXN_REF =Regex("""\b(?:ref|txn|utr|rrn)\s*(?:no\.?|id|#)?\s*[:#.]?\s*((?=[A-Z0-9]*\d)[A-Z0-9]{6,})""", opts)
 
+    /** The transaction/reference id an alert names (ref, txn, utr, rrn), upper-cased, or null. Shared with MIO's payment matching. */
+    internal fun referenceOf(all: String): String? = TXN_REF.find(all)?.groupValues?.get(1)?.uppercase()
+
     /** Where [n] is in its real-world event, read from its own text; null = not part of any thread. */
     fun stageOf(n: RiyoNotification): EventStage? {
         val s = TextSignals.extract(n.title, n.text)
@@ -322,6 +334,12 @@ object EventThreads {
         // A plain debit or credit: linked only to the same transaction reported by another app.
         if (type == EventType.DEBIT && s.hasMoney) return EventStage.TXN_DEBITED
         if (type == EventType.CREDIT && s.hasMoney) return EventStage.TXN_CREDITED
+        // MIO M-A: a bank/payment "payment successful" that states its direction confirms a debit/credit reported elsewhere.
+        if (s.hasMoney && (n.category == Category.FINANCE || s.bankMentioned)) when (PaymentConfirmation.direction(all)) {
+            FlowDirection.OUT -> return EventStage.TXN_DEBITED
+            FlowDirection.IN -> return EventStage.TXN_CREDITED
+            null -> Unit
+        }
         // A stay (before travel: hotels also "check in").
         if (STAY_CONTEXT.containsMatchIn(all) && (n.category == Category.TRAVEL_DELIVERY || T_BOOKED.containsMatchIn(all) || S_IN.containsMatchIn(all) || S_OUT.containsMatchIn(all))) when {
             T_CANCELLED.containsMatchIn(all) -> return EventStage.STAY_CANCELLED
@@ -395,7 +413,7 @@ object EventThreads {
             )
             // A meeting lives in its conversation (group chat) or under its calendar title.
             EventKind.MEETING -> setOfNotNull((n.conversation?.takeIf { it.isGroup }?.name ?: n.title).trim().lowercase().ifEmpty { null })
-            // Same amount, same direction (the stage says which).
+            // Display/bookkeeping only (the amount). Joining is decided by PaymentMatching, never by this id (MIO M-A).
             EventKind.TRANSACTION -> setOfNotNull(TextSignals.extract(n.title, n.text).amountValue?.let { "AMT:$it" })
         }
     }
@@ -420,6 +438,7 @@ object EventThreads {
      * food app both naming order #12345 are one order).
      */
     private fun sameSource(t: Open, n: RiyoNotification, stage: EventStage, ids: Set<String>): Boolean = when {
+        // Not used to join TRANSACTION threads any more (MIO M-A): see [transactionThreads]. Kept for the finished-event echo path.
         t.kind.crossApp -> n.packageName !in t.packages && ids.isNotEmpty() && t.ids.any { it in ids } && t.stages.last() == stage
         t.pkg == n.packageName -> true
         t.kind in STRONG_ID_KINDS -> ids.isNotEmpty() && t.ids.any { it in ids }
@@ -436,8 +455,30 @@ object EventThreads {
         private val ids = java.util.IdentityHashMap<RiyoNotification, MutableMap<EventKind, Set<String>>>()
         internal fun stage(n: RiyoNotification): EventStage? = stages.getOrPut(n) { stageOf(n) ?: NO_STAGE } as? EventStage
         internal fun ids(n: RiyoNotification, kind: EventKind): Set<String> = ids.getOrPut(n) { HashMap() }.getOrPut(kind) { identifiersOf(n, kind) }
+        private val payments = java.util.IdentityHashMap<RiyoNotification, Any>()
+        internal fun payment(n: RiyoNotification): FinancialCandidate? = payments.getOrPut(n) { FinancialCandidates.from(n) ?: NO_STAGE } as? FinancialCandidate
     }
     private val NO_STAGE = Any()
+
+    /**
+     * The open payment threads [n] is the same payment as (MIO M-A, owner Q2 A). Every report already in a thread must agree with
+     * [n] without conflict, at least one must agree by reference id or by enough identity evidence ([PaymentMatching]), and a
+     * report the Mio gate cannot count (no amount, another currency, a conversation) never joins or is joined.
+     */
+    private fun transactionThreads(open: List<Open>, n: RiyoNotification, stage: EventStage, memo: LinkMemo?): List<Open> {
+        fun cand(x: RiyoNotification) = if (memo != null) memo.payment(x) else FinancialCandidates.from(x)
+        val me = cand(n)?.takeIf { MioEvidenceGate.validate(it) == null } ?: return emptyList()
+        return open.filter { t ->
+            t.kind == EventKind.TRANSACTION && t.stages.last() == stage && n.postedAt - t.items.last().postedAt <= EventKind.TRANSACTION.windowMs &&
+                run {
+                    val others = t.items.map { cand(it) }
+                    if (others.any { it == null || MioEvidenceGate.validate(it) != null }) return@run false
+                    PaymentMatching.eventRelation(others.map { it!! }, me).kind.let {
+                        it == MatchKind.SAME_REFERENCE || it == MatchKind.SAME_LIFECYCLE || it == MatchKind.SAME_SUPPORTED
+                    }
+                }
+        }
+    }
 
     /**
      * Links [items] into threads. Returns every thread, keyed by each member's notification id.
@@ -467,20 +508,27 @@ object EventThreads {
             // "Payment successful" from the app whose payment was processing closes that payment.
             if (stage.kind == EventKind.TRANSACTION) {
                 val pay = idsFor(n, EventKind.PAYMENT)
-                val waiting = open.firstOrNull { t -> t.kind == EventKind.PAYMENT && t.pkg == n.packageName && t.stages.last() == EventStage.PAYMENT_PROCESSING &&
-                    t.ids.any { it in pay } && n.postedAt - t.items.last().postedAt <= EventKind.PAYMENT.windowMs }
+                // Master decision 10-23: amount + same app is not enough. Nothing may conflict (merchant, account, reference), the
+                // lifecycle must be clear (PaymentMatching.paymentLifecycleClear), and exactly one pending payment must fit.
+                val mine = FinancialCandidates.factsOf(n)
+                val waiting = open.filter { t -> t.kind == EventKind.PAYMENT && t.pkg == n.packageName && t.stages.last() == EventStage.PAYMENT_PROCESSING &&
+                    t.ids.any { it in pay } && n.postedAt - t.items.last().postedAt <= EventKind.PAYMENT.windowMs &&
+                    PaymentMatching.paymentLifecycleClear(FinancialCandidates.factsOf(t.items.last()), mine, n.postedAt - t.items.last().postedAt) }.singleOrNull()
                 if (waiting != null && P_SUCCESS.containsMatchIn("${n.title}\n${n.text}")) stage = EventStage.PAYMENT_SUCCEEDED
             }
             val kind = stage.kind
             val ids = idsFor(n, kind)
-            val candidates = open.filter { t ->
+            val candidates = if (kind == EventKind.TRANSACTION) transactionThreads(open, n, stage, memo) else open.filter { t ->
                 t.kind == kind && sameSource(t, n, stage, ids) && n.postedAt - t.items.last().postedAt <= kind.windowMs &&
-                    (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids })
+                    (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids }) &&
+                    // A payment never joins a thread of another merchant, account or reference (the amount id alone is not enough).
+                    (kind != EventKind.PAYMENT || t.items.none { PaymentMatching.conflict(FinancialCandidates.factsOf(it), FinancialCandidates.factsOf(n)) })
             }
             // Prefer a thread with a shared identifier; without one, join only if there is no ambiguity.
             // A meal order is one at a time: with no ids anywhere, an update from another source (an SMS
             // and the food app) joins the single open meal order.
-            val target = candidates.firstOrNull { t -> t.ids.any { it in ids } }
+            // A payment joins only when exactly one open thread is the same fact (two possible matches = the evidence cannot choose).
+            val target = if (kind == EventKind.TRANSACTION) candidates.singleOrNull() else candidates.firstOrNull { t -> t.ids.any { it in ids } }
                 ?: candidates.singleOrNull()
                 ?: if (kind == EventKind.FOOD && ids.isEmpty()) open.singleOrNull { t -> t.kind == kind && t.ids.isEmpty() && n.postedAt - t.items.last().postedAt <= kind.windowMs } else null
             // Never resurrect: a later, weaker update (a late "arriving") of an event that already finished

@@ -24,14 +24,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ShadeComputeCostTest {
+    companion object {
+        /** The settings this class depends on, set explicitly because the DataStore is shared between tests: capture allowed, not locked, processing on. */
+        fun prepareSettings(c: com.riyo.app.AppContainer) = runBlocking {
+            c.settings.setCaptureLocked(false)
+            c.settings.setProcessingEnabled(true)
+        }
+    }
+
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
 
-    @Before fun reset() = runBlocking {
+    @Before fun reset() {
         ShadeRefresher.resetForTests(); HomeSnapshot.resetForTests()
         // other tests in the same JVM may leave capture off in the shared settings: ingest must work here
-        c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
-        Unit
+        prepareSettings(c)
     }
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
 

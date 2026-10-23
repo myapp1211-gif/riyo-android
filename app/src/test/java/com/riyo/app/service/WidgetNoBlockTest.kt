@@ -108,6 +108,7 @@ class WidgetNoBlockTest {
             assertNotNull(app.container.repository.ingest(RawNotification("nb-1", "com.example.app", "Example", "Server down",
                 "Production is down, please look now", postedAt = System.currentTimeMillis() - 60_000)))
         }
+        HomeSnapshot.resetForTests()      // the widget reuses a snapshot up to 5 minutes old; the fixture must be seen
         val busy = Busy(app)
         try {
             val started = System.currentTimeMillis()
@@ -139,6 +140,7 @@ class WidgetNoBlockTest {
             assertNotNull(app.container.repository.ingest(RawNotification("nb-2", "com.example.app", "Example", "Server down",
                 "Production is down, please look now", postedAt = System.currentTimeMillis() - 60_000)))
         }
+        HomeSnapshot.resetForTests()      // the widget reuses a snapshot up to 5 minutes old; the fixture must be seen
         val expected = runBlocking { summary(app) }
         val future = deliverUpdate()
         future.get(finishWithinMs, TimeUnit.MILLISECONDS)

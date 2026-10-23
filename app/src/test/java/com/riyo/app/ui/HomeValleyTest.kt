@@ -86,6 +86,10 @@ class HomeValleyTest {
         val schemas = listOf(File("schemas"), File("app/schemas")).first { it.isDirectory }.resolve("com.riyo.app.data.local.RiyoDatabase")
         // Gate 8 added no migration (it shipped on v27). P3-G1 (RIO Relationship Suggestions) later added v28; capture S4
         // (the content-free capture_class_days table) added v29.
-        assertEquals("no migration in Gate 8; v28 is P3-G1, v29 is capture S4", 29, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
+        // Version-agnostic (was: the newest schema is 29): Gate 8 added no migration; later versions belong to later branches in MERGE ORDER
+        // (A22 added the Mio tables). The newest exported schema is the database version, and 29 (capture S4) is still there.
+        val versions = schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }
+        assertEquals("the newest exported schema is the database version", com.riyo.app.data.local.RIYO_DB_VERSION, versions.max())
+        assertTrue("v28 is P3-G1 and v29 is capture S4, both exported", versions.containsAll(listOf(28, 29)))
     }
 }

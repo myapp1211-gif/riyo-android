@@ -41,6 +41,13 @@ class UnknownAppPolicyTest {
         assertEquals(MoneySourceClass.FINANCIAL_SYSTEM, cls(post("com.zerodha.kite3", "Kite", "Kite", "Rs 5,000 credited to your account")))
     }
 
+    @Test fun anUnknownAppWhosePackageNamesABankOrAPaymentAppCountsByItsOwnIdentity() {
+        // App identity (the package id), not message words: "com.synthetic.bank" is a bank app even when its title is just "Debited".
+        assertEquals(MoneySourceClass.BANK_CARD, cls(post("com.synthetic.bank", "Bank", "Debited", "Rs.4,500.00 debited from A/c XX12 for UPI payment.")))
+        assertEquals(MoneySourceClass.FINANCIAL_SYSTEM, cls(post("com.example.walletpay", "Wallet", "Wallet", "Rs 500 credited")))
+        assertEquals(MoneySourceClass.AMBIGUOUS, cls(post("com.example.coolgame", "Cool Game", "Debited", "Rs 500 credited")))
+    }
+
     @Test fun anUnknownAppWithACompanyStyleTitleAndStrongWordingCounts() {
         val n = post("com.example.utility", "Acme", "Acme Utilities Ltd", "Your bill of Rs 800 is due on 5 Nov")
         assertEquals(MoneySourceClass.BILL_PAYMENT, cls(n)); assertEquals(EventType.BILL_DUE, n.event?.type)

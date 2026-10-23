@@ -80,6 +80,10 @@ object MoneySources {
         "com.Slack", "com.slack", "com.microsoft.teams",
     )
 
+    /** Package ids that name what the app is: "...bank...", "...pay...", "...finance...". App identity, never message words. */
+    private val PACKAGE_BANK = Regex("""(^|[._])\w*bank\w*""", RegexOption.IGNORE_CASE)
+    private val PACKAGE_FINANCIAL = Regex("""(^|[._])\w*(pay|payments|wallet|finance|finserv|insurance|loans?|lending|credit|upi|capital|broking|invest)\w*""", RegexOption.IGNORE_CASE)
+
     private val BANK_PACKAGE = Regex("""^com\.(sbi|hdfc|icici|axis|msf\.kbank|bankofbaroda|idfcfirstbank|snapwork\.hdfc|csam\.icici)""", RegexOption.IGNORE_CASE)
 
     /** The system's money apps; the classifier already files these under Finance. */
@@ -180,6 +184,9 @@ object MoneySources {
             known == Category.FINANCE -> MoneySourceClass.FINANCIAL_SYSTEM
             known == Category.SHOPPING || known == Category.TRAVEL_DELIVERY || known == Category.ENTERTAINMENT -> if (bankNamed(header)) MoneySourceClass.BANK_CARD else MoneySourceClass.BILL_PAYMENT
             known != null -> MoneySourceClass.AMBIGUOUS
+            // The app's own identity (its package id names a bank, a payment or a lending app) is source evidence, not message text.
+            PACKAGE_BANK.containsMatchIn(pkg) -> MoneySourceClass.BANK_CARD
+            PACKAGE_FINANCIAL.containsMatchIn(pkg) -> MoneySourceClass.FINANCIAL_SYSTEM
             bankNamed(header) -> MoneySourceClass.BANK_CARD
             FinancialSemantics.isStrong(e.title, e.text) && (BILLER_SENDER.containsMatchIn(header) || businessStyle(header)) -> MoneySourceClass.BILL_PAYMENT
             else -> MoneySourceClass.AMBIGUOUS

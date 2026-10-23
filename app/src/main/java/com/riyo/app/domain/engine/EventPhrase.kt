@@ -14,7 +14,8 @@ object EventPhrase {
         val e = n.event ?: return null
         val amt = e.amount?.let { Money.format(it) }
         val due = e.dueAt?.let { RelativeDay.phrase(it, now, zone) }
-        val who = e.counterparty?.takeIf { it.isNotBlank() }
+        // A20: a counterparty is shown only as a derived fact under Hide names, and never when it is a copy of the title.
+        val who = EventLabel.counterparty(n)
         return when (e.type) {
             EventType.DEBIT -> (amt?.let { "$it debited" } ?: "Money debited") + (who?.let { " to $it" } ?: "")
             EventType.CREDIT -> (amt?.let { "$it credited" } ?: "Money credited") + (who?.let { " from $it" } ?: "")
@@ -25,15 +26,16 @@ object EventPhrase {
             EventType.BILL_DUE -> e.title.replaceFirstChar { it.uppercase() } + " due" + (due?.let { " $it" } ?: "")
             EventType.AUTOPAY -> "Auto-debit" + (amt?.let { " of $it" } ?: "") + (due?.let { " $it" } ?: "")
             EventType.PAYMENT_FAILED -> "Payment failed" + (amt?.let { " ($it)" } ?: "")
-            EventType.SUSPICIOUS -> "Security alert from ${n.appName.takeUnless { it == "Messages" } ?: n.title}"
+            // A20: never the notification's own title (the SMS app's title is the sender header or the message subject).
+            EventType.SUSPICIOUS -> "Security alert" + (n.appName.takeUnless { it == "Messages" }?.let { " from $it" } ?: "")
             EventType.STATEMENT -> "Statement ready"
             EventType.OTP -> null
             EventType.DELIVERY -> "${e.counterparty ?: n.appName}: ${e.title.lowercase()}"
             EventType.RIDE -> "${n.appName}: ride update"
-            EventType.TRAVEL_CHANGE -> "Travel plan changed" + (who?.let { " ($it)" } ?: "")
-            EventType.MEETING_CHANGE -> "Meeting changed"
-            EventType.APPOINTMENT -> e.title + (due?.let { ", $it" } ?: "")
-            EventType.WORK_REQUEST -> "Request" + (who?.let { " from $it" } ?: "")
+            EventType.TRAVEL_CHANGE -> EventLabel.of(e, n.appName) + (who?.let { " ($it)" } ?: "")
+            EventType.MEETING_CHANGE -> EventLabel.of(e, n.appName)
+            EventType.APPOINTMENT -> EventLabel.of(e, n.appName) + (due?.let { ", $it" } ?: "")
+            EventType.WORK_REQUEST -> if (who != null) "Request from $who" else EventLabel.of(e, n.appName)
             EventType.MESSAGE -> "Message from ${who ?: "someone"}"
         }
     }

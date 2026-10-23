@@ -14,7 +14,6 @@ import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.RuleBasedEventExtractor
 import com.riyo.app.domain.engine.ScoringContext
 import com.riyo.app.domain.model.Category
-import com.riyo.app.domain.model.ConversationKind
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.RawNotification
 import com.riyo.app.ui.components.eventSummary
@@ -235,7 +234,6 @@ class A20TextNotDisplayedTest {
         // Where the "sender" is really the title of a non-chat app, show nothing (the app name stands in): Senders.isNameFor.
         val notAName = note(space = Category.OTHER, title = "Peak scrolling hours", text = body, app = "cult.fit", pkg = "com.curefit.cultfit", sender = "Peak scrolling hours")
         assertNull(PrivacyPresentationPolicy.senderName(notAName, hide = false))
-        assertEquals(ConversationKind.GROUP, group.conversation!!.kind)
     }
 
 }

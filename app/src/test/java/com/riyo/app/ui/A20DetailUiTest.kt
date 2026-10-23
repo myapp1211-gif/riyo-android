@@ -135,19 +135,27 @@ class A20DetailUiTest {
     }
 
     @Test fun t5_aSenderThatIsReallyTheTitleOfANonChatAppIsNeverShown() {
-        val n = note(space = Category.OTHER, title = title, text = body, app = "cult.fit", pkg = "com.curefit.cultfit", sender = title)
-        show(n.copy(isGroupConversation = true).copy(title = "Sales Team"))
-        assertFalse(everything().joinToString("\n").contains("SENTINEL"))
+        // Senders.isNameFor: another app's title standing in as the sender is not a name; the app name is shown instead.
+        show(note(space = Category.OTHER, title = title, text = body, app = "cult.fit", pkg = "com.curefit.cultfit", sender = title))
+        val all = everything().joinToString("\n")
+        assertFalse(all, all.contains("SENTINEL"))
+        compose.onNode(hasText("cult.fit notification")).assertExists()
     }
 
-    @Test fun t26_clipKindEventCardsAndLabelsContainNoSentinel() {
-        listOf(EventType.TRAVEL_CHANGE, EventType.MEETING_CHANGE, EventType.APPOINTMENT, EventType.WORK_REQUEST).forEach { type ->
-            val n = note(space = Category.WORK, title = title, text = body, app = "Notes App", event = event(type, title = title, counterparty = title))
-            compose.setContent { RiyoTheme(dark = false) { NotificationDetailCard(n) {} } }
-            val all = everything().joinToString("\n")
-            assertFalse("$type: $all", all.contains("SENTINEL"))
-        }
+    private fun clipKind(type: EventType) {
+        val n = note(space = Category.WORK, title = title, text = body, app = "Notes App", event = event(type, title = title, counterparty = title))
+        compose.setContent { RiyoTheme(dark = false) { androidx.compose.foundation.layout.Column {
+            NotificationDetailCard(n) {}
+            com.riyo.app.ui.screens.EventUnderstoodCard(n, n.event!!)
+        } } }
+        val all = everything().joinToString("\n")
+        assertFalse("$type: $all", all.contains("SENTINEL"))
+        assertTrue(everything().any { it == com.riyo.app.domain.engine.EventLabel.of(n.event!!) })
     }
+    @Test fun t26_travelChangeCard() = clipKind(EventType.TRAVEL_CHANGE)
+    @Test fun t26_meetingChangeCard() = clipKind(EventType.MEETING_CHANGE)
+    @Test fun t26_appointmentCard() = clipKind(EventType.APPOINTMENT)
+    @Test fun t26_workRequestCard() = clipKind(EventType.WORK_REQUEST)
 
     // ------------------------------------------------------------------ T-19 demo row
 
@@ -193,7 +201,7 @@ class A20DetailUiTest {
     @Test fun t7_rowTapGoesToTheDetail() {
         var tapped = 0
         row(chat(), groupThread = false) { tapped++ }
-        compose.onRoot().performClick()
+        compose.onNode(isRoot()).performClick()
         assertEquals(1, tapped)
     }
 

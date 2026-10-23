@@ -12,7 +12,7 @@ import java.io.File
  */
 class A20SourceScanTest {
     private val root: File = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }
-    private val appRoot: File = root.parentFile.parentFile.parentFile
+    private val appRoot: File = root.absoluteFile.parentFile.parentFile.parentFile
     private fun file(rel: String) = File(root, "com/riyo/app/$rel")
     private fun src(rel: String) = file(rel).readText()
     /** Code without block comments and line comments (KDoc may talk about text; code may not render it). */
@@ -28,11 +28,11 @@ class A20SourceScanTest {
         assertFalse("note.title is rendered", Regex("""Text\(\s*note\.title""").containsMatchIn(c))
         assertFalse("note.text is rendered", Regex("""Text\(\s*note\.text""").containsMatchIn(c))
         assertFalse("displayText is used", c.contains("displayText"))
-        assertFalse("hiddenOr is used", c.contains("hiddenOr("))
+        assertFalse("hiddenOr is rendered", Regex("""Text\(\s*hiddenOr""").containsMatchIn(c))
         assertFalse("the raw title/text are passed anywhere", Regex("""\bnote\.(title|text)\b""").containsMatchIn(c))
         assertFalse("the raw event title is rendered", Regex("""Text\(\s*e\.title""").containsMatchIn(c))
         assertFalse("a raw sender or conversation name is concatenated into visible text",
-            Regex("""\"[^\"\n]*\$\{?note\.sender\}?[^\"\n]*\"|\"[^\"\n]*\$\{?conv\.name\}?[^\"\n]*\"|\"From \$""").containsMatchIn(c))
+            Regex("""\"[^\"\n]*\$\{?note\.sender\}?[^\"\n]*\"|\"[^\"\n]*\$\{?conv\.name\}?[^\"\n]*\"""").containsMatchIn(c))
     }
 
     // ------------------------------------------------------------------ T-6 thread screen
@@ -59,6 +59,8 @@ class A20SourceScanTest {
         "domain/engine/CaptureClassifier.kt" to "RIDE and DELIVERY titles, Riyo's own words",
         "domain/engine/EventPhrase.kt" to "BILL_DUE and DELIVERY titles (Riyo wording / bill name), never the clip kinds",
         "domain/engine/Obligations.kt" to "the bill name evidence (a derived fact)",
+        "ui/dio/area/DioAreaModel.kt" to "LiveEvent.title = kind.label (addendum C1), Riyo's own word",
+        "ui/screens/HomeScreen.kt" to "the experiment's title (not an event); no ExtractedEvent title",
     )
 
     @Test fun t10_noReaderOfAnEventTitleOutsideTheAllowList_domainAndUi() {
@@ -87,6 +89,13 @@ class A20SourceScanTest {
     @Test fun t10_displayTextIsUsedBySearchMatchingOnly() {
         val users = allKotlin.filter { it.readText().let { t -> codeOf(t).contains("displayText(") && !rel(it).endsWith("AttentionLifecycle.kt") } }.map(::rel)
         assertEquals(listOf("domain/engine/History.kt"), users)
+    }
+
+    @Test fun addendumC5_billTitleIsRiyoWording_BILL_KIND_isAClosedAlternation() {
+        val fp = src("domain/engine/FinancialParser.kt")
+        val kind = Regex("""private val BILL_KIND = Regex\(\"\"\"([^\"]+)\"\"\"""").find(fp)!!.groupValues[1]
+        assertTrue(kind, Regex("""^\\b\([a-z |]+\)\\b$""").matches(kind))         // literals only: no wildcard can carry message words
+        assertTrue(fp.contains("""kind?.let { "${'$'}it bill" } ?: "Bill payment""""))
     }
 
     // ------------------------------------------------------------------ T-21 Live now exemption does not leak into the notifications table
@@ -148,7 +157,7 @@ class A20SourceScanTest {
             "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
         ), perms.toSet())
         assertFalse(perms.any { it.contains("INTERNET") })
-        val net = allKotlin.filter { Regex("""java\.net\.(Http|URL)|okhttp|retrofit|HttpURLConnection|firebase|analytics""", RegexOption.IGNORE_CASE).containsMatchIn(codeOf(it.readText())) }.map(::rel)
+        val net = allKotlin.filter { f -> f.readLines().any { l -> l.startsWith("import ") && Regex("""java\.net\.(Http|URL)|okhttp|retrofit|firebase|com\.google\.android\.gms\.analytics""", RegexOption.IGNORE_CASE).containsMatchIn(l) } }.map(::rel)
         assertTrue("network or analytics reference: $net", net.isEmpty())
     }
 

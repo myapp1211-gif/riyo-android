@@ -147,9 +147,10 @@ object DataInventory {
         table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Remembered dates (birthdays, anniversaries): Lio's, per the RIO Domain Contract; removed with their person by Core's purge"),
         // ---------------------------------------------------------------- Core People Directory and RIO (Gate 3)
+        // PROPOSED wording, owner approval pending: the People line below is scoped to the People directory (A19).
         table("people", Owner.CORE, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). The People directory itself holds no contact ID or " +
-                "notification sender (removed in DB v23); the separate user-chosen Contacts-only list is its own settings row. [PROPOSED wording] Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
+                "notification sender (removed in DB v23); the separate user-chosen Contacts-only list is its own settings row. Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
         table("relationship_context", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "RIO: your label, Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person"),
         // Gate 4

@@ -595,7 +595,13 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     /** Permission revoked (A19-12(c)): the keys STAY, the name snapshots are cleared, and matching fails closed until re-resolved. */
     suspend fun clearAllowedNames() = write { p -> storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.map { x -> x.copy(name = "") })) } }
     /** Refreshes the display-name snapshots from what the phone's Contacts say now (key -> name). Unknown keys are left alone. */
-    suspend fun updateAllowedNames(names: Map<String, String>) = write { p ->
+    suspend fun updateAllowedNames(names: Map<String, String>) {
+        // Nothing to write when no stored name would change (the 15-minute refresh calls this every time).
+        val cur = current().allowedContacts
+        if (cur.none { x -> names[x.key]?.let { it != x.name } == true }) return
+        writeAllowedNames(names)
+    }
+    private suspend fun writeAllowedNames(names: Map<String, String>) = write { p ->
         storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.map { x -> names[x.key]?.let { n -> x.copy(name = n) } ?: x })) }
     }
 

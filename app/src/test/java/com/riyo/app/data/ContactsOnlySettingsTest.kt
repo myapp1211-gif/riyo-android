@@ -100,6 +100,21 @@ class ContactsOnlySettingsTest {
         assertTrue("kept like rules: Erase removes it (eraseAll); Delete history keeps it", row.note.contains("Erase") && row.note.contains("Delete history keeps"))
     }
 
+    @Test fun unchangedNames_causeNoStoreWrite() = runBlocking {
+        settings.addAllowedContact("k1", "Test One")
+        var writes = 0
+        val counting = object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by store {
+            override suspend fun updateData(transform: suspend (androidx.datastore.preferences.core.Preferences) -> androidx.datastore.preferences.core.Preferences) =
+                store.updateData(transform).also { writes++ }
+        }
+        val s = SettingsRepository(ApplicationProvider.getApplicationContext<android.app.Application>(), counting)
+        s.updateAllowedNames(mapOf("k1" to "Test One"))
+        s.updateAllowedNames(mapOf("unknown" to "Nobody"))
+        assertEquals(0, writes)
+        s.updateAllowedNames(mapOf("k1" to "Test One Renamed"))
+        assertEquals(1, writes)
+    }
+
     @Test fun c68_clearingNames_keepsKeys_andIsIdempotent() = runBlocking {
         settings.addAllowedContact("k1", "Test One"); settings.addAllowedContact("k2", "Test Two")
         settings.clearAllowedNames()

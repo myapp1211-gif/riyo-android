@@ -54,6 +54,7 @@ class AllowedContacts(
     @Volatile private var snap: Snap? = null
     private val inFlight = AtomicBoolean(false)
     @Volatile private var lostNotified = false
+    private var lastNamed: Map<String, String>? = null
 
     val status: Status get() = snap?.status ?: Status.UNRESOLVED
     /** Allowed people the phone no longer has ("no longer in your contacts"). */
@@ -95,7 +96,9 @@ class AllowedContacts(
         val digits = found.flatMap { it.phones }.mapNotNull { last10(it) }.toSet()
         val resolved = found.filter { it.key in allowedKeys }.associate { it.key to it.name }
         snap = Snap(Status.OK, names, digits, allowedKeys - found.map { it.key }.toSet(), resolved, now(), key)
-        if (resolved.isNotEmpty()) runCatching { onNames(resolved) }
+        // Only when the phone's names changed since the last snapshot: no store write at every 15-minute refresh.
+        if (resolved.isNotEmpty() && resolved != lastNamed) runCatching { onNames(resolved) }
+        lastNamed = resolved
     }
 
     /**

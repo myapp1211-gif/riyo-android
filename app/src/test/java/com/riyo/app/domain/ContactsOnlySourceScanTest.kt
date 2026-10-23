@@ -64,6 +64,17 @@ class ContactsOnlySourceScanTest {
         assertFalse(Regex("""Serializable|writeObject|openFileOutput|DataStore|\.edit\s*\{""").containsMatchIn(resolver))
     }
 
+    @Test fun noShippedStringCarriesAProposedMarker() {
+        val lit = Regex("\"(?:[^\"\\\\\\n]|\\\\.)*\"")
+        val hits = allMain.flatMap { f -> code(f).lines().mapIndexedNotNull { i, l -> if (lit.findAll(l).any { it.value.contains("[PROPOSED") }) "${f.name}:${i + 1}" else null } }
+        assertTrue("a string literal still carries a [PROPOSED marker (keep the status in a code comment): $hits", hits.isEmpty())
+    }
+
+    @Test fun theTileLogsOnlyTheExceptionClass() {
+        val tile = code(File(main, "com/riyo/app/service/ContactsOnlyTileService.kt"))
+        assertFalse("no throwable (its message could carry a name) is passed to Log", Regex("""Log\.\w\([^)]*,\s*e\)""").containsMatchIn(tile))
+    }
+
     @Test fun c66_roomIsUntouched() {
         val db = File(main, "com/riyo/app/data/local/RiyoDatabase.kt").readText()
         assertTrue(Regex("""version\s*=\s*29""").containsMatchIn(db))

@@ -148,6 +148,17 @@ class AllowedContactsTest {
         r.ensureFresh(listOf(a), false); assertEquals("one rebuild in flight at a time", 1, queued.size)
     }
 
+    @Test fun unchangedNames_areNotWrittenAgainOnEveryRefresh() {
+        val f = fake(); val written = mutableListOf<Map<String, String>>()
+        var now = 1L
+        val r = AllowedContacts(f, now = { now }, runOffMain = { it() }, onPermissionLost = {}, onNames = { written += it })
+        r.rebuild(listOf(a), false); r.rebuild(listOf(a), false); now += 16 * 60_000L; r.rebuild(listOf(a), false)
+        assertEquals("written once, not at every refresh", 1, written.size)
+        f.book[0] = f.book[0].copy(name = "Test Person A2")
+        r.rebuild(listOf(a), false)
+        assertEquals("a changed name is written", 2, written.size)
+    }
+
     @Test fun listChange_forcesARebuild() {
         val f = fake(); val queued = mutableListOf<() -> Unit>()
         val r = AllowedContacts(f, now = { 1L }, runOffMain = { queued += it }, onPermissionLost = {})

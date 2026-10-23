@@ -59,7 +59,8 @@ class ContactsOnlyController(private val c: AppContainer, private val healthOf: 
  */
 class ContactsOnlyTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
-        android.util.Log.w("Riyo", "Contacts only tile task failed", e)
+        // Only the exception class: a throwable's message could carry a contact name.
+        android.util.Log.w("Riyo", "Contacts only tile task failed: ${e.javaClass.simpleName}")
     })
     private val container get() = (application as RiyoApplication).container
     private val controller get() = ContactsOnlyController(container, healthOverride)

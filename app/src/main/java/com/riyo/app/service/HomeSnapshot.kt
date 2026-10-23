@@ -23,6 +23,8 @@ object HomeSnapshot {
         val glance: GlanceSummary,
         /** Numbers only, for the shade_ms line. */
         val decoded: Int, val stored: Int, val loadMs: Long, val bandsMs: Long,
+        /** The stored-inputs stamp (notifications, rules, reminders) this was computed under. */
+        val inputs: String = "",
     )
 
     private val mutex = Mutex()
@@ -47,7 +49,8 @@ object HomeSnapshot {
         if (maxAgeMs > 0L && owner === c) last?.takeIf { clock() - lastAt < maxAgeMs }?.let { return it.second to false }
         val prefs = c.settings.current()
         val now = clock()                                                   // read ONCE: the stamp, the pruned rows and the plan share it
-        val stamp = stampOf(c.repository.inputStamp(now), prefs.hideNames, prefs.mode.toString(), now)
+        val inputsNow = c.repository.inputStamp(now)
+        val stamp = stampOf(inputsNow, prefs.hideNames, prefs.mode.toString(), now)
         if (owner === c) last?.takeIf { it.first == stamp }?.let { return it.second to false }
         return mutex.withLock {
             if (owner === c) last?.takeIf { it.first == stamp }?.let { return@withLock it.second to false }
@@ -62,13 +65,22 @@ object HomeSnapshot {
             val t1 = System.nanoTime()
             val source = DioSource(rows, catalog, now, rules, prefs, reminders)
             val done = ShadeRefresher.computeFrom(source) { n -> ActiveNotificationCache.isSecret(n.key) }
-            val snap = Snap(done.items, done.glance, rows.size, stored, (tRows - t0) / 1_000_000, (System.nanoTime() - tRows) / 1_000_000)
+            val snap = Snap(done.items, done.glance, rows.size, stored, (tRows - t0) / 1_000_000, (System.nanoTime() - tRows) / 1_000_000, inputsNow)
             last = stamp to snap
             owner = c
             lastAt = clock()
             onComputed(snap)
             snap to true
         }
+    }
+
+    /**
+     * Phase 2 guard: have the stored inputs moved since [snap] was computed? A few aggregates, milliseconds. A caller that would say
+     * "nothing needs you" from [snap] must not, while this is true, until the next recount.
+     */
+    suspend fun changedSince(context: Context, snap: Snap): Boolean {
+        val c = (context.applicationContext as RiyoApplication).container
+        return runCatching { c.repository.inputStamp(clock()) != snap.inputs }.getOrDefault(true)
     }
 
     internal fun resetForTests() { last = null; lastAt = 0L; owner = null; clockForTests = null }

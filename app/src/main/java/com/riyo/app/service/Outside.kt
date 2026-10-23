@@ -54,8 +54,14 @@ internal suspend fun summary(context: Context): GlanceSummary {
     // 0.57.4: Home's needs-you count and the glance counts come from the ONE shared snapshot the shade uses (same stamp, no second
     // compute; a miss is single-flight and decodes only the rows the bands can need).
     val snap = HomeSnapshot.get(context, maxAgeMs = ShadeCoalescer.MIN_GAP_MS).first
-    return snap.glance.copy(health = health, birthdaysTomorrow = birthdays)
+    // Phase 2 guard: a snapshot up to 5 minutes old must not say "All clear" once the stored inputs have moved (a new notification may need you).
+    val moved = snap.glance.needYou == 0 && health.allClear && HomeSnapshot.changedSince(context, snap)
+    return snap.glance.copy(health = calmGuard(health, snap.glance.needYou, moved), birthdaysTomorrow = birthdays)
 }
+
+/** A calm health from a stale snapshot becomes the no-claim words; a count view and a blind-now action are never touched. */
+internal fun calmGuard(health: GlanceHealth, needYou: Int, inputsChanged: Boolean): GlanceHealth =
+    if (inputsChanged && needYou == 0 && health.allClear) GlanceHealth.NO_CLAIM else health
 
 /**
  * 0.57.2 review fix: the widget and the calm summary count what needs you from the SAME set as Home, Dio and the shade (Home's

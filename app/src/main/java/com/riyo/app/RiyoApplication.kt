@@ -62,7 +62,7 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val relay: com.riyo.app.service.RelayPoster by lazy { com.riyo.app.service.RelayPoster(context.applicationContext, repository, appScope, awaitsStartupReconciliation = true,
         expiryAlarm = { at -> com.riyo.app.service.RelayExpiryClock.schedule(context.applicationContext, at) },
         shadeProvider = { com.riyo.app.service.ShadeRefresher.compute(context.applicationContext) },
-        calmStillTrue = { com.riyo.app.service.ShadeRefresher.fullyObservedNow(context.applicationContext) }) }
+        calmStillTrue = { basis -> com.riyo.app.service.ShadeRefresher.calmStillTrue(context.applicationContext, basis) }) }
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
     /** App names and declared categories (for Srio). */

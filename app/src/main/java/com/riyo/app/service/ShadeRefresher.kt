@@ -76,6 +76,16 @@ object ShadeRefresher {
 
     const val BUCKET_MS = 5 * 60_000L
 
+    /** True while the stored inputs are the ones [basis] was computed under (null = not tied to a stamp). Fails safe: unreadable = changed. */
+    suspend fun inputsUnchanged(context: Context, basis: String?): Boolean {
+        if (basis == null) return true
+        val c = (context.applicationContext as RiyoApplication).container
+        return runCatching { c.repository.inputStamp(System.currentTimeMillis()) == basis }.getOrDefault(false)
+    }
+
+    /** What the poster re-checks every time it builds the notification: observed now AND the stored inputs unchanged since the view. */
+    suspend fun calmStillTrue(context: Context, basis: String?): Boolean = fullyObservedNow(context) && inputsUnchanged(context, basis)
+
     /** Fully observed NOW, read fresh from the live state (the calm claim is never served from a cache). */
     suspend fun fullyObservedNow(context: Context): Boolean {
         val c = (context.applicationContext as RiyoApplication).container
@@ -108,7 +118,8 @@ object ShadeRefresher {
         // The needs-you set comes from the shared snapshot (also the widget's): computed once per input stamp, decoding only what the bands need.
         val (snap, fresh) = HomeSnapshot.get(context)
         val t2 = System.nanoTime()
-        val v = ShadeSummary.of(snap.items, state, holdBack, storage, prefs.hideNames, now)
+        val v0 = ShadeSummary.of(snap.items, state, holdBack, storage, prefs.hideNames, now)
+        val v = v0.copy(basis = snap.inputs)
         memo.store(stamp, v)
         // Numbers only (never content): total, stamp, load, bands, rows decoded of rows stored, items; fresh=0 = the widget had already computed it.
         PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=0 fresh=${if (fresh) 1 else 0} stampMs=${(t1 - t0) / 1_000_000} " +

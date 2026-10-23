@@ -169,7 +169,20 @@ object MoneySources {
         // 4. An unknown app that posts like a messenger (a person as the sender, category "msg") is a conversation.
         if (e.androidCategory == "msg" && who.isNotEmpty() && !bankNamed(header) && !bankNamed(who)) return MoneySourceClass.CONVERSATIONAL
 
-        // 5. Any other app (a merchant, a biller, a service) reporting its own payment.
-        return if (bankNamed(header)) MoneySourceClass.BANK_CARD else MoneySourceClass.BILL_PAYMENT
+        // 5. Any other app. Owner Q10 A: an unknown non-chat app is NOT money evidence by default.
+        //  - A known money app was handled above. A known shopping, travel/delivery or entertainment app (a merchant that bills the owner)
+        //    reporting its own payment counts as a biller/merchant source.
+        //  - An app the classifier knows as social, news, work, calendar or "other" never counts.
+        //  - An unknown app counts only with strong financial wording AND a business-style or company-style title (or a named biller or
+        //    bank); a game, a social app or a shop nobody knows posting "Rs 500 credited" or "Payment received" stays AMBIGUOUS.
+        val known = RuleBasedClassifier.PACKAGE_MAP[pkg]
+        return when {
+            known == Category.FINANCE -> MoneySourceClass.FINANCIAL_SYSTEM
+            known == Category.SHOPPING || known == Category.TRAVEL_DELIVERY || known == Category.ENTERTAINMENT -> if (bankNamed(header)) MoneySourceClass.BANK_CARD else MoneySourceClass.BILL_PAYMENT
+            known != null -> MoneySourceClass.AMBIGUOUS
+            bankNamed(header) -> MoneySourceClass.BANK_CARD
+            FinancialSemantics.isStrong(e.title, e.text) && (BILLER_SENDER.containsMatchIn(header) || businessStyle(header)) -> MoneySourceClass.BILL_PAYMENT
+            else -> MoneySourceClass.AMBIGUOUS
+        }
     }
 }

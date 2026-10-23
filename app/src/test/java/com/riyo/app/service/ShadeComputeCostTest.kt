@@ -75,6 +75,20 @@ class ShadeComputeCostTest {
         assertNotEquals(base, ShadeRefresher.stampOf("x", VisibilityState.OBSERVING, null, true, false, "m", 10 * 60_000L))
     }
 
+    /** Phase 2 guard: has the stored input set moved since a snapshot / view was computed? (the cheap aggregates only) */
+    @Test fun inputsChangedSinceTheSnapshot_isDetectedByTheCheapStamp_andNotWhenNothingMoved() = runBlocking {
+        val (snap, _) = HomeSnapshot.get(app)
+        assertFalse("nothing moved", HomeSnapshot.changedSince(app, snap))
+        assertTrue(ShadeRefresher.inputsUnchanged(app, snap.inputs))
+        c.repository.ingest(RawNotification("k-g-1", "com.whatsapp", "WhatsApp", "Asha", "hello", sender = "Asha", androidCategory = "msg",
+            postedAt = System.currentTimeMillis() - 60_000L, messageAt = System.currentTimeMillis() - 60_000L))
+        assertTrue("an ingest moves the stamp", HomeSnapshot.changedSince(app, snap))
+        assertFalse(ShadeRefresher.inputsUnchanged(app, snap.inputs))
+        val (again, fresh) = HomeSnapshot.get(app)
+        assertTrue(fresh); assertFalse("a recount restores it", HomeSnapshot.changedSince(app, again))
+        assertTrue("a view without a basis is trusted (tests)", ShadeRefresher.inputsUnchanged(app, null))
+    }
+
     @Test fun theFloorIsFiveMinutes() {
         assertEquals(300_000L, ShadeCoalescer.MIN_GAP_MS)
         assertEquals(2_000L, ShadeCoalescer.SETTLE_MS)

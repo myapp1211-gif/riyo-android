@@ -98,13 +98,13 @@ class PaymentMatchingTest {
     @Test fun relateNeverMergesOnAmountDirectionAndTimeAlone() {
         val a = candidate("a", pkg = "x.one", at = 0)
         val b = candidate("b", pkg = "x.two", at = 2 * min)
-        assertEquals(MatchKind.UNCERTAIN, PaymentMatching.relate(a, b))
+        assertEquals(MatchKind.MAY_BE_THE_SAME, PaymentMatching.relate(a, b))
     }
 
     @Test fun issuerAloneIsNeverEnough() {
         val a = candidate("a", pkg = "x.one", at = 0, issuer = "hdfc")
         val b = candidate("b", pkg = "x.two", at = 2 * min, issuer = "hdfc")
-        assertEquals(MatchKind.UNCERTAIN, PaymentMatching.relate(a, b))
+        assertEquals(MatchKind.MAY_BE_THE_SAME, PaymentMatching.relate(a, b))
     }
 
     @Test fun oneIdentityAgreementNeedsTheIssuerOrTightTime() {
@@ -112,7 +112,7 @@ class PaymentMatchingTest {
         val m2 = candidate("b", pkg = "x.two", at = 4 * min, merchant = "AMAZON PAY")
         assertEquals(MatchKind.SAME_SUPPORTED, PaymentMatching.relate(m1, m2))
         val late = candidate("c", pkg = "x.two", at = 20 * min, merchant = "Amazon")
-        assertEquals(MatchKind.UNCERTAIN, PaymentMatching.relate(m1, late))
+        assertEquals(MatchKind.MAY_BE_THE_SAME, PaymentMatching.relate(m1, late))
         val lateSameIssuer = candidate("d", pkg = "x.two", at = 20 * min, merchant = "Amazon", issuer = "hdfc")
         val m1Issuer = m1.copy(issuer = "hdfc")
         assertEquals(MatchKind.SAME_SUPPORTED, PaymentMatching.relate(m1Issuer, lateSameIssuer))
@@ -122,20 +122,20 @@ class PaymentMatchingTest {
         val base = candidate("a", pkg = "x.one", at = 0, merchant = "Amazon", last4 = "1234", issuer = "hdfc")
         fun other(f: (FinancialCandidate) -> FinancialCandidate) = f(candidate("b", pkg = "x.two", at = min, merchant = "Amazon", last4 = "1234", issuer = "hdfc"))
         assertEquals(MatchKind.SAME_SUPPORTED, PaymentMatching.relate(base, other { it }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(counterparty = "Flipkart") }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(accountLast4 = "9999") }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(issuer = "icici") }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(amount = 2501.0) }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(direction = FlowDirection.IN) }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(currency = CurrencyReading.Unsupported("USD", 2500.0)) }))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(base, other { it.copy(observedAt = 31 * min) }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(counterparty = "Flipkart") }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(accountLast4 = "9999") }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(issuer = "icici") }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(amount = 2501.0) }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(direction = FlowDirection.IN) }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(currency = CurrencyReading.Unsupported("USD", 2500.0)) }))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(base, other { it.copy(observedAt = 31 * min) }))
     }
 
     @Test fun aMissingFieldIsNeutralNotAConflict() {
         val a = candidate("a", pkg = "x.one", at = 0, merchant = "Amazon", last4 = "1234")
         val b = candidate("b", pkg = "x.two", at = 10 * min, merchant = null, last4 = "1234", issuer = "hdfc")
         // last-4 agrees, merchant absent on one side: one agreement, 10 minutes, no shared issuer on both -> not enough.
-        assertEquals(MatchKind.UNCERTAIN, PaymentMatching.relate(a, b))
+        assertEquals(MatchKind.MAY_BE_THE_SAME, PaymentMatching.relate(a, b))
     }
 
     @Test fun merchantNormalisationKeepsTheOriginalTextAndIgnoresHandlesAndSuffixes() {
@@ -148,6 +148,6 @@ class PaymentMatchingTest {
     @Test fun sameReferenceMergesAndDifferentReferenceSeparates() {
         val a = candidate("a", pkg = "x.one", at = 0, ref = "ABC123456")
         assertEquals(MatchKind.SAME_REFERENCE, PaymentMatching.relate(a, candidate("b", pkg = "x.one", at = min, ref = "ABC123456")))
-        assertEquals(MatchKind.DIFFERENT, PaymentMatching.relate(a, candidate("c", pkg = "x.two", at = min, ref = "ZZZ999999")))
+        assertEquals(MatchKind.DISTINCT, PaymentMatching.relate(a, candidate("c", pkg = "x.two", at = min, ref = "ZZZ999999")))
     }
 }

@@ -23,6 +23,11 @@ enum class MoneySourceClass(val countsAsMoneyEvidence: Boolean) {
     BILL_PAYMENT(true),
     /** A chat app, a group conversation, or an SMS/mail notification from a sender nothing identifies as a bank or biller. */
     CONVERSATIONAL(false),
+    /**
+     * A business-style or unknown sender whose wording does not show a financial report: kept as an observation, never a money
+     * event. "Ambiguous / insufficient" in the owner's three-way policy (financial, conversational, ambiguous).
+     */
+    AMBIGUOUS(false),
 }
 
 /** What the notification itself says about where it came from (no message text). */
@@ -33,7 +38,28 @@ data class SourceEvidence(
     val isGroupConversation: Boolean = false,
     /** `Notification.category` as the app set it ("msg", "email", ...). */
     val androidCategory: String? = null,
+    /** The message words. Used ONLY together with a business-style sender or an SMS/mail app, never alone (see [FinancialSemantics]). */
+    val text: String = "",
 )
+
+/**
+ * Strong financial semantics (owner, 2026-10-23): payment, debit, credit, transaction, card payment, bill, due, credited, debited,
+ * transfer, balance, payment successful. A rupee amount is NOT semantics, and promotional wording is excluded. By itself this never
+ * makes a message money evidence: it only decides between "financial" and "ambiguous" for a sender that already looks like a business.
+ */
+object FinancialSemantics {
+    private val STRONG = Regex(
+        """\b(payment|debit(?:ed)?|credit(?:ed)?|transaction|txn|card payment|bill|due|transfer(?:red)?|balance|a/c|acct|upi|emi|statement|withdrawn|deducted)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isStrong(title: String, text: String): Boolean {
+        val all = "$title\n$text"
+        if (!STRONG.containsMatchIn(all)) return false
+        val s = TextSignals.extract(title, text)
+        return !s.isPromotional || s.isDebit || s.isCredit
+    }
+}
 
 object MoneySources {
     /** Messenger apps: conversational by default, whatever the words say. */
@@ -66,6 +92,10 @@ object MoneySources {
         RegexOption.IGNORE_CASE,
     )
 
+    /** Business-shaped: a DLT header ("AX-ABCDEF"), a company-style name, or an address. People are not saved like this. */
+    private val BUSINESS_NAME = Regex("""\b(ltd|limited|pvt|private|inc|corp|bank|payments?|billing|services?|finance|capital|insurance|alerts?|no-?reply|support|care)\b""", RegexOption.IGNORE_CASE)
+    private fun businessStyle(s: String): Boolean = s.isNotBlank() && (BUSINESS_HEADER.matches(s) || BUSINESS_NAME.containsMatchIn(s) || '@' in s)
+
     private fun bankNamed(s: String): Boolean = s.isNotBlank() && TextSignals.extract(s, "").bankMentioned
 
     fun classify(e: SourceEvidence): MoneySourceClass {
@@ -81,13 +111,15 @@ object MoneySources {
         val header = e.title.trim()
         val who = e.sender?.trim().orEmpty()
 
-        // 3. SMS and mail apps: only a sender that identifies a bank or a biller counts.
+        // 3. SMS and mail apps: the sender decides, and unknown senders also need strong financial wording (never the amount alone).
         if (pkg in SMS_OR_MAIL) {
+            val strong = FinancialSemantics.isStrong(e.title, e.text)
             return when {
                 bankNamed(header) || bankNamed(who) -> MoneySourceClass.BANK_CARD
                 BILLER_SENDER.containsMatchIn(header) || BILLER_SENDER.containsMatchIn(who) -> MoneySourceClass.BILL_PAYMENT
-                BUSINESS_HEADER.matches(header) || BUSINESS_HEADER.matches(who) -> MoneySourceClass.BILL_PAYMENT
-                else -> MoneySourceClass.CONVERSATIONAL
+                businessStyle(header) || businessStyle(who) -> if (strong) MoneySourceClass.BILL_PAYMENT else MoneySourceClass.AMBIGUOUS
+                // Not a bank, not a biller, not business-shaped: probably a person. Strong wording makes it ambiguous, never financial.
+                else -> if (strong) MoneySourceClass.AMBIGUOUS else MoneySourceClass.CONVERSATIONAL
             }
         }
 

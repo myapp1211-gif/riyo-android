@@ -86,4 +86,26 @@ class ContextualAmountTest {
         assertEquals(1999.0, amount("Payment of Rs.1,999.00 on your HDFC card at NETFLIX failed")!!, 0.0)
         assertEquals(12.5, amount("INR 12.50 debited from A/c XX1234")!!, 0.0)
     }
+
+    // ---- OWNER-MIO-PHASE2-PROMPT-1023 matrix: refund, fee, transfer, malformed, balance before/after the payment
+
+    @Test fun refundFeeAndTransferAmountsAreTheMovedAmountNotTheBalance() {
+        assertEquals(300.0, amount("Refund of Rs 300 credited to A/c XX1234. Avl bal Rs 9,000")!!, 0.0)
+        assertEquals(5.9, amount("Rs 5.90 SMS charges debited from A/c XX1234. Avl Bal Rs 4,000")!!, 0.0)
+        assertEquals(1000.0, amount("Rs 1,000 transferred to Ravi via UPI. Avl bal Rs 2,000")!!, 0.0)
+        assertEquals(1000.0, amount("Avl bal Rs 2,000. Rs 1,000 transferred to Ravi via UPI")!!, 0.0)
+    }
+
+    @Test fun malformedAmountsAreNeverInvented() {
+        assertNull(amount("Rs. debited from your account"))
+        assertNull(amount("Rs abc debited"))
+        assertNull(amount("amount debited, balance unknown"))
+        assertNull(amount("Rs - credited"))
+    }
+
+    @Test fun balanceBeforeAndAfterThePaymentBothGiveThePayment() {
+        assertEquals(2500.0, amount("Payment of Rs 2,500 received. Available balance Rs 50,000.")!!, 0.0)
+        assertEquals(2500.0, amount("Available balance Rs 50,000. Payment of Rs 2,500 received.")!!, 0.0)
+        assertEquals(2500.0, amount("Closing balance Rs 50,000 after Rs 2,500 debited")!!, 0.0)
+    }
 }

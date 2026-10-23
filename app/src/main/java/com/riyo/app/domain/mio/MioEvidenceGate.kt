@@ -27,6 +27,7 @@ import com.riyo.app.evidence.Provenance
 object MioEvidenceGate {
     /** Evidence validation. Null = the candidate can become an event. A missing amount is never 0, a missing currency is never invented. */
     fun validate(c: FinancialCandidate): InsufficientReason? {
+        if (c.sourceClass == MoneySourceClass.AMBIGUOUS) return InsufficientReason.AMBIGUOUS_SOURCE
         if (!c.sourceClass.countsAsMoneyEvidence) return InsufficientReason.NOT_MONEY_EVIDENCE
         if (c.currency is CurrencyReading.Unsupported) return InsufficientReason.NON_INR_CURRENCY
         val amount = c.amount ?: return InsufficientReason.NO_AMOUNT
@@ -41,7 +42,7 @@ object MioEvidenceGate {
         observations = listOf(c), relations = emptyList(), uncertainWith = uncertainWith,
     )
 
-    private class Best(val event: CanonicalFinancialEvent, val other: FinancialCandidate, val kind: MatchKind, val gapMs: Long)
+    private class Best(val event: CanonicalFinancialEvent, val through: FinancialCandidate?, val kind: MatchKind, val gapMs: Long)
 
     /** Decide one candidate against the events known so far. Pure: [known] is never changed. */
     fun decide(c: FinancialCandidate, known: List<CanonicalFinancialEvent>): EvidenceDecision {
@@ -50,34 +51,33 @@ object MioEvidenceGate {
         val same = ArrayList<Best>()
         val maybe = ArrayList<Best>()
         for (e in known) {
-            val rel = e.observations.map { it to PaymentMatching.relate(it, c) }
-            if (rel.any { it.second == MatchKind.DIFFERENT }) continue                      // any conflict keeps them apart
-            val strongest = rel.firstOrNull { it.second == MatchKind.SAME_REFERENCE }
-                ?: rel.firstOrNull { it.second == MatchKind.SAME_SUPPORTED }
-            if (strongest != null) {
-                same += Best(e, strongest.first, strongest.second, kotlin.math.abs(strongest.first.observedAt - c.observedAt))
-                continue
+            val r = PaymentMatching.eventRelation(e.observations, c)
+            val gap = r.through?.let { kotlin.math.abs(it.observedAt - c.observedAt) } ?: Long.MAX_VALUE
+            when (r.kind) {
+                MatchKind.DISTINCT -> Unit                                           // any conflict keeps them apart
+                MatchKind.MAY_BE_THE_SAME -> maybe += Best(e, r.through, r.kind, gap)
+                else -> same += Best(e, r.through, r.kind, gap)
             }
-            val unsure = rel.firstOrNull { it.second == MatchKind.UNCERTAIN } ?: continue
-            maybe += Best(e, unsure.first, MatchKind.UNCERTAIN, kotlin.math.abs(unsure.first.observedAt - c.observedAt))
         }
-        // Exactly one event is the same fact: join it.
+        // Exactly one event is the same fact: join it as one more observation of it.
         if (same.size == 1) {
             val b = same.single()
             val observed = b.kind == MatchKind.SAME_REFERENCE
             return EvidenceDecision.Duplicate(
                 c.observationId, b.event.id,
                 ObservationRelation(
-                    b.other.observationId, c.observationId, b.kind,
+                    b.through!!.observationId, c.observationId, b.kind,
                     if (observed) Provenance.OBSERVED else Provenance.INFERRED, if (observed) Confidence.HIGH else Confidence.MEDIUM,
                 ),
             )
         }
-        // Two different events both look like the same fact, or only amount/direction/time agree: the evidence cannot choose,
-        // so nothing is merged. Both stay, linked internally as "may be the same".
+        // Two events both look like the same fact, or the evidence stops short of saying so: nothing is merged. Both stay,
+        // linked internally as MAY_BE_THE_SAME.
         val unsure = (same + maybe).sortedBy { it.gapMs }
         if (unsure.isNotEmpty()) {
-            return EvidenceDecision.Uncertain(c.observationId, newEvent(c, unsure.map { it.event.id }.toSet()), unsure.first().event.id)
+            val first = unsure.first()
+            val rel = ObservationRelation(first.through?.observationId ?: first.event.id, c.observationId, MatchKind.MAY_BE_THE_SAME, Provenance.INFERRED, Confidence.LOW)
+            return EvidenceDecision.Uncertain(c.observationId, newEvent(c, unsure.map { it.event.id }.toSet()), first.event.id, rel)
         }
         return EvidenceDecision.New(c.observationId, newEvent(c))
     }
@@ -87,6 +87,9 @@ object MioEvidenceGate {
         val events: List<CanonicalFinancialEvent>,
         val decisions: List<EvidenceDecision>,
     ) {
+        /** Every relationship the gate recorded between two observations: joins, and the "may be the same" links it refused to merge. */
+        val relationships: List<ObservationRelation>
+            get() = decisions.mapNotNull { (it as? EvidenceDecision.Duplicate)?.relation ?: (it as? EvidenceDecision.Uncertain)?.relation }
         val insufficient: List<EvidenceDecision.Insufficient> get() = decisions.filterIsInstance<EvidenceDecision.Insufficient>()
         /** Observations that were seen but cannot be counted (any reason), e.g. an alert in another currency. */
         val notCounted: Int get() = insufficient.size
@@ -131,7 +134,7 @@ object MioIngestion {
         EventType.EMI_DUE, EventType.AUTOPAY, EventType.PAYMENT_FAILED, EventType.STATEMENT,
     )
 
-    fun sourceOf(raw: RawNotification) = SourceEvidence(raw.packageName, raw.title, raw.sender, raw.isGroupConversation, raw.androidCategory)
+    fun sourceOf(raw: RawNotification) = SourceEvidence(raw.packageName, raw.title, raw.sender, raw.isGroupConversation, raw.androidCategory, raw.text)
 
     fun admits(event: ExtractedEvent, raw: RawNotification): Boolean =
         event.type !in MONEY_TYPES || MoneySources.classify(sourceOf(raw)).countsAsMoneyEvidence
@@ -148,6 +151,21 @@ object PaymentConfirmation {
     private val IN_WORDS = Regex("""\b(received|credited|deposited)\b""", opts)
     private val OUT_WORDS = Regex("""\b(paid|sent|payment (of|to)|you paid|transfer(red)? (of|to))\b""", opts)
 
+    private val INITIATED = Regex("""\b(initiated|processing|pending|in process|being processed|awaiting)\b""", opts)
+    private val FAILED = Regex("""\b(failed|declined|unsuccessful|reversed|cancel(?:l)?ed)\b""", opts)
+
+    /** "Payment initiated" / processing / pending: the payment has started and is not yet reported as done. */
+    fun isInitiated(all: String): Boolean =
+        PAY.containsMatchIn(all) && INITIATED.containsMatchIn(all) && !SUCCESS.containsMatchIn(all) && !FAILED.containsMatchIn(all) && !ALERT_VERBS.containsMatchIn(all)
+
+    /** The direction an "initiated" message states (a payment to someone), or null when it does not say. */
+    fun initiatedDirection(all: String): FlowDirection? = when {
+        !isInitiated(all) -> null
+        IN_WORDS.containsMatchIn(all) -> FlowDirection.IN
+        OUT_WORDS.containsMatchIn(all) || Regex("""\b(to|towards)\s+\S""", opts).containsMatchIn(all) -> FlowDirection.OUT
+        else -> null
+    }
+
     /** True only for a success message with no debit/credit verb ("Payment of Rs 2,500 to Amazon successful."). */
     fun isConfirmation(all: String): Boolean =
         PAY.containsMatchIn(all) && SUCCESS.containsMatchIn(all) && !NEGATIVE.containsMatchIn(all) && !ALERT_VERBS.containsMatchIn(all)
@@ -163,7 +181,7 @@ object PaymentConfirmation {
 
 /** Reads a retained notification (the existing parser's output plus the source) as a [FinancialCandidate]. */
 object FinancialCandidates {
-    private val CONFIRM_TAIL = Regex("""\s+(successful(ly)?|success|completed|done|confirmed)$""", RegexOption.IGNORE_CASE)
+    private val CONFIRM_TAIL = Regex("""\s+(successful(ly)?|success|completed|done|confirmed|initiated|pending|processing)[ .,;:]*$""", RegexOption.IGNORE_CASE)
     private val TOKEN = Regex("""[A-Za-z0-9]+""")
     private val PAYMENT_TYPES = setOf(EventType.DEBIT, EventType.CREDIT, EventType.REFUND)
 
@@ -207,21 +225,22 @@ object FinancialCandidates {
         val e = n.event
         if (e != null && e.type !in PAYMENT_TYPES) return null
 
-        val source = MoneySources.classify(SourceEvidence(n.packageName, n.title, n.sender, n.isGroupConversation, androidCategory))
+        val source = MoneySources.classify(SourceEvidence(n.packageName, n.title, n.sender, n.isGroupConversation, androidCategory, n.text))
         val foreign = CurrencyDetector.foreign(all)
         val confirmation = PaymentConfirmation.isConfirmation(all)
+        val initiated = !confirmation && PaymentConfirmation.isInitiated(all)
 
         val direction = when (e?.type) {
             EventType.DEBIT -> FlowDirection.OUT
             EventType.CREDIT, EventType.REFUND -> FlowDirection.IN
-            else -> PaymentConfirmation.direction(all) ?: when {
+            else -> PaymentConfirmation.direction(all) ?: PaymentConfirmation.initiatedDirection(all) ?: when {
                 s.isDebit && !s.isCredit -> FlowDirection.OUT
                 s.isCredit && !s.isDebit -> FlowDirection.IN
                 else -> null
             }
         }
         val talksMoney = s.mentionsMoney || foreign != null
-        val saysPayment = e != null || confirmation || s.isDebit || s.isCredit
+        val saysPayment = e != null || confirmation || initiated || s.isDebit || s.isCredit
         // A text with no payment language is not a candidate; neither is a payment word in a conversation that names no money.
         if (!saysPayment || (!talksMoney && !source.countsAsMoneyEvidence)) return null
 
@@ -233,13 +252,14 @@ object FinancialCandidates {
         }
         val amount = inr ?: foreign?.amount
         val counterparty = (e?.counterparty ?: FinancialParser.counterpartyOf(all, outgoing = direction != FlowDirection.IN))
-            ?.replace(CONFIRM_TAIL, "")?.trim()?.takeIf { it.isNotEmpty() }
+            ?.replace(CONFIRM_TAIL, "")?.trim()?.trimEnd('.', ',', ';', ':')?.takeIf { it.isNotEmpty() }
 
         return FinancialCandidate(
             observationId = n.id.toString(), packageName = n.packageName, channel = channel(n.packageName, source), sourceClass = source,
             observedAt = n.postedAt, direction = direction, amount = amount, currency = currency, counterparty = counterparty,
             accountLast4 = Obligations.digitsOf(all), issuer = issuer(all, n.title, n.packageName),
-            reference = EventThreads.referenceOf(all), stage = if (confirmation) EvidenceStage.CONFIRMATION else EvidenceStage.ALERT,
+            reference = EventThreads.referenceOf(all),
+            stage = when { confirmation -> EvidenceStage.CONFIRMATION; initiated -> EvidenceStage.INITIATED; else -> EvidenceStage.ALERT },
         )
     }
 }

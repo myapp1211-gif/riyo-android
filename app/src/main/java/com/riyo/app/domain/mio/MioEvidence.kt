@@ -13,8 +13,15 @@ import com.riyo.app.evidence.Provenance
 /** Money out of the user's account or purse (OUT) or into it (IN). */
 enum class FlowDirection { OUT, IN }
 
-/** An ordinary debit/credit alert, or a later "payment successful" confirmation of one. */
-enum class EvidenceStage { ALERT, CONFIRMATION }
+/**
+ * Where an observation sits in a payment's life. INITIATED ("payment initiated", processing, pending) comes before the money
+ * moved; ALERT is a debit/credit notice; CONFIRMATION is a "payment successful" message. These are LIFECYCLE words of one
+ * payment, not a second purchase.
+ */
+enum class EvidenceStage { INITIATED, ALERT, CONFIRMATION }
+
+/** An observation is one notification read as a possible financial fact (the smallest unit of evidence). */
+typealias Observation = FinancialCandidate
 
 /** How the observation reached Riyo. This is the one capture layer; Mio adds no listener. */
 enum class ObservationChannel { BANK_APP, PAYMENT_APP, SMS_APP, MAIL_APP, OTHER_APP }
@@ -59,22 +66,29 @@ enum class InsufficientReason {
     NON_INR_CURRENCY,
     /** An amount without a stated currency: never assumed to be rupees. */
     NO_CURRENCY,
+    /** A business-style sender or an unknown sender whose wording is not strong enough to call it a bank/biller report. */
+    AMBIGUOUS_SOURCE,
     /** The amount is zero or not a finite positive number. */
     INVALID_AMOUNT,
     /** A conversational message, not a bank, card, payment or biller source. */
     NOT_MONEY_EVIDENCE,
 }
 
-/** How two observations relate. UNCERTAIN is an internal relation: both are kept, nothing is merged. */
+/**
+ * The RELATIONSHIP between two observations (not an observation, not an event). MAY_BE_THE_SAME is internal: both observations
+ * are kept as separate events and nothing is merged.
+ */
 enum class MatchKind {
-    /** The same transaction/reference id on both. OBSERVED. */
+    /** The same reliable transaction/reference id on both and nothing contradicts it. OBSERVED. */
     SAME_REFERENCE,
-    /** No shared id, but enough agreeing identity evidence and no conflict. INFERRED, at most MEDIUM. */
+    /** One source's own lifecycle words for one payment ("initiated" then "successful", same merchant, close in time). INFERRED. */
+    SAME_LIFECYCLE,
+    /** Two different sources with no shared id but enough agreeing identity evidence and no conflict. INFERRED, at most MEDIUM. */
     SAME_SUPPORTED,
-    /** Amount, direction, currency and time agree, nothing else does or conflicts: do not merge. */
-    UNCERTAIN,
-    /** A present value on both sides differs (or the time window is exceeded): two facts. */
-    DIFFERENT,
+    /** Could be one payment but the evidence does not say so (amount/time/merchant only, a repeat from one source): do not merge. */
+    MAY_BE_THE_SAME,
+    /** A present value on both sides differs (or the window is exceeded): two facts. */
+    DISTINCT,
 }
 
 data class ObservationRelation(val a: String, val b: String, val kind: MatchKind, val provenance: Provenance, val confidence: Confidence)
@@ -115,6 +129,12 @@ data class CanonicalFinancialEvent(
         }
 
     val mayIncludeDuplicate: Boolean get() = uncertainWith.isNotEmpty()
+
+    /** Lifecycle words seen across the observations, oldest first. */
+    val lifecycle: List<EvidenceStage> get() = observations.sortedBy { it.observedAt }.map { it.stage }
+
+    /** Only "initiated" words so far: the money may not have moved, so it is not counted as spending yet. */
+    val pendingOnly: Boolean get() = observations.all { it.stage == EvidenceStage.INITIATED }
 }
 
 /** The four outcomes of the evidence decision gate. */
@@ -131,5 +151,7 @@ sealed interface EvidenceDecision {
     data class Insufficient(override val observationId: String, val reason: InsufficientReason) : EvidenceDecision
 
     /** Could be the same fact as [mayBeSameAs] but the evidence does not suffice: it stays its own event, flagged. */
-    data class Uncertain(override val observationId: String, val event: CanonicalFinancialEvent, val mayBeSameAs: String) : EvidenceDecision
+    data class Uncertain(
+        override val observationId: String, val event: CanonicalFinancialEvent, val mayBeSameAs: String, val relation: ObservationRelation,
+    ) : EvidenceDecision
 }

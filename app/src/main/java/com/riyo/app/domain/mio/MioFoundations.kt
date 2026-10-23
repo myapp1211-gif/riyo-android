@@ -52,7 +52,8 @@ object MioTotals {
      * passed as [notCounted] so that "1 payment in another currency not counted" survives; they never add to the total.
      */
     fun spending(events: List<CanonicalFinancialEvent>, notCounted: Int = 0): MoneyTotal {
-        val out = events.filter { it.direction == FlowDirection.OUT }
+        // An event with only "initiated" words has not been reported as done: it is not counted as spending yet.
+        val out = events.filter { it.direction == FlowDirection.OUT && !it.pendingOnly }
         return when (val t = sum(out.map { MoneyItem(it.amount, it.currency.code) })) {
             is MoneyTotal.NoEvidence -> if (notCounted > 0) MoneyTotal.NothingCountable(notCounted) else t
             is MoneyTotal.Sum -> t.copy(notCounted = t.notCounted + notCounted)
@@ -139,7 +140,7 @@ sealed interface RecurringAssessment {
     /** Not recurring (or not provably so). One observation alone is never recurring. */
     data class NotRecurring(val why: Why, val observations: Int) : RecurringAssessment
     /**
-     * "Looks recurring": at least [MioRecurring.MIN_OBSERVATIONS] observations at a regular interval with comparable amounts.
+     * "Looks recurring": at least [RecurringRules.minObservations] observations at a regular interval with comparable amounts.
      * INFERRED, capped at MEDIUM. Never a commitment unless the user confirms one (M-B/M-C).
      */
     data class LooksRecurring(
@@ -149,32 +150,43 @@ sealed interface RecurringAssessment {
     ) : RecurringAssessment
 }
 
-object MioRecurring {
-    /** Owner Q14 A: at least three observations. */
-    const val MIN_OBSERVATIONS = 3
-    /** The intervals may differ from their median by up to this share (or [INTERVAL_SLACK_DAYS] days, whichever is larger). */
-    const val INTERVAL_TOLERANCE = 0.25
-    const val INTERVAL_SLACK_DAYS = 3.0
+/**
+ * What "recurring" means, passed in explicitly (nothing is decided silently inside the helper). [OWNER_Q14] is the owner's
+ * stated default: at least three observations at a reasonably regular interval. The two tolerances are engineering choices for
+ * "reasonably regular" and "comparable amount", named here so they can be reviewed and changed.
+ */
+data class RecurringRules(
+    val minObservations: Int,
+    /** The intervals may differ from their median by up to this share (or [intervalSlackDays], whichever is larger). */
+    val intervalTolerance: Double,
+    val intervalSlackDays: Double,
     /** Every amount must be within this share of the median amount. */
-    const val AMOUNT_TOLERANCE = 0.10
+    val amountTolerance: Double,
+) {
+    companion object {
+        val OWNER_Q14 = RecurringRules(minObservations = 3, intervalTolerance = 0.25, intervalSlackDays = 3.0, amountTolerance = 0.10)
+    }
+}
+
+object MioRecurring {
     private const val DAY_MS = 86_400_000.0
 
-    fun assess(observations: List<RecurringObservation>): RecurringAssessment {
+    fun assess(observations: List<RecurringObservation>, rules: RecurringRules = RecurringRules.OWNER_Q14): RecurringAssessment {
         val n = observations.size
         if (n <= 1) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.SINGLE_OBSERVATION, n)
-        if (n < MIN_OBSERVATIONS) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.TOO_FEW, n)
+        if (n < rules.minObservations) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.TOO_FEW, n)
         val currencies = observations.map { it.currency.uppercase() }.toSet()
         if (currencies.size > 1) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.MIXED_CURRENCY, n)
         val sorted = observations.sortedBy { it.at }
         val gaps = sorted.zipWithNext { a, b -> (b.at - a.at) / DAY_MS }
         if (gaps.any { it < 1.0 }) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.SAME_DAY, n)
         val medianGap = gaps.sorted().let { if (it.size % 2 == 1) it[it.size / 2] else (it[it.size / 2 - 1] + it[it.size / 2]) / 2 }
-        val allowed = maxOf(medianGap * INTERVAL_TOLERANCE, INTERVAL_SLACK_DAYS)
+        val allowed = maxOf(medianGap * rules.intervalTolerance, rules.intervalSlackDays)
         if (gaps.any { kotlin.math.abs(it - medianGap) > allowed }) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.IRREGULAR_INTERVAL, n)
         val amounts = sorted.map { it.amount }
         if (amounts.any { !it.isFinite() || it <= 0.0 }) return RecurringAssessment.NotRecurring(RecurringAssessment.Why.AMOUNTS_DIFFER, n)
         val medianAmount = amounts.sorted().let { if (it.size % 2 == 1) it[it.size / 2] else (it[it.size / 2 - 1] + it[it.size / 2]) / 2 }
-        if (amounts.any { kotlin.math.abs(it - medianAmount) > medianAmount * AMOUNT_TOLERANCE }) {
+        if (amounts.any { kotlin.math.abs(it - medianAmount) > medianAmount * rules.amountTolerance }) {
             return RecurringAssessment.NotRecurring(RecurringAssessment.Why.AMOUNTS_DIFFER, n)
         }
         val latest = sorted.last().at
@@ -188,11 +200,11 @@ object MioRecurring {
      * Group canonical OUT events by merchant and assess each group. An event with no merchant is never grouped: a missing
      * merchant is not fabricated, so it cannot be "the same merchant".
      */
-    fun byMerchant(events: List<CanonicalFinancialEvent>): Map<String, RecurringAssessment> =
+    fun byMerchant(events: List<CanonicalFinancialEvent>, rules: RecurringRules = RecurringRules.OWNER_Q14): Map<String, RecurringAssessment> =
         events.filter { it.direction == FlowDirection.OUT }
             .mapNotNull { e -> PaymentMatching.normaliseMerchant(e.counterparty)?.let { it to RecurringObservation(e.firstObservedAt, e.amount, e.currency.code) } }
             .groupBy({ it.first }, { it.second })
-            .mapValues { assess(it.value) }
+            .mapValues { assess(it.value, rules) }
 }
 
 // ---------------------------------------------------------------- periods and section states (Workspace foundations)

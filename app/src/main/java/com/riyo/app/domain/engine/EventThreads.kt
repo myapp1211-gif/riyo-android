@@ -473,8 +473,9 @@ object EventThreads {
                 run {
                     val others = t.items.map { cand(it) }
                     if (others.any { it == null || MioEvidenceGate.validate(it) != null }) return@run false
-                    val rel = others.map { PaymentMatching.relate(it!!, me) }
-                    MatchKind.DIFFERENT !in rel && (MatchKind.SAME_REFERENCE in rel || MatchKind.SAME_SUPPORTED in rel)
+                    PaymentMatching.eventRelation(others.map { it!! }, me).kind.let {
+                        it == MatchKind.SAME_REFERENCE || it == MatchKind.SAME_LIFECYCLE || it == MatchKind.SAME_SUPPORTED
+                    }
                 }
         }
     }

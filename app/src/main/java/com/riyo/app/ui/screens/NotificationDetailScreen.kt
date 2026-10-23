@@ -286,7 +286,7 @@ fun NotificationDetailScreen(nav: Nav) {
                     FilterChip(rules.conversationPrioritized, { vm.toggleConversation() }, { Text("Prioritize ${convLabel(conv)}") })
                 }
                 if (note.sender != null && note.event?.type?.isFinancial != true) {
-                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${senderLabel(note)}") })
+                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${ruleSenderName(note)}") })
                 }
             }
         } }
@@ -338,11 +338,11 @@ fun NotificationDetailScreen(nav: Nav) {
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (note.feedback == 1) {
-                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${senderLabel(note)}") }, enabled = !rules.senderPrioritized)
+                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${ruleSenderName(note)}") }, enabled = !rules.senderPrioritized)
                         AssistChip(onClick = { vm.toggleApp(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${note.appName}") }, enabled = !rules.appPrioritized)
                     } else {
                         AssistChip(onClick = { vm.toggleIgnoreType() }, label = { Text("Ignore this type") }, enabled = !rules.typeIgnored)
-                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.MUTE) }, label = { Text("Mute ${senderLabel(note)}") }, enabled = !rules.senderMuted)
+                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.MUTE) }, label = { Text("Mute ${ruleSenderName(note)}") }, enabled = !rules.senderMuted)
                         AssistChip(onClick = { vm.toggleApp(RuleAction.MUTE) }, label = { Text("Mute ${note.appName}") }, enabled = !rules.appMuted)
                     }
                 }
@@ -356,11 +356,11 @@ fun NotificationDetailScreen(nav: Nav) {
                 FilterChip(rules.appPrioritized, { vm.toggleApp(RuleAction.PRIORITIZE) }, { Text("Always prioritize ${note.appName}") })
                 FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Ignore ${note.appName}") })
                 if (note.sender != null) {
-                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${senderLabel(note)}") })
-                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Ignore ${senderLabel(note)}") })
+                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${ruleSenderName(note)}") })
+                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Ignore ${ruleSenderName(note)}") })
                     // DIO V1: the user's correction that this chat is a business or service, not someone waiting on them.
                     if (note.conversation?.isGroup != true) {
-                        FilterChip(rules.senderNotAPerson, { vm.toggleSender(RuleAction.NOT_A_PERSON) }, { Text("${senderLabel(note)}: not a person") })
+                        FilterChip(rules.senderNotAPerson, { vm.toggleSender(RuleAction.NOT_A_PERSON) }, { Text("${ruleSenderName(note)}: not a person") })
                     }
                 }
                 note.conversation?.takeIf { it.isGroup }?.let { conv ->
@@ -453,8 +453,8 @@ internal fun NotificationDetailCard(note: com.riyo.app.domain.model.RiyoNotifica
 }
 
 /**
- * Owner-approved wording D12 23 Oct (OWNER-WORDING-DECISIONS-APPROVED-1023): the QUALIFIED sentence, because the baseline
- * "it never shows you the message text" overstates (Live now text and derived facts such as amounts and shop names are shown).
+ * Owner-approved wording D12 23 Oct (OWNER-WORDING-DECISIONS-APPROVED-1023): the QUALIFIED sentence, because the first draft
+ * (an unqualified "never shows") overstates (Live now text and derived facts such as amounts and shop names are shown).
  * Used in onboarding and the Privacy centre, beside the storage statement.
  */
 internal const val A20_TEXT_NOT_SHOWN_SENTENCE =
@@ -513,7 +513,7 @@ private fun convLabel(conv: com.riyo.app.domain.model.Conversation): String =
     else com.riyo.app.domain.engine.PrivacyPresentationPolicy.mask(conv.name)
 
 /** A sender name for a rule chip: only a real name (Senders.isNameFor), masked, and "this sender" otherwise or under Hide names. */
-private fun senderLabel(note: com.riyo.app.domain.model.RiyoNotification): String =
+private fun ruleSenderName(note: com.riyo.app.domain.model.RiyoNotification): String =
     com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(note) ?: "this sender"
 
 /** Retained only for the existing GateTruthTest of the placeholder line; the detail screen no longer renders either (A20).

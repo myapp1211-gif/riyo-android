@@ -167,6 +167,17 @@ class MioRecurringRepository(
         return RecurringWrite.Ok(out)
     }
 
+    /**
+     * The question for this cycle was actually SHOWN to the owner: only now is the cycle marked asked (a question that waited its turn
+     * is not marked, and one that is dropped because a payment arrived or the next cycle opened is never asked late).
+     */
+    suspend fun markQuestionShown(id: String, cycleDay: LocalDate, today: LocalDate): RecurringWrite<RecurringRecord> {
+        val r = record(id) ?: return RecurringWrite.NotFound
+        val out = r.copy(askedForCycleDay = cycleDay, updatedDay = today)
+        db.withTransaction { save(out) }
+        return RecurringWrite.Ok(out)
+    }
+
     /** Only the owner sets ACTIVE or INACTIVE (or clears to UNKNOWN). Never inferred. */
     suspend fun setAutopayStatus(id: String, status: AutopayStatus, today: LocalDate): RecurringWrite<RecurringRecord> {
         val r = record(id) ?: return RecurringWrite.NotFound

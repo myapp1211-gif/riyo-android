@@ -356,6 +356,22 @@ class MioRecurringStoreTest {
         mio.sweep(emptyList(), d(2026, 11, 1).plusDays(181)); assertEquals(0L, count("mio_recurring_dismissed"))
     }
 
+    @Test fun aFailedTouchWriteNeverChangesTheSuggestionsShown() = runBlocking {
+        mio.dismiss("streamflix", d(2026, 6, 1))
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER no_touch BEFORE UPDATE ON mio_recurring_dismissed BEGIN SELECT RAISE(ABORT, 'storage failure'); END")
+        val events = RecurringTestKit.series("Streamflix", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23)) +
+            RecurringTestKit.series("Primeshop", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23))
+        val s = mio.suggestions(events, emptyList(), d(2026, 11, 1))
+        assertEquals("the dismissed shop stays hidden, the other is suggested, no error", listOf("primeshop"), s.subscriptions.map { it.merchantKey })
+        assertEquals("the day did not move", "2026-06-01", dump("mio_recurring_dismissed").single()[1])
+    }
+
+    @Test fun markingAQuestionShownSetsTheAskedCycleOnlyForThatRecord() = runBlocking {
+        val a = keepMonthly("Streamflix"); val b = keepMonthly("Primeshop")
+        mio.markQuestionShown(a.id, d(2026, 11, 23), today)
+        assertEquals(d(2026, 11, 23), mio.record(a.id)!!.askedForCycleDay); assertNull(mio.record(b.id)!!.askedForCycleDay)
+    }
+
     @Test fun aMissedBillAfterThe5DayGraceStillShowsNothingBecauseCoverageFailsClosed() {
         // R1 wires no coverage source: the status is NOT_WATCHED, never "payment hasn't appeared yet" (addendum C1).
         val r = keepMonthly()

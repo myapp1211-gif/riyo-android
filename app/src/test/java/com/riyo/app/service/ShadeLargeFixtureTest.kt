@@ -33,6 +33,8 @@ class ShadeLargeFixtureTest {
 
     @Before fun fill() = runBlocking {
         HomeSnapshot.resetForTests(); ShadeRefresher.resetForTests()
+        c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
+        com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = false
         LargeFixture.fill(c, 3600)
     }
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }

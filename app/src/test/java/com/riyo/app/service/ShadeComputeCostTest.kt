@@ -27,7 +27,12 @@ class ShadeComputeCostTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
 
-    @Before fun reset() { ShadeRefresher.resetForTests(); HomeSnapshot.resetForTests() }
+    @Before fun reset() = runBlocking {
+        ShadeRefresher.resetForTests(); HomeSnapshot.resetForTests()
+        // other tests in the same JVM may leave capture off in the shared settings: ingest must work here
+        c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
+        Unit
+    }
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
 
     private fun lastLine(): String = PilotLog.read().last { it.kind == "shade_ms" }.let { it.detail }

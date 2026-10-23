@@ -36,12 +36,14 @@ class ShadeLargeFixtureTest {
         c.settings.setCaptureLocked(false); c.settings.setProcessingEnabled(true)
         com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames = false
         LargeFixture.fill(c, 3600)
+        // The app's start-up backfill (RiyoApplication) runs asynchronously and rewrites any row written by an older extractor; the fixture
+        // is current, and this makes the point deterministic whichever way the race would have gone.
+        assertEquals(0, c.repository.backfillEvents())
     }
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
 
-    private suspend fun fullPipelineKeys(): Pair<List<String>, Long> {
+    private suspend fun fullPipelineKeys(now: Long = System.currentTimeMillis()): Pair<List<String>, Long> {
         val t0 = System.nanoTime()
-        val now = System.currentTimeMillis()
         val src = DioSource(c.repository.observeAll().first(), SpaceCatalog(c.repository.observeCustomSpaces().first()), now,
             c.repository.observeRules().first(), c.settings.current(), c.repository.observeReminders().first())
         val keys = ShadeRefresher.awareness(src).map { it.key }
@@ -49,7 +51,9 @@ class ShadeLargeFixtureTest {
     }
 
     @Test fun decodesOnlyWhatTheBandsNeed_andGivesTheSameSet() = runBlocking {
-        val (fullKeys, fullMs) = fullPipelineKeys()
+        val fixed = System.currentTimeMillis()
+        HomeSnapshot.clockForTests = { fixed }                    // one clock for both pipelines
+        val (fullKeys, fullMs) = fullPipelineKeys(fixed)
         assertTrue("the fixture has something that needs you: $fullKeys", fullKeys.isNotEmpty())
         val (snap, fresh) = HomeSnapshot.get(app)
         assertTrue(fresh)
@@ -58,13 +62,51 @@ class ShadeLargeFixtureTest {
         assertTrue("decoded ${snap.decoded} of ${snap.stored}: not the whole table", snap.decoded <= snap.stored / 2)
         assertEquals("same needs-you set, same order, from far fewer rows; only-full=${fullKeys - snap.items.map { it.key }.toSet()} only-pruned=${snap.items.map { it.key } - fullKeys.toSet()}", fullKeys, snap.items.map { it.key })
         // The glance counts equal the original GlanceSummary.of over ALL rows (one pass over Home's plan, far fewer rows).
-        val now = System.currentTimeMillis()
+        val now = fixed
         val all = c.repository.observeAll().first()
         val prefs = c.settings.current()
         val ref = com.riyo.app.domain.engine.GlanceSummary.of(all, now, prefs.mode, java.time.ZoneId.systemDefault(),
             com.riyo.app.domain.engine.GlanceHealth.UNKNOWN, com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, c.repository.observeReminders().first(), c.repository.observeRules().first()))
         assertEquals("waiting", ref.waiting, snap.glance.waiting); assertEquals("dueToday", ref.dueToday, snap.glance.dueToday)
         assertEquals("held", ref.held, snap.glance.held); assertEquals("live", ref.live, snap.glance.live)
+    }
+
+    /**
+     * The pruned pipeline must never omit a needs-you object the full pipeline lists, at ANY clock: the same pinned `now` is read once by both,
+     * and it is swept across the due-day window (the fixture bills fall due 2 h after the fixture was built), the 49 h edge of the row rule and
+     * beyond. (Phase 2 asked for a loop under load; every iteration here is a fresh snapshot against the full pipeline.)
+     */
+    @Test fun prunedAndFullAgreeAtEveryClock_acrossTheDueWindowAndTheRowEdge() = runBlocking {
+        val base = System.currentTimeMillis()
+        val h = 3_600_000L
+        val offsets = listOf(0L, h, 119 * 60_000L, 2 * h + 60_000L, 3 * h, 11 * h, 13 * h, 24 * h, 25 * h, 47 * h, 49 * h - 60_000L, 49 * h + 60_000L, 60 * h)
+        offsets.forEach { off ->
+            val fixed = base + off
+            HomeSnapshot.resetForTests(); HomeSnapshot.clockForTests = { fixed }
+            val (fullKeys, _) = fullPipelineKeys(fixed)
+            val (snap, _) = HomeSnapshot.get(app)
+            assertEquals("at +${off / 60_000} min: only-full=${fullKeys - snap.items.map { it.key }.toSet()} only-pruned=${snap.items.map { it.key } - fullKeys.toSet()}",
+                fullKeys, snap.items.map { it.key })
+        }
+    }
+
+    /**
+     * ROOT CAUSE of the flake seen in loaded batches (the pruned set missing the old BILL_DUE rows the full pipeline listed). The old fixture
+     * wrote rows with eventVersion 0, so the app's ASYNCHRONOUS start-up backfill (RiyoApplication -> backfillEvents) re-read each row's text and
+     * erased the stored BILL_DUE type on rows whose text names no event. Whether that landed between the two pipelines depended on machine
+     * load (cold full_pipeline_ms=6775 in the failing batch). Production reads one consistent store; this proves the mechanism.
+     */
+    @Test fun rootCause_aStartupBackfillRewritesRowsAnOlderExtractorWrote() = runBlocking {
+        val dao = c.database.notifications()
+        c.database.openHelper.writableDatabase.execSQL("DELETE FROM notifications")
+        LargeFixture.fill(c, 3600, currentExtractor = false)
+        fun typed() = c.database.openHelper.readableDatabase.query("SELECT COUNT(*) FROM notifications WHERE eventType = 'BILL_DUE'").use { it.moveToFirst(); it.getInt(0) }
+        val before = typed()
+        assertTrue("the old-style fixture has typed bills: $before", before > 0)
+        val rewritten = c.repository.backfillEvents()
+        assertTrue("the backfill touched the old-extractor rows: $rewritten", rewritten >= 3600)
+        assertEquals("their stored BILL_DUE types are gone (the text names no bill)", 0, typed())
+        assertTrue(dao.count() >= 3600)
     }
 
     @Test fun theSqlRowSetEqualsThePureRule() = runBlocking {
@@ -108,7 +150,8 @@ class ShadeLargeFixtureTest {
 
 /** A phone-like store inserted straight into the table (ingest is far too slow for 3,600 rows): many apps, mostly old, a few old events. */
 object LargeFixture {
-    suspend fun fill(c: com.riyo.app.AppContainer, rows: Int) {
+    /** [currentExtractor] false = rows as an older extractor wrote them (eventVersion 0): the startup backfill rewrites them from their text. */
+    suspend fun fill(c: com.riyo.app.AppContainer, rows: Int, currentExtractor: Boolean = true) {
         val now = System.currentTimeMillis()
         val dao = c.database.notifications()
         c.database.withTransaction {
@@ -124,6 +167,7 @@ object LargeFixture {
                     postedAt = at, category = if (chat) "PERSONAL" else "OTHER", categoryConfidence = 0.5f, priorityScore = if (i % 25 == 0) 70 else 30,
                     priorityLevel = if (i % 25 == 0) "IMPORTANT" else if (i % 5 == 0) "LOW" else "NORMAL", scoreReasons = "", contentHash = i,
                     recentFromSameApp = 0, isRead = i % 4 != 0,
+                    eventVersion = if (currentExtractor) com.riyo.app.domain.engine.RuleBasedEventExtractor.VERSION else 0,
                     // a few old rows that must be kept whole: dated events, a pinned one, a learning signal
                     eventType = if (old && i % 211 == 0) "BILL_DUE" else null, eventDueAt = if (old && i % 211 == 0) now + 2 * 3_600_000L else null,
                     isPinned = old && i % 307 == 0, feedback = if (old && i % 401 == 0) 1 else 0))

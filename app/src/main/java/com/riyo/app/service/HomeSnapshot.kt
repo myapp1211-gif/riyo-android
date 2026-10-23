@@ -28,6 +28,11 @@ object HomeSnapshot {
     private val mutex = Mutex()
     @Volatile private var last: Pair<String, Snap>? = null
     @Volatile private var lastAt = 0L
+    /** The container the cached snapshot belongs to: another store's snapshot is never served. */
+    @Volatile private var owner: Any? = null
+    /** Tests: one fixed clock for the whole pass (the pruned rows, the plan and the stamp all read it once). */
+    @Volatile internal var clockForTests: (() -> Long)? = null
+    private fun clock() = clockForTests?.invoke() ?: System.currentTimeMillis()
 
     fun stampOf(inputs: String, hide: Boolean, mode: String, now: Long): String = listOf(inputs, hide, mode, now / ShadeRefresher.BUCKET_MS).joinToString("|")
 
@@ -38,14 +43,14 @@ object HomeSnapshot {
      * the stamp decides). The widget's health (calm or blind) is still read fresh by the caller.
      */
     suspend fun get(context: Context, maxAgeMs: Long = 0L, onComputed: (Snap) -> Unit = {}): Pair<Snap, Boolean> {
-        if (maxAgeMs > 0L) last?.takeIf { System.currentTimeMillis() - lastAt < maxAgeMs }?.let { return it.second to false }
         val c = (context.applicationContext as RiyoApplication).container
+        if (maxAgeMs > 0L && owner === c) last?.takeIf { clock() - lastAt < maxAgeMs }?.let { return it.second to false }
         val prefs = c.settings.current()
-        val now = System.currentTimeMillis()
+        val now = clock()                                                   // read ONCE: the stamp, the pruned rows and the plan share it
         val stamp = stampOf(c.repository.inputStamp(now), prefs.hideNames, prefs.mode.toString(), now)
-        last?.takeIf { it.first == stamp }?.let { return it.second to false }
+        if (owner === c) last?.takeIf { it.first == stamp }?.let { return it.second to false }
         return mutex.withLock {
-            last?.takeIf { it.first == stamp }?.let { return@withLock it.second to false }
+            if (owner === c) last?.takeIf { it.first == stamp }?.let { return@withLock it.second to false }
             PrivacyPresentationPolicy.hideNames = prefs.hideNames       // Decision 10, before any card is built (as Home does)
             val stored = c.repository.storedCount()
             val t0 = System.nanoTime()
@@ -59,12 +64,13 @@ object HomeSnapshot {
             val done = ShadeRefresher.computeFrom(source) { n -> ActiveNotificationCache.isSecret(n.key) }
             val snap = Snap(done.items, done.glance, rows.size, stored, (tRows - t0) / 1_000_000, (System.nanoTime() - tRows) / 1_000_000)
             last = stamp to snap
-            lastAt = System.currentTimeMillis()
+            owner = c
+            lastAt = clock()
             onComputed(snap)
             snap to true
         }
     }
 
-    internal fun resetForTests() { last = null; lastAt = 0L }
+    internal fun resetForTests() { last = null; lastAt = 0L; owner = null; clockForTests = null }
 
 }

@@ -157,8 +157,13 @@ data class AwayCoverage(
     val notObservingNow: Boolean,
     /** lastLooked is older than what Riyo keeps: changes before the retention window are gone. */
     val beyondRetention: Boolean,
+    /**
+     * D-8 first-day rule (A18): lastLooked is earlier than when Riyo began watching, or that start is unknown. Riyo cannot vouch for
+     * the part of the away period before it watched, so nothing about the whole period may be claimed.
+     */
+    val beforeWatching: Boolean = false,
 ) {
-    val full: Boolean get() = gaps.isEmpty() && !notObservingNow && !beyondRetention
+    val full: Boolean get() = gaps.isEmpty() && !notObservingNow && !beyondRetention && !beforeWatching
 
     companion object {
         val FULL = AwayCoverage(emptyList(), notObservingNow = false, beyondRetention = false)
@@ -172,6 +177,8 @@ data class AwayGroup(val type: DioChangeType, val title: String, val changes: Li
 
 object DioAwayText {
     const val QUIET = "Everything else is quiet."
+    /** The no-claim words when Riyo did not watch the whole away period (first day, or its start is unknown). */
+    const val NO_CHANGES_TO_SHOW = "No changes to show."
     const val TITLE = "While you were away"
     const val ENTER = "Enter digital world"
     const val FIRST_VISIT = "This is your first look at your digital world here."
@@ -201,17 +208,19 @@ object DioAwayText {
         n == 1 -> "1 thing changed while you were away."
         n > 1 -> "$n things changed while you were away."
         coverage.full -> "Nothing changed while you were away."
+        coverage.beforeWatching -> NO_CHANGES_TO_SHOW
         else -> "Riyo recorded no changes while you were away."
     }
 
     /** "Everything else is quiet." ONLY when Riyo observed the whole away period and something did change. */
     fun quietLine(n: Int, coverage: AwayCoverage): String? = if (coverage.full && n > 0) QUIET else null
 
-    fun coverage(lastLooked: Long, now: Long, gaps: List<LongRange>, visibility: VisibilityState?, retentionDays: Int): AwayCoverage =
+    fun coverage(lastLooked: Long, now: Long, gaps: List<LongRange>, visibility: VisibilityState?, retentionDays: Int, observingSince: Long? = null): AwayCoverage =
         AwayCoverage(
             gaps = gaps.filter { it.first <= now && it.last >= lastLooked },
             notObservingNow = visibility != VisibilityState.OBSERVING,
             beyondRetention = lastLooked < now - retentionDays.coerceIn(1, 30) * DioWorldHomeText.DAY,
+            beforeWatching = observingSince == null || observingSince <= 0L || lastLooked < observingSince,
         )
 
     /** What the away page cannot show, in words: only the retention limit (A18: no gap or "can't confirm" sentence). */

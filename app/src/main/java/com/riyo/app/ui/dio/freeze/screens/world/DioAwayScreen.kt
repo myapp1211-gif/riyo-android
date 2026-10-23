@@ -64,7 +64,7 @@ internal fun DioAwayContent(ui: DioWorldUi, visibility: VisibilityState, go: (St
             item(key = "first") { Text(DioAwayText.FIRST_VISIT_DETAIL, style = DioFreezeType.body, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.gap)) }
             if (visibility != VisibilityState.OBSERVING) item(key = "visibility") { VisibilityNotice(visibility, go, Modifier.padding(top = DioFreezeSpace.gap)) }
         } else {
-            val coverage = DioAwayText.coverage(lastLooked, ui.now, world.coverageGaps, ui.visibility, ui.retentionDays)
+            val coverage = DioAwayText.coverage(lastLooked, ui.now, world.coverageGaps, ui.visibility, ui.retentionDays, world.observingSince)
             val n = com.riyo.app.ui.dio.freeze.dioDistinctChanges(world.changesSince).size
             item(key = "top") {
                 DioHeroHeader(DioAwayText.headline(n, coverage), "Since you left Dio at ${DioTime.point(lastLooked, ui.now, ui.zone)}", back,

@@ -62,7 +62,7 @@ class RelayPoster(
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
     /** The listener's start-up reconciliation ran: earlier marks without a copy are RELAY_REMOVED, refreshes may present. */
-    fun startupReconciled() { reconciled = true; requestShade(urgent = true) }
+    fun startupReconciled() { reconciled = true; requestShade() }
 
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     private val lock = Mutex()
@@ -323,6 +323,9 @@ class RelayPoster(
 
     /** Drops a pending recompute (tests: a finished test's poster must not recount into the next test's shade). */
     internal fun cancelPendingShade() { coalescer.cancel() }
+
+    /** The shade is showing a state Riyo's own recovery ends (blind, storage): a connect should refresh it without waiting for the floor. */
+    fun shadeNeedsFastRefresh(): Boolean = shade?.tone.let { it == ShadeTone.BLIND || it == ShadeTone.STORAGE }
 
     /**
      * A14 section 2.5 / 2.6 and 0.57.2 Q2/Q10: the one quiet summary. PRIVATE; its lock-screen version has no name, no app and no

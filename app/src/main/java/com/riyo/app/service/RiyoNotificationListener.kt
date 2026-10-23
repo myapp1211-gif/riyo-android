@@ -107,7 +107,7 @@ class RiyoNotificationListener : NotificationListenerService() {
         live = java.lang.ref.WeakReference(this)
         PilotLog.event("listener_connected")
         RebindControl.connected()      // 0.57.2: a successful connect ends any rebind back-off
-        runCatching { container.relay.requestShade(urgent = true) }      // 0.57.2 shade: the blind state may have ended (coalesced, never per notification)
+        runCatching { container.relay.requestShade(urgent = container.relay.shadeNeedsFastRefresh()) }      // 0.57.2 shade: the blind state may have ended (coalesced, never per notification)
         // Device precondition for A14 §2.2(b): which redaction mechanism works on this phone (one word; no content).
         runCatching { PilotLog.event("redaction_signal", com.riyo.app.domain.engine.RedactionSignal.mechanism(sensitiveFlagReadable(), redactionPlaceholders()?.first)) }
         seenWatch?.cancel(); seenWatch = watchSeenInApp(); registerScreenOn()

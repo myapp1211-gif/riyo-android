@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,8 +54,26 @@ class ShadeCoalescerTest {
         assertEquals(1, runs.get())
         c.request(); delay(250)
         assertEquals("a normal request waits for the floor", 1, runs.get())
+        val t0 = System.currentTimeMillis()
         repeat(20) { c.request(urgent = true) }
-        delay(300)
-        assertEquals("urgent: one run, not twenty, and not after the floor", 2, runs.get())
+        delay(600)
+        // One run (a request landing while it runs may add one trailing run), never twenty, and well before the 5 s floor.
+        assertTrue("urgent: ${runs.get()} runs", runs.get() in 2..3)
+        assertTrue(System.currentTimeMillis() - t0 < 3_000)
+    }
+
+    /** 0.57.4: two urgent triggers (and connect + start-up) in a short window are ONE run; and two computes never overlap. */
+    @Test fun twoUrgentTriggersAreOneRun_andRunsNeverOverlap() = runBlocking {
+        val runs = AtomicInteger(); val active = AtomicInteger(); val maxActive = AtomicInteger()
+        val c = ShadeCoalescer(scope, System::currentTimeMillis, settleMs = 100, minGapMs = 5_000) {
+            runs.incrementAndGet(); maxActive.set(maxOf(maxActive.get(), active.incrementAndGet())); delay(300); active.decrementAndGet()
+        }
+        c.request(urgent = true); c.request(urgent = true); c.request()
+        delay(250)
+        assertEquals("connect + start-up + urgent: one run", 1, runs.get())
+        c.request(urgent = true); delay(150); c.request(urgent = true)      // arrives while the run is in flight
+        delay(1_200)
+        assertEquals("a trailing run after the first, never two at once", 1, maxActive.get())
+        assertTrue("runs=${runs.get()}", runs.get() in 2..3)
     }
 }

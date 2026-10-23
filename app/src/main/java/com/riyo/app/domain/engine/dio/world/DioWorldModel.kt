@@ -384,7 +384,12 @@ object DioWorldModel {
      */
     fun homeBands(s: DioSource, now: Long, zone: ZoneId): List<FlowBand> = homeParts(s, now, zone).bands
 
-    private class HomeParts(val bands: List<FlowBand>, val urgentIds: Set<Long>)
+    /** Home's bands with the snapshot and UI model they were built from (0.57.4: the widget's glance reuses the same plan, no second planner pass). */
+    class HomeFull(val bands: List<FlowBand>, val snap: com.riyo.app.domain.engine.DashboardSnapshot, val ui: com.riyo.app.ui.HomeUiState)
+
+    fun homeFull(s: DioSource, now: Long, zone: ZoneId): HomeFull = homeParts(s, now, zone).let { HomeFull(it.bands, it.snap, it.ui) }
+
+    private class HomeParts(val bands: List<FlowBand>, val urgentIds: Set<Long>, val snap: com.riyo.app.domain.engine.DashboardSnapshot, val ui: com.riyo.app.ui.HomeUiState)
 
     private fun homeParts(s: DioSource, now: Long, zone: ZoneId): HomeParts {
         val prefs = s.prefs
@@ -397,7 +402,7 @@ object DioWorldModel {
             snoozed = AttentionInputs.activeSnoozes(s.reminders, now), billLinks = AttentionInputs.billLinks(prefs))
         val bands = HomeFlow.of(ui.live.filter { Horizon.isNow(it) }, ui.live.filter { !Horizon.isNow(it) }, ui.urgent, ui.waiting, ui.people,
             ui.upcoming, ui.asks, now = now, zone = zone)
-        return HomeParts(bands, ui.urgent.flatMap { it.thread.ids }.toSet())
+        return HomeParts(bands, ui.urgent.flatMap { it.thread.ids }.toSet(), snap, ui)
     }
 
     /** Home's needs-you objects (HomeFlow.needsYou counts exactly these). */

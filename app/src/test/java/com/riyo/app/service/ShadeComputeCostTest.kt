@@ -27,7 +27,7 @@ class ShadeComputeCostTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
 
-    @Before fun reset() { ShadeRefresher.resetForTests() }
+    @Before fun reset() { ShadeRefresher.resetForTests(); HomeSnapshot.resetForTests() }
     @After fun stop() { runCatching { c.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
 
     private fun lastLine(): String = PilotLog.read().last { it.kind == "shade_ms" }.let { it.detail }
@@ -57,7 +57,7 @@ class ShadeComputeCostTest {
             postedAt = System.currentTimeMillis() - 60_000L, messageAt = System.currentTimeMillis() - 60_000L))
         ShadeRefresher.compute(app)
         val line = lastLine()
-        assertTrue(line, Regex("""ms=\d+ skipped=[01] rows=\d+ items=\d+""").matches(line))
+        assertTrue(line, Regex("""ms=\d+ skipped=[01]( fresh=[01] stampMs=\d+ snapMs=\d+ loadMs=\d+ bandsMs=\d+ rows=\d+ stored=\d+)? items=\d+""").matches(line))
         listOf("Priya", "Rubrik", "secret", "WhatsApp").forEach { assertFalse(it, line.contains(it)) }
     }
 

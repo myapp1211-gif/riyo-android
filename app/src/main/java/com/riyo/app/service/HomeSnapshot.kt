@@ -1,0 +1,62 @@
+package com.riyo.app.service
+
+import android.content.Context
+import com.riyo.app.RiyoApplication
+import com.riyo.app.domain.engine.AwarenessItem
+import com.riyo.app.domain.engine.GlanceSummary
+import com.riyo.app.domain.engine.PrivacyPresentationPolicy
+import com.riyo.app.domain.model.SpaceCatalog
+import com.riyo.app.ui.dio.DioSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * 0.57.4: ONE computation of Home's needs-you set and the glance counts, shared by the shade and the widget, keyed by a cheap
+ * input stamp (a few aggregates). A refresh whose stamp is unchanged never recomputes; a miss is single-flight (one at a
+ * time, the others wait for the result). Only the rows the bands can need are decoded ([com.riyo.app.domain.engine.HomeRows]).
+ */
+object HomeSnapshot {
+    class Snap(
+        val items: List<AwarenessItem>,
+        /** Counts as the widget shows them, with Home's needs-you count; health and birthdays are added by the caller. */
+        val glance: GlanceSummary,
+        /** Numbers only, for the shade_ms line. */
+        val decoded: Int, val stored: Int, val loadMs: Long, val bandsMs: Long,
+    )
+
+    private val mutex = Mutex()
+    @Volatile private var last: Pair<String, Snap>? = null
+
+    fun stampOf(inputs: String, hide: Boolean, mode: String, now: Long): String = listOf(inputs, hide, mode, now / ShadeRefresher.BUCKET_MS).joinToString("|")
+
+    /** The snapshot for the current stamp: cached, or computed once. [fresh] tells the caller which it was. */
+    suspend fun get(context: Context, onComputed: (Snap) -> Unit = {}): Pair<Snap, Boolean> {
+        val c = (context.applicationContext as RiyoApplication).container
+        val prefs = c.settings.current()
+        val now = System.currentTimeMillis()
+        val stamp = stampOf(c.repository.inputStamp(now), prefs.hideNames, prefs.mode.toString(), now)
+        last?.takeIf { it.first == stamp }?.let { return it.second to false }
+        return mutex.withLock {
+            last?.takeIf { it.first == stamp }?.let { return@withLock it.second to false }
+            PrivacyPresentationPolicy.hideNames = prefs.hideNames       // Decision 10, before any card is built (as Home does)
+            val stored = c.repository.storedCount()
+            val t0 = System.nanoTime()
+            val rows = c.repository.homeRows(now)
+            val tRows = System.nanoTime()
+            val reminders = c.repository.observeReminders().first()
+            val rules = c.repository.observeRules().first()
+            val catalog = SpaceCatalog(c.repository.observeCustomSpaces().first())
+            val t1 = System.nanoTime()
+            val source = DioSource(rows, catalog, now, rules, prefs, reminders)
+            val done = ShadeRefresher.computeFrom(source) { n -> ActiveNotificationCache.isSecret(n.key) }
+            val snap = Snap(done.items, done.glance, rows.size, stored, (tRows - t0) / 1_000_000, (System.nanoTime() - tRows) / 1_000_000)
+            last = stamp to snap
+            onComputed(snap)
+            snap to true
+        }
+    }
+
+    internal fun resetForTests() { last = null }
+
+}

@@ -25,6 +25,7 @@ class CoveragePresentationScanTest {
     private val allow: Map<String, Pair<Set<String>, String>> = mapOf(
         "DioFreezeGallery.kt" to (setOf("*") to "debug component gallery, reachable only from a debuggable build"),
         "DialSamples.kt" to (setOf("*") to "debug dial samples, shown only by the debug gallery"),
+        "ContactsOnly.kt" to (setOf("can't see") to "Owner-approved wording 23 Oct, rows 9.10 and 9.18: a missing contacts permission / notification access is a missing permission, not a gap"),
         "TrioAreas.kt" to (setOf("can't see") to "Q6: the Life tab 'can't see your rest / phone use yet' is a missing permission, not a gap"),
         "TrioScreen.kt" to (setOf("can't see") to "Q6: the Life tab explanation of an area Riyo has no permission for"),
         "DataInventory.kt" to (setOf("began watching") to "the Data page tells the user the stored value exists (observing_since); it is not a display sentence"),

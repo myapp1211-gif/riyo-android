@@ -139,7 +139,12 @@ object ContactsOnly {
     }
 }
 
-/** Every word Riyo says about the mode. All of it is PROPOSED wording until the owner approves it (A19 section 11). */
+/**
+ * Every word Riyo says about the mode. Owner-approved (23 Oct): TITLE, timer choices, STARRED, EMPTY, NO_PERMISSION, refusals, MODES_SENTENCE,
+ * LIMITS items 1-7, mode line, held line, tile subtitles, the held reason (review rows 9.3-9.24), plus D4 and D9. Everything else here is still
+ * PROPOSED: CHOOSE, TURN_ON/OFF, OPEN_ACCESS, GUIDE_* (D-list does not cover the guide card; its body is the A19-8(c) wording), LIMITS_TITLE, NO_LONGER,
+ * MUTED, SEARCH_HINT, ADD, REMOVE, LIMIT_REACHED, GUIDE_FALLBACK, and the tile label.
+ */
 object ContactsOnlyCopy {
     const val TITLE = "Contacts only"
     // owner-approved wording D4 23 Oct (WORDING_DECISIONS_AND_FINAL_TEXTS_2026-10-23): replaces the "Only people you choose..." subtitle.
@@ -152,7 +157,8 @@ object ContactsOnlyCopy {
     const val STARRED = "Also include my starred contacts"
     const val CHOOSE = "Choose people"
     const val EMPTY = "No one yet. Messages from everyone else wait in Riyo."
-    const val NO_PERMISSION = "Riyo has no access to your contacts, so only people on your priority list pass."
+    // owner-approved wording 23 Oct (rows 9.3, 9.6, 9.7, 9.9, 9.10, 9.12, 9.14, 9.18, 9.21-9.24 of USER_VISIBLE_WORDING_REVIEW_2026-10-23): exactly as written.
+    const val NO_PERMISSION = "Riyo can't see your contacts, so only people on your priority list pass."
     const val OPEN_ACCESS = "Open Riyo access"
     // owner-approved wording D4 23 Oct: replaces "Always reaches you: ..." (that phrase must not ship).
     const val STAYS_ON_PHONE = "Stays on your phone as usual: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency alerts, bank fraud alerts, and anything in progress. Whether they ring depends on your phone's own settings, including Do Not Disturb."
@@ -182,7 +188,7 @@ object ContactsOnlyCopy {
         "Apps Riyo doesn't collect, and apps you set to Don't collect, are not touched.",
         "Some things always stay on the phone: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency and system alerts, and things in progress.",
         "Riyo recognises people by the name an app shows. If an app shows a different name than your contacts, it won't match and the message will wait in Riyo.",
-        "If Riyo has no notification access, this mode can't work, and Riyo says so.",
+        "If Riyo can't see your notifications, this mode can't work, and Riyo says so.",
         "While this is on, Riyo's own alerts still obey Android's Do Not Disturb unless you allowed them (guide).",
         "People on your priority list still alert however late their message reached Riyo. A message from someone you chose that reached Riyo more than 15 minutes late waits in Riyo.",
         // owner-approved wording D4 23 Oct: replaces "Messages Riyo holds are never deleted..." (that phrase must not ship).

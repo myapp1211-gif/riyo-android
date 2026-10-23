@@ -26,7 +26,7 @@ object EventPhrase {
             EventType.BILL_DUE -> e.title.replaceFirstChar { it.uppercase() } + " due" + (due?.let { " $it" } ?: "")
             EventType.AUTOPAY -> "Auto-debit" + (amt?.let { " of $it" } ?: "") + (due?.let { " $it" } ?: "")
             EventType.PAYMENT_FAILED -> "Payment failed" + (amt?.let { " ($it)" } ?: "")
-            // A20: never the notification's own title (the SMS app's title is the sender header or the message subject).
+            // PROPOSED wording, owner approval pending ("Security alert"). A20: never the notification's own title (the SMS app's title is the sender header or the message subject).
             EventType.SUSPICIOUS -> "Security alert" + (n.appName.takeUnless { it == "Messages" }?.let { " from $it" } ?: "")
             EventType.STATEMENT -> "Statement ready"
             EventType.OTP -> null

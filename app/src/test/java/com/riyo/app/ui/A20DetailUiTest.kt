@@ -244,4 +244,17 @@ class A20DetailUiTest {
     }
 }
 
-private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertIsNotEnabled() = this.assertIsNotEnabled()
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertIsNotEnabled() = this.assertIsNotEnabled(
+    // T-25: a search/cross-app Centre row (and its spoken description) carries no title or text.
+    @Test fun t25_searchRowHasNoMessageWordsInTextOrContentDescription() {
+        val n = note(space = Category.PERSONAL, title = title, text = body, app = "Notes App", pkg = "com.example.notes")
+        compose.setContent { com.riyo.app.ui.dio.freeze.DioFreezeThemeScope(dark = false) {
+            com.riyo.app.ui.dio.centre.CentreNotificationRow(n, hideNames = false, seen = false, awareness = false, showDay = false,
+                showApp = true, onOpen = {}, onMarkSeen = null)
+        } }
+        val all = everything().joinToString("
+")
+        assertFalse(all, all.contains("SENTINEL"))
+        assertTrue(all.contains("Notes App"))
+    }
+}

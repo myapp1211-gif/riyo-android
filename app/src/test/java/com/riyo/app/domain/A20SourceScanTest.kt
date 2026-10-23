@@ -179,4 +179,10 @@ class A20SourceScanTest {
         assertTrue(det.contains("except for items still in progress under Live now"))
         assertFalse("the overstating baseline is gone", det.contains("it never shows you the message text"))
     }
+
+    // T-34: de-duplication keys on the stored title and text exactly as before.
+    @Test fun t34_contentHashIsUnchanged() {
+        val c = code("data/repository/NotificationRepository.kt")
+        assertTrue(c.contains("(raw.title + \"\u0000\" + raw.text + (raw.messageAt?.let { \"\u0000$it\" } ?: \"\")).hashCode()"))
+    }
 }

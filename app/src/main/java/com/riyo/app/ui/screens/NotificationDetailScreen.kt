@@ -466,6 +466,7 @@ internal const val A20_TEXT_NOT_SHOWN_SENTENCE =
  * [PROPOSED WORDING, owner's final words required before shipping] The one line that replaces the message words on the detail
  * screen (A20 spec S2). It does not echo Android's own placeholder for hidden content either.
  */
+// PROPOSED wording, owner approval pending
 internal fun textNotShownNote(appName: String): String =
     "Riyo keeps the message text on this phone to sort your notifications. It isn't shown here. Open $appName to read it."
 
@@ -509,12 +510,12 @@ internal fun EventUnderstoodCard(note: com.riyo.app.domain.model.RiyoNotificatio
 
 /** A conversation name for a rule chip: masked, and "this conversation" while Hide names is on (A20, A17). */
 private fun convLabel(conv: com.riyo.app.domain.model.Conversation): String =
-    if (com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames) "this conversation"
+    if (com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames) "this conversation"   // PROPOSED wording, owner approval pending
     else com.riyo.app.domain.engine.PrivacyPresentationPolicy.mask(conv.name)
 
 /** A sender name for a rule chip: only a real name (Senders.isNameFor), masked, and "this sender" otherwise or under Hide names. */
 private fun ruleSenderName(note: com.riyo.app.domain.model.RiyoNotification): String =
-    com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(note) ?: "this sender"
+    com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(note) ?: "this sender"   // PROPOSED wording, owner approval pending
 
 /** Retained only for the existing GateTruthTest of the placeholder line; the detail screen no longer renders either (A20).
  * The line shown when Android (15+) hid a notification's words from Riyo (approved 2026-10-03). */

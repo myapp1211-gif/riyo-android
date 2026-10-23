@@ -70,6 +70,7 @@ object PrivacyPresentationPolicy {
         val e = n.event
         if (e != null && e.type != EventType.MESSAGE) return EventLabel.of(e, n.appName)
         val who = identity(n, hide)
+        // PROPOSED wording, owner approval pending: "Message from {Identity}" and "{App} notification"
         return if (who != n.appName) "Message from $who" else "${n.appName} notification"
     }
 

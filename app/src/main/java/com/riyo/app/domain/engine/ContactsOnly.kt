@@ -163,21 +163,26 @@ object ContactsOnlyCopy {
     // owner-approved wording D4 23 Oct: replaces "Always reaches you: ..." (that phrase must not ship).
     const val STAYS_ON_PHONE = "Stays on your phone as usual: calls, missed calls, alarms and timers, reminders and calendar events, codes, emergency alerts, bank fraud alerts, and anything in progress. Whether they ring depends on your phone's own settings, including Do Not Disturb."
     const val MODES_SENTENCE = "Contacts only moves other apps' notifications into Riyo; it can't silence a sound already played."
-    const val GUIDE_BODY = "Want only your contacts' calls to ring? Android can do that. Open Do Not Disturb, then People, then Calls, and choose Contacts. Riyo won't change it."
+    const val GUIDE_BODY = "Want only your contacts' calls to ring? Android can do that. Open Do Not Disturb, then People, then Calls, and choose Contacts. Riyo never changes Do Not Disturb."
     const val GUIDE_ACTION = "Open Do Not Disturb"
     const val GUIDE_DISMISS = "Not now"
     const val GUIDE_REOPEN = "Do Not Disturb guide"
-    const val GUIDE_FALLBACK = "Open Settings, then Sound, then Do Not Disturb, then People, then Calls."
+    const val GUIDE_FALLBACK = "Open Settings, then Sound, then Do Not Disturb, then People, then Calls, and choose Contacts."
     const val LIMITS_TITLE = "What Contacts only can't do"
     const val NOT_WORKING_LINE = "Contacts only is on but can't work right now"
-    const val NO_LONGER = "no longer in your contacts"
-    const val MUTED = "You muted this person"
+    const val NO_LONGER = "no longer in your contacts: their messages are held in Riyo"
+    const val MUTED = "You muted this person: their messages are held in Riyo"
     const val SEARCH_HINT = "Search your contacts"
     const val ADD = "Allow"
     const val REMOVE = "Remove"
+    /** PROPOSED wording, owner approval pending: the same-name notes (picker), see [sameNameNote]. */
+    fun sameNameNote(n: Int, name: String?): String =
+        if (name == null) "$n contacts have the same name; all of them will match." else "$n contacts called $name; all of them will match."
     const val LIMIT_REACHED = "You can choose up to 50 people."
     // owner-approved wording D9 23 Oct: discloses the Android contact key.
     const val PICKER_PRIVACY = "For each person you pick, Riyo keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers."
+    // PROPOSED wording, owner approval pending: CHOOSE, TURN_ON/OFF, OPEN_ACCESS, GUIDE_*, LIMITS_TITLE, NO_LONGER, MUTED, SEARCH_HINT, ADD, REMOVE,
+    // LIMIT_REACHED, the same-name notes, LIMITS item 8, "Someone you chose", "N of 50", the TalkBack texts and the tile label.
     /** Owner-approved wording D9 23 Oct: the added sentence of the Contacts access row. */
     const val ACCESS_PURPOSE = "Contacts is also used if you choose people for Contacts only. For each person you pick, Riyo then keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers."
 
@@ -190,7 +195,7 @@ object ContactsOnlyCopy {
         "Riyo recognises people by the name an app shows. If an app shows a different name than your contacts, it won't match and the message will wait in Riyo.",
         "If Riyo can't see your notifications, this mode can't work, and Riyo says so.",
         "While this is on, Riyo's own alerts still obey Android's Do Not Disturb unless you allowed them (guide).",
-        "People on your priority list still alert however late their message reached Riyo. A message from someone you chose that reached Riyo more than 15 minutes late waits in Riyo.",
+        "People on your priority list still get a Riyo alert however late their message reached Riyo. A message from someone you chose that reached Riyo more than 15 minutes late waits in Riyo.",
         // owner-approved wording D4 23 Oct: replaces "Messages Riyo holds are never deleted..." (that phrase must not ship).
         "Riyo doesn't delete messages it holds because of this mode. They stay in Riyo when this ends, and are removed after your retention setting (1, 3, 7 or 30 days) like any other alert, or when you delete them.",
     )

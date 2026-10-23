@@ -8,13 +8,15 @@ import android.provider.Settings
 /**
  * A19-8(c): the one-tap guide to Android's own Do Not Disturb pages. Riyo only OPENS a Settings page on the user's tap; it never
  * changes Do Not Disturb, never requests policy access and never reads the user's choice. Which page exists differs by phone maker,
- * so a short ladder of public actions is tried in order and the first that resolves is used; the last is the general sound page.
+ * so a short ladder of two Settings actions is tried in order; the last is the general sound page.
  */
 object DndGuide {
-    /** Do Not Disturb's People page, then the Do Not Disturb access list, then Sound settings (always present). */
+    /**
+     * Do Not Disturb's People page, then Sound settings (always present). Never the "Do Not Disturb access" page: that is where apps are
+     * granted permission to control Do Not Disturb, Riyo declares none, and the guide must never land on a permission screen.
+     */
     val ACTIONS: List<String> = listOf(
         "android.settings.ZEN_MODE_PRIORITY_SETTINGS",
-        Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
         Settings.ACTION_SOUND_SETTINGS,
     )
 

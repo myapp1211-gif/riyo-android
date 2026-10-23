@@ -23,8 +23,9 @@ class DndGuideTest {
         activityInfo = android.content.pm.ActivityInfo().apply { packageName = "com.android.settings"; name = "S" }
     })
 
-    @Test fun theLadder_isPublicSettingsActionsOnly_endingAtSound() {
-        assertEquals(Settings.ACTION_SOUND_SETTINGS, DndGuide.ACTIONS.last())
+    @Test fun theLadder_isPriorityPageThenSound_andNeverThePermissionPage() {
+        assertEquals(listOf("android.settings.ZEN_MODE_PRIORITY_SETTINGS", Settings.ACTION_SOUND_SETTINGS), DndGuide.ACTIONS)
+        assertFalse(DndGuide.ACTIONS.contains(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
         assertTrue(DndGuide.ACTIONS.none { it.contains("WRITE") })
     }
 
@@ -36,7 +37,7 @@ class DndGuideTest {
         resolvable(Settings.ACTION_SOUND_SETTINGS)
         assertEquals(Settings.ACTION_SOUND_SETTINGS, DndGuide.resolve(ctx.packageManager)?.action)
         resolvable(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-        assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, DndGuide.resolve(ctx.packageManager)?.action)
+        assertEquals("the permission page is never chosen", Settings.ACTION_SOUND_SETTINGS, DndGuide.resolve(ctx.packageManager)?.action)
         resolvable("android.settings.ZEN_MODE_PRIORITY_SETTINGS")
         assertEquals("android.settings.ZEN_MODE_PRIORITY_SETTINGS", DndGuide.resolve(ctx.packageManager)?.action)
     }

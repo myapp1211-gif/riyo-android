@@ -78,16 +78,16 @@ class ContactsOnlyUiTest {
         val all = texts().joinToString("|")
         listOf("Zed Person", "Gone Person", "Quill Searchable", "Muted Person", "Zed", "Quill").forEach { assertFalse("name leaked: $it", all.contains(it)) }
         assertTrue(all.contains("ZP")); assertTrue(all.contains("QS"))
-        assertTrue("same-name note without names", all.contains("2 contacts share these initials; both will match."))
+        assertTrue("same-name note without names", all.contains("2 contacts have the same name; all of them will match."))
     }
 
     @Test fun c49_hideNamesOff_showsNames_andTheStatesAreWorded() {
         show { ContactsOnlyPeopleContent(picker(hide = false), actions) }
         val all = texts().joinToString("|")
         assertTrue(all.contains("Zed Person")); assertTrue(all.contains("Quill Searchable"))
-        assertTrue(all.contains("no longer in your contacts"))
-        assertTrue(all.contains("You muted this person"))
-        assertTrue(all.contains("2 contacts called Quill Searchable; both will match."))
+        assertTrue(all.contains(ContactsOnlyCopy.NO_LONGER))
+        assertTrue(all.contains(ContactsOnlyCopy.MUTED))
+        assertTrue(all.contains("2 contacts called Quill Searchable; all of them will match."))
         assertTrue(all.contains("2 of 50"))
     }
 

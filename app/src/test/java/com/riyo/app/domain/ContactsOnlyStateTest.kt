@@ -135,7 +135,8 @@ class ContactsOnlyStateTest {
     }
 
     @Test fun c60_theGuideNeverClaimsOnlyContactsRing() {
-        assertTrue(ContactsOnlyCopy.GUIDE_BODY.contains("Riyo won't change it"))
+        assertTrue(ContactsOnlyCopy.GUIDE_BODY.contains("Riyo never changes Do Not Disturb"))
+        assertTrue(ContactsOnlyCopy.GUIDE_FALLBACK.endsWith("and choose Contacts."))
         assertTrue(ContactsOnlyCopy.violations(ContactsOnlyCopy.GUIDE_BODY).isEmpty())
     }
 

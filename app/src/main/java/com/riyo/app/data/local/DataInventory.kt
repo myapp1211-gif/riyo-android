@@ -213,6 +213,8 @@ object DataInventory {
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
                 "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
                 "contacts_only", "contacts_only_until", "contacts_only_starred")),
+        // PROPOSED wording, owner approval pending: the clause "Also holds two small flags..." (A19-12(a) does not list the two flags; the inventory
+        // keeps it because the data is real and the inventory must be complete: the amendment list needs the matching addition).
         // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,
             "Contacts-only list (names and contact keys), sealed by SecretBox: user-chosen, at most 50 people, kept like rules. Erase removes it " +

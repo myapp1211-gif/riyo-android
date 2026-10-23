@@ -494,15 +494,21 @@ object EventThreads {
             // "Payment successful" from the app whose payment was processing closes that payment.
             if (stage.kind == EventKind.TRANSACTION) {
                 val pay = idsFor(n, EventKind.PAYMENT)
-                val waiting = open.firstOrNull { t -> t.kind == EventKind.PAYMENT && t.pkg == n.packageName && t.stages.last() == EventStage.PAYMENT_PROCESSING &&
-                    t.ids.any { it in pay } && n.postedAt - t.items.last().postedAt <= EventKind.PAYMENT.windowMs }
+                // Master decision 10-23: amount + same app is not enough. Nothing may conflict (merchant, account, reference), the
+                // lifecycle must be clear (PaymentMatching.paymentLifecycleClear), and exactly one pending payment must fit.
+                val mine = FinancialCandidates.factsOf(n)
+                val waiting = open.filter { t -> t.kind == EventKind.PAYMENT && t.pkg == n.packageName && t.stages.last() == EventStage.PAYMENT_PROCESSING &&
+                    t.ids.any { it in pay } && n.postedAt - t.items.last().postedAt <= EventKind.PAYMENT.windowMs &&
+                    PaymentMatching.paymentLifecycleClear(FinancialCandidates.factsOf(t.items.last()), mine, n.postedAt - t.items.last().postedAt) }.singleOrNull()
                 if (waiting != null && P_SUCCESS.containsMatchIn("${n.title}\n${n.text}")) stage = EventStage.PAYMENT_SUCCEEDED
             }
             val kind = stage.kind
             val ids = idsFor(n, kind)
             val candidates = if (kind == EventKind.TRANSACTION) transactionThreads(open, n, stage, memo) else open.filter { t ->
                 t.kind == kind && sameSource(t, n, stage, ids) && n.postedAt - t.items.last().postedAt <= kind.windowMs &&
-                    (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids })
+                    (ids.isEmpty() || t.ids.isEmpty() || t.ids.any { it in ids }) &&
+                    // A payment never joins a thread of another merchant, account or reference (the amount id alone is not enough).
+                    (kind != EventKind.PAYMENT || t.items.none { PaymentMatching.conflict(FinancialCandidates.factsOf(it), FinancialCandidates.factsOf(n)) })
             }
             // Prefer a thread with a shared identifier; without one, join only if there is no ambiguity.
             // A meal order is one at a time: with no ids anywhere, an update from another source (an SMS

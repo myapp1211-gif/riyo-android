@@ -205,6 +205,16 @@ object FinancialCandidates {
         }
     }
 
+    /** What one notification says about WHICH payment it is: merchant, account last-4, reference id (each null when it does not say). */
+    class PaymentFacts(val merchant: String?, val last4: String?, val reference: String?)
+
+    fun factsOf(n: RiyoNotification): PaymentFacts {
+        val all = "${n.title}\n${n.text}"
+        val merchant = (n.event?.counterparty ?: FinancialParser.counterpartyOf(all, outgoing = true))
+            ?.replace(CONFIRM_TAIL, "")?.trim()?.trimEnd('.', ',', ';', ':')?.takeIf { it.isNotEmpty() }
+        return PaymentFacts(merchant, Obligations.digitsOf(all), EventThreads.referenceOf(all))
+    }
+
     private fun channel(pkg: String, cls: MoneySourceClass): ObservationChannel = when {
         pkg in RuleBasedClassifier.EMAIL_PACKAGES -> ObservationChannel.MAIL_APP
         pkg in RuleBasedClassifier.CONTEXTUAL_PACKAGES || pkg in RuleBasedClassifier.TEST_PACKAGES -> ObservationChannel.SMS_APP

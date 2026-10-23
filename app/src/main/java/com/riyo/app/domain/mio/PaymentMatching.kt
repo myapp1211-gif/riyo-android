@@ -114,4 +114,26 @@ object PaymentMatching {
         }
         return EventRelation(MatchKind.MAY_BE_THE_SAME, rel.firstOrNull()?.first)
     }
+
+    /** A PRESENT value on both sides that differs: another merchant, another account, another reference id. */
+    fun conflict(a: FinancialCandidates.PaymentFacts, b: FinancialCandidates.PaymentFacts): Boolean {
+        if (a.reference != null && b.reference != null && a.reference != b.reference) return true
+        if (a.last4 != null && b.last4 != null && a.last4 != b.last4) return true
+        val ma = normaliseMerchant(a.merchant); val mb = normaliseMerchant(b.merchant)
+        return ma != null && mb != null && !sameMerchant(ma, mb)
+    }
+
+    /**
+     * Whether a "processing" payment and a later "successful" one from the SAME app are clearly one lifecycle: nothing conflicts
+     * (see [conflict]) AND (a shared reference id, OR the same merchant named on both sides, OR within [LIFECYCLE_MS] when a
+     * merchant is missing on either side). The same merchant keeps the long pending window of the Dio PAYMENT thread (a bank may
+     * take hours to settle); a missing merchant cannot vouch for a long gap, so it gets only the 10 minute lifecycle window.
+     */
+    fun paymentLifecycleClear(a: FinancialCandidates.PaymentFacts, b: FinancialCandidates.PaymentFacts, gapMs: Long): Boolean {
+        if (conflict(a, b)) return false
+        if (a.reference != null && a.reference == b.reference) return true
+        val ma = normaliseMerchant(a.merchant); val mb = normaliseMerchant(b.merchant)
+        if (ma != null && mb != null) return true                                  // known on both and not in conflict = the same
+        return gapMs <= LIFECYCLE_MS
+    }
 }

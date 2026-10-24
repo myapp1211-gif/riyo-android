@@ -570,13 +570,40 @@ object RelayExpiryClock {
     }
 }
 
-/** The expiry alarm: Riyo's copies and summary are shown again from what still waits (quietly), and the next alarm is set. */
+/**
+ * The expiry alarm: Riyo's copies and summary are shown again from what still waits (quietly), and the next alarm is set.
+ * The system must never see a hung broadcast (24 Oct ANR storm): the work is bounded by [TIMEOUT_MS]; at the bound the
+ * broadcast is finished, the work cancelled (its lock released), and a retry alarm armed so no refresh is lost. The refresh is
+ * idempotent and quiet (onlyAlertOnce, silent summary), so a cancelled run followed by a fresh one posts nothing twice.
+ */
 class RelayExpiryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         val c = (context.applicationContext as RiyoApplication).container
-        c.appScope.launch {
-            try { if (c.storageProblem == null) c.relay.represent() } finally { pending.finish() }
+        runBounded(c.appScope, TIMEOUT_MS, work = { if (c.storageProblem == null) c.relay.represent() },
+            onTimeout = { runCatching { RelayExpiryClock.schedule(context, System.currentTimeMillis()) } },
+            finish = { pending.finish() })
+    }
+
+    companion object {
+        const val TIMEOUT_MS = 8_000L
+
+        /**
+         * Runs [work] on [scope]; [finish] is called exactly once, when the work ends (done, failed or cancelled) or at
+         * [timeoutMs], whichever is first. On timeout [onTimeout] runs first (retry alarm), then [finish], then the work is
+         * cancelled. Never throws.
+         */
+        internal fun runBounded(scope: kotlinx.coroutines.CoroutineScope, timeoutMs: Long, work: suspend () -> Unit,
+                                onTimeout: () -> Unit, finish: () -> Unit): kotlinx.coroutines.Job {
+            val done = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun finishOnce() { if (done.compareAndSet(false, true)) runCatching { finish() } }
+            val job = scope.launch { try { work() } finally { finishOnce() } }
+            val watchdog = scope.launch {
+                kotlinx.coroutines.delay(timeoutMs)
+                if (!done.get()) { runCatching { onTimeout() }; finishOnce(); job.cancel() }
+            }
+            job.invokeOnCompletion { watchdog.cancel() }
+            return job
         }
     }
 }

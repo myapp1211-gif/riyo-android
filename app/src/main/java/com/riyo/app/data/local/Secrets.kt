@@ -17,25 +17,69 @@ import javax.crypto.spec.SecretKeySpec
 interface SecretCipher {
     fun seal(plain: ByteArray): ByteArray
     fun open(sealed: ByteArray): ByteArray
+    /** Changes whenever the cipher's key handle was dropped (key lost or invalidated), so anything memoised from it must be forgotten. */
+    val generation: Long get() = 0L
 }
 
-/** AES-256-GCM with a non-exportable Android Keystore key. */
-class KeystoreCipher(private val alias: String) : SecretCipher {
+/**
+ * AES-256-GCM with a non-exportable Android Keystore key.
+ *
+ * The key handle is cached after the first load: reloading AndroidKeyStore, getKey and a fresh Cipher.init on every call
+ * saturated the keystore daemon (ANR storm, 24 Oct). The handle is a reference to a key that never leaves the secure hardware,
+ * and no key material is ever read or logged. The cache is dropped (and the call retried once against a fresh load) the moment
+ * the key is reported invalid, lost or unusable, so every storage-error state behaves exactly as before: a failure still throws
+ * to the caller, nothing is ever returned or stored in plaintext. A tampered/foreign ciphertext (AEADBadTagException) is not a
+ * key problem and leaves the cache alone.
+ */
+class KeystoreCipher internal constructor(alias: String, private val loadKey: () -> SecretKey) : SecretCipher {
+    constructor(alias: String) : this(alias, { loadOrCreateKey(alias) })
+
+    @Volatile private var cached: SecretKey? = null
+    @Volatile private var gen = 0L
+    private val loadLock = Any()
+
+    override val generation: Long get() = gen
+
     private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
-        }.generateKey()
+        cached?.let { return it }
+        synchronized(loadLock) {
+            cached?.let { return it }
+            return loadKey().also { cached = it }
+        }
     }
-    override fun seal(plain: ByteArray): ByteArray {
-        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key())
-        return c.iv + c.doFinal(plain)
+
+    private fun drop(stale: SecretKey?) {
+        synchronized(loadLock) { if (cached === stale) { cached = null; gen++ } }
     }
-    override fun open(sealed: ByteArray): ByteArray {
-        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed.copyOfRange(0, 12)))
-        return c.doFinal(sealed.copyOfRange(12, sealed.size))
+
+    /** Runs [op] with the cached key; on a key/provider failure (never a bad tag), drops the key and tries once more with a fresh load. */
+    private fun <T> withKey(op: (SecretKey) -> T): T {
+        val k = key()
+        try { return op(k) }
+        catch (e: javax.crypto.AEADBadTagException) { throw e }
+        catch (e: java.security.GeneralSecurityException) { drop(k); return op(key()) }
+        catch (e: java.security.ProviderException) { drop(k); return op(key()) }
+        catch (e: IllegalStateException) { drop(k); return op(key()) }
+    }
+
+    override fun seal(plain: ByteArray): ByteArray = withKey { k ->
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, k)
+        c.iv + c.doFinal(plain)
+    }
+    override fun open(sealed: ByteArray): ByteArray = withKey { k ->
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, sealed.copyOfRange(0, 12)))
+        c.doFinal(sealed.copyOfRange(12, sealed.size))
+    }
+
+    private companion object {
+        fun loadOrCreateKey(alias: String): SecretKey {
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+                init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
+            }.generateKey()
+        }
     }
 }
 
@@ -69,6 +113,33 @@ object SecretBox {
         if (stored == null || !stored.startsWith(PREFIX)) return null
         return runCatching { String(cipher.open(java.util.Base64.getDecoder().decode(stored.removePrefix(PREFIX))), Charsets.UTF_8) }.getOrNull()
     }
+}
+
+/**
+ * Decoded sealed values, keyed by the stored (encrypted) string, so an unchanged value costs no cipher call after the first read.
+ * Only a successful decode is remembered (an unreadable value is retried, never frozen as absent). Forgotten wholesale when the
+ * cipher is swapped or its key handle was dropped, and trimmed to the stored values still in use after every write. In memory only.
+ */
+internal class SealedMemo(private val max: Int = 32) {
+    private val map = LinkedHashMap<String, String>()
+    private var cipherRef: SecretCipher? = null
+    private var gen = 0L
+
+    @Synchronized fun open(stored: String?): String? {
+        if (stored == null) return null
+        val c = SecretBox.cipher
+        if (c !== cipherRef || c.generation != gen) { map.clear(); cipherRef = c; gen = c.generation }
+        map[stored]?.let { return it }
+        val v = SecretBox.open(stored) ?: return null
+        if (c.generation == gen) {
+            map[stored] = v
+            while (map.size > max) { val it = map.keys.iterator(); it.next(); it.remove() }
+        }
+        return v
+    }
+
+    /** Keeps only entries whose stored string is still [live]; a changed, removed or erased value is forgotten. */
+    @Synchronized fun retain(live: Collection<String?>) { map.keys.retainAll(live.filterNotNull().toSet()) }
 }
 
 /**

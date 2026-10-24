@@ -197,7 +197,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
      * propagates. Nothing about the value is logged.
      */
     private suspend fun write(block: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit): Preferences? = try {
-        store.edit(block)
+        store.edit(block).also { memo.retain(SEALED_KEYS.map { k -> it[k] }) }
     } catch (e: java.io.IOException) {
         android.util.Log.w("Riyo", "settings write failed: ${e.javaClass.simpleName}")
         null
@@ -294,7 +294,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lastStepCount = longPreferencesKey("life_last_step_count")
     }
 
+    /** Decoded sealed values by stored string: an unchanged value never reaches the Keystore twice. */
+    private val memo = com.riyo.app.data.local.SealedMemo()
+
     private companion object {
+        val SEALED_KEYS get() = listOf(Keys.eUserName, Keys.ePilotName, Keys.eLifeLat, Keys.eLifeLon, Keys.eDeclined, Keys.eForgotten,
+            Keys.eMemory, Keys.eBillLinks, Keys.eAllowedContacts)
         const val MODE_HISTORY_MS = 30L * 24 * 3_600_000
         /** Decision 5: declined and forgotten keys expire after this many days untouched. */
         const val KEY_TTL_DAYS = 180L
@@ -304,7 +309,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val allowedStored = storedAllowed(p)
         RiyoSettings(
             onboardingDone = p[Keys.onboardingDone] ?: false,
-            userName = SecretBox.open(p[Keys.eUserName]) ?: "",
+            userName = memo.open(p[Keys.eUserName]) ?: "",
             processingEnabled = p[Keys.processingEnabled] ?: true,
             retentionDays = p[Keys.retentionDays] ?: 7,
             autoClearNoise = p[Keys.autoClearNoise] ?: false,
@@ -339,8 +344,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             flowGuard = p[Keys.flowGuard] ?: false,
             flowHeldDay = p[Keys.flowHeldDay] ?: "",
             flowHeldCount = p[Keys.flowHeldCount] ?: 0,
-            lifeLat = SecretBox.open(p[Keys.eLifeLat])?.toDoubleOrNull(),
-            lifeLon = SecretBox.open(p[Keys.eLifeLon])?.toDoubleOrNull(),
+            lifeLat = memo.open(p[Keys.eLifeLat])?.toDoubleOrNull(),
+            lifeLon = memo.open(p[Keys.eLifeLon])?.toDoubleOrNull(),
             birthYear = p[Keys.birthYear],
             stepsEnabled = p[Keys.stepsEnabled] ?: false,
             momentAlerts = p[Keys.momentAlerts] ?: false,          // Decision 1: opt-in, default off
@@ -352,7 +357,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             lioIdle = p[Keys.lioIdle] ?: true,
             lioCalendar = p[Keys.lioCalendar] ?: false,
             pilotId = p[Keys.pilotId] ?: "",
-            pilotName = SecretBox.open(p[Keys.ePilotName]) ?: "",
+            pilotName = memo.open(p[Keys.ePilotName]) ?: "",
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
             lastStepCount = p[Keys.lastStepCount] ?: -1L,
             behaviour = BehaviourSettings(
@@ -537,7 +542,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         // Never written in plaintext: if it can't be sealed, it isn't stored.
         SecretBox.seal(value)?.let { p[key] = it } ?: p.remove(key)
     }
-    private fun sealedSet(stored: String?): Set<String> = SecretBox.open(stored)?.split('\n')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    private fun sealedSet(stored: String?): Set<String> = memo.open(stored)?.split('\n')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
     private fun sealSet(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, set: Set<String>) {
         if (set.isEmpty()) p.remove(key) else seal(p, key, set.joinToString("\n"))
     }
@@ -565,7 +570,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     // ------------------------------------------------------------------ A19 Contacts only
 
     private fun storedAllowed(p: Preferences): com.riyo.app.domain.engine.ContactsOnlyStored =
-        com.riyo.app.domain.engine.AllowedListCodec.decode(SecretBox.open(p[Keys.eAllowedContacts]))
+        com.riyo.app.domain.engine.AllowedListCodec.decode(memo.open(p[Keys.eAllowedContacts]))
 
     /** Writes the sealed value; empty and default = removed. Never plaintext: if it can't be sealed it isn't stored. */
     private fun putAllowed(p: androidx.datastore.preferences.core.MutablePreferences, v: com.riyo.app.domain.engine.ContactsOnlyStored) {

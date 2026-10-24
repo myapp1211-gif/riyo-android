@@ -185,4 +185,28 @@ class A20SourceScanTest {
         val c = code("data/repository/NotificationRepository.kt")
         assertTrue(c.contains("(raw.title + \"\\u0000\" + raw.text + (raw.messageAt?.let { \"\\u0000${'$'}it\" } ?: \"\")).hashCode()"))
     }
+
+    // Phase 2C: a counterparty is a name; every display read goes through EventLabel.counterparty (Hide names).
+    private val counterpartyAllowed = mapOf(
+        "domain/engine/EventLabel.kt" to "the accessor",
+        "domain/model/Event.kt" to "the field",
+        "domain/engine/FinancialParser.kt" to "extraction",
+        "domain/engine/EventExtractor.kt" to "extraction",
+        "data/repository/NotificationRepository.kt" to "storage",
+        "domain/engine/Obligations.kt" to "bill de-duplication keys, never displayed",
+        "domain/engine/Threads.kt" to "removes the name from a reason line under Hide names",
+        "domain/engine/EventPhrase.kt" to "DELIVERY: the counterparty is the app name",
+        "ui/LioViewModel.kt" to "a count of debits, never displayed",
+    )
+
+    @Test fun counterpartyIsOnlyReadThroughTheAccessorForDisplay() {
+        val readers = allKotlin.filter { codeOf(it.readText()).contains(Regex("""\.counterparty""")) }.map(::rel)
+            .filterNot { it.startsWith("domain/mio/") }.sorted()
+        val unexpected = readers.filterNot { it in counterpartyAllowed }
+        assertTrue("direct reads of event.counterparty: $unexpected", unexpected.isEmpty())
+        assertFalse(Regex("""(?<!EventLabel)\.counterparty""").containsMatchIn(code("domain/engine/Explainer.kt")))
+        // EventPhrase reads it only for DELIVERY.
+        val lines = code("domain/engine/EventPhrase.kt").lines().filter { Regex("""(?<!EventLabel)\.counterparty""").containsMatchIn(it) }
+        lines.forEach { assertTrue(it, it.contains("DELIVERY")) }
+    }
 }

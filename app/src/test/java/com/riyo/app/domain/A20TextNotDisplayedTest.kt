@@ -236,4 +236,45 @@ class A20TextNotDisplayedTest {
         assertNull(PrivacyPresentationPolicy.senderName(notAName, hide = false))
     }
 
+
+    // ------------------------------------------------------------------ Phase 2C defect: names built into stored titles vs Hide names
+
+    private fun upiRequest() = Msg.run(Msg.app("com.phonepe.app", "PhonePe", "PhonePe", "Rohit Sharma has requested Rs 2,500 from you. Approve in your UPI app."))
+
+    @Test fun hideNames_upiRequestShowsNoRequesterAnywhere() {
+        val n = upiRequest()
+        assertEquals(EventType.UPI_REQUEST, n.event?.type)
+        assertTrue("precondition: the pipeline extracted the name", n.event?.counterparty?.contains("Rohit") == true && n.event!!.title.contains("Rohit"))
+        PrivacyPresentationPolicy.hideNames = true
+        val shown = listOf(
+            PrivacyPresentationPolicy.heading(n), Explainer.title(n, now, zone), eventSummary(n.event!!), EventLabel.of(n.event!!, n.appName),
+            EventPhrase.of(n, now, zone).orEmpty(), Explainer.explain(n, now, zone).let { (it.because + it.title).joinToString("|") },
+        )
+        shown.forEach { assertFalse(it, it.contains("Rohit")) }
+        assertEquals("Payment request", PrivacyPresentationPolicy.heading(n))
+        assertEquals("Money requested", Explainer.title(n, now, zone))
+    }
+
+    @Test fun hideNamesOff_upiRequestMayShowTheRequesterAsADerivedFact() {
+        val n = upiRequest()
+        assertEquals("Payment request from Rohit Sharma", PrivacyPresentationPolicy.heading(n))
+        assertEquals("Money requested by Rohit Sharma", Explainer.title(n, now, zone))
+    }
+
+    @Test fun hideNames_directMessageEventShowsNoSender() {
+        val n = Msg.run(Msg.whatsapp("Asha Verma", "SENTINEL_BODY_xyz"))
+        PrivacyPresentationPolicy.hideNames = true
+        val shown = listOfNotNull(n.event?.let { EventLabel.of(it, n.appName) }, n.event?.let { eventSummary(it) }, Explainer.title(n, now, zone),
+            PrivacyPresentationPolicy.heading(n), Explainer.explain(n, now, zone).because.joinToString("|"))
+        shown.forEach { assertFalse(it, it.contains("Asha")) }
+    }
+
+    @Test fun hideNames_noNonClipKindTitleCarriesANameWhenHidden() {
+        val named = listOf(EventType.UPI_REQUEST, EventType.MESSAGE)
+        named.forEach { t ->
+            PrivacyPresentationPolicy.hideNames = true
+            val e = event(t, title = "x from Rohit Sharma", counterparty = "Rohit Sharma")
+            assertFalse("$t", EventLabel.of(e).contains("Rohit"))
+        }
+    }
 }

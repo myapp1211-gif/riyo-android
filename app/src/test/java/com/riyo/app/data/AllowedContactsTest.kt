@@ -159,6 +159,18 @@ class AllowedContactsTest {
         assertEquals("a changed name is written", 2, written.size)
     }
 
+    @Test fun revokedThenGrantedAgain_inTheSameProcess_writesTheNamesAgain() {
+        val f = fake(); val written = mutableListOf<Map<String, String>>()
+        val r = AllowedContacts(f, runOffMain = { it() }, onPermissionLost = {}, onNames = { written += it })
+        r.rebuild(listOf(a), false)
+        assertEquals(1, written.size)
+        f.granted = false; r.rebuild(listOf(a), false)          // the stored names are cleared by the caller
+        f.granted = true; r.rebuild(listOf(a), false)           // same map as before the loss
+        assertEquals("the cleared display names must be written back", 2, written.size)
+        r.invalidate(); r.rebuild(listOf(a), false)
+        assertEquals("after an invalidate (Erase) the names are written again too", 3, written.size)
+    }
+
     @Test fun listChange_forcesARebuild() {
         val f = fake(); val queued = mutableListOf<() -> Unit>()
         val r = AllowedContacts(f, now = { 1L }, runOffMain = { queued += it }, onPermissionLost = {})

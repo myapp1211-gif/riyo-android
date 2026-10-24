@@ -114,11 +114,12 @@ class AllowedContacts(
 
     private fun permissionLost(key: String) {
         snap = Snap(Status.NO_PERMISSION, emptySet(), emptySet(), emptySet(), emptyMap(), now(), key)
+        lastNamed = null                      // the caller clears the stored names: the next resolve must write them back
         if (!lostNotified) { lostNotified = true; runCatching { onPermissionLost() } }
     }
 
     /** Erase everything / tests: forget the set. */
-    fun invalidate() { snap = null; lostNotified = false }
+    fun invalidate() { snap = null; lostNotified = false; lastNamed = null }
 
     private fun listKey(people: List<AllowedPerson>, starred: Boolean) = people.map { it.key }.sorted().joinToString("|") + "#" + starred
 

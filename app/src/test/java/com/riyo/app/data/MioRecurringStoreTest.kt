@@ -332,6 +332,53 @@ class MioRecurringStoreTest {
         assertEquals(4, dump("mio_recurring_payments").size)
     }
 
+    // ------------------------------------------------------------------ Phase 2C: demo rows are never evidence; the sweep exits early
+
+    @Test fun aDemoRowNeverAttachesAsAnObservedPaymentEvenNextToARealRecord() = runBlocking {
+        val r = keepMonthly()
+        val ingest = MioRecurringIngest(mio, { f, t -> notifications.rowsBetween(f, t) }) { d(2026, 11, 23) }
+        notifications.onRowStored = { id, at -> runBlocking { ingest.onStored(id, at) } }
+        val demo = notifications.ingest(paid("demo|1").copy(isDemo = true))!!
+        assertEquals(3, dump("mio_recurring_payments").size)                         // the demo debit attached nothing
+        ingest.onStored(demo.id, streamflixAt)
+        assertEquals(3, dump("mio_recurring_payments").size)
+        assertTrue(notifications.rowsBetween(0, Long.MAX_VALUE).isEmpty())           // the one query hides it from every caller
+        notifications.ingest(paid("real|1"))                                          // a real payment on the same day still attaches
+        assertEquals(4, dump("mio_recurring_payments").size)
+        assertEquals(1, notifications.rowsBetween(0, Long.MAX_VALUE).size)
+        assertNotNull(r)
+    }
+
+    @Test fun demoRowsNeverFeedReconcileOrSuggestions_andClearingThemChangesNothingStored() = runBlocking {
+        val now = d(2026, 11, 1).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        com.riyo.app.domain.engine.DemoData.generate(now, zone).forEach { notifications.ingest(it) }
+        listOf(d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23)).forEachIndexed { i, day ->
+            notifications.ingest(paid("demo|s$i", day.atTime(11, 0).atZone(zone).toInstant().toEpochMilli()).copy(isDemo = true))
+        }
+        assertTrue(notifications.rowsBetween(0, Long.MAX_VALUE).isEmpty())
+        assertEquals(0, mio.reconcile(notifications.rowsBetween(0, Long.MAX_VALUE), today))
+        val s = mio.suggestions(MioEvidenceGate.resolveRows(notifications.rowsBetween(0, Long.MAX_VALUE)).events, emptyList(), today)
+        assertTrue("a demo series must not suggest a subscription", s.subscriptions.isEmpty())
+        allTables().forEach { assertEquals(0L, count(it)) }
+        notifications.clearDemoData()
+        allTables().forEach { assertEquals(0L, count(it)) }
+    }
+
+    @Test fun theSweepLoadsAndHashesNothingWhenThereIsNoKeyedEntryAndNoDismissal() = runBlocking {
+        var loads = 0
+        mio.sweep({ loads++; listOf(1L, 2L, 3L) }, today)
+        assertEquals("no records: not a single id is loaded or hashed", 0, loads)
+        keepMonthly()                                                                // entries without a key (from a suggestion)
+        mio.sweep({ loads++; emptyList() }, today)
+        assertEquals("records whose entries carry no key: still nothing to do", 0, loads)
+        mio.attachObserved(RecurringTestKit.event("5", d(2026, 11, 23), "Streamflix"), today)   // one keyed entry
+        mio.sweep({ loads++; emptyList() }, today)
+        assertEquals("a keyed entry: the ids are loaded once", 1, loads)
+        mio.dismiss("streamflix", today)
+        mio.sweep({ loads++; emptyList() }, today)
+        assertEquals(2, loads)
+    }
+
     @Test fun anExceptionInTheHookNeverFailsIngestion() = runBlocking {
         notifications.onRowStored = { _, _ -> error("boom") }
         assertNotNull(notifications.ingest(paid("k2")))

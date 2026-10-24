@@ -91,6 +91,8 @@ interface MioRecurringDao {
     suspend fun payments(recordId: String): List<MioRecurringPaymentEntity>
     @Query("SELECT * FROM mio_recurring_payments ORDER BY recordId, payDay, id")
     suspend fun allPayments(): List<MioRecurringPaymentEntity>
+    @Query("SELECT COUNT(*) FROM mio_recurring_payments WHERE evidenceKey IS NOT NULL")
+    suspend fun keyedPaymentCount(): Int
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPayment(p: MioRecurringPaymentEntity)
     @Query("DELETE FROM mio_recurring_payments WHERE id = :id")

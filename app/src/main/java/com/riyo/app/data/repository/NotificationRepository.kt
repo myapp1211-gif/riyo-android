@@ -1379,8 +1379,11 @@ class NotificationRepository(
         return stale.size
     }
 
-    /** A22: the retained rows in a time window (for matching a stored payment to the owner's records). Read only. */
-    suspend fun rowsBetween(from: Long, to: Long): List<RiyoNotification> = dao.getSince(from).filter { it.postedAt <= to }.map { it.toDomain() }
+    /**
+     * A22: the retained REAL rows in a time window (for matching a stored payment to the owner's records and for suggestions). Read only.
+     * Demo rows are excluded by the query itself, so no caller can forget it.
+     */
+    suspend fun rowsBetween(from: Long, to: Long): List<RiyoNotification> = dao.getRealBetween(from, to).map { it.toDomain() }
 
     /** A22: ids of the rows that still exist. */
     suspend fun allRowIds(): List<Long> = dao.allIds()

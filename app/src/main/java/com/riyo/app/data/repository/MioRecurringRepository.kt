@@ -313,8 +313,16 @@ class MioRecurringRepository(
      * re-added as new); (b) dismissals untouched for the configured days expire; (c) entries without a record are swept. A record,
      * and a real entry, is never removed here. [existingRowIds] = the ids of the notification rows that still exist AFTER pruneOld.
      */
-    suspend fun sweep(existingRowIds: Collection<Long>, today: LocalDate) = db.withTransaction {
-        val alive = existingRowIds.mapTo(HashSet()) { IdHash.of("mio-pay:$it") }
+    suspend fun sweep(existingRowIds: Collection<Long>, today: LocalDate) = sweep({ existingRowIds }, today)
+
+    /**
+     * Same, but the ids are loaded (and hashed) only when there is something to do: with no keyed payment and no dismissal it returns
+     * at once, before loading a single payment or id (the 0.56.3 lesson: this runs on every start and listener connect, and a phone
+     * with no records must pay nothing for it).
+     */
+    suspend fun sweep(existingRowIds: suspend () -> Collection<Long>, today: LocalDate) = db.withTransaction {
+        if (dao.keyedPaymentCount() == 0 && dao.dismissalCount() == 0) { dao.deleteOrphanPayments(); return@withTransaction }
+        val alive = existingRowIds().mapTo(HashSet()) { IdHash.of("mio-pay:$it") }
         dao.allPayments().forEach { p -> if (p.evidenceKey != null && p.evidenceKey !in alive) dao.setEvidenceKey(p.id, null) }
         val kept = RecurringCaps.expire(readDismissals(), today, config)
         if (kept.size != dao.dismissalCount()) persistDismissals(kept)

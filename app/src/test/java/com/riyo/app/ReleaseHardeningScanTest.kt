@@ -25,8 +25,28 @@ class ReleaseHardeningScanTest {
     private val release = File(app, "src/release")
 
     private fun kotlinFiles(dir: File) = dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-    private fun stripComments(s: String) = s.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
-        .replace(Regex("(?m)^\\s*//.*$"), "").replace(Regex("(?m)\\s//[^\"\\n]*$"), "")
+    // Removes comments but keeps string literals (so a ban on a string still bites) and never mistakes a string for a comment.
+    // A regex strip got this wrong: the string star-slash-star in SettingsScreen.kt opened a fake block comment that hid about
+    // 60 lines, including the sample-data loader (found by Phase 2C). This walks the text instead.
+    private fun stripComments(s: String): String {
+        val out = StringBuilder(); var i = 0; val n = s.length
+        val q3 = "\"\"\""
+        while (i < n) {
+            val c = s[i]
+            when {
+                s.startsWith(q3, i) -> { val e = s.indexOf(q3, i + 3).let { if (it < 0) n - 3 else it }; out.append(s, i, e + 3); i = e + 3 }
+                c == '"' -> { var j = i + 1; while (j < n && s[j] != '"' && s[j] != '\n') { if (s[j] == '\') j++; j++ }; out.append(s, i, minOf(j + 1, n)); i = j + 1 }
+                c == '\'' && i + 2 < n && (s[i + 2] == '\'' || (s[i + 1] == '\' && i + 3 < n)) -> { val e = s.indexOf('\'', i + 2); out.append(s, i, e + 1); i = e + 1 }
+                s.startsWith("//", i) -> { while (i < n && s[i] != '\n') i++ }
+                s.startsWith("/*", i) -> {
+                    var depth = 1; i += 2
+                    while (i < n && depth > 0) { if (s.startsWith("/*", i)) { depth++; i += 2 } else if (s.startsWith("*/", i)) { depth--; i += 2 } else i++ }
+                }
+                else -> { out.append(c); i++ }
+            }
+        }
+        return out.toString()
+    }
 
     private fun filesMatching(regex: Regex): Set<String> =
         kotlinFiles(main).filter { regex.containsMatchIn(stripComments(it.readText())) }.map { it.name }.toSortedSet()
@@ -51,9 +71,9 @@ class ReleaseHardeningScanTest {
     private class Pending(val id: String, val regex: Regex, val knownFiles: Set<String>, val wave: String)
     private val pending = listOf(
         Pending("sample-data writers", Regex("DemoData|loadDemoData|clearDemoData|\\bloadDemo\\b"),
-            setOf("CalmHomeScreen.kt", "DemoData.kt", "HomeScreen.kt", "NotificationRepository.kt", "ViewModels.kt"), "wave 2 item 2"),
+            setOf("CalmHomeScreen.kt", "DemoData.kt", "HomeScreen.kt", "NotificationRepository.kt", "SettingsScreen.kt", "ViewModels.kt"), "wave 2 item 2"),
         Pending("sample / prototype labels", Regex("Load samples|Dial samples|Show the signed Home"),
-            setOf("CalmHomeModel.kt", "DioAppsScreens.kt", "DioLandingScreen.kt"), "wave 2 item 2"),
+            setOf("CalmHomeModel.kt", "DioAppsScreens.kt", "DioLandingScreen.kt", "SettingsScreen.kt"), "wave 2 item 2"),
         Pending("PrototypeHome", Regex("PrototypeHome"), setOf("DioLandingScreen.kt", "PrototypeHome.kt", "RiyoApp.kt"), "wave 2 item 2"),
         Pending("PrototypeMarker", Regex("PrototypeMarker"),
             setOf("CalmHomeScreen.kt", "CentreHomeScreen.kt", "DialHomeScreen.kt", "DialSituationScreen.kt", "DioAppsScreens.kt", "DioAreaScreen.kt", "DioAreasListScreen.kt",

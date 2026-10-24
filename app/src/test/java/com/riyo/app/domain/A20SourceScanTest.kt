@@ -148,10 +148,12 @@ class A20SourceScanTest {
         // pinned on the A20 files themselves: none declares an entity, a DAO, a database or a migration, and no version beyond the
         // single provisional one exists.
         assertFalse("an unexpected v31 schema appeared", schemas.any { it.endsWith("/31.json") })
-        val a20Files = allKotlin.filter { f -> f.name.contains("A20") || f.name.contains("ContactsOnly") }.filter { it.path.contains("main") }
-        assertTrue(a20Files.isNotEmpty())
+        val a20Files = listOf(
+            "domain/engine/EventLabel.kt", "domain/engine/Privacy.kt", "ui/screens/NotificationDetailScreen.kt",
+            "ui/screens/ThreadScreen.kt", "domain/engine/Explainer.kt", "domain/engine/EventPhrase.kt",
+        ).map { file(it).also { f -> assertTrue("A20 file missing: ${f.path}", f.isFile) } }
         val storing = a20Files.filter { f -> Regex("""@Entity|@Dao|@Database|Migration\(""").containsMatchIn(f.readText()) }.map(::rel)
-        assertTrue("A20 / Contacts-only code declares storage: $storing", storing.isEmpty())
+        assertTrue("A20 code declares storage: $storing", storing.isEmpty())
     }
 
     @Test fun t32_noNewPermissionAndNoNetworkClass() {

@@ -59,8 +59,8 @@ class A20DetailUiTest {
         walk(root)
     }
 
-    private fun show(n: RiyoNotification, onOpen: () -> Unit = {}) {
-        compose.setContent { RiyoTheme(dark = false) { NotificationDetailCard(n, onOpen) } }
+    private fun show(n: RiyoNotification, onOpen: () -> Unit = {}, hide: Boolean = false) {
+        compose.setContent { RiyoTheme(dark = false) { NotificationDetailCard(n, onOpen, hide) } }
     }
 
     private fun chat(sender: String = "Asha", t: String = sender, text: String = body) = note(
@@ -142,7 +142,7 @@ class A20DetailUiTest {
     private fun clipKind(type: EventType) {
         val n = note(space = Category.WORK, title = title, text = body, app = "Notes App", event = event(type, title = title, counterparty = title))
         compose.setContent { RiyoTheme(dark = false) { androidx.compose.foundation.layout.Column {
-            NotificationDetailCard(n) {}
+            NotificationDetailCard(n, {})
             com.riyo.app.ui.screens.EventUnderstoodCard(n, n.event!!)
         } } }
         val all = everything().joinToString("\n")
@@ -170,8 +170,8 @@ class A20DetailUiTest {
 
     // ------------------------------------------------------------------ T-7 thread rows
 
-    private fun row(n: RiyoNotification, groupThread: Boolean, onClick: () -> Unit = {}) {
-        compose.setContent { RiyoTheme(dark = false) { ThreadMessageRow(n, groupThread, Fixtures.now, onClick) } }
+    private fun row(n: RiyoNotification, groupThread: Boolean, onClick: () -> Unit = {}, hide: Boolean = false) {
+        compose.setContent { RiyoTheme(dark = false) { ThreadMessageRow(n, groupThread, Fixtures.now, onClick, hide) } }
     }
 
     @Test fun t7_threadRowShowsTimeAndStateButNoBody() {

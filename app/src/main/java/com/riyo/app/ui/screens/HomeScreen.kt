@@ -224,7 +224,7 @@ fun HomeScreen(nav: Nav) {
             }
             item(key = "storage-notices") { StorageNotices() }
             // Only when something is actually wrong with Riyo's ability to help.
-            if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = settingsVm::loadDemo, onWhy = { nav.to(Routes.ACCESS) }) }
+            if (!granted) item(key = "access") { AccessCard(onTurnOn = { nav.to(Routes.ACCESS) }, onDemo = { settingsVm.loadDemo(); Unit }.takeIf { com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current) }, onWhy = { nav.to(Routes.ACCESS) }) }
             if (visibility == com.riyo.app.domain.engine.VisibilityState.DISCONNECTED) item(key = "health") {
                 HealthCard(blocked!!.first, blocked.second) { runCatching { NotificationListenerService.requestRebind(ComponentName(context, RiyoNotificationListener::class.java)) } }
             }
@@ -364,13 +364,13 @@ private fun FlowActions(
 }
 
 @Composable
-private fun AccessCard(onTurnOn: () -> Unit, onDemo: () -> Unit, onWhy: () -> Unit) {
+private fun AccessCard(onTurnOn: () -> Unit, onDemo: (() -> Unit)?, onWhy: () -> Unit) {
     Column {
         RiyoPermissionCard(
             title = "Notification access",
             why = "Riyo needs to see incoming notifications so it can understand what deserves your attention. Everything stays on this phone. " +
                 "You can also explore with sample data first; it goes through the same on-device pipeline.",
-            action = "Continue", onAction = onTurnOn, secondary = "Try sample data", onSecondary = onDemo,
+            action = "Continue", onAction = onTurnOn, secondary = "Try sample data".takeIf { onDemo != null }, onSecondary = onDemo,
         )
         TextButton(onClick = onWhy) { Text("Why Riyo needs this") }
     }

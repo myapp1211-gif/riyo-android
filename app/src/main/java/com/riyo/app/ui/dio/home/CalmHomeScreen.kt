@@ -206,12 +206,14 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
             item(key = "storage-notices") { StorageNotices() }
             // Coverage first, with Home's own words (V4 D9).
             if (!granted) item(key = "access") {
+                // Sample data is a debug-build tool: a release build offers only "Continue".
+                val sampleDataAllowed = com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current)
                 Column {
                     RiyoPermissionCard(
                         title = "Notification access",
                         why = "Riyo needs to see incoming notifications so it can understand what deserves your attention. Everything stays on this phone. " +
                             "You can also explore with sample data first; it goes through the same on-device pipeline.",
-                        action = "Continue", onAction = { nav.to(Routes.ACCESS) }, secondary = "Try sample data", onSecondary = settingsVm::loadDemo,
+                        action = "Continue", onAction = { nav.to(Routes.ACCESS) }, secondary = "Try sample data".takeIf { sampleDataAllowed }, onSecondary = { settingsVm.loadDemo(); Unit }.takeIf { sampleDataAllowed },
                     )
                     TextButton(onClick = { nav.to(Routes.ACCESS) }) { Text("Why Riyo needs this") }
                 }

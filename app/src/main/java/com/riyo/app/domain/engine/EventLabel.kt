@@ -23,11 +23,15 @@ object EventLabel {
      */
     @Suppress("UNUSED_PARAMETER")
     // owner-approved wording 23 Oct (OWNER-WORDING-REMAINING-APPROVED-1023): the four labels below, exactly as written.
-    fun of(e: ExtractedEvent, appName: String? = null): String = when (e.type) {
+    fun of(e: ExtractedEvent, appName: String? = null, hide: Boolean = PrivacyPresentationPolicy.hideNames): String = when (e.type) {
         EventType.TRAVEL_CHANGE -> "Travel plan changed"
         EventType.MEETING_CHANGE -> "Meeting changed"
         EventType.APPOINTMENT -> "Upcoming event"
         EventType.WORK_REQUEST -> "Work request"
+        // The stored titles of these two are built with a name ("Payment request from X", "Message from X"): under Hide names
+        // (and for the request, always masked) the name comes only from the counterparty, as a derived fact.
+        EventType.UPI_REQUEST -> "Payment request" + (e.counterparty?.takeIf { it.isNotBlank() && !hide }?.let { " from ${PrivacyPresentationPolicy.mask(it)}" } ?: "")
+        EventType.MESSAGE -> if (hide) "Message" else e.title
         else -> e.title
     }
 

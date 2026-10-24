@@ -197,10 +197,11 @@ class A20SourceScanTest {
         "domain/engine/Threads.kt" to "removes the name from a reason line under Hide names",
         "domain/engine/EventPhrase.kt" to "DELIVERY: the counterparty is the app name",
         "ui/LioViewModel.kt" to "a count of debits, never displayed",
+        "data/repository/LioRepository.kt" to "Lio payment signals (existing; outside A20 display scope, flagged to Master)",
     )
 
     @Test fun counterpartyIsOnlyReadThroughTheAccessorForDisplay() {
-        val readers = allKotlin.filter { codeOf(it.readText()).contains(Regex("""\.counterparty""")) }.map(::rel)
+        val readers = allKotlin.filter { Regex("""(?<!EventLabel)\.counterparty""").containsMatchIn(codeOf(it.readText())) }.map(::rel)
             .filterNot { it.startsWith("domain/mio/") }.sorted()
         val unexpected = readers.filterNot { it in counterpartyAllowed }
         assertTrue("direct reads of event.counterparty: $unexpected", unexpected.isEmpty())

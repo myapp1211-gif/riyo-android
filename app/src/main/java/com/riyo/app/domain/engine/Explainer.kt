@@ -62,7 +62,7 @@ object Explainer {
             EventType.MEETING_CHANGE -> "Meeting changed"
             EventType.SUSPICIOUS -> "Possible unauthorised activity"
             EventType.PAYMENT_FAILED -> "Payment failed"
-            EventType.UPI_REQUEST -> "Money requested" + (e.counterparty?.let { " by $it" } ?: "")
+            EventType.UPI_REQUEST -> "Money requested" + (EventLabel.counterparty(n)?.let { " by $it" } ?: "")
             EventType.OTP -> "One-time code"
             else -> EventLabel.of(e, n.appName)
         }
@@ -97,7 +97,7 @@ object Explainer {
             EventType.TRAVEL_CHANGE -> add("Travel plan changed")
             EventType.MEETING_CHANGE -> add("Meeting time or plan changed")
             EventType.WORK_REQUEST -> add("Someone at work needs something from you")
-            EventType.MESSAGE -> add("Direct message from ${e.counterparty ?: "a person"}")
+            EventType.MESSAGE -> add("Direct message from ${EventLabel.counterparty(n) ?: "a person"}")
             EventType.APPOINTMENT -> add("Upcoming event on your calendar")
             EventType.DELIVERY -> add("Update on something you're expecting")
             else -> when {

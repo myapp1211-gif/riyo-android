@@ -272,7 +272,12 @@ class RelayPoster(
         // running it per package made represent() do (N+1) full-table decodes per run — a heavy contributor to the
         // receiver ANR. Only the last reschedule's alarm survives (the clock replaces, never stacks), so computing it
         // once is identical. relayNextExpiry itself is a pure read; skipping the intermediate calls changes nothing shown.
-        pkgs.forEach { refreshLocked(it, active = active, reschedule = false) }
+        // Measured (relay_represent_ms, 40 apps / 1000 rows: 6.4 s, 95% in the summary rebuild): in Pull mode every package's
+        // refreshLocked rebuilt the whole summary, which re-reads every app's rows, so a run cost apps x rows. The summary is
+        // rebuilt once, after the last copy has been brought up to date; it is idempotent (an unchanged summary is not re-posted)
+        // and, built last, counts exactly what is left, so what is shown is unchanged.
+        pkgs.forEach { refreshLocked(it, active = active, reschedule = false, dashboard = false) }
+        if (pkgs.isNotEmpty() && repository.pullMode()) refreshDashboardLocked()
         rescheduleExpiry()
     }
 
@@ -286,7 +291,7 @@ class RelayPoster(
 
     private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList(),
                                       active: List<android.service.notification.StatusBarNotification>? = null,
-                                      reschedule: Boolean = true) {
+                                      reschedule: Boolean = true, dashboard: Boolean = true) {
         val m = nm ?: return
         // P0 HOTFIX 0.56.3: use the run-wide shade snapshot when represent() supplies one (one binder call per run, not
         // per package); other callers (deliver, refreshLater) pass none and read once here, exactly as before.
@@ -304,6 +309,7 @@ class RelayPoster(
         if (repository.pullMode()) {
             // Decision 1-A: no per-app line; everything but ALERTs is counted on the one dashboard.
             m.cancel(bundleTag(pkg), ID)
+            if (!dashboard) return                                           // the caller rebuilds the summary once, after all apps
             refreshDashboardLocked(pending)
             if (reschedule) rescheduleExpiry()
             return

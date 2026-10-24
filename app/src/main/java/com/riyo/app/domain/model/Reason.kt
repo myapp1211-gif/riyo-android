@@ -79,8 +79,11 @@ enum class Reason {
     THREAD_PERSISTENT;
 
     companion object {
+        /** By name, built once: parse runs for every row read (it showed in the 24 Oct ANR stacks as a linear scan per code). */
+        private val byName: Map<String, Reason> = entries.associateBy { it.name }
+
         fun parse(stored: String?): Set<Reason> =
-            stored.orEmpty().split(',').mapNotNull { s -> entries.firstOrNull { it.name == s.trim() } }.toSet()
+            stored.orEmpty().split(',').mapNotNull { s -> byName[s.trim()] }.toSet()
 
         fun store(codes: Set<Reason>): String = codes.sortedBy { it.ordinal }.joinToString(",") { it.name }
     }

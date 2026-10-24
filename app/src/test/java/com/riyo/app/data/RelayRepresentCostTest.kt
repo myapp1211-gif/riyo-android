@@ -85,6 +85,41 @@ class RelayRepresentCostTest {
         assertEquals("never reached the work", 0L, field("rows"))
     }
 
+    @Test fun representRebuildsTheDashboardOnce_notOncePerApp() = runBlocking {
+        seed(apps = 6, perApp = 2)
+        poster.slowRunMs = -1
+        poster.represent()
+        assertEquals("one summary rebuild for the whole run", 1L, field("dashboard_runs"))
+    }
+
+    @Test fun rowsRead_growWithTheRows_notWithRowsTimesApps() = runBlocking {
+        seed(apps = 20, perApp = 25)
+        poster.slowRunMs = -1
+        poster.represent()
+        assertTrue("500 rows, read a few times each at most (${field("rows")})", field("rows") <= 4 * 500)
+    }
+
+    private fun carriedIds(): Set<Long> = nm.activeNotifications.filter { it.packageName == context.packageName }
+        .flatMap { it.notification.extras.getLongArray(RelayPoster.EXTRA_IDS)?.toList().orEmpty() }.toSet()
+
+    @Test fun severalApps_representCarriesExactlyWhatStillWaits_andRetiresTheRest() = runBlocking {
+        val t = System.currentTimeMillis()
+        val ids = HashMap<String, List<Long>>()
+        for (a in 0 until 3) ids["app$a"] = (0 until 2).map { r ->
+            val key = "k$a-$r"
+            val id = repo.ingest(RawNotification(key, "com.sample.app$a", "App $a", "P$r", "M$r", sender = "P$r", androidCategory = "msg",
+                postedAt = t - 60_000L - r * 1_000L, messageAt = t - 60_000L - r * 1_000L))!!.id
+            repo.markRelayed(key); assertTrue(poster.deliver(repo.get(id)!!, com.riyo.app.domain.engine.RelayKind.BUNDLE)); id
+        }
+        assertEquals(ids.values.flatten().toSet(), carriedIds())
+        repo.markAllSeen(ids["app1"]!!)                                   // app1 is read elsewhere; one item of app2 too
+        repo.markAllSeen(listOf(ids["app2"]!![0]))
+        poster.represent()
+        assertEquals(setOf(ids["app0"]!![0], ids["app0"]!![1], ids["app2"]!![1]), carriedIds())
+        assertTrue("the summary stands", nm.activeNotifications.any { it.tag == RelayPoster.DASHBOARD_TAG })
+        assertTrue("no per-app lines in Pull mode", nm.activeNotifications.none { it.tag?.startsWith(RelayPoster.BUNDLE_PREFIX) == true && it.packageName == context.packageName })
+    }
+
     @Test fun measure_costShape() = runBlocking {
         for ((apps, per) in listOf(5 to 20, 20 to 25, 40 to 25)) {
             nm.cancelAll(); health.clear()

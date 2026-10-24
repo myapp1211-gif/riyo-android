@@ -23,14 +23,14 @@ object EventPhrase {
             EventType.UPI_REQUEST -> (amt?.let { "$it requested" } ?: "Money requested") + (who?.let { " by $it" } ?: "")
             EventType.CARD_DUE -> "Card payment due" + (due?.let { " $it" } ?: "")
             EventType.EMI_DUE -> "EMI due" + (due?.let { " $it" } ?: "")
-            EventType.BILL_DUE -> e.title.replaceFirstChar { it.uppercase() } + " due" + (due?.let { " $it" } ?: "")
+            EventType.BILL_DUE -> EventLabel.of(e, n.appName).replaceFirstChar { it.uppercase() }.let { if (it.endsWith(" due")) it else "$it due" } + (due?.let { " $it" } ?: "")
             EventType.AUTOPAY -> "Auto-debit" + (amt?.let { " of $it" } ?: "") + (due?.let { " $it" } ?: "")
             EventType.PAYMENT_FAILED -> "Payment failed" + (amt?.let { " ($it)" } ?: "")
-            // PROPOSED wording, owner approval pending ("Security alert"). A20: never the notification's own title (the SMS app's title is the sender header or the message subject).
+            // owner-approved wording 24 Oct ("Security alert"). A20: never the notification's own title (the SMS app's title is the sender header or the message subject).
             EventType.SUSPICIOUS -> "Security alert" + (n.appName.takeUnless { it == "Messages" }?.let { " from $it" } ?: "")
             EventType.STATEMENT -> "Statement ready"
             EventType.OTP -> null
-            EventType.DELIVERY -> "${e.counterparty ?: n.appName}: ${e.title.lowercase()}"
+            EventType.DELIVERY -> "${e.counterparty ?: n.appName}: ${EventLabel.of(e, n.appName).lowercase()}"
             EventType.RIDE -> "${n.appName}: ride update"
             EventType.TRAVEL_CHANGE -> EventLabel.of(e, n.appName) + (who?.let { " ($it)" } ?: "")
             EventType.MEETING_CHANGE -> EventLabel.of(e, n.appName)

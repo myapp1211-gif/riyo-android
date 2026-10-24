@@ -32,6 +32,12 @@ object EventLabel {
         // (and for the request, always masked) the name comes only from the counterparty, as a derived fact.
         EventType.UPI_REQUEST -> "Payment request" + (e.counterparty?.takeIf { it.isNotBlank() && !hide }?.let { " from ${PrivacyPresentationPolicy.mask(it)}" } ?: "")
         EventType.MESSAGE -> if (hide) "Message" else e.title
+        // owner-approved wording 24 Oct: the stored titles stay as they are (extractor, dedupe, golden corpora); only the display changes.
+        EventType.EMI_DUE -> if (e.title == "EMI payment") "EMI due" else e.title
+        EventType.CARD_DUE -> if (e.title == "Credit card payment") "Credit card payment due" else e.title
+        EventType.BILL_DUE -> if (e.title == "Bill payment") "Bill due" else e.title
+        EventType.DELIVERY -> if (e.title == "Delivery on the way") "Delivery update" else e.title
+        EventType.SUSPICIOUS -> if (e.title.startsWith("Unusual activity")) "Possible " + e.title.replaceFirstChar { it.lowercase() } else e.title
         else -> e.title
     }
 

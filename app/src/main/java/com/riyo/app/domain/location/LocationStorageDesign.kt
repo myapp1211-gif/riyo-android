@@ -15,6 +15,10 @@ package com.riyo.app.domain.location
  *     even in an encrypted backup, never an analytics event (data-flow draft DF-09, A24 draft).
  *   - Deletion: [LocationActions] and [LocationRetention] are the exact rules the repository must implement physically;
  *     Erase Everything and Delete-all-location must be verified with `tablesWithRows`.
+ *   - "Don't record here" (owner Q6): the exclusion is STORED as the centre cell only (`place_exclusions`); the one-cell ring
+ *     (8 neighbours incl. diagonals) is DERIVED by [ExclusionRing] / [PlaceCell.ring] and never stored, so removing the row
+ *     lifts the whole area. Exclusions survive restarts and Delete history; only Delete-all-location and Erase Everything
+ *     remove them (see [LocationActions]).
  *   - Open-episode persistence: only the [PlaceEpisode] record (state OPEN) at bucket resolution; [ReducerState.restore]
  *     rebuilds from it. Episodes below the minimum dwell are never written.
  *
@@ -26,6 +30,8 @@ package com.riyo.app.domain.location
  *   5. The plain explanation screen before the OS prompt (A23-3) and the second screen before any background request (A23-5c).
  *   6. In-app privacy text listing what A23-8/9/13 store; Play Data Safety text (location collected, stays on the device).
  *   7. Onboarding / Lio places view wording for Show places, Don't record here, Hide, Pause, Delete all location data.
- *   8. The pins that must be changed deliberately to an exact allow-list in the same reviewed commit: EvidenceMigrationTest
+ *   8. "Don't record here" covers the area around the place (about 3 km square), not only the cell: wording needs owner
+ *      approval; none is written. No cell identifier or coordinate may appear in any user-facing text.
+ *   9. The pins that must be changed deliberately to an exact allow-list in the same reviewed commit: EvidenceMigrationTest
  *      phase2Sources_referenceNoLocationApi, A20SourceScanTest:156, ContactsOnlySourceScanTest:39, NotificationLifecycleTest:361.
  */

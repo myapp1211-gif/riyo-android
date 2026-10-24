@@ -78,26 +78,26 @@ class ReducerState private constructor(
 class PlaceEpisodeReducer(private val rules: EpisodeRules = EpisodeRules(), private val ids: EpisodeIdSource) {
 
     fun step(state: ReducerState, input: ReducerInput, exclusions: Set<PlaceCell> = emptySet()): ReducerResult {
-        // "Don't record here" wins over everything: work in progress in an excluded cell is dropped without a write, and
+        // "Don't record here" (the cell and its ring) wins over everything: work in progress in the area is dropped without a write, and
         // nothing is ever written for an excluded cell.
         val clean = if (exclusions.isEmpty()) state else dropExcluded(state, exclusions)
         val r = when (input) {
             is ReducerInput.Gap -> gap(clean)
             is ReducerInput.Observation -> observe(clean, input.fix, exclusions)
         }
-        return if (exclusions.isEmpty()) r else ReducerResult(r.state, r.writes.filter { it.cell !in exclusions }, r.rejected)
+        return if (exclusions.isEmpty()) r else ReducerResult(r.state, r.writes.filter { !ExclusionRing.covers(exclusions, it.cell) }, r.rejected)
     }
 
     private fun dropExcluded(state: ReducerState, exclusions: Set<PlaceCell>): ReducerState {
-        val open = state.open?.takeUnless { it.episode.cell in exclusions }
-        val cand = state.candidate?.takeUnless { it.cell in exclusions }
+        val open = state.open?.takeUnless { ExclusionRing.covers(exclusions, it.episode.cell) }
+        val cand = state.candidate?.takeUnless { ExclusionRing.covers(exclusions, it.cell) }
         return if (open === state.open && cand === state.candidate) state else state.copy(candidate = cand, open = open)
     }
 
     private fun observe(state: ReducerState, fix: LocationObservation, exclusions: Set<PlaceCell>): ReducerResult {
         val obs = fix.toCellObservation() ?: return rejected(state, RejectReason.INVALID_POSITION)
         if (obs.source == LocationSourceKind.LOCATION_FINE && !rules.allowPrecise) return rejected(state, RejectReason.PRECISE_NOT_ENABLED)
-        if (obs.cell in exclusions) {
+        if (ExclusionRing.covers(exclusions, obs.cell)) {
             // "Don't record here": discarded without writing; whatever was open is closed where it was last seen.
             val closed = gap(state)
             return ReducerResult(closed.state, closed.writes, RejectReason.EXCLUDED_AREA)

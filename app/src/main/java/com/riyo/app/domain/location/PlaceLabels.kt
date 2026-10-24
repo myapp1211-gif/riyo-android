@@ -83,7 +83,11 @@ object LocationActions {
 
     /** (f) Master switch OFF deletes nothing: there is deliberately no snapshot function for it. */
 
-    /** "Don't record here": deletes that place's episodes now and, with the reducer, discards its readings from now on. Its label stays. */
+    /**
+     * "Don't record here": stores the centre cell as the exclusion (the one-cell ring around it is derived, not stored),
+     * deletes the centre place's episodes now and, with the reducer, discards readings in the whole area from now on.
+     * Its label stays. Episodes already kept in the ring's other cells are NOT deleted by this (open question for the owner).
+     */
     fun excludePlace(s: LocationSnapshot, cell: PlaceCell) =
         s.copy(episodes = s.episodes.filterNot { it.cell == cell }, exclusions = s.exclusions + cell, hidden = s.hidden - cell)
 

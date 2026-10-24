@@ -25,6 +25,27 @@ data class PlaceCell(val latHundredths: Int, val lonHundredths: Int) {
         return dLat <= 1 && dLon <= 1
     }
 
+    /** Never shows the cell: a cell is a place (about 1 km), and no log, crash text or screen may print one. */
+    override fun toString(): String = "PlaceCell(redacted)"
+
+    /**
+     * Q6 ("Don't record here"): this cell plus the surrounding ring, up to 9 cells (all 8 neighbours including diagonals).
+     * Derived, never stored. Longitude wraps at the date line; at a pole the cells beyond the pole do not exist, so fewer
+     * are returned.
+     */
+    fun ring(): Set<PlaceCell> {
+        val out = LinkedHashSet<PlaceCell>()
+        for (dLat in -1..1) for (dLon in -1..1) {
+            val lat = latHundredths + dLat
+            if (lat !in LAT_MIN..LAT_MAX) continue
+            var lon = lonHundredths + dLon
+            if (lon > LON_MAX) lon -= LON_SPAN
+            if (lon < LON_MIN) lon += LON_SPAN
+            out += PlaceCell(lat, lon)
+        }
+        return out
+    }
+
     companion object {
         const val LAT_MIN = -9000
         const val LAT_MAX = 8999 // latitude 90.0 exactly belongs to the last cell, not to a cell beyond the pole
@@ -70,4 +91,14 @@ class LocationObservation(
  * A fix after rounding: a cell and the moment it was seen. Held in memory by the reducer only; the exact [atMillis] is never
  * stored (a stored episode keeps 15-minute buckets, A23-9, A23-13).
  */
-data class CellObservation(val cell: PlaceCell, val atMillis: Long, val source: LocationSourceKind)
+data class CellObservation(val cell: PlaceCell, val atMillis: Long, val source: LocationSourceKind) {
+    override fun toString(): String = "CellObservation(redacted)"
+}
+
+/**
+ * "Don't record here" (A23-21c, owner Q6): an exclusion is stored as its centre cell only; the area it covers is that cell
+ * and the ring of 8 neighbours, derived on demand. Two steps away is not covered.
+ */
+object ExclusionRing {
+    fun covers(exclusions: Set<PlaceCell>, cell: PlaceCell): Boolean = exclusions.any { it.isWithinOneStep(cell) }
+}

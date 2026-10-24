@@ -85,8 +85,7 @@ class A20DetailUiTest {
     @Test fun t3_hideNamesOnAndANumberOnlySenderShowsTheAppName_offShowsTheMaskedNumber_neverTheRawNumber() {
         val number = "+91 90000 12345"
         val n = chat(sender = number, t = number)
-        PrivacyPresentationPolicy.hideNames = true
-        show(n)
+        show(n, hide = true)
         var all = everything().joinToString("\n")
         assertFalse(all, all.contains("90000"))
         compose.onNode(hasText("WhatsApp notification")).assertExists()
@@ -123,10 +122,9 @@ class A20DetailUiTest {
     }
 
     @Test fun t5_groupHeaderWithHideNamesNamesNobody() {
-        PrivacyPresentationPolicy.hideNames = true
         val group = note(space = Category.PERSONAL, title = "Sales Team", text = body, app = "WhatsApp", pkg = "com.whatsapp", sender = "Ravi")
             .copy(isGroupConversation = true)
-        show(group)
+        show(group, hide = true)
         val all = everything().joinToString("\n")
         assertFalse(all, all.contains("Sales Team"))
         assertFalse(all, all.contains("Ravi"))
@@ -191,9 +189,8 @@ class A20DetailUiTest {
     }
 
     @Test fun t7_groupRowWithHideNamesShowsNoSender() {
-        PrivacyPresentationPolicy.hideNames = true
         val g = note(space = Category.PERSONAL, title = "Sales Team", text = body, app = "WhatsApp", pkg = "com.whatsapp", sender = "Ravi").copy(isGroupConversation = true)
-        row(g, groupThread = true)
+        row(g, groupThread = true, hide = true)
         assertFalse(everything().joinToString("\n").contains("Ravi"))
     }
 

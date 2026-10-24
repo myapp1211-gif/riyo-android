@@ -420,7 +420,11 @@ fun NotificationDetailScreen(nav: Nav) {
  * them to sort things (stored, encrypted) and does not show them. Internal so the rules are tested in isolation.
  */
 @Composable
-internal fun NotificationDetailCard(note: com.riyo.app.domain.model.RiyoNotification, onOpen: () -> Unit) {
+internal fun NotificationDetailCard(
+    note: com.riyo.app.domain.model.RiyoNotification, onOpen: () -> Unit,
+    /** Hide names; an explicit value lets a test avoid the process-wide flag (the app sets it from settings). */
+    hide: Boolean = com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames,
+) {
     RiyoCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(note.packageName, note.appName, 40.dp)
@@ -430,14 +434,14 @@ internal fun NotificationDetailCard(note: com.riyo.app.domain.model.RiyoNotifica
                 val hide = com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames
                 val conv = note.conversation?.takeIf { it.isGroup && !hide }
                 Text(listOfNotNull(note.appName, conv?.name?.let(com.riyo.app.domain.engine.PrivacyPresentationPolicy::mask)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
-                val from = note.takeIf { it.conversation?.isGroup == true }?.let { com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(it) }?.let { "From $it · " } ?: ""
+                val from = note.takeIf { it.conversation?.isGroup == true }?.let { com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(it, hide) }?.let { "From $it · " } ?: ""
                 Text("$from${formatTime(note.postedAt)} · ${formatRelative(note.postedAt)}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LevelChip(note.level, com.riyo.app.domain.engine.ClaimWords.levelLabel(note))         // Invariant 8 #1
         }
         Spacer(Modifier.height(16.dp))
-        Text(com.riyo.app.domain.engine.PrivacyPresentationPolicy.heading(note), style = MaterialTheme.typography.titleLarge)
+        Text(com.riyo.app.domain.engine.PrivacyPresentationPolicy.heading(note, hide), style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         Text(textNotShownNote(note.appName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (note.isDemo) {

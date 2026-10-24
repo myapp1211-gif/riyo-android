@@ -86,7 +86,10 @@ fun ThreadScreen(nav: Nav) {
 
 /** One message in a thread: time and state, plus (in a group) the sender's name. Never the message text (A20). */
 @Composable
-internal fun ThreadMessageRow(n: com.riyo.app.domain.model.RiyoNotification, groupThread: Boolean, now: Long, onClick: () -> Unit) {
+internal fun ThreadMessageRow(
+    n: com.riyo.app.domain.model.RiyoNotification, groupThread: Boolean, now: Long, onClick: () -> Unit,
+    hide: Boolean = com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames,
+) {
     val c = com.riyo.app.ui.theme.RiyoTheme.colors
     Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(com.riyo.app.ui.theme.RiyoRadius.medium))
         .clickable(onClick = onClick).padding(horizontal = com.riyo.app.ui.theme.RiyoSpacing.s, vertical = com.riyo.app.ui.theme.RiyoSpacing.s)) {
@@ -95,7 +98,7 @@ internal fun ThreadMessageRow(n: com.riyo.app.domain.model.RiyoNotification, gro
             Text(stateLabel(n, now) ?: com.riyo.app.domain.engine.ClaimWords.levelLabel(n), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
         }
         if (groupThread) {
-            com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(n)?.let {
+            com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(n, hide)?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = c.teal)
             }
         }

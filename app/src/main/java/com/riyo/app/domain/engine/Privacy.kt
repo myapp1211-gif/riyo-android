@@ -61,6 +61,30 @@ object PrivacyPresentationPolicy {
         return who?.takeIf { Senders.isNameFor(n, it) }?.let(::mask)?.ifBlank { null } ?: n.appName
     }
 
+    /**
+     * A20: the heading of the single-notification screen, in Riyo's words only (never the title or the text), with Hide names
+     * applied. An event of a kind Riyo labels itself uses that label; a notification with a known sender is "Message from
+     * {identity}"; everything else (including a number-only sender while Hide names is on) is "{App} notification".
+     */
+    fun heading(n: RiyoNotification, hide: Boolean = hideNames): String {
+        val e = n.event
+        if (e != null && e.type != EventType.MESSAGE) return EventLabel.of(e, n.appName, hide)
+        val who = identity(n, hide)
+        // owner-approved wording 24 Oct: "Message from {Identity}" and "{App} notification"
+        return if (who != n.appName) "Message from $who" else "${n.appName} notification"
+    }
+
+    /**
+     * A20: the person behind a message in a conversation, for "From {name}" and thread rows: shown only when it is a name
+     * ([Senders.isNameFor]: another app's title standing in as a sender is not), masked when it is a number, and never while
+     * Hide names is on. Null means "show nothing" (the app name already says where it came from).
+     */
+    fun senderName(n: RiyoNotification, hide: Boolean = hideNames): String? {
+        if (hide) return null
+        val who = n.sender?.takeIf { it.isNotBlank() } ?: return null
+        return who.takeIf { Senders.isNameFor(n, it) }?.let(::mask)?.ifBlank { null }
+    }
+
     /** What kind of thing it is, in Riyo's words (never the notification's own title). */
     fun kind(n: RiyoNotification): String = when {
         n.event?.type == EventType.MESSAGE -> "Message"

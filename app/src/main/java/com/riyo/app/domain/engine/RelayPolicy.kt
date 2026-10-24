@@ -7,6 +7,7 @@ import com.riyo.app.domain.model.Reason
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleScope
 import com.riyo.app.domain.model.ShadeReaction
 
 /*
@@ -81,6 +82,10 @@ data class RelayContext(
     val media: Boolean = false,
     /** A14 §2.2(d) (Phase 2 C3): a progress or download bar (a maximum above 0, or indeterminate), with or without its category. */
     val progress: Boolean = false,
+    /** A19: Contacts only is ON now (switched on and not past its end; decided by the caller from the stored setting and the clock). */
+    val contactsOnly: Boolean = false,
+    /** A19-4: the sender matched a person the user allowed, by the in-memory set (never a Contacts query here). Inert unless [contactsOnly]. */
+    val senderAllowed: Boolean = false,
 ) {
     fun covers(pkg: String): Boolean = when {
         pullMode -> pkg !in pullExceptions
@@ -94,6 +99,12 @@ object RelayPolicy {
     const val CHAT_ALERT_GAP_MS = 5 * 60_000L
     /** Something that arrived longer ago than this never pings: it bundles. */
     const val STALE_ALERT_MS = 15 * 60_000L
+
+    /** A19: fixed, content-free codes. */
+    const val CLAUSE_CONTACTS_ALLOWED = "a19_allowed"
+    const val CLAUSE_CONTACTS_MISSED_CALL = "a19_missed_call"
+    const val CLAUSE_CONTACTS_REMINDER = "a19_reminder_event"
+    const val CONTACTS_ONLY_HELD = "Contacts only: held in Riyo"
 
     private val MISSED = Regex("""(?i)\bmissed (voice |video )?call""")
     /** Belt and braces for codes the extractor missed: keeping something on the phone is always safe. */
@@ -113,6 +124,32 @@ object RelayPolicy {
         // Space only files it; on a tie, Prioritize wins.
         rules.filter { it.action != RuleAction.MOVE_TO_SPACE && it.matches(n.packageName, n.sender, n.category, n.spaceId, n.conversation?.name) }
             .let { m -> val top = m.maxOfOrNull { it.specificity }; m.any { it.specificity == top && it.action == RuleAction.PRIORITIZE } }
+
+    /**
+     * A19-4: Riyo can see WHO wrote it. A group message needs a writer that is not the group's own title (the listener falls
+     * back to the title as the sender when the app shows no writer); a direct message needs a sender at all.
+     */
+    fun senderReadable(n: RiyoNotification): Boolean {
+        val s = n.sender?.trim().orEmpty()
+        if (s.isEmpty()) return false
+        if (!n.isGroupConversation) return true
+        val group = n.conversation?.name?.trim()
+        return group == null || !s.equals(group, ignoreCase = true)
+    }
+
+    private fun topRules(n: RiyoNotification, rules: List<Rule>): List<Rule> =
+        rules.filter { it.action != RuleAction.MOVE_TO_SPACE && it.matches(n.packageName, n.sender, n.category, n.spaceId, n.conversation?.name) }
+            .let { m -> val top = m.maxOfOrNull { it.specificity }; m.filter { it.specificity == top } }
+
+    private fun personScope(r: Rule) = r.scope == RuleScope.SENDER || r.scope == RuleScope.CONVERSATION
+
+    /** A19-5(e): the winning rule is a Prioritize rule for a person or a chat (not for an app or a Space). */
+    fun priorityPerson(n: RiyoNotification, rules: List<Rule>): Boolean = topRules(n, rules).let { t -> t.any { it.action == RuleAction.PRIORITIZE && personScope(it) } }
+
+    /** A19 sign sheet 5: the winning rule for this person or chat is Mute or Quiet. The mute wins over the allowed list. */
+    fun mutedPerson(n: RiyoNotification, rules: List<Rule>): Boolean = topRules(n, rules).let { t ->
+        t.none { it.action == RuleAction.PRIORITIZE } && t.any { (it.action == RuleAction.MUTE || it.action == RuleAction.QUIET) && personScope(it) }
+    }
 
     /** Kept quiet: noise, routine non-conversation updates, promotions. Never relayed (they wait in Riyo). */
     fun isQuiet(n: RiyoNotification): Boolean =
@@ -327,6 +364,12 @@ object RelayPolicy {
         if (c.alreadyRelayed || n.reaction == ShadeReaction.RELAYED_BY_RIYO) return RelayDecision(RelayKind.ALREADY_RELAYED, "already presented by Riyo")
         // A14 §2.3: only notifications posted or re-posted after relay switched on.
         if (c.postedBeforeRelayOn) return keep("on the shade before relay switched on", "2.3_before_switch_on")
+        // A19-5(g),(h): while Contacts only is on, missed calls (for everyone) and reminders / calendar events stay on the phone. Decided
+        // after the instance checks above so an instance Riyo already presented is not suddenly left to reappear.
+        if (c.contactsOnly) {
+            if (missed) return keep("a missed call (Contacts only keeps calls on the phone)", "a19_missed_call")
+            if (c.androidCategory == "reminder" || c.androidCategory == "event") return keep("a reminder or calendar event (Contacts only keeps them on the phone)", "a19_reminder_event")
+        }
         // Signed A14 §2.4(iii) (R1, R2 confirmed): fraud, failed payments and bank-flagged card spends from a bank or payment
         // app or a recognised bank sender ID alert, each one, with no burst suppression, never held by Sleep, the hourly limit
         // or any other Riyo quiet mode, Now or not.
@@ -334,7 +377,8 @@ object RelayPolicy {
         // Your priority list always alerts (owner 2026-10-05): whatever Riyo judges, in any mode including Sleep, chatter
         // too, past the hourly budget and however late it reached Riyo. Still one alert per chat; later ones update it silently.
         // A priority app's ads are still ads (owner 2026-10-05): they are counted, not alerted.
-        if (isPriority(n, c.rules) && Reason.PROMOTIONAL !in n.reasonCodes) {
+        // A19-5(e): with Contacts only on, only a person or a chat on the priority list alerts here; an app-level Prioritize is held.
+        if (isPriority(n, c.rules) && Reason.PROMOTIONAL !in n.reasonCodes && (!c.contactsOnly || priorityPerson(n, c.rules))) {
             val recentForChat = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
             return if (recentForChat) RelayDecision(RelayKind.BUNDLE, "your priority: added to its alert") else RelayDecision(RelayKind.ALERT, "your priority")
         }
@@ -343,6 +387,18 @@ object RelayPolicy {
         // A14 §2.4: a fraud- or failure-looking message from an unrecognised sender is moved quietly, never amplified, even in Now.
         if (alarmingLooking(n) && !fromBank(n)) return RelayDecision(RelayKind.BUNDLE, "fraud-looking, from an unrecognised sender: moved quietly")
 
+        // A19 (Phase 2C condition 3): the Contacts only block sits AFTER the fraud-looking and quiet branches above, so a stranger who
+        // copies an allowed person's profile name gets no ALERT for fraud-looking text, and the DD-3 ceiling on unknown humans stays.
+        if (c.contactsOnly) {
+            if (mutedPerson(n, c.rules)) return RelayDecision(RelayKind.BUNDLE, CONTACTS_ONLY_HELD)          // the mute wins
+            if (!(c.senderAllowed && senderReadable(n))) return RelayDecision(RelayKind.BUNDLE, CONTACTS_ONLY_HELD)   // fail closed
+            // An allowed person keeps the 15-minute rule and the per-chat gap; the hourly limit does not apply (A19-6).
+            if (c.now - n.postedAt > STALE_ALERT_MS) return RelayDecision(RelayKind.BUNDLE, CONTACTS_ONLY_HELD)
+            val recent = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
+            if (recent) return RelayDecision(RelayKind.BUNDLE, "Contacts only: added to its alert")
+            // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the two Contacts only relay reasons ("added to its alert" above, "someone you chose" here).
+            return RelayDecision(RelayKind.ALERT, "Contacts only: someone you chose", CLAUSE_CONTACTS_ALLOWED)
+        }
         // Signed A14 §2.4(i): ALERT for what Riyo surfaces as NOW (§2.4(iii) financial alerts were decided above).
         if (c.surfacedNow) {
             // DIO V1 narrow ceiling (DD-3, U-a): a human sender Riyo does not know never reaches an alert on urgent wording,

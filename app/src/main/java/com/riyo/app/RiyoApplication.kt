@@ -43,7 +43,15 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val settings = SettingsRepository(context)
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
-    val repository = NotificationRepository(database, settings, contacts = contacts, captureAllowed = { storageProblem == null },
+    /**
+     * A19 Contacts only: who the user allowed, resolved in memory off the main thread (never per notification). Revoking the contacts
+     * permission clears the name snapshots (keys stay); the set refreshes the stored names it resolves.
+     */
+    val contactsSource = com.riyo.app.data.repository.AndroidContactsSource(context)
+    val allowed = com.riyo.app.data.repository.AllowedContacts(contactsSource,
+        onPermissionLost = { appScope.launch { runCatching { settings.clearAllowedNames() } } },
+        onNames = { names -> appScope.launch { runCatching { settings.updateAllowedNames(names) } } })
+    val repository = NotificationRepository(database, settings, contacts = contacts, captureAllowed = { storageProblem == null }, allowed = allowed,
         shade = { keys -> com.riyo.app.service.RiyoNotificationListener.tidy(keys) },
         relayRefresh = { pkgs -> relay.refreshLater(pkgs) })
     /** Riyo relay: Riyo's own notifications for what it moved out of the shade (docs/RIYO_RELAY_ALGORITHM.md). */
@@ -244,6 +252,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.57.5"
-    const val VERSION_CODE = 104
+    const val VERSION = "0.57.7"
+    const val VERSION_CODE = 106
 }

@@ -115,6 +115,13 @@ data class RiyoSettings(
     val pilotName: String = "",
     val lifeSeed: Long = 0L,
     val lastStepCount: Long = -1L,
+    /** A19 Contacts only: the switch, its end time and "include starred contacts" (three plain keys), and the user's own sealed list. */
+    val contactsOnly: com.riyo.app.domain.engine.ContactsOnlyConfig = com.riyo.app.domain.engine.ContactsOnlyConfig(),
+    val allowedContacts: List<com.riyo.app.domain.engine.AllowedPerson> = emptyList(),
+    /** The one-time Do Not Disturb guide was handled (sealed with the list). */
+    val contactsOnlyGuideSeen: Boolean = false,
+    /** The timer choice last used (the Quick Settings tile switches on with it; sealed with the list). */
+    val contactsOnlyLastChoice: com.riyo.app.domain.engine.TimerChoice = com.riyo.app.domain.engine.TimerChoice.DEFAULT,
 ) {
     /**
      * A14 rev 4 §2.1: after the switch-on Riyo moves every collected app's notifications ("Don't collect" apps are never
@@ -180,6 +187,8 @@ fun interface SettingsSource {
     suspend fun current(): RiyoSettings
 }
 
+enum class AllowedAdd { ADDED, MERGED, LIMIT_REACHED }
+
 /** @param store injectable so tests can use a temporary file; the app uses the single on-device store. */
 class SettingsRepository(context: Context, private val store: DataStore<Preferences> = context.riyoDataStore) : SettingsSource, BehaviourPrefs {
     /**
@@ -204,6 +213,11 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val eForgotten = stringPreferencesKey("e_forgotten_learning")
         val eMemory = stringPreferencesKey("e_suggestion_memory")
         val eBillLinks = stringPreferencesKey("e_bill_links")
+        /** A19: the allowed list (contact key + name per person) and two small flags, one SecretBox-sealed value. */
+        val eAllowedContacts = stringPreferencesKey("e_allowed_contacts")
+        val contactsOnly = booleanPreferencesKey("contacts_only")
+        val contactsOnlyUntil = longPreferencesKey("contacts_only_until")
+        val contactsOnlyStarred = booleanPreferencesKey("contacts_only_starred")
         /** Erase everything (Decision 6): no capture until onboarding is completed again. */
         val captureLocked = booleanPreferencesKey("capture_locked")
         /** Reset learning (Decision 6): evidence before this moment no longer teaches. */
@@ -287,6 +301,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
+        val allowedStored = storedAllowed(p)
         RiyoSettings(
             onboardingDone = p[Keys.onboardingDone] ?: false,
             userName = SecretBox.open(p[Keys.eUserName]) ?: "",
@@ -317,6 +332,8 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             captureLocked = p[Keys.captureLocked] ?: false,
             learningResetAt = p[Keys.learningResetAt] ?: 0L,
             hideNames = p[Keys.hideNames] ?: false,
+            contactsOnly = com.riyo.app.domain.engine.ContactsOnlyConfig(p[Keys.contactsOnly] ?: false, p[Keys.contactsOnlyUntil] ?: 0L, p[Keys.contactsOnlyStarred] ?: false),
+            allowedContacts = allowedStored.people, contactsOnlyGuideSeen = allowedStored.guideSeen, contactsOnlyLastChoice = allowedStored.last,
             digestEnabled = p[Keys.digestEnabled] ?: false,
             digestHours = p[Keys.digestHours]?.split(",")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
             flowGuard = p[Keys.flowGuard] ?: false,
@@ -543,6 +560,49 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     /** Reset learning (Decision 6, D only): declined and forgotten keys go, and older evidence stops teaching. */
     suspend fun resetLearningKeys(now: Long = System.currentTimeMillis()) = write { p ->
         p.remove(Keys.eDeclined); p.remove(Keys.eForgotten); p.remove(Keys.eMemory); p.remove(Keys.eBillLinks); p[Keys.learningResetAt] = now
+    }
+
+    // ------------------------------------------------------------------ A19 Contacts only
+
+    private fun storedAllowed(p: Preferences): com.riyo.app.domain.engine.ContactsOnlyStored =
+        com.riyo.app.domain.engine.AllowedListCodec.decode(SecretBox.open(p[Keys.eAllowedContacts]))
+
+    /** Writes the sealed value; empty and default = removed. Never plaintext: if it can't be sealed it isn't stored. */
+    private fun putAllowed(p: androidx.datastore.preferences.core.MutablePreferences, v: com.riyo.app.domain.engine.ContactsOnlyStored) {
+        val enc = com.riyo.app.domain.engine.AllowedListCodec.encode(v)
+        if (enc.isEmpty()) p.remove(Keys.eAllowedContacts) else seal(p, Keys.eAllowedContacts, enc)
+    }
+
+    /** Switch the mode on/off. [untilAt] is wall-clock ms (0 = until turned off). [choice] records the last-used timer choice. */
+    suspend fun setContactsOnly(on: Boolean, untilAt: Long = 0L, choice: com.riyo.app.domain.engine.TimerChoice? = null) = write { p ->
+        p[Keys.contactsOnly] = on; p[Keys.contactsOnlyUntil] = if (on) untilAt else 0L
+        if (choice != null) putAllowed(p, storedAllowed(p).copy(last = choice))
+    }
+    suspend fun setContactsOnlyStarred(on: Boolean) = write { it[Keys.contactsOnlyStarred] = on }
+    suspend fun markContactsOnlyGuideSeen() = write { p -> putAllowed(p, storedAllowed(p).copy(guideSeen = true)) }
+
+    /** Adds a person (or refreshes the name of one already on the list: duplicates by key merge). At most 50. */
+    suspend fun addAllowedContact(key: String, name: String): AllowedAdd {
+        var result = AllowedAdd.ADDED
+        write { p ->
+            val cur = storedAllowed(p)
+            result = when { cur.people.any { it.key == key } -> AllowedAdd.MERGED; !cur.canAdd(key) -> AllowedAdd.LIMIT_REACHED; else -> AllowedAdd.ADDED }
+            if (result != AllowedAdd.LIMIT_REACHED) putAllowed(p, cur.with(com.riyo.app.domain.engine.AllowedPerson(key, name)))
+        }
+        return result
+    }
+    suspend fun removeAllowedContact(key: String) = write { p -> storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.filterNot { x -> x.key == key })) } }
+    /** Permission revoked (A19-12(c)): the keys STAY, the name snapshots are cleared, and matching fails closed until re-resolved. */
+    suspend fun clearAllowedNames() = write { p -> storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.map { x -> x.copy(name = "") })) } }
+    /** Refreshes the display-name snapshots from what the phone's Contacts say now (key -> name). Unknown keys are left alone. */
+    suspend fun updateAllowedNames(names: Map<String, String>) {
+        // Nothing to write when no stored name would change (the 15-minute refresh calls this every time).
+        val cur = current().allowedContacts
+        if (cur.none { x -> names[x.key]?.let { it != x.name } == true }) return
+        writeAllowedNames(names)
+    }
+    private suspend fun writeAllowedNames(names: Map<String, String>) = write { p ->
+        storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.map { x -> names[x.key]?.let { n -> x.copy(name = n) } ?: x })) }
     }
 
     suspend fun setCaptureLocked(locked: Boolean) = write { it[Keys.captureLocked] = locked }

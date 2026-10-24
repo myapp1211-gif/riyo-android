@@ -39,11 +39,28 @@ data class ShadeView(
     val standsAlone: Boolean,
     /** The stored-inputs stamp this view was computed under (a recount sets it); null = not tied to a stamp (tests). A CALM view is trusted only while it still matches. */
     val basis: String? = null,
+    /**
+     * A19-9: the Contacts only line, an ADDITIONAL first line of the notification while the mode is on (null = off). A statement
+     * about the user's own setting; it never changes tone, headline or any A18 gate. [modeUntil]: when it ends (0/null = never by time).
+     */
+    val modeLine: String? = null,
+    val modeUntil: Long? = null,
+    /** The mode is on but can't work (A19-2): then no held line and never beside the calm headline. */
+    val modeNotWorking: Boolean = false,
+    /** What [standsAlone] and [identityKey] were without the mode, so an expired mode can be dropped at render time. */
+    val baseStandsAlone: Boolean = standsAlone,
+    val baseIdentityKey: String = identityKey,
 ) {
+    /** A19-7(d): an expired mode is never shown as on, whatever view was cached. */
+    fun withoutExpiredMode(now: Long): ShadeView =
+        if (modeLine != null && modeUntil != null && modeUntil > 0L && now >= modeUntil)
+            copy(modeLine = null, modeUntil = null, modeNotWorking = false, standsAlone = baseStandsAlone, identityKey = baseIdentityKey)
+        else this
+
     /** The line under the headline when collapsed. */
     val collapsedLine: String? get() = lines.firstOrNull() ?: blindLine
     /** Everything the user can read (change detection for duration-only reposts). */
-    val textKey: String get() = listOf(headline, lines.joinToString("|"), moreExpanded, moreCollapsed, subText, blindLine).joinToString("#")
+    val textKey: String get() = listOf(headline, lines.joinToString("|"), moreExpanded, moreCollapsed, subText, blindLine).joinToString("#") + (modeLine?.let { "#$it" } ?: "")
 }
 
 object ShadeCopy {
@@ -99,7 +116,17 @@ object ShadeCopy {
 
 object ShadeSummary {
     fun of(items: List<AwarenessItem>, state: VisibilityState, holdBack: BlindPeriod?, storageProblem: Pair<String, String>?,
-           hideNames: Boolean, now: Long): ShadeView {
+           hideNames: Boolean, now: Long, mode: ContactsOnlyState = ContactsOnlyState.Off, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): ShadeView {
+        val v = base(items, state, holdBack, storageProblem, hideNames, now, mode is ContactsOnlyState.NotWorking)
+        val line = ContactsOnlyCopy.modeLine(mode, zone) ?: return v
+        // A19-9: the line is added; the A18 words, tone and counts are what they were. While the mode is on the notification stands on
+        // its own (even when nothing is held and nothing needs awareness): the reminder is permanent.
+        return v.copy(modeLine = line, modeUntil = (mode as? ContactsOnlyState.On)?.untilAt?.takeIf { it > 0L },
+            modeNotWorking = mode is ContactsOnlyState.NotWorking, standsAlone = true, identityKey = v.identityKey + "|mode:" + line)
+    }
+
+    private fun base(items: List<AwarenessItem>, state: VisibilityState, holdBack: BlindPeriod?, storageProblem: Pair<String, String>?,
+                     hideNames: Boolean, now: Long, modeNotWorking: Boolean): ShadeView {
         val blindNow = state == VisibilityState.NO_ACCESS || state == VisibilityState.DISCONNECTED
         val action = Visibility.headline(state)
         fun key(tone: ShadeTone) = listOf(tone, items.joinToString(",") { it.key + if (it.redacted) "!" else "" }, hideNames, state, storageProblem != null).joinToString("|")
@@ -127,9 +154,30 @@ object ShadeSummary {
             storageProblem != null -> bare(ShadeTone.STORAGE, storageProblem.first, storageProblem.second, storageProblem.first, true)
             blindNow -> bare(ShadeTone.BLIND, action!!.first, action.second, action.first, true, access = true)
             state == VisibilityState.PAUSED -> bare(ShadeTone.PAUSED, action!!.first, action.second, action.first, false)
-            Visibility.fullyObservedNow(state, listOfNotNull(holdBack), now) ->
+            // A19-9(d): never the calm headline beside "Contacts only ... can't work right now".
+            Visibility.fullyObservedNow(state, listOfNotNull(holdBack), now) && !modeNotWorking ->
                 bare(ShadeTone.CALM, ShadeCopy.CALM_HEADLINE, ShadeCopy.CALM_LINE, ShadeCopy.CALM_HEADLINE, false)
             else -> bare(ShadeTone.NO_CLAIM, ShadeCopy.NO_CLAIM_HEADLINE, ShadeCopy.NO_CLAIM_LINE, ShadeCopy.NO_CLAIM_HEADLINE, false)
         }
+    }
+}
+
+/** What the notification says, in the order it says it (pure; the poster only hands it to Android). */
+data class ShadeText(
+    val title: String, val collapsedText: String?, val expandedTitle: String, val expandedLines: List<String>,
+    val publicTitle: String, val publicText: String,
+)
+
+object ShadeLayout {
+    /**
+     * Without the mode: exactly the A18 layout. With it (A19-9): the mode line is the first line, collapsed and expanded; the
+     * awareness headline follows it unchanged. [heldInRiyo] (the poster's own held counter) becomes the last expanded line
+     * "N held in Riyo" only while the mode works; never in the collapsed or lock-screen view (Phase 2C condition 4: the calm
+     * headline never stands in the expanded view beside withheld messages without it).
+     */
+    fun of(v: ShadeView, heldInRiyo: Int = 0): ShadeText {
+        val mode = v.modeLine ?: return ShadeText(v.headline, v.collapsedLine, v.headline, v.lines + listOfNotNull(v.blindLine), "Riyo", v.publicText)
+        val held = if (!v.modeNotWorking && heldInRiyo > 0) listOf(ContactsOnlyCopy.heldLine(heldInRiyo)) else emptyList()
+        return ShadeText(mode, v.headline, mode, listOf(v.headline) + v.lines + listOfNotNull(v.blindLine) + held, mode, v.publicText)
     }
 }

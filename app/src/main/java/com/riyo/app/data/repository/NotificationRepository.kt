@@ -111,6 +111,8 @@ class NotificationRepository(
     private val captureAllowed: () -> Boolean = { true },
     /** Where [rescore]'s scoring work runs: never the main thread (0.56.0 ANR). Tests inject their own. */
     private val computeDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
+    /** A19: who the user allowed under Contacts only, answered from memory (never a Contacts query on the relay path). Null = nobody. */
+    private val allowed: AllowedLookup? = null,
 ) {
     private val dao = db.notifications()
     /** Every rules write through here also marks the in-memory "Don't collect" set stale ([rulesChanged]). */
@@ -596,6 +598,10 @@ class NotificationRepository(
         dao.relayPostedPackages().flatMap { dao.relayPosted(it) }.map { it.toDomain() }.filter { presentable(it, now) }
             .mapNotNull { AttentionLifecycle.expiresAt(it) }.filter { it >= now }.minOrNull()?.let { it + 1 }
 
+    /** A19-7(c): when Contacts only ends by time (a future instant), for the optional inexact refresh; null when it has no end. */
+    suspend fun contactsOnlyEnd(now: Long = System.currentTimeMillis()): Long? =
+        settings.current().contactsOnly.let { if (it.enabled && it.untilAt > now) it.untilAt + 1 else null }
+
     /** Apps with something relayed (the dashboard reads [relayWaiting] for each). */
     suspend fun relayPostedPackages(): List<String> = dao.relayPostedPackages()
 
@@ -640,6 +646,13 @@ class NotificationRepository(
             com.riyo.app.domain.engine.AttentionPlanner.bucket(n, now, reach = reach) == com.riyo.app.domain.engine.AttentionBucket.NOW &&
             com.riyo.app.domain.engine.ModePolicy.decide(n, s.mode, now).treatment == com.riyo.app.domain.engine.ModeTreatment.SURFACE
         val (alerts, lastForChat) = limits(n)
+        // A19: Contacts only is on now (stored switch and end time against the clock). The sender is matched against the in-memory
+        // set only; an unresolved set, an unreadable sender or any failure means "not allowed": the message is held, never lost.
+        val contactsOnly = covered && s.contactsOnly.isOn(now)
+        val senderAllowed = contactsOnly && runCatching {
+            allowed?.ensureFresh(s.allowedContacts, s.contactsOnly.includeStarred)
+            allowed?.isAllowed(n.sender) == true && com.riyo.app.domain.engine.RelayPolicy.senderReadable(n)
+        }.getOrDefault(false)
         val c = com.riyo.app.domain.engine.RelayContext(
             // A14 rev 4 §2.1: no per-app switch, missed calls move, Pull mode is moot (the summary is the presentation).
             relayOff = emptySet(), missedCalls = true, canNotify = canNotify,
@@ -657,6 +670,7 @@ class NotificationRepository(
             postedBeforeRelayOn = s.postedBeforeRelayOn(n.postedAt), actions = actions,
             contentHidden = contentHidden, callStyle = callStyle, fullScreenIntent = fullScreenIntent, media = media, progress = progress,
             chosenOnly = if (s.relayOnSince == null) emptySet() else null,
+            contactsOnly = contactsOnly, senderAllowed = senderAllowed,
         )
         return n to com.riyo.app.domain.engine.RelayPolicy.decide(n, c)
     }

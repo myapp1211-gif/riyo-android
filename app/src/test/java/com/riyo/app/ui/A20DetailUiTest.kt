@@ -59,7 +59,7 @@ class A20DetailUiTest {
         walk(root)
     }
 
-    private fun show(n: RiyoNotification, onOpen: () -> Unit = {}, hide: Boolean = false) {
+    private fun show(n: RiyoNotification, hide: Boolean = false, onOpen: () -> Unit = {}) {
         compose.setContent { RiyoTheme(dark = false) { NotificationDetailCard(n, onOpen, hide) } }
     }
 
@@ -170,7 +170,7 @@ class A20DetailUiTest {
 
     // ------------------------------------------------------------------ T-7 thread rows
 
-    private fun row(n: RiyoNotification, groupThread: Boolean, onClick: () -> Unit = {}, hide: Boolean = false) {
+    private fun row(n: RiyoNotification, groupThread: Boolean, hide: Boolean = false, onClick: () -> Unit = {}) {
         compose.setContent { RiyoTheme(dark = false) { ThreadMessageRow(n, groupThread, Fixtures.now, onClick, hide) } }
     }
 

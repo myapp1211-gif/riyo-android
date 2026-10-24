@@ -431,7 +431,6 @@ internal fun NotificationDetailCard(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 // App · conversation, then who said it (when Android exposed them). Names follow Hide names (A17).
-                val hide = com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames
                 val conv = note.conversation?.takeIf { it.isGroup && !hide }
                 Text(listOfNotNull(note.appName, conv?.name?.let(com.riyo.app.domain.engine.PrivacyPresentationPolicy::mask)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
                 val from = note.takeIf { it.conversation?.isGroup == true }?.let { com.riyo.app.domain.engine.PrivacyPresentationPolicy.senderName(it, hide) }?.let { "From $it · " } ?: ""

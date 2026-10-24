@@ -396,7 +396,7 @@ object RelayPolicy {
             if (c.now - n.postedAt > STALE_ALERT_MS) return RelayDecision(RelayKind.BUNDLE, CONTACTS_ONLY_HELD)
             val recent = c.lastAlertForChatAt?.let { c.now - it < CHAT_ALERT_GAP_MS } == true
             if (recent) return RelayDecision(RelayKind.BUNDLE, "Contacts only: added to its alert")
-            // PROPOSED wording, owner approval pending: the two Contacts only relay reasons ("added to its alert" above, "someone you chose" here).
+            // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the two Contacts only relay reasons ("added to its alert" above, "someone you chose" here).
             return RelayDecision(RelayKind.ALERT, "Contacts only: someone you chose", CLAUSE_CONTACTS_ALLOWED)
         }
         // Signed A14 §2.4(i): ALERT for what Riyo surfaces as NOW (§2.4(iii) financial alerts were decided above).

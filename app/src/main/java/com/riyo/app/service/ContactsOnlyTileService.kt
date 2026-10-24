@@ -101,7 +101,7 @@ class ContactsOnlyTileService : TileService() {
         tile.label = ContactsOnlyCopy.TITLE
         val sub = ContactsOnlyCopy.tileSubtitle(state, ZoneId.systemDefault())
         if (android.os.Build.VERSION.SDK_INT >= 29) tile.subtitle = sub
-        // PROPOSED wording, owner approval pending: the screen-reader text of the tile.
+        // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the screen-reader text of the tile.
         tile.contentDescription = "${ContactsOnlyCopy.TITLE}: $sub. Tap to switch."
         tile.state = if (state == ContactsOnlyState.Off) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
         tile.updateTile()

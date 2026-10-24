@@ -142,7 +142,7 @@ private fun label(hide: Boolean, name: String) = if (hide) ContactsOnlyCopy.init
 @Composable
 private fun PersonRow(r: PickerRow, hide: Boolean, actions: ContactsOnlyActions) {
     val who = label(hide, r.name)
-    // PROPOSED wording, owner approval pending: the screen-reader texts ("allowed", "not allowed", "no longer in your contacts"), "Someone you chose", "N of 50".
+    // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the screen-reader texts ("allowed", "not allowed", "no longer in your contacts"), "Someone you chose", "N of 50".
     val state = when (r.status) { PersonStatus.ALLOWED -> "allowed"; PersonStatus.MISSING -> "allowed, no longer in your contacts"; PersonStatus.NOT_ALLOWED -> "not allowed" }
     Row(Modifier.fillMaxWidth().heightIn(min = MIN_TARGET).semantics(mergeDescendants = true) { contentDescription = "$who, $state" }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -150,7 +150,7 @@ private fun PersonRow(r: PickerRow, hide: Boolean, actions: ContactsOnlyActions)
             if (r.status == PersonStatus.MISSING) Text(ContactsOnlyCopy.NO_LONGER, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             if (r.muted) Text(ContactsOnlyCopy.MUTED, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (r.sameNameCount > 1) Text(
-                // PROPOSED wording, owner approval pending (the count is by full name, so no name is shown with Hide names on).
+                // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2) (the count is by full name, so no name is shown with Hide names on).
                 ContactsOnlyCopy.sameNameNote(r.sameNameCount, if (hide) null else r.name),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

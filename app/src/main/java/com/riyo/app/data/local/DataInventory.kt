@@ -147,7 +147,7 @@ object DataInventory {
         table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Remembered dates (birthdays, anniversaries): Lio's, per the RIO Domain Contract; removed with their person by Core's purge"),
         // ---------------------------------------------------------------- Core People Directory and RIO (Gate 3)
-        // PROPOSED wording, owner approval pending: the People line below is scoped to the People directory (A19).
+        // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the People line below is scoped to the People directory (A19).
         table("people", Owner.CORE, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). The People directory itself holds no contact ID or " +
                 "notification sender (removed in DB v23); the separate user-chosen Contacts-only list is its own settings row. Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
@@ -213,7 +213,7 @@ object DataInventory {
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
                 "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
                 "contacts_only", "contacts_only_until", "contacts_only_starred")),
-        // PROPOSED wording, owner approval pending: the clause "Also holds two small flags..." (A19-12(a) does not list the two flags; the inventory
+        // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the clause "Also holds two small flags..." (A19-12(a) does not list the two flags; the inventory
         // keeps it because the data is real and the inventory must be complete: the amendment list needs the matching addition).
         // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,

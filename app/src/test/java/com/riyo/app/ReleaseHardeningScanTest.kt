@@ -62,6 +62,7 @@ class ReleaseHardeningScanTest {
         Ban("PilotUsage stub call sites", Regex("\\bPilotUsage\\b"), setOf("MainActivity.kt", "RiyoApp.kt", "RiyoApplication.kt", "EraseEverything.kt", "DataInventory.kt"), "wave 2: remove the calls"),
         Ban("PilotReporter stub call sites", Regex("\\bPilotReporter\\b"), setOf("RiyoApplication.kt", "DataInventory.kt"), "wave 2: remove with the Settings pilot section"),
         Ban("PilotCrashHook stub call site", Regex("\\bPilotCrashHook\\b"), setOf("RiyoApplication.kt", "PilotLog.kt"), "stays: one inert call"),
+        Ban("Diagnostics screen stub call site (real screen is in src/tools)", Regex("\\bDiagnosticsScreen\\b"), setOf("RiyoApp.kt"), "release has an empty stub and no route"),
         // Registration (W0-4): email is gone from the profile.
         Ban("profile email", Regex("ProfileField\\.EMAIL|\\bEMAIL_MAX\\b|enter your email|Enter a real email|\\bProfileRequiredScreen\\b|ProfileGate\\.Missing", RegexOption.IGNORE_CASE), emptySet(), "D-1"),
         Ban("email property", Regex("\\w\\.email\\b"), setOf("NotificationClassifier.kt"), "a package-name string, not a profile field"),
@@ -111,7 +112,7 @@ class ReleaseHardeningScanTest {
     @Test fun releaseSourceSet_holdsOnlyTheDeclaredInertStubs_eachWithARealCounterpartInTools() {
         val declared = setOf(
             "java/com/riyo/app/service/PilotUsage.kt", "java/com/riyo/app/service/PilotCrashHook.kt",
-            "java/com/riyo/app/data/repository/PilotReporter.kt", "res/xml/pilot_paths.xml",
+            "java/com/riyo/app/data/repository/PilotReporter.kt", "java/com/riyo/app/ui/screens/DiagnosticsScreen.kt", "res/xml/pilot_paths.xml",
         )
         val actual = release.walkTopDown().filter { it.isFile }.map { it.relativeTo(release).invariantSeparatorsPath }.toSortedSet()
         assertEquals("src/release may hold only the declared stubs", declared.toSortedSet(), actual)
@@ -147,6 +148,24 @@ class ReleaseHardeningScanTest {
         guardWirings.forEach { l -> listOf("assemble\$cap", "package\$cap", "bundle\$cap").forEach { assertTrue("guard not wired to $it: $l", l.contains(it)) } }
         assertTrue(gradle.contains("dependsOn(hardening)"))
         listOf("verifyReleaseHardening", "verifyNoInternet", "verifyNoNetworkLibraries", "isDebuggable").forEach { assertTrue(it, gradle.contains(it)) }
+    }
+
+    @Test fun developerSurfaces_areGatedOnTheDebuggableFlag_atEveryProductionEntryPoint() {
+        fun code(name: String) = stripComments(kotlinFiles(main).single { it.name == name }.readText())
+        val app = code("RiyoApp.kt")
+        assertTrue("the Diagnostics route must be registered only for a debuggable build", app.contains("if (developerSurfaces) composable(Routes.DIAGNOSTICS)"))
+        assertTrue(app.contains("val developerSurfaces = com.riyo.app.ui.dio.freeze.isDebuggableBuild("))
+        val settings = code("SettingsScreen.kt")
+        val gate = settings.indexOf("if (isDebuggable) {")
+        assertTrue(gate > 0)
+        listOf("\"Try it out\"", "\"Load samples\"", "\"Pilot report\"", "\"Share report\"").forEach {
+            assertTrue("$it must come after the isDebuggable gate", settings.indexOf(it) > gate)
+        }
+        assertTrue("the Diagnostics row is gated", settings.contains("if (isDebuggable) com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Diagnostics"))
+        listOf("CalmHomeScreen.kt", "HomeScreen.kt").forEach { f ->
+            val t = code(f)
+            assertTrue("$f: the sample-data action must be offered only when debuggable", t.contains("Try sample data\".takeIf") && t.contains("isDebuggableBuild("))
+        }
     }
 
     /** Wave 0 pins today's set. Planned removals (plan section 9) are listed in [v1Target]; later waves move permissions across. */

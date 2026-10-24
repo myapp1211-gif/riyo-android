@@ -189,6 +189,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     val start = remember { if (startAtHome) Routes.HOME else Routes.ONBOARDING }
     val backStack by controller.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    // Developer surfaces (Diagnostics) exist only in a debuggable build: a release build has no route to them.
+    val developerSurfaces = com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current)
     // Pilot: which screens are visited (route patterns only).
     androidx.compose.runtime.LaunchedEffect(currentRoute) { com.riyo.app.service.PilotUsage.screen(currentRoute) }
     // Opened from Riyo's own notification: go to that screen (after onboarding only).
@@ -270,7 +272,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             }
             composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
             composable(Routes.MIRROR) { com.riyo.app.ui.mirror.MirrorScreen(nav) }
-            composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
+            if (developerSurfaces) composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
                 SpaceDetailScreen(nav)
             }

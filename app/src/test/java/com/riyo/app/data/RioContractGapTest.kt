@@ -47,7 +47,9 @@ class RioContractGapTest {
         // Nothing reads a contact lookup key any more (no hidden replacement identifier).
         kt("").forEach { f ->
             if (f.name != "RiyoDatabase.kt") forbidden.forEach { assertFalse("${f.name} mentions $it", f.readText().contains(it)) }
-            assertFalse("${f.name} reads a contact lookup key", f.readText().contains("LOOKUP_KEY"))
+            // Signed A19 (23 Oct): the user-chosen Contacts-only list stores each person's lookup key, sealed in settings. The rule here
+            // is about the People directory (#40), so only the A19 resolver is exempt.
+            if (f.name != "AllowedContacts.kt") assertFalse("${f.name} reads a contact lookup key", f.readText().contains("LOOKUP_KEY"))
         }
     }
 

@@ -71,8 +71,40 @@ object ShadeRefresher {
     /** Tests: forget the last computed view. */
     internal fun resetForTests() = memo.clear()
 
-    fun stampOf(inputs: String, state: VisibilityState, holdBack: BlindPeriod?, storage: Boolean, hide: Boolean, mode: String, now: Long): String =
-        listOf(inputs, state, holdBack?.id, holdBack?.end, storage, hide, mode, now / BUCKET_MS).joinToString("|")
+    /** [contactsOnly] (A19): the mode state's key, so a toggle recomputes. Empty (mode off) leaves the stamp exactly as it was. */
+    fun stampOf(inputs: String, state: VisibilityState, holdBack: BlindPeriod?, storage: Boolean, hide: Boolean, mode: String, now: Long, contactsOnly: String = ""): String =
+        listOf(inputs, state, holdBack?.id, holdBack?.end, storage, hide, mode, now / BUCKET_MS).joinToString("|") + if (contactsOnly.isEmpty()) "" else "|co=$contactsOnly"
+
+    /** A19: a content-free key of the Contacts only state (off = ""), part of the stamp AND the basis a CALM view is trusted under. */
+    fun modeKey(s: com.riyo.app.domain.engine.ContactsOnlyState): String = when (s) {
+        com.riyo.app.domain.engine.ContactsOnlyState.Off -> ""
+        is com.riyo.app.domain.engine.ContactsOnlyState.On -> "on:${s.untilAt}"
+        is com.riyo.app.domain.engine.ContactsOnlyState.NotWorking -> "nw:${s.why.name}"
+    }
+
+    /** The stored inputs plus the mode: a view built under another mode state is not trusted (Phase 2C condition 1). Mode off = [inputs] unchanged. */
+    fun basisOf(inputs: String, modeKey: String): String = if (modeKey.isEmpty()) inputs else "$inputs|co=$modeKey"
+
+    /** The mode's state right now, from the stored setting, the clock and the live health. Reads fresh; cheap while the mode is off. */
+    suspend fun modeNow(context: Context, state: VisibilityState? = null): com.riyo.app.domain.engine.ContactsOnlyState {
+        val c = (context.applicationContext as RiyoApplication).container
+        val now = System.currentTimeMillis()
+        val cfg = runCatching { c.settings.current().contactsOnly }.getOrNull()
+            ?: return if (contactsOnlyWasOn) com.riyo.app.domain.engine.ContactsOnlyState.NotWorking(com.riyo.app.domain.engine.ContactsOnly.Why.UNREADABLE) else com.riyo.app.domain.engine.ContactsOnlyState.Off
+        contactsOnlyWasOn = cfg.isOn(now)
+        if (!cfg.isOn(now)) return com.riyo.app.domain.engine.ContactsOnlyState.Off
+        val prefs = c.settings.current()
+        val vis = state ?: Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
+            accessGranted = NotificationAccess.isGranted(context), connected = RiyoNotificationListener.connected,
+            lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
+            disconnectedSince = RiyoNotificationListener.disconnectedSince)
+        val health = com.riyo.app.domain.engine.ContactsOnly.Health(relayOn = prefs.relayActive, notificationAccess = NotificationAccess.isGranted(context),
+            watching = vis.observing, canNotify = c.relay.canNotify(), storageOk = c.storageProblem == null)
+        return com.riyo.app.domain.engine.ContactsOnly.state(cfg, now, health)
+    }
+
+    /** The last good read said the mode was on (for the unreadable case, C-40). */
+    @Volatile private var contactsOnlyWasOn = false
 
     const val BUCKET_MS = 5 * 60_000L
 
@@ -80,7 +112,8 @@ object ShadeRefresher {
     suspend fun inputsUnchanged(context: Context, basis: String?): Boolean {
         if (basis == null) return true
         val c = (context.applicationContext as RiyoApplication).container
-        return runCatching { c.repository.inputStamp(System.currentTimeMillis()) == basis }.getOrDefault(false)
+        // A19: the basis also carries the mode state, so a toggle (or a mode that stopped working) never leaves a stale CALM view.
+        return runCatching { basisOf(c.repository.inputStamp(System.currentTimeMillis()), modeKey(modeNow(context))) == basis }.getOrDefault(false)
     }
 
     /** What the poster re-checks every time it builds the notification: observed now AND the stored inputs unchanged since the view. */
@@ -112,14 +145,18 @@ object ShadeRefresher {
             disconnectedSince = RiyoNotificationListener.disconnectedSince)
         val holdBack = Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
         val storage = c.storageProblem?.let { com.riyo.app.storageWords(it.kind) }
-        val stamp = stampOf(c.repository.inputStamp(now), state, holdBack, storage != null, prefs.hideNames, prefs.mode.toString(), now)
+        // A19: keep the allowed set fresh (off the main thread, outside the relay lock, at most every 15 minutes) and notice a revoked
+        // contacts permission; only while the mode is on. Then the mode state is part of the stamp and of the basis.
+        if (prefs.contactsOnly.isOn(now)) { c.allowed.noticeRevocation(); c.allowed.ensureFresh(prefs.allowedContacts, prefs.contactsOnly.includeStarred) }
+        val mode = modeNow(context, state)
+        val stamp = stampOf(c.repository.inputStamp(now), state, holdBack, storage != null, prefs.hideNames, prefs.mode.toString(), now, modeKey(mode))
         val t1 = System.nanoTime()
         memo.hit(stamp)?.let { PilotLog.event("shade_ms", "ms=${(t1 - t0) / 1_000_000} skipped=1 items=${it.itemCount}"); return it }
         // The needs-you set comes from the shared snapshot (also the widget's): computed once per input stamp, decoding only what the bands need.
         val (snap, fresh) = HomeSnapshot.get(context)
         val t2 = System.nanoTime()
-        val v0 = ShadeSummary.of(snap.items, state, holdBack, storage, prefs.hideNames, now)
-        val v = v0.copy(basis = snap.inputs)
+        val v0 = ShadeSummary.of(snap.items, state, holdBack, storage, prefs.hideNames, now, mode, java.time.ZoneId.systemDefault())
+        val v = v0.copy(basis = basisOf(snap.inputs, modeKey(mode)))
         memo.store(stamp, v)
         // Numbers only (never content): total, stamp, load, bands, rows decoded of rows stored, items; fresh=0 = the widget had already computed it.
         PilotLog.event("shade_ms", "ms=${(System.nanoTime() - t0) / 1_000_000} skipped=0 fresh=${if (fresh) 1 else 0} stampMs=${(t1 - t0) / 1_000_000} " +

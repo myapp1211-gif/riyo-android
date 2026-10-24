@@ -3,6 +3,8 @@
     <string name="app_name">Riyo</string>
     <string name="listener_label">Riyo notification organizer</string>
     <string name="tile_label">Attention mode</string>
+    <!-- owner-approved wording 24 Oct -->
+    <string name="tile_contacts_only_label">Contacts only</string>
     <string name="tagline">Less noise. More life.</string>
     <string name="widget_description">What needs you, at a glance. Counts only, never message text.</string>
     <string name="widget_placeholder">All clear</string>

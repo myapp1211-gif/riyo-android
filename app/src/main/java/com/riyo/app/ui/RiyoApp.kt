@@ -69,6 +69,8 @@ object Routes {
     const val PRIVACY = "privacy"
     const val SETTINGS = "settings"
     const val MODES = "modes"
+    /** A19: "Choose people" for Contacts only. */
+    const val CONTACTS_ONLY_PEOPLE = "modes/contacts-only/people"
     const val PROFILE = "profile"
     const val SRIO = "srio"
     const val SRIO_EXPERIMENTS = "srio/experiments"
@@ -288,6 +290,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.LIO_SETTINGS) { com.riyo.app.ui.lio.LioSettingsScreen(nav) }
             composable(Routes.TRIO_SETTINGS) { com.riyo.app.ui.life.TrioSettingsScreen(nav) }
             composable(Routes.MODES) { ModesScreen(nav) }
+            composable(Routes.CONTACTS_ONLY_PEOPLE) { com.riyo.app.ui.screens.ContactsOnlyPeopleScreen(nav) }
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.SRIO) { SrioScreen(nav) }
             composable(Routes.SPIO_SIGNAL) { com.riyo.app.ui.screens.SpioSignalScreen(nav) }

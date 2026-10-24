@@ -240,6 +240,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.57.7"
-    const val VERSION_CODE = 106
+    const val VERSION = "0.57.8"
+    const val VERSION_CODE = 107
 }

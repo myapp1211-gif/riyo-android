@@ -65,6 +65,8 @@ class RelayPoster(
      * arrived since the last recount could need you). Otherwise the no-claim words until the next recount. Null (tests) = trust the view.
      */
     private val calmStillTrue: (suspend (basis: String?) -> Boolean)? = null,
+    /** Content-free health log (kind, numbers). The app writes to the pilot health.log; tests pass a recorder. */
+    private val healthLog: (kind: String, detail: String) -> Unit = { k, d -> PilotLog.event(k, d) },
 ) {
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
@@ -72,7 +74,7 @@ class RelayPoster(
     fun startupReconciled() { reconciled = true; requestShade() }
 
     private val nm get() = context.getSystemService(NotificationManager::class.java)
-    private val lock = Mutex()
+    internal val lock = Mutex()
     /** Rate limits, in memory: when each chat last alerted, and the alerts of the last hour. */
     private val lastAlert = ConcurrentHashMap<String, Long>()
     private val alertTimes = java.util.ArrayDeque<Long>()
@@ -225,8 +227,38 @@ class RelayPoster(
      * (OWNER-RELAY-EXPIRY-REFRESH-1015): a quiet re-evaluation, nothing new is posted for anyone and nothing alerts (copies are
      * updated with onlyAlertOnce; the summary is silent).
      */
-    internal suspend fun represent() = lock.withLock {
+    internal suspend fun represent() {
+        val t0 = System.nanoTime()
+        val rows0 = repository.relayRowsDecoded.get()
+        val st = RepresentStats()
+        var acquired = false; var completed = false
+        try {
+            lock.withLock {
+                st.lockWaitMs = msSince(t0); acquired = true; runStats = st
+                try { representLocked(st) } finally { runStats = null }
+            }
+            completed = true
+        } finally {
+            val total = msSince(t0)
+            if (!acquired) st.lockWaitMs = total
+            // A run that is slow, or was cut short (the expiry receiver's bound cancels it), leaves one numbers-only line.
+            if (!completed || total > slowRunMs) runCatching {
+                healthLog("relay_represent_ms", "total_ms=$total lock_ms=${st.lockWaitMs} next_expiry_ms=${st.nextExpiryMs} dashboard_ms=${st.dashboardMs} " +
+                    "dashboard_runs=${st.dashboardRuns} rows=${repository.relayRowsDecoded.get() - rows0} pkgs=${st.pkgs} cut=${if (completed) 0 else 1}")
+            }
+        }
+    }
+
+    /** Numbers for one [represent] run (the health line). Written under the poster lock. */
+    internal class RepresentStats { var lockWaitMs = 0L; var nextExpiryMs = 0L; var dashboardMs = 0L; var dashboardRuns = 0; var pkgs = 0 }
+    @Volatile private var runStats: RepresentStats? = null
+    /** A run longer than this leaves a relay_represent_ms line. */
+    @Volatile internal var slowRunMs = 3_000L
+    private fun msSince(t0: Long) = (System.nanoTime() - t0) / 1_000_000
+
+    private suspend fun representLocked(st: RepresentStats) {
         val pkgs = repository.relayPostedPackages()
+        st.pkgs = pkgs.size
         // A19: while Contacts only is on, the one notification stands on its own even with nothing relayed: refresh it instead of cancelling.
         if (pkgs.isEmpty()) { if (shade?.modeLine != null && repository.pullMode()) refreshDashboardLocked() else nm?.cancel(DASHBOARD_TAG, ID) }
         // P0 HOTFIX 0.56.3 (RelayExpiryReceiver ANR): read the shade ONCE for the whole run, not once per package. A
@@ -247,7 +279,9 @@ class RelayPoster(
     /** OWNER-RELAY-EXPIRY-REFRESH-1015: the one pending alarm moves to the next copy expiry (or is cleared). */
     private suspend fun rescheduleExpiry() {
         // A19-7(c): also an inexact refresh when Contacts only ends, so the mode line goes on time (heartbeat and tile reads are the backstop).
+        val t0 = System.nanoTime()
         runCatching { expiryAlarm(listOfNotNull(repository.relayNextExpiry(), repository.contactsOnlyEnd()).minOrNull()) }
+        runStats?.let { it.nextExpiryMs += msSince(t0) }
     }
 
     private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList(),
@@ -289,6 +323,11 @@ class RelayPoster(
      * carries changes (PM-4). [recompute] false = called with a fresh view, do not ask for another.
      */
     private suspend fun refreshDashboardLocked(pending: List<RiyoNotification> = emptyList(), recompute: Boolean = true) {
+        val t0 = System.nanoTime()
+        try { refreshDashboardBody(pending, recompute) } finally { runStats?.let { it.dashboardMs += msSince(t0); it.dashboardRuns++ } }
+    }
+
+    private suspend fun refreshDashboardBody(pending: List<RiyoNotification>, recompute: Boolean) {
         val m = nm ?: return
         if (recompute) requestShade()
         val active = runCatching { m.activeNotifications.toList() }.getOrDefault(emptyList())

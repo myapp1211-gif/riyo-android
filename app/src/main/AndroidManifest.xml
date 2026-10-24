@@ -132,6 +132,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- A19: a second tile, "Contacts only" (on / off). Not the mode tile. No permission, no sound. -->
+        <service
+            android:name=".service.ContactsOnlyTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_mode"
+            android:label="@string/tile_contacts_only_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Phase 4F: home-screen widget (counts only) and the calm summary alarm. -->
         <receiver
             android:name=".service.RiyoWidget"

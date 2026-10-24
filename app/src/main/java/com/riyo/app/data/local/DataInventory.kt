@@ -147,9 +147,10 @@ object DataInventory {
         table("life_moments", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Remembered dates (birthdays, anniversaries): Lio's, per the RIO Domain Contract; removed with their person by Core's purge"),
         // ---------------------------------------------------------------- Core People Directory and RIO (Gate 3)
+        // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the People line below is scoped to the People directory (A19).
         table("people", Owner.CORE, B, Sensitivity.USER_AUTHORED, userDeletes, true,
-            "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). No contact ID or " +
-                "notification sender (removed in DB v23). Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
+            "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). The People directory itself holds no contact ID or " +
+                "notification sender (removed in DB v23); the separate user-chosen Contacts-only list is its own settings row. Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
         table("relationship_context", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "RIO: your label, Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person"),
         // Gate 4
@@ -210,7 +211,15 @@ object DataInventory {
                 "behaviour_patterns_hidden", "behaviour_allow_suggestions", "theme_mode", "behaviour_allow_hold", "behaviour_experiment_days",
                 "behaviour_quiet_window", "behaviour_focus_window", "behaviour_home_insights", "riyo_only_apps", "relay_all", "relay_missed_calls",
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
-                "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions")),
+                "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
+                "contacts_only", "contacts_only_until", "contacts_only_starred")),
+        // owner-approved wording 24 Oct: the two-flags clause (A19-12(a) erratum, OWNER-A19-HELD-POINTS-1024).
+        // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
+        Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,
+            "Contacts-only list (names and contact keys), sealed by SecretBox: user-chosen, at most 50 people, kept like rules. Erase removes it " +
+                "(settings.eraseAll). Delete history keeps it. No phone number, email or photo is stored; starred contacts are read when needed and never stored; " +
+                "the sealed list also holds two small flags: the Do Not Disturb guide was handled, and the last timer choice. Revoking the contacts permission clears the names and keeps the keys",
+            keys = setOf("e_allowed_contacts")),
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: operational state", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
             "Cursors, versions, flags and counters about this phone, including the moment Riyo first began watching notifications (observing_since: a time only, write-once, so Riyo never claims it saw earlier hours)",
             keys = setOf("capture_locked", "learning_reset_at", "onboarding_done", "profile_prompt_done", "attention_mode_since", "usage_cursor",
@@ -234,7 +243,7 @@ object DataInventory {
             Retention(RetentionRule.REPLACED_IN_PLACE, note = "until acknowledged"), false, "The last Erase result: ok, what remains, when",
             code = listOf("EraseEverything.kt:(PREFS")),
         Entry(Kind.FILE, "files/pilot/health.log", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30, "rolling, at most 400 lines"), false,
-            "Riyo's content-free health log (kind + short detail, never content; also the duration and counts of the shade recount: numbers only); written by every build; leaves the phone only inside a pilot report in a debug build",
+            "Riyo's content-free health log (kind + short detail, never content; also the duration and counts of the shade recount: numbers only; and the tag relay_expiry_timeout, no payload); written by every build; leaves the phone only inside a pilot report in a debug build",
             code = listOf("PilotLog.kt:\"pilot/health.log\"", "EraseEverything.kt:filesDir, \"pilot\"")),
         Entry(Kind.FILE, "files/pilot/liveness.log", Owner.CORE, A, Sensitivity.CONTENT_FREE, Retention(RetentionRule.REPLACED_IN_PLACE, note = "last 200 lines"), false,
             "When and why Riyo recorded not seeing (reason, minutes, process age) and the previous process exit code; no package or content",
@@ -293,6 +302,7 @@ object DataInventory {
         "riyo_settings: sealed personal values" to Tier.T4_HIGHEST, "riyo_settings: legacy plaintext keys" to Tier.T4_HIGHEST,
         "riyo_settings: installation identifiers" to Tier.T1_OPERATIONAL, "riyo_settings: your preferences" to Tier.T3_PERSONAL_CONTENT,
         "riyo_settings: operational state" to Tier.T2_BEHAVIOURAL,
+        "riyo_settings: Contacts-only list" to Tier.T4_HIGHEST,
         "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
         "files/riyo_id_salt" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
         "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/liveness.log" to Tier.T1_OPERATIONAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,

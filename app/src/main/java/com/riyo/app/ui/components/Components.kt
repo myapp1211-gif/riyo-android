@@ -396,8 +396,9 @@ fun dueLabel(dueAt: Long, now: Long = System.currentTimeMillis()): String {
 
 /** One quiet line describing what Riyo understood: "Credit card payment · ₹12,480 · due tomorrow". */
 fun eventSummary(e: com.riyo.app.domain.model.ExtractedEvent): String = buildList {
-    add(e.title)
-    if (e.amount != null && !e.title.contains("₹")) add(com.riyo.app.domain.engine.Money.format(e.amount))
+    val label = com.riyo.app.domain.engine.EventLabel.of(e)       // A20: never the stored clip of the source title
+    add(label)
+    if (e.amount != null && !label.contains("₹")) add(com.riyo.app.domain.engine.Money.format(e.amount))
     e.dueAt?.let { add((if (e.type.isDue) "due " else "") + dueLabel(it)) }
 }.joinToString(" · ")
 

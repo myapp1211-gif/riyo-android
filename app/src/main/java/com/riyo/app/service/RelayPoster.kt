@@ -17,6 +17,7 @@ import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.RelayBundle
 import com.riyo.app.domain.engine.RelayKind
 import com.riyo.app.domain.engine.ShadeCopy
+import com.riyo.app.domain.engine.ShadeLayout
 import com.riyo.app.domain.engine.ShadeTone
 import com.riyo.app.domain.engine.ShadeView
 import com.riyo.app.domain.model.RiyoNotification
@@ -133,7 +134,9 @@ class RelayPoster(
      * (the same post delivered by two listener bindings, decided before the first committed) posts nothing again: no second
      * alert, no second ping. (A duplicate BUNDLE only refreshes the silent summary and fails its commit.)
      */
-    suspend fun deliver(n: RiyoNotification, kind: RelayKind, kept: (String) -> Unit = {}, commit: suspend () -> Boolean = { true }): Boolean = lock.withLock {
+    suspend fun deliver(n: RiyoNotification, kind: RelayKind, kept: (String) -> Unit = {},
+                        /** A19-6: an ALERT for someone the user chose in Contacts only is not counted against the hourly limit. */
+                        countsTowardHourly: Boolean = true, commit: suspend () -> Boolean = { true }): Boolean = lock.withLock {
         if (kind == RelayKind.KEEP_ON_PHONE) return false
         if (kind == RelayKind.ALREADY_RELAYED) return runCatching { alreadyRelayedLocked(n, commit) }.getOrDefault(false).also { if (!it) kept("already_relayed_not_confirmed") }
         if (!canNotify()) { kept("cannot_notify"); return false }
@@ -156,7 +159,7 @@ class RelayPoster(
                 nm?.notify(alertTag(n.packageName, source), ID, alert(n.packageName, source, items, silent, update = false))
                 val now = System.currentTimeMillis()
                 lastAlert[chatId(n.packageName, source)] = now
-                synchronized(alertTimes) { alertTimes.addLast(now) }
+                if (countsTowardHourly) synchronized(alertTimes) { alertTimes.addLast(now) }
             }
             refreshLocked(n.packageName, justAlerted = if (kind == RelayKind.ALERT) RelayBundle.source(n) else null, pending = pending)
             confirmedCarrying(setOf(n.id)) && (commit() || run { why = "commit_failed"; false })
@@ -224,7 +227,8 @@ class RelayPoster(
      */
     internal suspend fun represent() = lock.withLock {
         val pkgs = repository.relayPostedPackages()
-        if (pkgs.isEmpty()) nm?.cancel(DASHBOARD_TAG, ID)
+        // A19: while Contacts only is on, the one notification stands on its own even with nothing relayed: refresh it instead of cancelling.
+        if (pkgs.isEmpty()) { if (shade?.modeLine != null && repository.pullMode()) refreshDashboardLocked() else nm?.cancel(DASHBOARD_TAG, ID) }
         // P0 HOTFIX 0.56.3 (RelayExpiryReceiver ANR): read the shade ONCE for the whole run, not once per package. A
         // binder getActiveNotifications per relayed package was a major cost in the receiver's budget. This is identical:
         // a package's refreshLocked only inspects and updates its OWN relay tags from this snapshot, and (the poster is
@@ -242,7 +246,8 @@ class RelayPoster(
 
     /** OWNER-RELAY-EXPIRY-REFRESH-1015: the one pending alarm moves to the next copy expiry (or is cleared). */
     private suspend fun rescheduleExpiry() {
-        runCatching { expiryAlarm(repository.relayNextExpiry()) }
+        // A19-7(c): also an inexact refresh when Contacts only ends, so the mode line goes on time (heartbeat and tile reads are the backstop).
+        runCatching { expiryAlarm(listOfNotNull(repository.relayNextExpiry(), repository.contactsOnlyEnd()).minOrNull()) }
     }
 
     private suspend fun refreshLocked(pkg: String, justAlerted: String? = null, pending: List<RiyoNotification> = emptyList(),
@@ -299,6 +304,7 @@ class RelayPoster(
         }
         val held = com.riyo.app.domain.engine.PullDashboard.of(apps, needYou = 0)?.waiting ?: 0
         var s = shade ?: NO_SHADE
+        s = s.withoutExpiredMode(System.currentTimeMillis())          // A19-7(d): an expired mode is never shown as on
         if (s.tone == ShadeTone.CALM && calmStillTrue != null && !runCatching { calmStillTrue!!.invoke(s.basis) }.getOrDefault(false)) s = NO_SHADE
         if (!s.standsAlone && held == 0) { lastDashboard = null; m.cancel(DASHBOARD_TAG, ID); return }
         // Nothing changed: leave it as it is. Only the words of a still-showing notification may change on their own (a waiting
@@ -309,8 +315,11 @@ class RelayPoster(
         val onlyWords = prev != null && prev.identity == key.identity && prev.held == key.held && prev.ids == key.ids && prev.apps == key.apps
         lastDashboard = key
         if (onlyWords && active.none { it.tag == DASHBOARD_TAG }) return
-        m.notify(DASHBOARD_TAG, ID, dashboard(s, ids))
+        m.notify(DASHBOARD_TAG, ID, dashboard(s, ids, held))
     }
+
+    /** A19: the mode was switched, changed or ended. The cached view may carry the old mode line: drop it and recompute at once. */
+    fun contactsOnlyChanged() { shade = null; lastDashboard = null; requestShade(urgent = true) }
 
     /** [apps]: what waits per app, so a change in what is held brings back a swiped summary as before (PM-4). Never shown. */
     private data class DashKey(val identity: String, val text: String, val held: Boolean, val ids: List<Long>, val apps: List<Pair<String, Int>>)
@@ -339,23 +348,26 @@ class RelayPoster(
      * number. No app-icon row and no "All seen" button (Q9). Standard title/text with an inbox style, so it scales with the
      * system font.
      */
-    private fun dashboard(v: ShadeView, ids: List<Long>): android.app.Notification {
+    private fun dashboard(v: ShadeView, ids: List<Long>, held: Int = 0): android.app.Notification {
+        // A19-9: without the mode this is exactly the layout it always was; with it the mode line is the first line, and the lock-screen
+        // version carries it too (no name, app, number or count). "N held in Riyo" is an expanded line only, from the same counter.
+        val text = ShadeLayout.of(v, held)
         val public = NotificationCompat.Builder(context, CHANNEL_DASHBOARD).setSmallIcon(R.drawable.ic_tile_mode)
-            .setContentTitle("Riyo").setContentText(v.publicText).build()
+            .setContentTitle(text.publicTitle).setContentText(v.publicText).build()
         val open = if (v.tapOpensAccess) accessIntent()
         else PendingIntent.getActivity(context, DASHBOARD_TAG.hashCode(),
             Intent(context, MainActivity::class.java).setAction("riyo.dashboard").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(com.riyo.app.ui.LaunchRoute.EXTRA, com.riyo.app.ui.Routes.CENTRE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val style = NotificationCompat.InboxStyle().also { st ->
-            v.lines.forEach { st.addLine(it) }
-            v.blindLine?.let { st.addLine(it) }
+            if (v.modeLine != null) st.setBigContentTitle(text.expandedTitle)
+            text.expandedLines.forEach { st.addLine(it) }
             if (v.moreExpanded > 0) st.setSummaryText(ShadeCopy.more(v.moreExpanded))
         }
         return NotificationCompat.Builder(context, CHANNEL_DASHBOARD)
             .setSmallIcon(R.drawable.ic_tile_mode)
-            .setContentTitle(v.headline)
-            .setContentText(v.collapsedLine)
+            .setContentTitle(if (v.modeLine == null) v.headline else text.title)
+            .setContentText(text.collapsedText)
             .setSubText(v.subText)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -558,13 +570,61 @@ object RelayExpiryClock {
     }
 }
 
-/** The expiry alarm: Riyo's copies and summary are shown again from what still waits (quietly), and the next alarm is set. */
+/**
+ * The expiry alarm: Riyo's copies and summary are shown again from what still waits (quietly), and the next alarm is set.
+ * The system must never see a hung broadcast (24 Oct ANR storm): the work is bounded by [TIMEOUT_MS]; at the bound the
+ * broadcast is finished, the work cancelled (its lock released), and a retry alarm armed so no refresh is lost. The refresh is
+ * idempotent and quiet (onlyAlertOnce, silent summary), so a cancelled run followed by a fresh one posts nothing twice.
+ */
 class RelayExpiryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         val c = (context.applicationContext as RiyoApplication).container
-        c.appScope.launch {
-            try { if (c.storageProblem == null) c.relay.represent() } finally { pending.finish() }
+        // appScope is a never-cancelled SupervisorJob (not reachable today). Were it cancelled before this coroutine started,
+        // neither the work nor its finally would run and finish() would not be called; the system's own broadcast limit would then apply.
+        runBounded(c.appScope, TIMEOUT_MS, work = { if (c.storageProblem == null) c.relay.represent(); succeeded() },
+            onTimeout = { timedOut(arm = { at -> runCatching { RelayExpiryClock.schedule(context, at) } }, log = { k -> PilotLog.event(k) }) },
+            finish = { pending.finish() })
+    }
+
+    companion object {
+        const val TIMEOUT_MS = 8_000L
+        const val TIMEOUT_TAG = "relay_expiry_timeout"
+
+        /** Consecutive timeouts since the last completed run. Memory only: a process restart starts again at the 30 s floor. */
+        private val consecutive = java.util.concurrent.atomic.AtomicInteger()
+        internal fun consecutiveTimeouts() = consecutive.get()
+        internal fun resetBackoff() = consecutive.set(0)
+
+        /** Re-arm delay after the n-th consecutive timeout: 30 s, then 2 min, then 5 min. */
+        internal fun backoffMs(n: Int): Long = when { n <= 1 -> RelayExpiryClock.REARM_FLOOR_MS; n == 2 -> 120_000L; else -> 300_000L }
+
+        /** A completed run ends the streak. */
+        internal fun succeeded() = consecutive.set(0)
+
+        /** A timeout: one content-free health-log tag (no payload) and a retry alarm further out each time. */
+        internal fun timedOut(arm: (Long) -> Unit, log: (String) -> Unit, now: Long = System.currentTimeMillis()) {
+            val n = consecutive.incrementAndGet()
+            runCatching { log(TIMEOUT_TAG) }
+            arm(now + backoffMs(n))
+        }
+
+        /**
+         * Runs [work] on [scope]; [finish] is called exactly once, when the work ends (done, failed or cancelled) or at
+         * [timeoutMs], whichever is first. On timeout [onTimeout] runs first (retry alarm), then [finish], then the work is
+         * cancelled. Never throws.
+         */
+        internal fun runBounded(scope: kotlinx.coroutines.CoroutineScope, timeoutMs: Long, work: suspend () -> Unit,
+                                onTimeout: () -> Unit, finish: () -> Unit): kotlinx.coroutines.Job {
+            val done = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun finishOnce() { if (done.compareAndSet(false, true)) runCatching { finish() } }
+            val job = scope.launch { try { work() } finally { finishOnce() } }
+            val watchdog = scope.launch {
+                kotlinx.coroutines.delay(timeoutMs)
+                if (!done.get()) { runCatching { onTimeout() }; finishOnce(); job.cancel() }
+            }
+            job.invokeOnCompletion { watchdog.cancel() }
+            return job
         }
     }
 }

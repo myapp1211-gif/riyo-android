@@ -374,7 +374,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         val alreadyRelayed = decision.kind == com.riyo.app.domain.engine.RelayKind.ALREADY_RELAYED
         var keptWhy: String? = null
         val posted = runCatching {
-            poster.deliver(n, decision.kind, kept = { keptWhy = it }) {
+            // A19-6: an ALERT for someone the user chose in Contacts only does not count against the hourly limit.
+            poster.deliver(n, decision.kind, kept = { keptWhy = it }, countsTowardHourly = decision.clause != com.riyo.app.domain.engine.RelayPolicy.CLAUSE_CONTACTS_ALLOWED) {
                 marked = repo.markRelayed(sbn.key, alert = decision.kind == com.riyo.app.domain.engine.RelayKind.ALERT)
                 marked.isNotEmpty() || alreadyRelayed
             }

@@ -190,6 +190,6 @@ private fun ColumnScope.AllowAccess(vm: SettingsViewModel) {
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Phone, "Processed on this phone", "No account, no server, no internet permission.")
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Privacy, "Shoulder-safe by design", "Cards show who and how many, never message text.")
     // Contract v4 Decision 7: what is stored, for how long, and that it is encrypted.
-    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Data, "Stored on this phone, encrypted", "Riyo keeps the title and text of your notifications for 7 days (you can choose 1 to 30), encrypted with a key only this phone holds. Nothing leaves the phone.")
+    PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Data, "Stored on this phone, encrypted", "Riyo keeps the title and text of your notifications for 7 days (you can choose 1 to 30), encrypted with a key kept in this phone's Android Keystore. Nothing leaves the phone. $A20_TEXT_NOT_SHOWN_SENTENCE")
     RiyoAccessList(vm)
 }

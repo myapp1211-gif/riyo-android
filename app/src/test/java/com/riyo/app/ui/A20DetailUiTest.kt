@@ -108,10 +108,9 @@ class A20DetailUiTest {
         compose.onNode(hasText(textNotShownNote("WhatsApp"))).assertExists()
     }
 
-    @Test fun t2_theFixedNoteIsShown_andNamesTheApp() {
+    @Test fun t2_theFixedNoteIsShown() {
         show(chat())
         compose.onNode(hasText(textNotShownNote("WhatsApp"))).assertExists()
-        assertTrue(textNotShownNote("WhatsApp").contains("WhatsApp"))
     }
 
     @Test fun t5_groupHeaderPassesThroughIdentityAndHideNames() {

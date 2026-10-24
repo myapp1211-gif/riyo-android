@@ -285,4 +285,30 @@ class A20TextNotDisplayedTest {
         assertFalse(EventLabel.of(n.event!!, n.appName, hide = true).contains("Rohit"))
         assertEquals("Payment request from Rohit Sharma", PrivacyPresentationPolicy.heading(n, hide = false))
     }
+
+    // owner-approved wording 24 Oct ("ok approved" with Master's recommended revisions): display labels only, stored titles unchanged
+    @Test fun approvedRevisedLabels_displayOnly() {
+        fun l(t: EventType, title: String) = EventLabel.of(event(t, title = title))
+        assertEquals("EMI due", l(EventType.EMI_DUE, "EMI payment"))
+        assertEquals("Credit card payment due", l(EventType.CARD_DUE, "Credit card payment"))
+        assertEquals("Bill due", l(EventType.BILL_DUE, "Bill payment"))
+        assertEquals("Electricity bill", l(EventType.BILL_DUE, "Electricity bill"))
+        assertEquals("Delivery update", l(EventType.DELIVERY, "Delivery on the way"))
+        assertEquals("Delivered", l(EventType.DELIVERY, "Delivered"))
+        assertEquals("Possible unusual activity", l(EventType.SUSPICIOUS, "Unusual activity"))
+        assertEquals("Possible unusual activity on XX1234", l(EventType.SUSPICIOUS, "Unusual activity on XX1234"))
+    }
+
+    @Test fun approvedRevisedLabels_phraseDoesNotDoubleDue() {
+        val bill = note(space = Category.FINANCE, app = "Some Bank", event = event(EventType.BILL_DUE, title = "Bill payment", dueAt = now + Fixtures.DAY))
+        assertEquals("Bill due tomorrow", EventPhrase.of(bill, now, zone))
+        val emi = note(space = Category.FINANCE, app = "Some Bank", event = event(EventType.EMI_DUE, title = "EMI payment", dueAt = now + Fixtures.DAY))
+        assertEquals("EMI due tomorrow", EventPhrase.of(emi, now, zone))
+    }
+
+    @Test fun approvedDetailNote_neverImpliesTheMessageIsReadable() {
+        val note = com.riyo.app.ui.screens.textNotShownNote("WhatsApp")
+        assertEquals("Riyo keeps the message text on this phone to sort your notifications. It isn't shown here.", note)
+        assertFalse(note.contains("Open"))
+    }
 }

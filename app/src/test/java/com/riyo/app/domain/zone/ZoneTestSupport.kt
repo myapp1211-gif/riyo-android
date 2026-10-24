@@ -21,7 +21,7 @@ class MutableClock(var now: Instant, private val zone: ZoneId = ZoneOffset.UTC) 
 }
 
 object Samples {
-    /** OPEN: Z5b / threshold not decided. A test-only placeholder; no production value exists anywhere in the zone package. */
+    /** A test-only injected threshold (the production K is SmallCountPolicy.DEFAULT_THRESHOLD = 10). */
     const val TEST_THRESHOLD = 5
     val countPolicy = SmallCountPolicy(TEST_THRESHOLD)
     const val TEXT = "I walked beside the river after work and felt lighter than I have in weeks."

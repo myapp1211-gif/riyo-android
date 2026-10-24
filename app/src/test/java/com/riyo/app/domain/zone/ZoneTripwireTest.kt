@@ -34,6 +34,13 @@ class ZoneTripwireTest {
         assertTrue("Zone types named outside the package: $named", named.isEmpty())
     }
 
+    @Test fun zr6_zr11_noBuddyNoUntraceableNoNothingLeavesYourPhone_anywhereInZone() {
+        zoneFiles.forEach { f ->
+            val raw = f.readText().lowercase()
+            listOf("buddy", "buddies", "untraceable", "nothing leaves your phone").forEach { assertFalse("${f.name}: $it", raw.contains(it)) }
+        }
+    }
+
     @Test fun noRealBackendExists_theOnlyImplementationIsInTestSources() {
         val impl = Regex(""":\s*ZoneBackend\b|,\s*ZoneBackend\b|object\s*:\s*ZoneBackend""")
         assertTrue("main implements ZoneBackend", zoneFiles.none { impl.containsMatchIn(code(it)) })

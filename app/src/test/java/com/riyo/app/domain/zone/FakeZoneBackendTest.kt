@@ -29,6 +29,7 @@ class FakeZoneBackendTest {
         return b
     }
 
+    private fun go(block: suspend () -> Unit) { runBlocking { block() } }
     private fun <T> ZoneResult<T>.ok(): T = (this as ZoneResult.Ok<T>).value
     private fun ZoneResult<*>.refusal() = (this as ZoneResult.Refused).reason
 
@@ -39,7 +40,7 @@ class FakeZoneBackendTest {
         id
     }
 
-    @Test fun publishThenReadDaily_goesLiveAfterTheDelay_andShowsAnAliasNotAnIdentity() = runBlocking {
+    @Test fun publishThenReadDaily_goesLiveAfterTheDelay_andShowsAnAliasNotAnIdentity() = go {
         val a = established(); val b = established()
         val id = a.publishMoment(approved()).ok()
         assertEquals(ModerationState.VISIBLE, server.moments.getValue(id).state)
@@ -51,7 +52,7 @@ class FakeZoneBackendTest {
         assertEquals(FeedEnd.ALL_FOR_TODAY, feed.end)
     }
 
-    @Test fun anEstablishedIdentityIsLive_aNewOneIsHeldForAHuman() = runBlocking {
+    @Test fun anEstablishedIdentityIsLive_aNewOneIsHeldForAHuman() = go {
         val fresh = server.newBackend()
         val id = fresh.publishMoment(approved()).ok()
         assertEquals(ModerationState.HELD, server.moments.getValue(id).state)
@@ -61,7 +62,7 @@ class FakeZoneBackendTest {
         assertEquals(2, server.audit.size)
     }
 
-    @Test fun zt13_onePostPerLocalDay() = runBlocking {
+    @Test fun zt13_onePostPerLocalDay() = go {
         val a = established()
         a.publishMoment(approved(ref = "m1")).ok()
         assertEquals(ZoneRefusal.RATE_LIMITED, a.publishMoment(approved(ref = "m2")).refusal())
@@ -69,7 +70,7 @@ class FakeZoneBackendTest {
         a.publishMoment(approved(ref = "m3")).ok()
     }
 
-    @Test fun zt8_reactions_onePerPerson_changeRemove_ownRefused_echoIsNotAReaction() = runBlocking {
+    @Test fun zt8_reactions_onePerPerson_changeRemove_ownRefused_echoIsNotAReaction() = go {
         val a = established(); val b = established()
         val id = publishLive(a)
         assertEquals(ZoneRefusal.OWN_MOMENT, a.react(id, ResonanceKind.RESONANCE).refusal())
@@ -84,7 +85,7 @@ class FakeZoneBackendTest {
         assertEquals("no reaction on an Echo: there is no such call", 0, ZoneBackend::class.java.declaredMethods.count { it.name == "reactToEcho" })
     }
 
-    @Test fun zt9_countersArePerMoment_andSmallOnesAreHidden() = runBlocking {
+    @Test fun zt9_countersArePerMoment_andSmallOnesAreHidden() = go {
         val author = established()
         val id = publishLive(author)
         val readers = (1..6).map { established() }
@@ -99,7 +100,7 @@ class FakeZoneBackendTest {
         assertEquals("no echoes yet", CountDisplay.None, established().fetchDaily().ok().moments.single { it.id == id }.counters.echoes)
     }
 
-    @Test fun echo_attachesToAMoment_noReplyToAnEcho_hideIsTheOnlyAuthorControl_oneEachPerPerson() = runBlocking {
+    @Test fun echo_attachesToAMoment_noReplyToAnEcho_hideIsTheOnlyAuthorControl_oneEachPerPerson() = go {
         val a = established(); val b = established()
         val id = publishLive(a)
         assertEquals("the author's own Moment", ZoneRefusal.OWN_MOMENT, a.postEcho(id, "my own words").refusal())
@@ -114,7 +115,7 @@ class FakeZoneBackendTest {
         assertEquals(ZoneRefusal.NOT_FOUND, b.postEcho(MomentId("missing"), "words").refusal())
     }
 
-    @Test fun zt10_dailyFeedNeverGrowsPastTheLimit_andEndsFinite() = runBlocking {
+    @Test fun zt10_dailyFeedNeverGrowsPastTheLimit_andEndsFinite() = go {
         val authors = (1..30).map { established() }
         authors.forEach { publishLive(it) }
         val reader = established()
@@ -127,7 +128,7 @@ class FakeZoneBackendTest {
         assertTrue(second.moments.map { it.id }.intersect(first.moments.map { it.id }.toSet()).isEmpty())
     }
 
-    @Test fun reportMovesAMomentToReported_andItLeavesTheFeed() = runBlocking {
+    @Test fun reportMovesAMomentToReported_andItLeavesTheFeed() = go {
         val a = established(); val b = established()
         val id = publishLive(a)
         b.report(ReportTarget.OfMoment(id), ReportReason.SPAM, "looks like an advert").ok()
@@ -136,7 +137,7 @@ class FakeZoneBackendTest {
         assertEquals(ZoneRefusal.NOT_FOUND, b.report(ReportTarget.OfEcho(EchoId("nope")), ReportReason.OTHER, null).refusal())
     }
 
-    @Test fun zt14_withdrawRemovesTheMomentItsEchoesAndItsReactions() = runBlocking {
+    @Test fun zt14_withdrawRemovesTheMomentItsEchoesAndItsReactions() = go {
         val a = established(); val b = established()
         val id = publishLive(a)
         b.react(id, ResonanceKind.RESONANCE).ok(); b.postEcho(id, "A quiet echo.").ok()
@@ -148,7 +149,7 @@ class FakeZoneBackendTest {
         assertEquals("another person cannot withdraw it", ZoneRefusal.NOT_FOUND, b.withdrawMoment(publishLive(c)).refusal())
     }
 
-    @Test fun zt14_leaveZoneRemovesEverythingForTheIdentity() = runBlocking {
+    @Test fun zt14_leaveZoneRemovesEverythingForTheIdentity() = go {
         val a = established(); val b = established()
         val mine = publishLive(a)
         val theirs = publishLive(b)
@@ -162,7 +163,7 @@ class FakeZoneBackendTest {
         assertTrue("reactions left on its Moments went with it", server.reactions.keys.none { it.first == mine })
     }
 
-    @Test fun resetIdentityGivesAnUnrelatedKeyAndAlias_oldPostsKeepTheOldAlias() = runBlocking {
+    @Test fun resetIdentityGivesAnUnrelatedKeyAndAlias_oldPostsKeepTheOldAlias() = go {
         val a = established()
         val oldAlias = a.currentAlias; val oldHash = a.currentHash
         val id = publishLive(a)

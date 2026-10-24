@@ -55,7 +55,7 @@ class ZonePublishValidatorTest {
         val dir = java.io.File(listOf("src/main/java", "app/src/main/java").first { java.io.File(it).isDirectory }, "com/riyo/app/domain/zone")
         assertTrue(dir.walkTopDown().any { it.extension == "kt" && it.readText().contains("class ApprovedZoneMoment internal constructor") })
         val ctorSites = dir.walkTopDown()
-            .filter { it.extension == "kt" && Regex("""\bApprovedZoneMoment\(""").containsMatchIn(it.readText().replace(Regex("(?m)^\s*(//|\*).*$"), "")) }.map { it.name }.toList()
+            .filter { it.extension == "kt" && Regex("""\bApprovedZoneMoment\(""").containsMatchIn(it.readText().replace(Regex("""(?m)^\s*(//|\*).*$"""), "")) }.map { it.name }.toList()
         assertEquals(listOf("ZonePublishValidator.kt"), ctorSites.filter { it != "ZoneModels.kt" })
     }
 
@@ -85,9 +85,9 @@ class ZonePublishValidatorTest {
     }
 
     @Test fun zt3_peopleAndPlaceCanNeverBeTicked_noSuchChoiceExists() {
-        val names = ShareChoices::class.java.declaredFields.map { it.name }.toSet()
+        val names = ShareChoices::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
         assertTrue(names.none { it.contains("people", true) || it.contains("place", true) || it.contains("location", true) || it.contains("coord", true) })
-        val outNames = ZoneMomentDraft::class.java.declaredFields.map { it.name }.toSet()
+        val outNames = ZoneMomentDraft::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
         assertEquals(setOf("text", "title", "feeling", "valueTags", "week", "dayPart", "rating"), outNames)
     }
 
@@ -112,7 +112,7 @@ class ZonePublishValidatorTest {
         assertEquals("Asha", "Asha and I sat at Lodhi Garden, ping @quietone later".substring(asha.start, asha.end))
         // Pure: same input, same output; the validator holds no mutable state.
         assertEquals(r.warnings, ready(choices = Samples.choices("Asha and I sat at Lodhi Garden, ping @quietone later")).warnings)
-        assertTrue(ZonePublishValidator::class.java.declaredFields.none { !java.lang.reflect.Modifier.isFinal(it.modifiers) })
+        assertTrue(ZonePublishValidator::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }.none { !java.lang.reflect.Modifier.isFinal(it.modifiers) })
     }
 
     @Test fun longDigitRunsWarn_butAreNotPhones() {

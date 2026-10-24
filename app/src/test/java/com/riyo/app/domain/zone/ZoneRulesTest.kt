@@ -22,13 +22,32 @@ class ZoneRulesTest {
     }
 
     @Test fun smallCounts_thresholdIsAParameter_notAConstant() {
-        assertEquals(CountDisplay.Exact(3), SmallCountPolicy(3).display(3))
-        assertEquals(CountDisplay.Few, SmallCountPolicy(10).display(9))
-        // No default, no companion constant: a production value must come from a signed decision.
-        assertTrue(SmallCountPolicy::class.java.declaredConstructors.none { it.parameterCount == 0 })
-        val fieldsWithValue = SmallCountPolicy::class.java.declaredFields.filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name != "Companion" }
-        assertTrue(fieldsWithValue.isEmpty())
-        runCatching { SmallCountPolicy(1) }.let { assertTrue("a threshold below 2 hides nothing", it.isFailure) }
+        assertEquals(CountDisplay.Exact(7), SmallCountPolicy(7).display(7))
+        assertEquals(CountDisplay.Few, SmallCountPolicy(12).display(11))
+        runCatching { SmallCountPolicy(4) }.let { assertTrue("K is never lowered below 5", it.isFailure) }
+    }
+
+    @Test fun zr4_productionKIsTenPerCounter_oneNamedConstant() {
+        assertEquals(10, SmallCountPolicy.DEFAULT_THRESHOLD)
+        val p = SmallCountPolicy()
+        assertEquals(CountDisplay.Few, p.display(9))
+        assertEquals(CountDisplay.Exact(10), p.display(10))
+        val v = p.view(MomentCounters(resonance = 9, beenThere = 284, echoes = 10))
+        assertEquals(CountDisplay.Few, v.resonance)
+        assertEquals(CountDisplay.Exact(284), v.beenThere)
+        assertEquals(CountDisplay.Exact(10), v.echoes)
+        // The number 10 is written once as a constant in the policy and nowhere else in the zone package.
+        val dir = java.io.File(listOf("src/main/java", "app/src/main/java").first { java.io.File(it).isDirectory }, "com/riyo/app/domain/zone")
+        val hits = dir.walkTopDown().filter { it.extension == "kt" }.filter { f -> f.readLines().any { l -> !l.trim().startsWith("*") && !l.trim().startsWith("/") && l.contains("THRESHOLD", ignoreCase = true) && Regex("[^0-9]10[^0-9]|[^0-9]10$").containsMatchIn(l) } }.map { it.name }.toList()
+        assertEquals(listOf("ZoneCounters.kt"), hits)
+    }
+
+    @Test fun zr4_aShownCountRefreshesAtMostOncePerDay() {
+        val p = SmallCountPolicy()
+        val t0 = Instant.parse("2026-10-24T10:00:00Z")
+        assertTrue(p.mayRefresh(null, t0))
+        assertFalse(p.mayRefresh(t0, t0.plusSeconds(3600)))
+        assertTrue(p.mayRefresh(t0, t0.plus(Duration.ofDays(1))))
     }
 
     @Test fun fewIsNonNumeric_noToStringLeaksTheCount() {
@@ -114,7 +133,7 @@ class ZoneRulesTest {
     }
 
     @Test fun zt12_auditRecordHasNoIdentityFields() {
-        val fields = ModerationAuditRecord::class.java.declaredFields.map { it.name }.toSet()
+        val fields = ModerationAuditRecord::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
         assertEquals(setOf("from", "to", "actorKind", "actorRef", "reason", "at"), fields)
         val ok = ModerationMachine.apply(ModerationState.SUBMITTED, req(ModerationState.VISIBLE, rule)) as TransitionResult.Applied
         assertEquals("filter-1", ok.audit.actorRef)

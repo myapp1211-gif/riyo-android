@@ -105,7 +105,7 @@ class RuleBasedClassifier(
     ): Classification {
         val isEmailApp = n.packageName in EMAIL_PACKAGES || n.androidCategory == AndroidNotificationCategory.EMAIL
         return when {
-            s.bankMentioned && (s.hasMoney || s.isOtp || s.isBillOrDue || s.securityAlert) ->
+            s.bankMentioned && (s.mentionsMoney || s.isOtp || s.isBillOrDue || s.securityAlert) ->
                 Classification(Category.FINANCE, 0.8f, "Mentions a bank or payment")
             s.hasMoney && (s.isDebit || s.isCredit || s.isBillOrDue) ->
                 Classification(Category.FINANCE, 0.7f, "Looks like a transaction")
@@ -132,7 +132,7 @@ class RuleBasedClassifier(
             RegexOption.IGNORE_CASE,
         )
 
-        private val EMAIL_PACKAGES = setOf(
+        val EMAIL_PACKAGES = setOf(
             "com.google.android.gm", "com.microsoft.office.outlook", "com.yahoo.mobile.client.android.mail",
             "ch.protonmail.android", "com.samsung.android.email.provider",
         )

@@ -94,7 +94,7 @@ object Obligations {
     private val AGGREGATORS = setOf("com.phonepe.app", "net.one97.paytm", "in.amazon.mShop.android.shopping", "com.google.android.apps.nbu.paisa.user",
         "com.dreamplug.androidapp", "com.mobikwik_new", "in.org.npci.upiapp", "com.freecharge.android", "com.myairtelapp")
 
-    private fun issuerOf(s: String): String? = ISSUER.find(s)?.groupValues?.get(1)?.lowercase()?.let {
+    internal fun issuerOf(s: String): String? = ISSUER.find(s)?.groupValues?.get(1)?.lowercase()?.let {
         when {
             it.startsWith("idfc") -> "idfc"
             it == "state bank of india" -> "sbi"
@@ -106,6 +106,9 @@ object Obligations {
             else -> it
         }
     }
+
+    /** The last 4 digits of the card/account an alert names (masked or "ending"), or null. Shared with MIO's payment matching. */
+    internal fun digitsOf(s: String): String? = DIGITS.find(s)?.groupValues?.get(1)
 
     fun evidence(n: RiyoNotification, zone: ZoneId): Evidence? {
         val e = n.event ?: return null

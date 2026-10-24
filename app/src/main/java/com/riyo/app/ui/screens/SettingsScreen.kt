@@ -385,42 +385,45 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
-        item { SectionLabel("Try it out", Modifier.padding(start = 4.dp)) }
-        item {
-            RiyoCard {
-                Text(
-                    "Sample notifications (bank alerts, chats, promos, travel) go through the real pipeline, so you can see categorizing and ranking on an emulator.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = {
-                        vm.loadDemo()
-                        scope.launch { snackbar.showSnackbar("Loaded sample notifications") }
-                    }) { Text("Load samples") }
-                    TextButton(onClick = {
-                        vm.clearDemo()
-                        scope.launch { snackbar.showSnackbar("Removed sample notifications") }
-                    }) { Text("Remove samples") }
+        // Developer surfaces: sample data and the pilot report are for debuggable builds only (hardening slice 0).
+        if (isDebuggable) {
+            item { SectionLabel("Try it out", Modifier.padding(start = 4.dp)) }
+            item {
+                RiyoCard {
+                    Text(
+                        "Sample notifications (bank alerts, chats, promos, travel) go through the real pipeline, so you can see categorizing and ranking on an emulator.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = {
+                            vm.loadDemo()
+                            scope.launch { snackbar.showSnackbar("Loaded sample notifications") }
+                        }) { Text("Load samples") }
+                        TextButton(onClick = {
+                            vm.clearDemo()
+                            scope.launch { snackbar.showSnackbar("Removed sample notifications") }
+                        }) { Text("Remove samples") }
+                    }
                 }
             }
-        }
 
-        // Pilot: a counts-only report the tester looks at and shares themselves (Riyo has no Internet permission).
-        item {
-            RiyoCard {
-                Text("Pilot report", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Help whoever gave you Riyo see how it's working on this phone. The report is counts only: how many notifications, " +
-                        "what Riyo held or surfaced, minutes in Riyo, crashes, which permissions are on. Never your messages, names, numbers, contacts or places. " +
-                        "Riyo can't send it; you see it first and share it yourself.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(pilotName, { pilotName = it.take(30) }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-                    label = { Text("Name on your reports (optional)") }, placeholder = { Text("e.g. Arjun") })
-                androidx.compose.foundation.layout.Row(Modifier.padding(top = 4.dp)) {
-                    TextButton(onClick = { vm.setPilotName(pilotName); scope.launch { pilotPreview = vm.pilotPreview() } }) { Text("See what's in it") }
-                    TextButton(onClick = { vm.setPilotName(pilotName); vm.sharePilot { ok -> if (!ok) say("Couldn't open sharing") } }) { Text("Share report") }
+            // Pilot: a counts-only report the tester looks at and shares themselves (Riyo has no Internet permission).
+            item {
+                RiyoCard {
+                    Text("Pilot report", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Help whoever gave you Riyo see how it's working on this phone. The report is counts only: how many notifications, " +
+                            "what Riyo held or surfaced, minutes in Riyo, crashes, which permissions are on. Never your messages, names, numbers, contacts or places. " +
+                            "Riyo can't send it; you see it first and share it yourself.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(pilotName, { pilotName = it.take(30) }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                        label = { Text("Name on your reports (optional)") }, placeholder = { Text("e.g. Arjun") })
+                    androidx.compose.foundation.layout.Row(Modifier.padding(top = 4.dp)) {
+                        TextButton(onClick = { vm.setPilotName(pilotName); scope.launch { pilotPreview = vm.pilotPreview() } }) { Text("See what's in it") }
+                        TextButton(onClick = { vm.setPilotName(pilotName); vm.sharePilot { ok -> if (!ok) say("Couldn't open sharing") } }) { Text("Share report") }
+                    }
                 }
             }
         }

@@ -277,4 +277,12 @@ class A20TextNotDisplayedTest {
             assertFalse("$t", EventLabel.of(e).contains("Rohit"))
         }
     }
+
+    @Test fun explicitHideIsPassedThrough_globalFlagOff() {
+        PrivacyPresentationPolicy.hideNames = false
+        val n = upiRequest()
+        assertEquals("Payment request", PrivacyPresentationPolicy.heading(n, hide = true))
+        assertFalse(EventLabel.of(n.event!!, n.appName, hide = true).contains("Rohit"))
+        assertEquals("Payment request from Rohit Sharma", PrivacyPresentationPolicy.heading(n, hide = false))
+    }
 }

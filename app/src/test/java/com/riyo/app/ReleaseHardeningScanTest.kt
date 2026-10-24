@@ -35,8 +35,8 @@ class ReleaseHardeningScanTest {
             val c = s[i]
             when {
                 s.startsWith(q3, i) -> { val e = s.indexOf(q3, i + 3).let { if (it < 0) n - 3 else it }; out.append(s, i, e + 3); i = e + 3 }
-                c == '"' -> { var j = i + 1; while (j < n && s[j] != '"' && s[j] != '\n') { if (s[j] == '\') j++; j++ }; out.append(s, i, minOf(j + 1, n)); i = j + 1 }
-                c == '\'' && i + 2 < n && (s[i + 2] == '\'' || (s[i + 1] == '\' && i + 3 < n)) -> { val e = s.indexOf('\'', i + 2); out.append(s, i, e + 1); i = e + 1 }
+                c == '"' -> { var j = i + 1; while (j < n && s[j] != '"' && s[j] != '\n') { if (s[j] == '\u005c') j++; j++ }; out.append(s, i, minOf(j + 1, n)); i = j + 1 }
+                c == '\u0027' && i + 2 < n && (s[i + 2] == '\u0027' || (s[i + 1] == '\u005c' && i + 3 < n)) -> { val e = s.indexOf('\u0027', i + 2); out.append(s, i, e + 1); i = e + 1 }
                 s.startsWith("//", i) -> { while (i < n && s[i] != '\n') i++ }
                 s.startsWith("/*", i) -> {
                     var depth = 1; i += 2

@@ -68,7 +68,7 @@ object PrivacyPresentationPolicy {
      */
     fun heading(n: RiyoNotification, hide: Boolean = hideNames): String {
         val e = n.event
-        if (e != null && e.type != EventType.MESSAGE) return EventLabel.of(e, n.appName)
+        if (e != null && e.type != EventType.MESSAGE) return EventLabel.of(e, n.appName, hide)
         val who = identity(n, hide)
         // PROPOSED wording, owner approval pending: "Message from {Identity}" and "{App} notification"
         return if (who != n.appName) "Message from $who" else "${n.appName} notification"

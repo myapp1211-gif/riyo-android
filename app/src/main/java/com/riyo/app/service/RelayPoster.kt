@@ -580,13 +580,34 @@ class RelayExpiryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         val c = (context.applicationContext as RiyoApplication).container
-        runBounded(c.appScope, TIMEOUT_MS, work = { if (c.storageProblem == null) c.relay.represent() },
-            onTimeout = { runCatching { RelayExpiryClock.schedule(context, System.currentTimeMillis()) } },
+        // appScope is a never-cancelled SupervisorJob (not reachable today). Were it cancelled before this coroutine started,
+        // neither the work nor its finally would run and finish() would not be called; the system's own broadcast limit would then apply.
+        runBounded(c.appScope, TIMEOUT_MS, work = { if (c.storageProblem == null) c.relay.represent(); succeeded() },
+            onTimeout = { timedOut(arm = { at -> runCatching { RelayExpiryClock.schedule(context, at) } }, log = { k -> PilotLog.event(k) }) },
             finish = { pending.finish() })
     }
 
     companion object {
         const val TIMEOUT_MS = 8_000L
+        const val TIMEOUT_TAG = "relay_expiry_timeout"
+
+        /** Consecutive timeouts since the last completed run. Memory only: a process restart starts again at the 30 s floor. */
+        private val consecutive = java.util.concurrent.atomic.AtomicInteger()
+        internal fun consecutiveTimeouts() = consecutive.get()
+        internal fun resetBackoff() = consecutive.set(0)
+
+        /** Re-arm delay after the n-th consecutive timeout: 30 s, then 2 min, then 5 min. */
+        internal fun backoffMs(n: Int): Long = when { n <= 1 -> RelayExpiryClock.REARM_FLOOR_MS; n == 2 -> 120_000L; else -> 300_000L }
+
+        /** A completed run ends the streak. */
+        internal fun succeeded() = consecutive.set(0)
+
+        /** A timeout: one content-free health-log tag (no payload) and a retry alarm further out each time. */
+        internal fun timedOut(arm: (Long) -> Unit, log: (String) -> Unit, now: Long = System.currentTimeMillis()) {
+            val n = consecutive.incrementAndGet()
+            runCatching { log(TIMEOUT_TAG) }
+            arm(now + backoffMs(n))
+        }
 
         /**
          * Runs [work] on [scope]; [finish] is called exactly once, when the work ends (done, failed or cancelled) or at

@@ -213,13 +213,12 @@ object DataInventory {
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
                 "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
                 "contacts_only", "contacts_only_until", "contacts_only_starred")),
-        // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the clause "Also holds two small flags..." (A19-12(a) does not list the two flags; the inventory
-        // keeps it because the data is real and the inventory must be complete: the amendment list needs the matching addition).
+        // owner-approved wording 24 Oct: the two-flags clause (A19-12(a) erratum, OWNER-A19-HELD-POINTS-1024).
         // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,
             "Contacts-only list (names and contact keys), sealed by SecretBox: user-chosen, at most 50 people, kept like rules. Erase removes it " +
-                "(settings.eraseAll). Delete history keeps it. No phone number, email or photo is stored; starred contacts are read when needed and never stored. " +
-                "Also holds two small flags (the Do Not Disturb guide was handled, the last timer choice). Revoking the contacts permission clears the names and keeps the keys",
+                "(settings.eraseAll). Delete history keeps it. No phone number, email or photo is stored; starred contacts are read when needed and never stored; " +
+                "the sealed list also holds two small flags: the Do Not Disturb guide was handled, and the last timer choice. Revoking the contacts permission clears the names and keeps the keys",
             keys = setOf("e_allowed_contacts")),
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: operational state", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
             "Cursors, versions, flags and counters about this phone, including the moment Riyo first began watching notifications (observing_since: a time only, write-once, so Riyo never claims it saw earlier hours)",

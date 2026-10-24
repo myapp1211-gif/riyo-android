@@ -141,8 +141,8 @@ object ContactsOnly {
 
 /**
  * Every word Riyo says about the mode. Owner-approved (23 Oct): TITLE, timer choices, STARRED, EMPTY, NO_PERMISSION, refusals, MODES_SENTENCE,
- * LIMITS items 1-7, mode line, held line, tile subtitles, the held reason (review rows 9.3-9.24), plus D4 and D9. Everything else here, except NO_LONGER and MUTED,
- * is owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2, S-01..S-29). NO_LONGER (S-09) and MUTED (S-10) stay PROPOSED, held for the owner's
+ * LIMITS items 1-7, mode line, held line, tile subtitles, the held reason (review rows 9.3-9.24), plus D4 and D9. Everything else here
+ * is owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2, S-01..S-29; S-09 and S-10 final texts per OWNER-A19-HELD-POINTS-1024). Held earlier for the owner's
  * one-line choice: their "held in Riyo" claim is not true for priority-list people or when the mode is off.
  */
 object ContactsOnlyCopy {
@@ -170,10 +170,10 @@ object ContactsOnlyCopy {
     const val GUIDE_FALLBACK = "Open Settings, then Sound, then Do Not Disturb, then People, then Calls, and choose Contacts."
     const val LIMITS_TITLE = "What Contacts only can't do"
     const val NOT_WORKING_LINE = "Contacts only is on but can't work right now"
-    // PROPOSED wording, owner choice pending (S-09): the "held in Riyo" claim is not true for priority-list people or with the mode off.
-    const val NO_LONGER = "no longer in your contacts: their messages are held in Riyo"
-    // PROPOSED wording, owner choice pending (S-10): as S-09.
-    const val MUTED = "You muted this person: their messages are held in Riyo"
+    // owner-approved wording 24 Oct (S-09, OWNER-A19-HELD-POINTS-1024).
+    const val NO_LONGER = "no longer in your contacts: while Contacts only is on, their messages are held in Riyo, unless they are on your priority list"
+    // owner-approved wording 24 Oct (S-10, OWNER-A19-HELD-POINTS-1024).
+    const val MUTED = "You have a rule for this person: while Contacts only is on, their messages are held in Riyo."
     const val SEARCH_HINT = "Search your contacts"
     const val ADD = "Allow"
     const val REMOVE = "Remove"
@@ -183,7 +183,7 @@ object ContactsOnlyCopy {
     const val LIMIT_REACHED = "You can choose up to 50 people."
     // owner-approved wording D9 23 Oct: discloses the Android contact key.
     const val PICKER_PRIVACY = "For each person you pick, Riyo keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers."
-    // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the strings below, except NO_LONGER and MUTED.
+    // owner-approved wording 24 Oct (A19_STRINGS_APPROVAL_SHEET_V2): the strings below (S-09 and S-10 included, final texts).
     /** Owner-approved wording D9 23 Oct: the added sentence of the Contacts access row. */
     const val ACCESS_PURPOSE = "Contacts is also used if you choose people for Contacts only. For each person you pick, Riyo then keeps their name and Android's contact key, encrypted on this phone. It does not keep their phone numbers."
 

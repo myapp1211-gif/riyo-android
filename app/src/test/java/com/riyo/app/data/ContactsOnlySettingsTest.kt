@@ -96,6 +96,7 @@ class ContactsOnlySettingsTest {
         val row = groups.single { it.name.contains("Contacts-only list") }
         assertEquals(setOf("e_allowed_contacts"), row.keys)
         assertTrue(row.userAuthored)
+        assertTrue("A19-12(a) erratum", row.note.contains("the sealed list also holds two small flags: the Do Not Disturb guide was handled, and the last timer choice"))
         assertTrue(row.note.contains("names and contact keys") && row.note.contains("sealed"))
         assertTrue("kept like rules: Erase removes it (eraseAll); Delete history keeps it", row.note.contains("Erase") && row.note.contains("Delete history keeps"))
     }

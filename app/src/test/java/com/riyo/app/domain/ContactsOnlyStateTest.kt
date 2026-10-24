@@ -134,6 +134,15 @@ class ContactsOnlyStateTest {
         assertTrue(ContactsOnlyCopy.violations("Always reaches you: calls").isNotEmpty())
     }
 
+    @Test fun s09_s10_ownerApprovedTexts() {
+        assertEquals("no longer in your contacts: while Contacts only is on, their messages are held in Riyo, unless they are on your priority list", ContactsOnlyCopy.NO_LONGER)
+        assertEquals("You have a rule for this person: while Contacts only is on, their messages are held in Riyo.", ContactsOnlyCopy.MUTED)
+        listOf(ContactsOnlyCopy.NO_LONGER, ContactsOnlyCopy.MUTED).forEach {
+            assertEquals(it, emptyList<String>(), ContactsOnlyCopy.violations(it))
+            assertFalse(it, it.contains("quiet", true) || it.contains("always", true) || it.contains("[PROPOSED"))
+        }
+    }
+
     @Test fun c60_theGuideNeverClaimsOnlyContactsRing() {
         assertTrue(ContactsOnlyCopy.GUIDE_BODY.contains("Riyo never changes Do Not Disturb"))
         assertTrue(ContactsOnlyCopy.GUIDE_FALLBACK.endsWith("and choose Contacts."))

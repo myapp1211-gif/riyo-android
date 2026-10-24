@@ -1,5 +1,6 @@
 package com.riyo.app.domain.engine
 
+import com.riyo.app.domain.mio.MioIngestion
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.ExtractedEvent
@@ -28,7 +29,11 @@ class RuleBasedEventExtractor(private val zone: ZoneId = ZoneId.systemDefault())
 
         // Money first: bank alerts show up in the SMS app, bank apps, UPI apps and email.
         if (space == Category.FINANCE || (signals.hasMoney && (signals.bankMentioned || signals.isDebit || signals.isCredit))) {
-            FinancialParser.parse(title, text, signals, notification.postedAt, zone)?.let { return it }
+            // MIO M-A: the evidence gate at the one ingestion point. A conversational message is not money evidence
+            // ("I received Rs 500 from Ravi."): the parse result is admitted only from a bank, card, payment or biller source.
+            FinancialParser.parse(title, text, signals, notification.postedAt, zone)
+                ?.takeIf { MioIngestion.admits(it, notification) }
+                ?.let { return it }
         }
         // One-time codes from any sender (Google, delivery apps, logins), not only banks.
         if (signals.isOtp && !signals.securityAlert) {

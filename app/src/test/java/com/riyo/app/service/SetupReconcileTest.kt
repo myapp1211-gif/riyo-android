@@ -38,7 +38,8 @@ class SetupReconcileTest {
     private var nextId = 1
 
     @Before fun setUp() = runBlocking {
-        // The state Erase Everything leaves: capture locked, setup not done.
+        // The state Erase Everything leaves: capture locked, setup not done (from a clean DataStore, not whatever an earlier test left).
+        c.settings.eraseAll()
         c.settings.setCaptureLocked(true)
         c.settings.setOnboardingDone(false)
         RiyoNotificationListener.setReconcilingForTests(false)
@@ -46,6 +47,10 @@ class SetupReconcileTest {
     }
 
     @After fun tearDown() {
+        // The riyo_settings DataStore outlives this test's app (one JVM, one file): Erase Everything leaves capture LOCKED, which
+        // silently stops every later test's ingest (found via ShadeComputeCostTest, which failed only after this class). Put the
+        // settings back to the defaults a fresh install has.
+        runBlocking { c.settings.eraseAll(); c.settings.setCaptureLocked(false) }
         RiyoNotificationListener.setReconcilingForTests(false)
         RiyoNotificationListener.markObservedForTests(null, null)
     }

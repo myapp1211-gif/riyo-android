@@ -49,8 +49,18 @@ data class TextSignals(
      * A signal only: the Attention Policy decides whether it may reach the user (KNOWN sender, mode, once per instance).
      */
     val reachOutAsk: Boolean = false,
+    /**
+     * MIO M-A: a rupee amount the text names as a balance or a limit ("Avl Bal Rs 50,000", "credit limit Rs 1,00,000"). It is
+     * never a transaction amount ([amount] stays null for it), but the text still talks about money, see [mentionsMoney].
+     */
+    val otherAmount: String? = null,
+    /** MIO: [amount] is a MINIMUM due ("Min Amt Due"), the only amount the text gives; a total, when present, is always preferred. */
+    val amountIsMinimum: Boolean = false,
 ) {
+    /** A transaction (or due) amount was found. A balance- or limit-only text has none: never a guess, never zero. */
     val hasMoney: Boolean get() = amount != null
+    /** Any rupee amount at all, including a balance or a limit; keeps the classification of balance notices as before. */
+    val mentionsMoney: Boolean get() = amount != null || otherAmount != null
     val amountValue: Double? get() = amount?.replace(",", "")?.toDoubleOrNull()
 
     companion object {
@@ -65,7 +75,6 @@ data class TextSignals(
             "icicib|icicit|hdfcbk|hdfcbn|sbiinb|sbibnk|sbicrd|atmsbi|axisbk|axisbn|kotakb|kotakm|idfcfb|yesbnk|pnbsms|" +
                 "canbnk|boiind|unionb|indbnk|iobchn|ubiofc|cbssbi|federl|fedbnk|rblbnk|aubank|indusb|citibk|hsbcin|scbank|amexin|bobtxn|barodab"
 
-        private val AMOUNT = Regex("""(?:₹|\bRs\.?|\bINR)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", opts)
         // Includes Hinglish: "paise kat gaye" (debited), "refund aa gaya" (credited).
         private val DEBIT = Regex("""\b(debited|spent|withdrawn|deducted|paid|sent to|purchase of|txn of|transaction of|kat (gaye|gaya|gya|gye|gayi|gyi)|kaat liya)\b""", opts)
         private val CREDIT = Regex("""\b(credited|received|refund(ed)?|deposited|(paise|paisa|payment|refund|salary|amount) aa (gaye|gaya|gya|gye|gayi|gyi))\b""", opts)
@@ -148,8 +157,11 @@ data class TextSignals(
             if (isHidden(title, text)) {
                 return TextSignals(bankMentioned = BANK.containsMatchIn(title), contentHidden = true)
             }
+            val reading = ContextualAmount.read(all)
             val base = TextSignals(
-                amount = AMOUNT.find(all)?.groupValues?.get(1),
+                amount = reading.transaction,
+                otherAmount = reading.other,
+                amountIsMinimum = reading.transactionIsMinimum,
                 isDebit = DEBIT.containsMatchIn(all),
                 isCredit = CREDIT.containsMatchIn(all),
                 isBillOrDue = DUE.containsMatchIn(all),
@@ -173,7 +185,7 @@ data class TextSignals(
                 // The message body decides; for chats the title is just a name.
                 reachOutAsk = ReachOutLexicon.isReachOut(text),
             )
-            val actionable = base.urgent || base.securityAlert || base.isOtp || base.scheduleChange || base.hasMoney ||
+            val actionable = base.urgent || base.securityAlert || base.isOtp || base.scheduleChange || base.mentionsMoney ||
                 base.isBillOrDue || base.workAction
             return base.copy(
                 // The message body decides; for chats the title is just a name.

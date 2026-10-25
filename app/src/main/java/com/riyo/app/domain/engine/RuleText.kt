@@ -16,7 +16,7 @@ enum class RuleGroup(val title: String) {
 }
 
 /**
- * One plain sentence per rule, e.g. "Amazon → Shopping", "Mute Instagram", "Always surface Amma
+ * One plain sentence per rule, e.g. "Amazon → Shopping", "Keep Instagram out of Riyo's attention", "Riyo priority: Amma
  * (WhatsApp)". No automation jargon: every rule reads like something the user said.
  */
 object RuleText {
@@ -34,15 +34,15 @@ object RuleText {
                 when (rule.scope) {
                     RuleScope.CATEGORY -> "Keep $space quiet"
                     RuleScope.APP_CATEGORY -> "Keep $who quiet"
-                    else -> "Ignore $who"
+                    else -> "Keep $who out of Riyo's attention"        // DV-24 (PROPOSED wording, owner approval pending)
                 },
                 "Possible fraud, failed payments and security alerts still come through",
             )
             RuleAction.PRIORITIZE -> RuleLine(
-                RuleGroup.ATTENTION, "Prioritize $who",
+                RuleGroup.ATTENTION, "Riyo priority: $who",
                 if (rule.origin == RuleOrigin.LEARNED) "Learned from your choices, with your OK" else null,
             )
-            RuleAction.QUIET -> RuleLine(RuleGroup.ATTENTION, "$who: Quiet", "Routine notifications stay low; real events still come through")
+            RuleAction.QUIET -> RuleLine(RuleGroup.ATTENTION, "Riyo quiet rule: $who", "Routine notifications stay low; real events still come through")
             RuleAction.NORMAL -> RuleLine(RuleGroup.ATTENTION, "$who: Normal", "Riyo reads each message on its own")
             RuleAction.NOT_A_PERSON -> RuleLine(RuleGroup.ATTENTION, "$who: not a person", "Treated as a business or service, not someone waiting on you")
             RuleAction.EXCLUDE -> RuleLine(RuleGroup.PRIVACY, "Don't collect $who", "Riyo stores nothing from this app")

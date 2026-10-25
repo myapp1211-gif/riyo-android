@@ -378,12 +378,13 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             )
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Mute ${n.appName}") }, leadingIcon = { Icon(RiyoIcons.Quiet, null) },
-                onClick = { vm.muteApp(n); done("${n.appName} muted. Undo in Settings → Learning") },
+                // RR-07 and RR-09 (approved): Riyo's own rule, never the app's mute.
+                text = { Text("Keep ${n.appName} quiet in Riyo") }, leadingIcon = { Icon(RiyoIcons.Quiet, null) },
+                onClick = { vm.muteApp(n); done("${n.appName} is quiet in Riyo. Undo in Rules.") },
             )
             if (n.sender != null) {
                 DropdownMenuItem(
-                    text = { Text("Prioritize ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") }, leadingIcon = { Icon(RiyoIcons.PersonAdd, null) },
+                    text = { Text("Riyo priority for ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") }, leadingIcon = { Icon(RiyoIcons.PersonAdd, null) },
                     onClick = { vm.prioritizeSender(n); done("${PrivacyPresentationPolicy.mask(n.sender.orEmpty())} will always be surfaced") },
                 )
             }

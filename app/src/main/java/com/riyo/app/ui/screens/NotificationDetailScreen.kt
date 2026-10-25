@@ -283,10 +283,10 @@ fun NotificationDetailScreen(nav: Nav) {
                 }
                 val conv = note.conversation
                 if (conv?.isGroup == true) {
-                    FilterChip(rules.conversationPrioritized, { vm.toggleConversation() }, { Text("Prioritize ${convLabel(conv)}") })
+                    FilterChip(rules.conversationPrioritized, { vm.toggleConversation() }, { Text("Riyo priority for ${convLabel(conv)}") })
                 }
                 if (note.sender != null && note.event?.type?.isFinancial != true) {
-                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${ruleSenderName(note)}") })
+                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Riyo priority for ${ruleSenderName(note)}") })
                 }
             }
         } }
@@ -338,12 +338,12 @@ fun NotificationDetailScreen(nav: Nav) {
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (note.feedback == 1) {
-                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${ruleSenderName(note)}") }, enabled = !rules.senderPrioritized)
-                        AssistChip(onClick = { vm.toggleApp(RuleAction.PRIORITIZE) }, label = { Text("Always surface ${note.appName}") }, enabled = !rules.appPrioritized)
+                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.PRIORITIZE) }, label = { Text("Riyo priority for ${ruleSenderName(note)}") }, enabled = !rules.senderPrioritized)
+                        AssistChip(onClick = { vm.toggleApp(RuleAction.PRIORITIZE) }, label = { Text("Riyo priority for ${note.appName}") }, enabled = !rules.appPrioritized)
                     } else {
                         AssistChip(onClick = { vm.toggleIgnoreType() }, label = { Text("Ignore this type") }, enabled = !rules.typeIgnored)
-                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.MUTE) }, label = { Text("Mute ${ruleSenderName(note)}") }, enabled = !rules.senderMuted)
-                        AssistChip(onClick = { vm.toggleApp(RuleAction.MUTE) }, label = { Text("Mute ${note.appName}") }, enabled = !rules.appMuted)
+                        if (note.sender != null) AssistChip(onClick = { vm.toggleSender(RuleAction.MUTE) }, label = { Text("Keep ${ruleSenderName(note)} quiet in Riyo") }, enabled = !rules.senderMuted)
+                        AssistChip(onClick = { vm.toggleApp(RuleAction.MUTE) }, label = { Text("Keep ${note.appName} quiet in Riyo") }, enabled = !rules.appMuted)
                     }
                 }
             }
@@ -353,18 +353,18 @@ fun NotificationDetailScreen(nav: Nav) {
         item { Column {
             SectionLabel("Rules", Modifier.padding(start = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(rules.appPrioritized, { vm.toggleApp(RuleAction.PRIORITIZE) }, { Text("Always prioritize ${note.appName}") })
-                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Ignore ${note.appName}") })
+                FilterChip(rules.appPrioritized, { vm.toggleApp(RuleAction.PRIORITIZE) }, { Text("Riyo priority for ${note.appName}") })
+                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Keep ${note.appName} out of Riyo's attention") })   // DV-22, DV-23: PROPOSED wording, owner approval pending
                 if (note.sender != null) {
-                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Prioritize ${ruleSenderName(note)}") })
-                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Ignore ${ruleSenderName(note)}") })
+                    FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Riyo priority for ${ruleSenderName(note)}") })
+                    FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Keep ${ruleSenderName(note)} out of Riyo's attention") })
                     // DIO V1: the user's correction that this chat is a business or service, not someone waiting on them.
                     if (note.conversation?.isGroup != true) {
                         FilterChip(rules.senderNotAPerson, { vm.toggleSender(RuleAction.NOT_A_PERSON) }, { Text("${ruleSenderName(note)}: not a person") })
                     }
                 }
                 note.conversation?.takeIf { it.isGroup }?.let { conv ->
-                    FilterChip(rules.conversationMuted, { vm.toggleConversation(RuleAction.MUTE) }, { Text("Ignore ${convLabel(conv)}") })
+                    FilterChip(rules.conversationMuted, { vm.toggleConversation(RuleAction.MUTE) }, { Text("Keep ${convLabel(conv)} out of Riyo's attention") })
                 }
                 FilterChip(rules.typeIgnored, { vm.toggleIgnoreType() }, { Text("Ignore this type (${catalog.label(note.spaceId)} from ${note.appName})") })
                 if (note.needsAttention) {

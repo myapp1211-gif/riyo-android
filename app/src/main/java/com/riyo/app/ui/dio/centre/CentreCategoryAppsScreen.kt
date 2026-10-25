@@ -39,7 +39,8 @@ fun CentreCategoryAppsContent(
     CentreFrame(modifier) {
         centreHeader(
             category?.label ?: CentreText.CATEGORIES,
-            entry?.let { CentreText.plural(it.total, "notification") + (if (it.unseen > 0) ", ${it.unseen} unseen" else ", all seen") + " in " + CentreText.plural(it.apps.size, "app") },
+            // DV-13 (PROPOSED): unseen only; no total, no app count.
+            entry?.let { if (it.unseen > 0) "${it.unseen} unseen" else "All seen" },
             onBack,
             trailing = {
                 if (category != null && entry != null && entry.unseen > 0) {

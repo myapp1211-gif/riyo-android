@@ -20,15 +20,15 @@ import com.riyo.app.ui.dio.freeze.area
  * its apps. The category is RiyoNotification.category as the user's own moves already set it.
  */
 
-/** "12 notifications, 3 unseen, 2 apps". */
+/** DV-12 (PROPOSED): "Money, 3 unseen" or "Money, all seen". No total and no app count. */
 internal fun categorySpoken(e: CentreCategoryEntry): String =
-    "${e.category.label}, ${CentreText.plural(e.total, "notification")}, " + (if (e.unseen > 0) "${e.unseen} unseen" else "all seen") + ", ${CentreText.plural(e.apps.size, "app")}"
+    "${e.category.label}, " + (if (e.unseen > 0) "${e.unseen} unseen" else "all seen")
 
 /** The category rows (also drawn inside the home's Categories tab). */
 @Composable
 internal fun CategoryRowItem(e: CentreCategoryEntry, onOpen: (Category) -> Unit) {
     val c = DioFreezeTheme.colors
-    val line = CentreText.plural(e.total, "notification") + (if (e.unseen > 0) " · ${e.unseen} new" else "") + " · " + CentreText.plural(e.apps.size, "app")
+    val line = if (e.unseen > 0) "${e.unseen} ${CentreText.NEW.lowercase()}" else null
     DioCalmRow(
         title = e.category.label, line = line, barColor = c.area(e.category.name), spoken = categorySpoken(e),
         onClick = { onOpen(e.category) }, clickLabel = "Open ${e.category.label}", lineMaxLines = 2,

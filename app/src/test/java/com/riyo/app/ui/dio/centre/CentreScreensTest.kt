@@ -155,10 +155,12 @@ class CentreScreensTest {
 
     @Test fun homeShowsAnIconTileWithCountsAndNeverATitleOrBody() {
         home(state(listOf(wa, rev)))
-        compose.onNodeWithContentDescription("WhatsApp, 12 notifications, 3 unseen").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Revolut, 1 notification, 1 unseen").assertIsDisplayed()
-        compose.onNodeWithText("12 notifications").assertIsDisplayed()
+        // DIO V2 / ruling Q11: an awareness state on the tile, never a total ("12 notifications").
+        compose.onNodeWithContentDescription("WhatsApp, 3 unseen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Revolut, 1 unseen").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("12 notifications")).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText(CentreText.TITLE).assertIsDisplayed()
+        assertEquals("Dio Centre", CentreText.TITLE)
         assertNoSecrets()
     }
 
@@ -166,14 +168,14 @@ class CentreScreensTest {
         val routes = ArrayList<String>()
         home(suggestions = 7, onNav = { routes += it })
         compose.onNodeWithText("7").assertIsDisplayed()
-        listOf(CentreText.SEARCH to CentreRoutes.SEARCH, CentreText.DASHBOARD to CentreRoutes.DASHBOARD, CentreText.SUGGESTIONS to CentreRoutes.SUGGESTIONS, CentreText.MORE to CentreRoutes.MORE)
+        listOf(CentreText.SEARCH to CentreRoutes.SEARCH, CentreText.SUGGESTIONS to CentreRoutes.SUGGESTIONS, CentreText.MORE to CentreRoutes.MORE)
             .forEach { (label, route) -> compose.onNodeWithText(label).performClick(); assertEquals(route, routes.last()) }
     }
 
     @Test fun anAppTileOpensThatApp() {
         val opened = ArrayList<String>()
         home(onApp = { opened += it.pkg })
-        compose.onNodeWithContentDescription("WhatsApp, 3 notifications, 2 unseen, 1 need awareness").performClick()
+        compose.onNodeWithContentDescription("WhatsApp, 2 unseen, needs awareness").performClick()
         assertEquals(listOf("com.whatsapp"), opened)
     }
 
@@ -182,7 +184,7 @@ class CentreScreensTest {
         home(tab = CentreTab.CATEGORIES, onCategory = { opened += it })
         compose.onNodeWithText("Money").assertIsDisplayed()
         compose.onNodeWithText("Personal").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Money, 1 notification, 1 unseen, 1 app").performClick()
+        compose.onNodeWithContentDescription("Money, 1 unseen").performClick()
         assertEquals(listOf(Category.FINANCE), opened)
         val t = shown().joinToString(" | ")
         listOf("Messages", "Payments", "Food").forEach { assertTrue("$it is not a category | $t", !t.contains(it)) }
@@ -190,13 +192,13 @@ class CentreScreensTest {
 
     @Test fun anEmptyCentreSaysSoCalmly() {
         home(CentreState(loaded = true, now = now))
-        compose.onNodeWithText(CentreText.EMPTY).assertIsDisplayed()
+        compose.onNodeWithText(CentreText.NOTHING_WAITING).assertIsDisplayed()      // DC-02, while Riyo is observing
     }
 
     @Test fun aCentreThatHasNotLoadedIsLoadingNotEmpty() {
         home(CentreState(loaded = false))
         compose.onNodeWithText(CentreText.LOADING).assertIsDisplayed()
-        assertTrue(compose.onAllNodes(hasText(CentreText.EMPTY)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText(CentreText.NOTHING_WAITING)).fetchSemanticsNodes().isEmpty())
     }
 
     // ------------------------------------------------------------------ app page
@@ -213,8 +215,8 @@ class CentreScreensTest {
     @Test fun appPageDistinguishesNewSeenAndNeedAwareness() {
         appPage()
         val t = shown()
-        assertTrue("New row | $t", t.any { it.startsWith("Message, Priya, ") && it.endsWith(", New") })
-        assertTrue("New and Need awareness row | $t", t.any { it.startsWith("Message, Amma, ") && it.endsWith(", New · Need awareness") })
+        assertTrue("New row | $t", t.any { it.startsWith("Message, Priya, ") && it.endsWith(", Unseen") })
+        assertTrue("New and Need awareness row | $t", t.any { it.startsWith("Message, Amma, ") && it.endsWith(", Unseen · Needs awareness") })
         assertTrue("Seen row stays listed | $t", t.any { it.startsWith("Message, Dev, ") && it.endsWith(", Seen") })
     }
 
@@ -333,10 +335,10 @@ class CentreScreensTest {
         }
         // Home -> Categories tab -> Personal
         compose.onNodeWithText(CentreText.CATEGORIES).performClick()
-        compose.onNodeWithContentDescription("Personal, 3 notifications, 2 unseen, 1 app").performClick()
+        compose.onNodeWithContentDescription("Personal, 2 unseen").performClick()
         // Category -> its app
         compose.onNodeWithText("Personal").assertIsDisplayed()
-        compose.onNodeWithContentDescription("WhatsApp, 3 notifications, 2 unseen, 1 need awareness").performClick()
+        compose.onNodeWithContentDescription("WhatsApp, 2 unseen, needs awareness").performClick()
         // App page (limited to the category) -> one notification -> its detail
         compose.onNodeWithText("in Personal", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Priya").performClick()
@@ -345,7 +347,7 @@ class CentreScreensTest {
         compose.runOnUiThread { nc.popBackStack() }
         compose.onNodeWithText("Priya").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithContentDescription("WhatsApp, 3 notifications, 2 unseen, 1 need awareness").assertIsDisplayed()
+        compose.onNodeWithContentDescription("WhatsApp, 2 unseen, needs awareness").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText(CentreText.TITLE).assertIsDisplayed()
     }
@@ -366,12 +368,12 @@ class CentreScreensTest {
     @Test fun dashboardIsTilesWithCountsOnly() {
         val routes = ArrayList<String>()
         compose.setContent { RiyoTheme(dark = false) { CentreDashboardContent(state(), {}, { routes += it }) } }
-        listOf("All notifications, 4", "Unseen, 3", "Apps, 2", "Categories, 2", "Need awareness, 1").forEach {
+        listOf("All notifications, 4", "Unseen, 3", "Apps, 2", "Categories, 2", "Needs awareness, 1").forEach {
             compose.onNodeWithContentDescription(it).assertIsDisplayed()
         }
         compose.onNodeWithContentDescription("Unseen, 3").performClick()
         compose.onNodeWithContentDescription("Categories, 2").performClick()
-        compose.onNodeWithContentDescription("Need awareness, 1").performClick()
+        compose.onNodeWithContentDescription("Needs awareness, 1").performClick()
         assertEquals(listOf(CentreRoutes.home(CentreFilter.UNSEEN), CentreRoutes.CATEGORIES, CentreRoutes.home(CentreFilter.NEED_AWARENESS)), routes)
     }
 
@@ -391,10 +393,10 @@ class CentreScreensTest {
         assertNoSecrets()
     }
 
-    @Test fun moreKeepsHistoryRulesModesSettings_andShowsNoGapLog() {
+    @Test fun moreKeepsAppsAndChatsHistoryRulesLearnedModesSettings_andShowsNoGapLog() {
         val routes = ArrayList<String>()
         compose.setContent { RiyoTheme(dark = false) { CentreMoreContent({}, { routes += it }) } }
-        listOf("Your week" to Routes.MIRROR, "History" to Routes.HISTORY, "What Riyo learned" to Routes.LEARNED, "Rules" to Routes.LEARNING,
+        listOf(CentreText.APPS_AND_CHATS to Routes.APPS, "History" to Routes.HISTORY, "What Riyo learned" to Routes.LEARNED, "Rules" to Routes.LEARNING,
             "Modes" to Routes.MODES, "Settings" to Routes.SETTINGS).forEach { (label, route) ->
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).performClick()
@@ -441,7 +443,7 @@ class CentreScreensTest {
             if (i != 6 && i != 7) assertNoSecrets()
             // Nothing the user can press runs off the edge of the screen (large text must wrap, not clip).
             val width = compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot.width
-            val doorLabels = listOf("Open Search", "Open Dashboard", "Open Suggestions", "Open More")   // the doors scroll sideways with a fade on purpose
+            val doorLabels = listOf("Open Search", "Open Suggestions", "Open More")   // the doors scroll sideways with a fade on purpose
             compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label !in doorLabels }.forEach { n ->
                 assertTrue("$where: a control runs off the screen (${n.boundsInRoot})", n.boundsInRoot.left >= -1f && n.boundsInRoot.right <= width + 1f)
             }
@@ -514,15 +516,15 @@ class CentreScreensTest {
 
     @Test fun needAwarenessChipShowsOnlyThoseAppsWithFilteredCounts() {
         homeFiltered(CentreFilter.NEED_AWARENESS)
-        compose.onNodeWithContentDescription("WhatsApp, 2 notifications, 1 unseen, 2 need awareness").assertIsDisplayed()
+        compose.onNodeWithContentDescription("WhatsApp, 1 unseen, needs awareness").assertIsDisplayed()
         assertTrue(shown().none { it.startsWith("Revolut") || it.startsWith("Shop") })
-        compose.onNodeWithText("2 notifications in 1 app").assertIsDisplayed()
+        assertTrue("no 'N notifications in M apps' summary", compose.onAllNodes(hasText("notifications in", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun unseenChipShowsOnlyUnseenCounts() {
         homeFiltered(CentreFilter.UNSEEN)
-        compose.onNodeWithContentDescription("WhatsApp, 2 notifications, 2 unseen, 1 need awareness").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Revolut, 1 notification, 1 unseen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("WhatsApp, 2 unseen, needs awareness").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Revolut, 1 unseen").assertIsDisplayed()
         assertTrue(shown().none { it.startsWith("Shop") })
     }
 
@@ -552,7 +554,7 @@ class CentreScreensTest {
 
     @Test fun categoriesViewFollowsTheFilter() {
         homeFiltered(CentreFilter.NEED_AWARENESS, tab = CentreTab.CATEGORIES)
-        compose.onNodeWithContentDescription("Personal, 2 notifications, 1 unseen, 1 app").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Personal, 1 unseen").assertIsDisplayed()
         assertTrue(shown().none { it.startsWith("Money") || it.startsWith("Shopping") })
     }
 
@@ -600,14 +602,14 @@ class CentreScreensTest {
                 }
             }
         }
-        val tops = listOf("Open Search", "Open Dashboard", "Open Suggestions", "Open More").map { l ->
+        val tops = listOf("Open Search", "Open Suggestions", "Open More").map { l ->
             compose.onNode(androidx.compose.ui.test.SemanticsMatcher("door $l") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == l }).fetchSemanticsNode().boundsInRoot.top
         }
         assertEquals("the doors share one row at normal size: $tops", 1, tops.map { it.toInt() }.toSet().size)
         compose.runOnUiThread { fontScale = 1.6f }
         compose.waitForIdle()
         val width = compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot.width
-        listOf(CentreText.NEED_AWARENESS, "New", "All").forEach { label ->
+        listOf(CentreText.NEED_AWARENESS, CentreText.NEW, "All").forEach { label ->
             val b = compose.onAllNodes(hasText(label)).onFirst().fetchSemanticsNode().boundsInRoot
             assertTrue("$label chip is whole on screen at 1.6: $b", b.left >= 0f && b.right <= width + 1f)
         }

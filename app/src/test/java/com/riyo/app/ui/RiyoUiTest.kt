@@ -176,7 +176,7 @@ class RiyoUiTest {
         tab("Home")
         compose.openCentre()
         val centre = allText()
-        listOf("Riyo Centre", "Search", "Dashboard", "Suggestions", "More").forEach { assertTrue("$it | ${centre.joinToString(" | ")}", centre.contains(it)) }
+        listOf("Dio Centre", "Search", "Suggestions", "More").forEach { assertTrue("$it | ${centre.joinToString(" | ")}", centre.contains(it)) }
         fun visit(row: String, title: String) {
             compose.centreRow(row)
             runCatching { compose.waitUntil(5_000) { allText().contains(title) } }

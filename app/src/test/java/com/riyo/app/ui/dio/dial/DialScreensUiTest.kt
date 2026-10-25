@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -211,7 +212,7 @@ class DialScreensUiTest {
         listOf("Areas" to com.riyo.app.ui.dio.freeze.screens.world.DioAreasRoutes.AREAS, "Apps" to DioWorldRoutes.APPS, "Archive" to DioWorldRoutes.ARCHIVE,
             "Search" to DioWorldRoutes.SEARCH, "Changes since you last looked" to DioWorldRoutes.away(null), "Dio Centre" to com.riyo.app.ui.dio.centre.CentreRoutes.HOME).forEach { (label, route) ->
             compose.onNodeWithContentDescription("More Dio options").performClick()
-            compose.onNodeWithText(label).performClick()
+            compose.onAllNodes(hasText(label)).onLast().performClick()          // the last match is the menu item (the Dio Centre pill has the same text)
             assertEquals(route, routes.last())
         }
         // and the old row of doors is gone from the page

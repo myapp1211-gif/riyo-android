@@ -37,6 +37,8 @@ data class CommunicationView(
     val hiddenNames: Boolean,
     val needs: List<CommPerson>,
     val quiet: List<CommPerson>,
+    /** True when Riyo keeps notifications from this app. With [appLevelOnly] it tells "chats cannot be told apart" from "nothing seen yet". */
+    val sawNotifications: Boolean = false,
 )
 
 object CommunicationModel {
@@ -48,7 +50,7 @@ object CommunicationModel {
         pkg: String, appName: String, appRule: AppAttention, personalRules: List<Rule>, notes: List<RiyoNotification>,
         hideNames: Boolean, unseenNeeding: (RiyoNotification) -> Boolean,
     ): CommunicationView {
-        if (hideNames) return CommunicationView(pkg, appName, appRule, appLevelOnly = true, hiddenNames = true, needs = emptyList(), quiet = emptyList())
+        if (hideNames) return CommunicationView(pkg, appName, appRule, appLevelOnly = true, hiddenNames = true, needs = emptyList(), quiet = emptyList(), sawNotifications = notes.isNotEmpty())
         val ruleByName = personalRules.associateBy { (it.sender ?: it.label).trim().lowercase() }
         val seen = LinkedHashMap<String, Boolean>()
         notes.forEach { n ->
@@ -63,6 +65,6 @@ object CommunicationModel {
         val all = persons + ruled
         val needs = all.filter { it.needsAwareness && it.rule != AppAttention.QUIET && it.rule != AppAttention.IGNORE }
         val quiet = all.filter { it.rule == AppAttention.QUIET || it.rule == AppAttention.IGNORE }
-        return CommunicationView(pkg, appName, appRule, appLevelOnly = all.isEmpty(), hiddenNames = false, needs = needs, quiet = quiet)
+        return CommunicationView(pkg, appName, appRule, appLevelOnly = all.isEmpty(), hiddenNames = false, needs = needs, quiet = quiet, sawNotifications = notes.isNotEmpty())
     }
 }

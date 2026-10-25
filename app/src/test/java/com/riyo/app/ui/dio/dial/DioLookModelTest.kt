@@ -214,7 +214,7 @@ class DioLookModelTest {
         val extras = DioLookModel.rowExtras(spec(arc("d:1"), arc("unknown:1")), w)
         assertEquals("com.hdfc", extras.getValue("d:1").app?.packageName)
         assertEquals("1:15 pm", extras.getValue("d:1").time)
-        assertEquals("1 notification \u00B7 1 app", extras.getValue("d:1").detail)
+        assertNull("DIO V2: no counts line on the row", extras.getValue("d:1").detail)
         assertNull(extras.getValue("d:1").title)       // the future topic title field stays empty: no inference here
         assertNull(extras.getValue("unknown:1").app)       // no situation behind it: no icon invented
     }

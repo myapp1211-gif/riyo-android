@@ -417,7 +417,7 @@ class DioRestyleScreensTest {
         show { DioAppsContent(DioAppsState(true, listOf(t), listOf(busy), SpioPeriod.TODAY, null, false, now, zone, emptyList()), VisibilityState.OBSERVING, {}, go = {}, back = {}) }
         compose.waitForIdle()
         assertTrue(has("Riyo couldn't tell what 4 notifications from this source are about."))
-        assertTrue(has("BUSIEST APPS")); assertFalse(has("WHO SENT"))
+        assertFalse("DIO V2: no Busiest apps block on the page", has("BUSIEST APPS")); assertTrue(has("See app activity")); assertFalse(has("WHO SENT"))
     }
 
     private fun appCtx(pkg: String, label: String, needs: Int = 0, happening: Int = 0, settled: Int = 0, unknown: Int = 0, kept: Int = 0,

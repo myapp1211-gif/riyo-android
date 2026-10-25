@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.and
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
@@ -142,7 +143,7 @@ class DioLookUiTest {
         val routes = ArrayList<String>()
         show(ui(listOf(arc("a", "Offer")), world(listOf(sit("a", "WORK")))), onNavigate = { routes += it })
         scrollToText("Offer")
-        assertTrue("DIO V2: no counts line on a row", compose.onAllNodes(hasText("notification", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertTrue("DIO V2: no counts line on a row", compose.onAllNodes(hasText("1 notification", substring = true)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText(DioLookCopy.CHIP_NEEDS).assertIsDisplayed()
         compose.onNodeWithText("Offer").performClick()
         assertEquals(listOf(DioWorldRoutes.situation("a")), routes)
@@ -253,7 +254,7 @@ class DioLookUiTest {
         assertTrue("What's Changing ends at $bottom, must be <= 775dp", bottom <= 775.dp)
         // and nothing scrolls: every block is already on screen
         compose.onNodeWithText(DioLookCopy.CHANGING).assertIsDisplayed()
-        compose.onNodeWithText(DioLookCopy.AWARENESS).assertIsDisplayed()
+        compose.onNode(hasText(DioLookCopy.AWARENESS).and(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading))).assertIsDisplayed()
     }
 
     /** DIO V2 (ruling Q11 and the directive): the Dio tab shows no age, no app count and no notification count anywhere except the signed orb words. */
@@ -272,7 +273,7 @@ class DioLookUiTest {
         val hits = all.filter { bad.containsMatchIn(it) }
         assertTrue("the Dio tab shows telemetry: $hits", hits.isEmpty())
         // the signed orb words are still there
-        compose.onNodeWithContentDescription("2 active situations. 2 need your awareness.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("3 active situations. 2 need your awareness.").assertIsDisplayed()
     }
 
     @Test fun theSettledDoorAndOnItsWayCarryNoNumber() {

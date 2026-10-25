@@ -127,7 +127,7 @@ fun CommunicationContent(
         when {
             view.hiddenNames -> item(key = "fallback") { GlanceCard(view.appName, CommunicationText.namesHidden(view.appName), Modifier.padding(top = DioFreezeSpace.tight), colors) }
             view.appLevelOnly -> item(key = "fallback") {
-                GlanceCard(view.appName, if (view.needs.isEmpty() && view.quiet.isEmpty()) CommunicationText.EMPTY else CommunicationText.appLevel(view.appName),
+                GlanceCard(view.appName, if (view.sawNotifications) CommunicationText.appLevel(view.appName) else CommunicationText.EMPTY,
                     Modifier.padding(top = DioFreezeSpace.tight), colors)
             }
             view.needs.isEmpty() -> Unit

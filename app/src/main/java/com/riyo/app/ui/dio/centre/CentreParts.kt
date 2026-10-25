@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -152,7 +153,7 @@ internal fun CentreFrame(
         // column of at most 640 dp, so the screen is never a narrow strip against an empty block.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
-                Modifier.fillMaxSize().widthIn(max = CENTRE_MAX_WIDTH).statusBarsPadding().navigationBarsPadding(),
+                Modifier.fillMaxHeight().widthIn(max = CENTRE_MAX_WIDTH).fillMaxWidth().statusBarsPadding().navigationBarsPadding(),
                 contentPadding = PaddingValues(start = DioFreezeSpace.gutter, end = DioFreezeSpace.gutter, bottom = DioFreezeSpace.section * 2),
                 content = content,
             )

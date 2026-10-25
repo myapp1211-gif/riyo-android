@@ -326,19 +326,24 @@ internal fun LookHeader(
 ) {
     val c = DioFreezeTheme.colors
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             // The leaf orb: Dio's mark. One tap to the Riyo Centre, as the Riyo glyph on every other tab.
+            // B10 (Slice 0b): the touch area is 48 dp; the 38 dp orb keeps its place at the start of it.
             Box(
-                Modifier.size(38.dp)
-                    .drawBehind { drawCircle(Brush.radialGradient(listOf(Color(0xFF3FD0C0).copy(alpha = if (c.isDark) 0.40f else 0.50f), Color.Transparent), center = center, radius = this.size.width * 0.95f), radius = this.size.width * 0.95f) }
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = if (c.isDark) 0.22f else 0.95f), (if (c.isDark) Color(0xFF0F1B22) else Color(0xFFCDEFE9)).copy(alpha = 0.85f))))
-                    .border(1.dp, DioLookSurface.rim(c.isDark), CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Open Riyo Centre", onClick = onCentre)
+                Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = "Open Riyo Centre", onClick = onCentre)
                     .semantics { contentDescription = "Riyo Centre" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(RiyoGlyphs.Spaces.vector, contentDescription = null, tint = c.energyInk, modifier = Modifier.size(21.dp)) }
-            Spacer(Modifier.width(9.dp))
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier.size(38.dp)
+                        .drawBehind { drawCircle(Brush.radialGradient(listOf(Color(0xFF3FD0C0).copy(alpha = if (c.isDark) 0.40f else 0.50f), Color.Transparent), center = center, radius = this.size.width * 0.95f), radius = this.size.width * 0.95f) }
+                        .clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color.White.copy(alpha = if (c.isDark) 0.22f else 0.95f), (if (c.isDark) Color(0xFF0F1B22) else Color(0xFFCDEFE9)).copy(alpha = 0.85f))))
+                        .border(1.dp, DioLookSurface.rim(c.isDark), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(RiyoGlyphs.Spaces.vector, contentDescription = null, tint = c.energyInk, modifier = Modifier.size(21.dp)) }
+            }
+            Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
                 Text("Dio", style = DioFreezeType.title.copy(fontSize = 22.sp, lineHeight = 24.sp).dense(), color = c.ink, modifier = Modifier.semantics { heading() })
                 Text(DioLookCopy.TAGLINE, style = DioLookType.tagline, color = c.inkSoft)
@@ -390,7 +395,7 @@ internal fun LookHeader(
 private fun LookRoundButton(glyph: RiyoGlyph, label: String, onClick: () -> Unit) {
     val c = DioFreezeTheme.colors
     Box(
-        Modifier.size(44.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -807,10 +812,10 @@ internal fun LookChanges(changes: List<DioChange>, now: Long, zone: ZoneId, onOp
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChangeBadge(ch.type, if (large) 30.dp else 20.dp)
                         Spacer(Modifier.width(5.dp))
-                        Text(ch.title, style = (if (large) DioFreezeType.rowTitle else DioLookType.changeTitle).copy(fontWeight = FontWeight.Bold), color = c.ink, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(ch.title, style = (if (large) DioFreezeType.rowTitle else DioLookType.changeTitle).copy(fontWeight = FontWeight.Bold), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
-                    Text("$label \u00B7 $ago", style = if (large) DioFreezeType.meta else DioLookType.changeLine, color = tone.ink, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                    Text(ch.line, style = if (large) DioFreezeType.meta else DioLookType.changeLine, color = c.inkSoft, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    Text("$label \u00B7 $ago", style = if (large) DioFreezeType.meta else DioLookType.changeLine, color = tone.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                    Text(ch.line, style = if (large) DioFreezeType.meta else DioLookType.changeLine, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (!large) repeat(3 - changes.size) { Spacer(Modifier.weight(1f)) }

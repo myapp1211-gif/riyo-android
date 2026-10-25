@@ -163,13 +163,15 @@ internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusy
 
     AppsPage {
         item(key = "head") {
-            Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, back, action = "Dio settings" to { go(DioAppsRoutes.SETTINGS) })
+            Header(DioAppsWords.TITLE, DioAppsWords.SUBTITLE, back, action = if (com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current))
+                "Dio settings" to { go(DioAppsRoutes.SETTINGS) }          // debug builds only: the page that holds the dial samples and the gallery
+            else "Dio Centre" to { go(com.riyo.app.ui.dio.centre.CentreRoutes.HOME) })
         }
         coverageItems(coverage, go)
         if (!st.loaded) { item(key = "loading") { Muted("Loading…") }; return@AppsPage }
         item(key = "filters") {
             FilterChips(
-                DioAppsFilter.entries.map { f -> DioFilter(f.name, DioAppsWords.filterLabel(f, observing), DioAppsModel.filter(st.apps, f).size) },
+                DioAppsFilter.entries.map { f -> DioFilter(f.name, DioAppsWords.filterLabel(f, observing)) },     // DIO V2: no app counts on the chips
                 filter.name, { filter = DioAppsFilter.valueOf(it) }, Modifier.padding(top = DioFreezeSpace.gap),
             )
         }
@@ -190,26 +192,14 @@ internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusy
         }
         item(key = "hidden") { Text(DioAppsWords.HIDDEN_NOTE, style = DioFreezeType.meta, color = c.inkFaint, modifier = Modifier.padding(top = DioFreezeSpace.gap)) }
 
-        // SUPPORTING information only: who sent the most. Never the ordering of the page above.
-        item(key = "busy-h") {
-            Column(Modifier.padding(top = DioFreezeSpace.gap)) {
-                DioFreezeSectionHeader(DioAppsWords.BUSY_TITLE)
-                Text(DioAppsWords.busyCaption(st.busyPeriod), style = DioFreezeType.meta, color = c.inkSoft)
-                FilterChips(
-                    listOf(DioFilter(SpioPeriod.TODAY.name, DioAppsWords.BUSY_PERIOD_TODAY), DioFilter(SpioPeriod.WEEK.name, DioAppsWords.BUSY_PERIOD_WEEK)),
-                    st.busyPeriod.name, { setBusyPeriod(SpioPeriod.valueOf(it)) }, Modifier.padding(top = DioFreezeSpace.hair),
-                )
-            }
-        }
-        if (st.busy.isEmpty()) item(key = "busy-none") { Muted(DioAppsWords.busyNone(st.busyPeriod, observing)) }
-        else items(st.busy, key = { "busy:${it.pkg}" }) { b -> BusyRow(b) { go(DioAppsRoutes.app(b.pkg)) } }
-        item(key = "busy-all") {
-            Column(Modifier.padding(top = DioFreezeSpace.tight)) {
-                ViewAllButton(DioAppsWords.BUSY_ALL, { go(DioBusyRoutes.BUSY) })
-                Spacer(Modifier.height(DioFreezeSpace.tight))
-                Muted(DioBusyWords.SCOPE)
-                Muted(DioBusyWords.NOT_COLLECTED)
-            }
+        // DIO V2 (25 Oct): the "Busiest apps" block (per-app notification volume) is no longer on this page. It is EVIDENCE: one quiet
+        // door to the same detail screen, which still lists the figures for a user who asks for them.
+        item(key = "activity") {
+            DioCalmRow(
+                title = DioAppsWords.ACTIVITY_TITLE, line = DioAppsWords.ACTIVITY_LINE, barColor = null,
+                spoken = "${DioAppsWords.ACTIVITY_TITLE}. ${DioAppsWords.ACTIVITY_LINE}", onClick = { go(DioBusyRoutes.BUSY) },
+                clickLabel = "Open ${DioAppsWords.ACTIVITY_TITLE}", modifier = Modifier.padding(top = DioFreezeSpace.gap),
+            )
         }
     }
 }

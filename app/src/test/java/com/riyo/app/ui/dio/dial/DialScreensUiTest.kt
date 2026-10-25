@@ -209,7 +209,7 @@ class DialScreensUiTest {
         val routes = ArrayList<String>()
         show(full, onNavigate = { routes += it })
         listOf("Areas" to com.riyo.app.ui.dio.freeze.screens.world.DioAreasRoutes.AREAS, "Apps" to DioWorldRoutes.APPS, "Archive" to DioWorldRoutes.ARCHIVE,
-            "Search" to DioWorldRoutes.SEARCH, "Changes since you last looked" to DioWorldRoutes.away(null), "Dio settings" to DioWorldRoutes.SETTINGS).forEach { (label, route) ->
+            "Search" to DioWorldRoutes.SEARCH, "Changes since you last looked" to DioWorldRoutes.away(null), "Dio Centre" to com.riyo.app.ui.dio.centre.CentreRoutes.HOME).forEach { (label, route) ->
             compose.onNodeWithContentDescription("More Dio options").performClick()
             compose.onNodeWithText(label).performClick()
             assertEquals(route, routes.last())
@@ -221,9 +221,9 @@ class DialScreensUiTest {
     @Config(sdk = [34], qualifiers = "w393dp-h700dp-xxhdpi")
     @Test fun settledOpensOnRequest() {
         show(full)
-        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Settled today · 1"))
+        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText(DioLookCopy.QUIETLY_HANDLED))
         assertTrue(compose.onAllNodes(hasText("Cab to the airport")).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Settled today · 1").performClick()
+        compose.onNodeWithText(DioLookCopy.QUIETLY_HANDLED).performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Cab to the airport"))
         compose.onNodeWithText("Cab to the airport").assertExists()
     }
@@ -278,14 +278,14 @@ class DialScreensUiTest {
     @Config(sdk = [34], qualifiers = "w393dp-h700dp-xxhdpi")
     @Test fun c2_settledGroupIsAChevronButtonWithAState() {
         show(full)
-        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Settled today · 1"))
-        val node = compose.onNodeWithText("Settled today · 1", useUnmergedTree = false)
+        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText(DioLookCopy.QUIETLY_HANDLED))
+        val node = compose.onNodeWithText(DioLookCopy.QUIETLY_HANDLED, useUnmergedTree = false)
         node.assertIsDisplayed()
-        fun state() = compose.onNode(hasText("Settled today · 1")).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        fun state() = compose.onNode(hasText(DioLookCopy.QUIETLY_HANDLED)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
         assertEquals("Collapsed", state())
-        val bounds = compose.onNode(hasText("Settled today · 1")).getUnclippedBoundsInRoot()
+        val bounds = compose.onNode(hasText(DioLookCopy.QUIETLY_HANDLED)).getUnclippedBoundsInRoot()
         assertTrue("48dp target", (bounds.bottom - bounds.top) >= 48.dp)
-        compose.onNodeWithText("Settled today · 1").performClick()
+        compose.onNodeWithText(DioLookCopy.QUIETLY_HANDLED).performClick()
         assertEquals("Expanded", state())
     }
 

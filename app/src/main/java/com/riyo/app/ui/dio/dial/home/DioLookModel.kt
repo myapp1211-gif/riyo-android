@@ -18,7 +18,7 @@ import com.riyo.app.ui.dio.freeze.screens.world.DioAreasText
  *
  *  - ORB COUNT = DialSpec.needsYou.size = the number in the spec's headline = the number of "needs you" rows. One source.
  *  - BUBBLES = real areas that have an open (needs me or happening) situation; never a topic Riyo cannot know. The line
- *    "8h . 4 apps" exists only when computable: the age of the oldest open situation in the area (its real startedAt) and
+ *    DIO V2 (25 Oct): the line is one plain state word (needs your awareness / in progress); the old "8h . 4 apps" (age of the oldest item, app count) is gone from the surface. It was: the age of the oldest open situation in the area (its real startedAt) and
  *    the number of distinct source apps behind the open situations. Otherwise the part that is not computable is left out.
  *  - ROWS = the dial's own needs-you arcs (title and statusLine as the current rows show them), with the source app's icon
  *    and the time of the latest moment, both already on the dial detail.
@@ -42,23 +42,35 @@ object DioLookCopy {
     const val SUBLINE = SUBLINE_HONEST
 
     const val HOW_LABEL = "How Dio works"
-    const val AWARENESS = "Needs Your Awareness"
-    const val CHANGING = "What's Changing"
+    // PROPOSED wording, owner approval pending (DV-02): was "Needs Your Awareness"
+    const val AWARENESS = "Needs your awareness"
+    // PROPOSED wording, owner approval pending (DV-03): was "What's Changing"
+    const val CHANGING = "Recent changes"
     const val VIEW_ALL = "View all"
     const val SHOW_FEWER = "Show fewer"
     const val ON_ITS_WAY = "On its way"
 
     const val ACTIVE = "Active Situations"
     const val ACTIVE_ONE = "Active Situation"
-    const val CHIP_NEEDS = "Needs attention"
+    // PROPOSED wording, owner approval pending (DV-05): was "Needs attention"
+    const val CHIP_NEEDS = "Needs awareness"
     const val CHIP_WAY = "On its way"
     const val CHIP_SETTLED = "Settled"
+
+    /** DIO V2: the settled door (no number) and the two words an area bubble carries instead of an age and an app count. */
+    // PROPOSED wording, owner approval pending (DV-04, DV-06, DV-06a)
+    const val QUIETLY_HANDLED = "Quietly handled"
+    const val QUIETLY_SHOW = "Show what Riyo quietly handled"
+    const val QUIETLY_HIDE = "Hide what Riyo quietly handled"
+    const val BUBBLE_NEEDS = "Needs your awareness"
+    const val BUBBLE_WAY = "In progress"
 
     /** What the "How Dio works" sheet says (the dial is no longer on the tab). */
     val HOW_POINTS: List<Pair<String, String>> = listOf(
         "The orb counts what is active." to "Active situations are the open ones Riyo can name. The smaller line says how many of them need your awareness.",
-        "Bubbles are your areas." to "Each bubble is one area with something open. Its numbers are how long the oldest open item has been there and how many apps it came from.",
-        "Needs Your Awareness is a short list." to "Only what needs you. View all shows the rest.",
+        "Bubbles are your areas." to // PROPOSED wording, owner approval pending (DV-07)
+        "Each bubble is one area with something open. Open it to see what is happening there.",
+        "Needs your awareness is a short list." to "Only what needs you. View all shows the rest.",
     )
 
     /** Orb faces. "Nothing needs you" is the dial's own existing copy, allowed only when fully observed (A18); else "0 Active Situations". */
@@ -127,13 +139,6 @@ object DioLookModel {
         }
     }
 
-    private fun ageWords(startedAt: Long, now: Long): String? {
-        val a = age(startedAt, now) ?: return null
-        val n = a.dropLast(1)
-        val unit = when (a.last()) { 'm' -> "minute"; 'h' -> "hour"; else -> "day" }
-        return "$n $unit${if (n == "1") "" else "s"}"
-    }
-
     private val OPEN = setOf(DioGrammar.NEEDS_ME, DioGrammar.HAPPENING)
 
     /**
@@ -152,21 +157,8 @@ object DioLookModel {
 
     private fun bubble(a: DioAreaSummary, open: List<DioSituation>, now: Long): AreaBubble {
         val apps = appsOf(open)
-        val oldest = open.minOf { it.startedAt }
-        val age = age(oldest, now)
-        val appText = when {
-            apps.isEmpty() -> null
-            apps.size == 1 -> "1 app"
-            else -> "${apps.size} apps"
-        }
-        val line = listOfNotNull(age, appText).joinToString(" · ").ifEmpty { null }
-        val spoken = buildString {
-            append(a.label); append(". ")
-            append(if (open.size == 1) "One open situation." else "${open.size} open situations.")
-            ageWords(oldest, now)?.let { append(" The oldest started $it ago.") }
-            appText?.let { append(" Across $it.") }
-        }
-        return AreaBubble(a.areaId, a.label, line, apps.take(3), spoken)
+        val state = if (open.any { it.grammar == DioGrammar.NEEDS_ME }) DioLookCopy.BUBBLE_NEEDS else DioLookCopy.BUBBLE_WAY
+        return AreaBubble(a.areaId, a.label, state, apps.take(3), "${a.label}. $state.")
     }
 
     /** The distinct source apps behind [situations] (by package when known, else by label), in order of first appearance. */
@@ -187,7 +179,8 @@ object DioLookModel {
         val byId = world?.situations?.associateBy { it.id }.orEmpty()
         return spec.arcs.associate { arc ->
             val app = byId[arc.id]?.let { s -> s.sources.firstOrNull()?.let { l -> BubbleApp(s.packageOf(0) ?: l, l) } }
-            arc.id to RowExtra(app, arc.moments.lastOrNull()?.let { DialText.clock(it.hour) }, byId[arc.id]?.let(::detailOf))
+            // DIO V2: the counts line ("3 notifications . 2 apps") is no longer on the row; detailOf stays for the evidence level.
+            arc.id to RowExtra(app, arc.moments.lastOrNull()?.let { DialText.clock(it.hour) }, null)
         }
     }
 

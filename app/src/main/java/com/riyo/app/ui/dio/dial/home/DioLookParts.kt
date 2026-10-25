@@ -322,6 +322,7 @@ private fun ChangeBadge(type: DioChangeType, diameter: Dp) {
 internal fun LookHeader(
     onCentre: () -> Unit, onSearch: () -> Unit, onArchive: () -> Unit, onInfo: () -> Unit,
     menu: List<Pair<String, () -> Unit>>,
+    onDioCentre: (() -> Unit)? = null,
     notice: DioLookModel.NoticeChip? = null, onNotice: (() -> Unit)? = null,
 ) {
     val c = DioFreezeTheme.colors
@@ -376,6 +377,17 @@ internal fun LookHeader(
                     Text(notice.short, style = DioLookType.notice, color = c.coverageInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else Spacer(Modifier.weight(1f))
+            // DIO V2: the visible entry to the Dio Centre (EN-01, approved wording). It is 28 dp drawn and 48 dp to touch.
+            if (onDioCentre != null) {
+                Row(
+                    lookCard(Modifier.height(28.dp), shape = DioFreezeShape.pill)
+                        .clickable(role = Role.Button, onClickLabel = "Open the Dio Centre", onClick = onDioCentre)
+                        .semantics { contentDescription = "Dio Centre" }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text("Dio Centre", style = DioLookType.pill, color = c.energyInk, maxLines = 1) }
+                Spacer(Modifier.width(6.dp))
+            }
             Row(
                 lookCard(Modifier.height(28.dp), shape = DioFreezeShape.pill)
                     .clickable(role = Role.Button, onClickLabel = "Open the guide to Dio", onClick = onInfo)

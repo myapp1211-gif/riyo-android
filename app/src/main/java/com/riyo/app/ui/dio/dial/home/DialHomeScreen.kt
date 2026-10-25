@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -151,8 +153,10 @@ fun DialHomeContent(
     val gutter = Modifier.padding(horizontal = if (fit) 16.dp else DioFreezeSpace.gutter)
 
     val body: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        // DIO V2: on a wide window (landscape, tablet, foldable) the scene stays full bleed and the page is a centred column of at most
+        // 560 dp, so the tab is never a thin strip against an empty block. A phone is narrower than that: no change.
         LazyColumn(
-            Modifier.fillMaxSize().statusBarsPadding().then(if (onScene) Modifier else Modifier.navigationBarsPadding()), state = listState,
+            Modifier.align(Alignment.TopCenter).fillMaxHeight().widthIn(max = 560.dp).fillMaxWidth().statusBarsPadding().then(if (onScene) Modifier else Modifier.navigationBarsPadding()), state = listState,
             userScrollEnabled = !fit,
             contentPadding = PaddingValues(top = 0.dp, bottom = (if (onScene) barHeight else 0.dp) + (if (fit) 0.dp else DioFreezeSpace.section * 2)),
         ) {
@@ -162,14 +166,15 @@ fun DialHomeContent(
                         LookHeader(
                             onCentre = { onNavigate(Routes.CENTRE) }, onSearch = { onNavigate(DioWorldRoutes.SEARCH) },
                             onArchive = { onNavigate(DioWorldRoutes.ARCHIVE) }, onInfo = { showRead = true },
+                            onDioCentre = { onNavigate(com.riyo.app.ui.dio.centre.CentreRoutes.HOME) },
                             menu = listOf(
                                 "Areas" to { onNavigate(com.riyo.app.ui.dio.freeze.screens.world.DioAreasRoutes.AREAS) },
                                 "Apps" to { onNavigate(DioWorldRoutes.APPS) },
                                 "Changes since you last looked" to { onNavigate(DioWorldRoutes.away(lastLooked)) },
                                 "Archive" to { onNavigate(DioWorldRoutes.ARCHIVE) },
                                 "Search" to { onNavigate(DioWorldRoutes.SEARCH) },
-                                "Riyo Centre" to { onNavigate(com.riyo.app.ui.dio.centre.CentreRoutes.HOME) },
-                                "Dio settings" to { onNavigate(DioWorldRoutes.SETTINGS) },
+                                // DIO V2: the notification Centre is the Dio Centre (EN-01, approved); "Dio settings" is merged into it.
+                                "Dio Centre" to { onNavigate(com.riyo.app.ui.dio.centre.CentreRoutes.HOME) },
                             ),
                             notice = item.chip, onNotice = if (item.tapAccess) ({ onNavigate(Routes.ACCESS) }) else null,
                         )
@@ -190,8 +195,8 @@ fun DialHomeContent(
                             onToggle = { if (fit) onNavigate(DioRoutes.SITUATIONS) else needsAll = !needsAll }, inCard = true)
                         item.rows.forEach { DialRow(it, extras[it.id], onClick = { open(it) }, framed = true) }
                     }
-                    is HomeItem.Section -> Box(gutter) { SectionHeader(item.title, item.count) }
-                    is HomeItem.SettledToggle -> Box(gutter) { SettledToggle(item.count, item.open) { settledOpen = !settledOpen } }
+                    is HomeItem.Section -> Box(gutter) { SectionHeader(item.title) }
+                    is HomeItem.SettledToggle -> Box(gutter) { SettledToggle(item.open) { settledOpen = !settledOpen } }
                     is HomeItem.Row -> Box(gutter) { DialRow(item.arc, extras[item.arc.id], onClick = { open(item.arc) }, framed = true) }
                     is HomeItem.Changes -> Box(gutter) {
                         LookChanges(item.changes, ui.world.now, ui.world.zone,
@@ -297,28 +302,27 @@ internal object HomeItems {
 fun DialTone.color(): Color = com.riyo.app.ui.theme.RiyoTheme.colors.let { com.riyo.app.ui.dio.dial.DialPalette.tone(this, it) }
 
 @Composable
-private fun SectionHeader(title: String, count: Int) {
+private fun SectionHeader(title: String) {
     val c = DioFreezeTheme.colors
+    // DIO V2: no count after the title ("On its way 2"): the number is not a decision.
     Row(Modifier.fillMaxWidth().padding(top = DioFreezeSpace.section, bottom = DioFreezeSpace.hair).semantics(mergeDescendants = true) { heading() }) {
         Text(title.uppercase(), style = DioFreezeType.overline, color = c.inkSoft)
-        Spacer(Modifier.width(6.dp))
-        Text("$count", style = DioFreezeType.overline, color = c.inkFaint)
     }
 }
 
 /** The settled group's door: a pill button with a chevron; collapsed or expanded is shown by the chevron and spoken as state. */
 @Composable
-private fun SettledToggle(count: Int, open: Boolean, onToggle: () -> Unit) {
+private fun SettledToggle(open: Boolean, onToggle: () -> Unit) {
     val c = DioFreezeTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(top = DioFreezeSpace.gap).defaultMinSize(minHeight = DioFreezeSpace.touch)
             .then(lookCard(Modifier, shape = DioFreezeShape.pill))
-            .clickable(role = Role.Button, onClickLabel = if (open) "Hide the settled situations" else "Show the settled situations", onClick = onToggle)
+            .clickable(role = Role.Button, onClickLabel = if (open) DioLookCopy.QUIETLY_HIDE else DioLookCopy.QUIETLY_SHOW, onClick = onToggle)
             .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
             .padding(horizontal = DioFreezeSpace.inset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Settled today · $count", style = DioFreezeType.chip, color = c.inkSoft, modifier = Modifier.weight(1f))
+        Text(DioLookCopy.QUIETLY_HANDLED, style = DioFreezeType.chip, color = c.inkSoft, modifier = Modifier.weight(1f))
         Icon(if (open) RiyoIcons.ChevronUp else RiyoIcons.ChevronDown, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(20.dp))
     }
 }

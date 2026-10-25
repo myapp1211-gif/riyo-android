@@ -148,7 +148,7 @@ class DioLookModelTest {
     @Test fun rowDetailIsRealCountsOrNull() {
         assertEquals("1 notification \u00B7 2 apps", DioLookModel.detailOf(sit("a", "WORK", DioGrammar.NEEDS_ME, sources = listOf("Gmail", "LinkedIn"))))
         assertNull(DioLookModel.detailOf(sit("b", "WORK", DioGrammar.NEEDS_ME, sources = emptyList(), pkgs = emptyList()).copy(evidenceCount = 0)))
-        assertEquals("Needs attention", DioLookModel.chip(DialBand.NEEDS_YOU))
+        assertEquals("Needs awareness", DioLookModel.chip(DialBand.NEEDS_YOU))
     }
 
     // ------------------------------------------------------------------ bubbles
@@ -182,22 +182,21 @@ class DioLookModelTest {
         assertEquals("SOCIAL", b.first().areaId)
     }
 
-    @Test fun theLineIsAgeAndAppsOnlyWhenComputable() {
+    @Test fun theBubbleCarriesOneStateWord_noAgeAndNoAppCount() {
         val three = sit("a", "FINANCE", DioGrammar.NEEDS_ME, started = now - 8 * hour, sources = listOf("Gmail", "LinkedIn"), pkgs = listOf("p.gmail", "p.linkedin"))
         val more = sit("b", "FINANCE", DioGrammar.HAPPENING, started = now - 2 * hour, sources = listOf("Gmail", "WhatsApp"), pkgs = listOf("p.gmail", "p.wa"))
         val b = DioLookModel.bubbles(world(three, more, areas = listOf(area("FINANCE", "Money", 1, 1))), now).single()
-        assertEquals("8h · 3 apps", b.line)                    // the oldest open one started 8 h ago; Gmail counted once
-        assertEquals(3, b.apps.size)
-        assertTrue(b.spoken.contains("8 hours") && b.spoken.contains("3 apps"))
+        assertEquals("Needs your awareness", b.line)
+        assertEquals(3, b.apps.size)                           // the icons stay (sources); no number is written
+        assertEquals("Money. Needs your awareness.", b.spoken)
+        assertFalse(b.spoken.contains("hour") || b.spoken.contains("apps") || b.spoken.contains("oldest"))
 
-        val noApps = sit("c", "WORK", DioGrammar.NEEDS_ME, started = now - 3 * hour, sources = emptyList(), pkgs = emptyList())
-        assertEquals("3h", DioLookModel.bubbles(world(noApps, areas = listOf(area("WORK", "Work", 1))), now).single().line)
+        val onlyWay = sit("c", "WORK", DioGrammar.HAPPENING, started = now - 3 * hour, sources = emptyList(), pkgs = emptyList())
+        val w = DioLookModel.bubbles(world(onlyWay, areas = listOf(area("WORK", "Work", 1))), now).single()
+        assertEquals("In progress", w.line)
+        assertEquals("Work. In progress.", w.spoken)
         val noTime = sit("d", "WORK", DioGrammar.NEEDS_ME, started = 0L)
-        assertEquals("1 app", DioLookModel.bubbles(world(noTime, areas = listOf(area("WORK", "Work", 1))), now).single().line)
-        val nothing = sit("e", "WORK", DioGrammar.NEEDS_ME, started = 0L, sources = emptyList(), pkgs = emptyList())
-        assertNull(DioLookModel.bubbles(world(nothing, areas = listOf(area("WORK", "Work", 1))), now).single().line)
-        val future = sit("f", "WORK", DioGrammar.NEEDS_ME, started = now + hour)
-        assertEquals("1 app", DioLookModel.bubbles(world(future, areas = listOf(area("WORK", "Work", 1))), now).single().line)
+        assertEquals("Needs your awareness", DioLookModel.bubbles(world(noTime, areas = listOf(area("WORK", "Work", 1))), now).single().line)
     }
 
     @Test fun ageFormat() {

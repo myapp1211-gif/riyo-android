@@ -3,6 +3,7 @@ package com.riyo.app.ui.dio.dial
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasText
+import com.riyo.app.ui.dio.dial.home.DioLookCopy
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -103,8 +104,8 @@ class HomeTabWithDialTest {
         // change the dial's own screen state (the emulator run kept this state): scroll down and open the settled group
         compose.mainClock.advanceTimeBy(2_000)
         runCatching {
-            compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasText("Settled today", substring = true))
-            compose.onNode(hasText("Settled today", substring = true)).performClick()
+            compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasText(DioLookCopy.QUIETLY_HANDLED))
+            compose.onNode(hasText(DioLookCopy.QUIETLY_HANDLED)).performClick()
         }
         listOf("Fio", "Lio", "Mio", "Dio").forEach { other ->
             tab(other)

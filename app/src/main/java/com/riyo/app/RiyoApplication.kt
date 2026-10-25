@@ -34,13 +34,17 @@ data class StorageProblem(
     val stuckSince: Long? = null,
 )
 
-class AppContainer(context: Context, opened: StorageOpen) {
+/**
+ * [settingsStore]: where the settings live. null = the app's own DataStore file (always, in the app). Tests may pass an in-memory
+ * store so a settings write cannot be dropped by a disk error (see [SettingsRepository]: a write that fails on disk is dropped).
+ */
+class AppContainer(context: Context, opened: StorageOpen, settingsStore: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>? = null) {
     val appContext: Context = context.applicationContext
     /** Encrypted at rest, always. On failure the database is an empty one in memory and capture stays off: never plaintext on disk. */
     val storage = DatabaseStorage(context)
     val database: RiyoDatabase = opened.database
     val storageProblem: StorageProblem? = opened.problem
-    val settings = SettingsRepository(context)
+    val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**
@@ -147,13 +151,16 @@ open class RiyoApplication : Application() {
         return StorageOpen(db ?: androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), problem)
     }
 
+    /** Where settings are kept. The app always uses its own DataStore file (null); tests may replace this. */
+    protected open fun openSettingsStore(): androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>? = null
+
     override fun onCreate() {
         super.onCreate()
         com.riyo.app.service.PilotLog.init(this)
         com.riyo.app.service.PilotCrashHook.install()   // debug builds only; the release stub does nothing
         com.riyo.app.service.PilotUsage.init(this)
         com.riyo.app.service.LivenessLog.init(this)
-        container = AppContainer(this, openStorage())
+        container = AppContainer(this, openStorage(), openSettingsStore())
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
         runCatching { com.riyo.app.service.RiyoChannels.retireOld(this) }

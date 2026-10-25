@@ -50,6 +50,21 @@ class WidgetNoBlockTest {
     @After fun stop() { runCatching { app.container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() } }
 
     private fun placeWidget() = shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widgetId, ComponentName(app, RiyoWidget::class.java))
+
+    /**
+     * The first widget render in a fresh JVM costs seconds under Robolectric (resource tables, layout inflation, class loading;
+     * measured 3.1 s on a cold JVM against about 0.1 s warm, and worse with little free memory). The bound under test is the
+     * production wait for the database (BROADCAST_BOUND_MS) plus a normal render; it must not also include the test
+     * environment's one-time cold start. So render once, on a widget id the test never reads, before the timed section. The
+     * assertions on [widgetId] are untouched: only the production code under test ever draws on it.
+     */
+    private fun warmUpRendering() {
+        val warmId = widgetId + 1
+        val manager = AppWidgetManager.getInstance(app)
+        shadowOf(manager).bindAppWidgetId(warmId, ComponentName(app, RiyoWidget::class.java))
+        RiyoWidget.renderInterim(app, manager, intArrayOf(warmId))
+    }
+
     private fun text(id: Int): String? = shadowOf(AppWidgetManager.getInstance(app)).getViewFor(widgetId)?.findViewById<TextView>(id)?.text?.toString()
 
     /** A broadcast's pending result as Robolectric makes it, and the future that completes when the receiver calls finish(). */
@@ -109,6 +124,7 @@ class WidgetNoBlockTest {
                 "Production is down, please look now", postedAt = System.currentTimeMillis() - 60_000)))
         }
         HomeSnapshot.resetForTests()      // the widget reuses a snapshot up to 5 minutes old; the fixture must be seen
+        warmUpRendering()
         val busy = Busy(app)
         try {
             val started = System.currentTimeMillis()
@@ -150,6 +166,7 @@ class WidgetNoBlockTest {
 
     @Test fun theWidgetClockIsBoundedToo() {
         placeWidget()
+        warmUpRendering()
         val busy = Busy(app)
         try {
             try { deliverClock().get(finishWithinMs, TimeUnit.MILLISECONDS) } catch (e: TimeoutException) {

@@ -30,7 +30,7 @@ import android.os.Looper
  * NORMAL. Drives the real listener catch-up and the real setup completion; synthetic notifications only.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = com.riyo.app.InMemorySettingsTestApplication::class)
 class SetupReconcileTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container

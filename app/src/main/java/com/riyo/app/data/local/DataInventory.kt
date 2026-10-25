@@ -243,7 +243,7 @@ object DataInventory {
             Retention(RetentionRule.REPLACED_IN_PLACE, note = "until acknowledged"), false, "The last Erase result: ok, what remains, when",
             code = listOf("EraseEverything.kt:(PREFS")),
         Entry(Kind.FILE, "files/pilot/health.log", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30, "rolling, at most 400 lines"), false,
-            "Riyo's content-free health log (kind + short detail, never content; also the duration and counts of the shade recount: numbers only; and the tag relay_expiry_timeout, no payload); written by every build; leaves the phone only inside a pilot report in a debug build",
+            "Riyo's content-free health log (kind + short detail, never content; also the duration and counts of the shade recount: numbers only; and the tag relay_expiry_timeout, no payload; and relay_represent_ms: milliseconds and counts only, for a slow or cut-short relay refresh); written by every build; leaves the phone only inside a pilot report in a debug build", // owner-approved wording 25 Oct
             code = listOf("PilotLog.kt:\"pilot/health.log\"", "EraseEverything.kt:filesDir, \"pilot\"")),
         Entry(Kind.FILE, "files/pilot/liveness.log", Owner.CORE, A, Sensitivity.CONTENT_FREE, Retention(RetentionRule.REPLACED_IN_PLACE, note = "last 200 lines"), false,
             "When and why Riyo recorded not seeing (reason, minutes, process age) and the previous process exit code; no package or content",

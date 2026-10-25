@@ -593,12 +593,15 @@ class NotificationRepository(
      * can expire. The copies are re-evaluated then, quietly.
      */
     suspend fun relayNextExpiry(now: Long = System.currentTimeMillis()): Long? =
-        dao.relayPostedPackages().flatMap { dao.relayPosted(it) }.map { it.toDomain() }.filter { presentable(it, now) }
+        dao.relayPostedPackages().flatMap { dao.relayPosted(it) }.also { relayRowsDecoded.addAndGet(it.size.toLong()) }.map { it.toDomain() }.filter { presentable(it, now) }
             .mapNotNull { AttentionLifecycle.expiresAt(it) }.filter { it >= now }.minOrNull()?.let { it + 1 }
 
     /** A19-7(c): when Contacts only ends by time (a future instant), for the optional inexact refresh; null when it has no end. */
     suspend fun contactsOnlyEnd(now: Long = System.currentTimeMillis()): Long? =
         settings.current().contactsOnly.let { if (it.enabled && it.untilAt > now) it.untilAt + 1 else null }
+
+    /** Relay rows read (for the relay_represent_ms health line: a number, never content). */
+    internal val relayRowsDecoded = java.util.concurrent.atomic.AtomicLong()
 
     /** Apps with something relayed (the dashboard reads [relayWaiting] for each). */
     suspend fun relayPostedPackages(): List<String> = dao.relayPostedPackages()
@@ -698,7 +701,7 @@ class NotificationRepository(
      * Anything posted that no longer qualifies is marked removed, so it can never come back.
      */
     suspend fun relayWaiting(pkg: String, now: Long = System.currentTimeMillis()): List<RiyoNotification> {
-        val posted = dao.relayPosted(pkg).map { it.toDomain() }
+        val posted = dao.relayPosted(pkg).also { relayRowsDecoded.addAndGet(it.size.toLong()) }.map { it.toDomain() }
         val (keep, gone) = posted.partition { presentable(it, now) }
         markRelayRemoved(gone.map { it.id })
         return keep.sortedByDescending { it.postedAt }

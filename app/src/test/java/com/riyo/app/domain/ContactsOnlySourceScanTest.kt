@@ -77,6 +77,10 @@ class ContactsOnlySourceScanTest {
 
     @Test fun c66_roomIsUntouched() {
         val db = File(main, "com/riyo/app/data/local/RiyoDatabase.kt").readText()
-        assertTrue(Regex("""version\s*=\s*29""").containsMatchIn(db))
+        // Version numbers are assigned at merge time (Mio A22 round B holds v30 provisionally): Contacts-only itself adds no schema.
+        assertTrue(Regex("""version\s*=\s*(29|RIYO_DB_VERSION)""").containsMatchIn(db))
+        val own = File(main, "com/riyo/app/ui/screens").listFiles().orEmpty().filter { it.name.startsWith("ContactsOnly") }
+        assertTrue(own.isNotEmpty())
+        assertTrue(own.none { Regex("""@Entity|@Dao|@Database""").containsMatchIn(it.readText()) })
     }
 }

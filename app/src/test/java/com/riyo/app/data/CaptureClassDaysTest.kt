@@ -105,7 +105,8 @@ class CaptureClassDaysTest {
         val added = after.keys - before.keys
         assertTrue("only the new table (and SQLite's own PK index): $added",
             added == setOf("table:capture_class_days", "index:sqlite_autoindex_capture_class_days_1"))
-        assertEquals("v29 is the newest migration", 29, RiyoDatabase.ALL_MIGRATIONS.last().endVersion)
+        // Version-agnostic (was: "v29 is the newest migration"): the chain ends at the database version, whatever merge order made it.
+        assertEquals("the migration chain ends at the database version", com.riyo.app.data.local.RIYO_DB_VERSION, RiyoDatabase.ALL_MIGRATIONS.last().endVersion)
         assertTrue(RiyoDatabase.ALL_MIGRATIONS.contains(RiyoDatabase.MIGRATION_28_29))
     }
 

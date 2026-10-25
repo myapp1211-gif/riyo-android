@@ -167,6 +167,13 @@ object DataInventory {
         table("relationship_suggestion_suppressions", Owner.RIO, A, Sensitivity.USER_AUTHORED,
             Retention(RetentionRule.UNTIL_USER_DELETES, note = "Not now: physically removed on its date (dismissal day + 7); Not from this: until you undo it or the person, Intention or relationship context goes"), true,
             "RIO: your \"Not now\" / \"Not from this\" choices per person and Intention; no count, history or outcome. Suggestions themselves are never stored"),
+        // ---------------------------------------------------------------- Mio (A22: the subscriptions and AutoPay the owner chose to keep)
+        table("mio_recurring", Owner.MIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "A22: a subscription or AutoPay record the owner kept: shop name, usual amount, interval, statuses, the owner's answers, days. At most 50. Removed by the owner or Erase Everything; kept by Delete history. No message text, sender, app or account digits."),
+        table("mio_recurring_payments", Owner.MIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "A22: day and exact amount of up to the last 6 payments per kept record (observed or added by the owner), and a one-way key of the source alert that is nulled when that alert is gone. Not limited in time (a yearly record can reach back about six years); removed with its record."),
+        table("mio_recurring_dismissed", Owner.MIO, A, Sensitivity.PERSONAL_DERIVED, days(180, "since the key was last matched; at most 200, the oldest rolls off"), false,
+            "A22: a salted one-way key of a shop the owner said is not a subscription (or removed after cancelling), and a day. Never the shop name. Removed by Reset learning and Erase Everything; kept by Delete history."),
         // ---------------------------------------------------------------- Tio (derived: re-derived per device, never synced as fact)
         table("life_days", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
         table("life_snapshots", Owner.TIO, A, Sensitivity.PERSONAL_DERIVED, days(365, "2 without history"), false),
@@ -290,6 +297,7 @@ object DataInventory {
         "behaviour_days" to Tier.T2_BEHAVIOURAL, "behaviour_goals" to Tier.T3_PERSONAL_CONTENT, "behaviour_experiments" to Tier.T3_PERSONAL_CONTENT,
         "lio_memories" to Tier.T3_PERSONAL_CONTENT, "user_labels" to Tier.T3_PERSONAL_CONTENT, "moment_labels" to Tier.T3_PERSONAL_CONTENT,
         "lio_candidates" to Tier.T4_HIGHEST, "people" to Tier.T4_HIGHEST, "life_moments" to Tier.T4_HIGHEST, "relationship_context" to Tier.T4_HIGHEST, "moment_people" to Tier.T4_HIGHEST,
+        "mio_recurring" to Tier.T3_PERSONAL_CONTENT, "mio_recurring_payments" to Tier.T3_PERSONAL_CONTENT, "mio_recurring_dismissed" to Tier.T2_BEHAVIOURAL,
         "relationship_intentions" to Tier.T4_HIGHEST, "intention_people" to Tier.T4_HIGHEST, "relationship_anchors" to Tier.T4_HIGHEST,
         "anchor_people" to Tier.T4_HIGHEST, "relationship_suggestion_suppressions" to Tier.T3_PERSONAL_CONTENT,
         "life_days" to Tier.T2_BEHAVIOURAL, "life_snapshots" to Tier.T2_BEHAVIOURAL, "life_recognitions" to Tier.T2_BEHAVIOURAL,
@@ -314,6 +322,8 @@ object DataInventory {
 
     /** Provisional tiers, flagged for owner review rather than decided here. */
     private val REVIEW: Map<String, String> = mapOf(
+        "mio_recurring" to "a merchant name with an amount that outlives the 30-day notification limit; T3 pending the owner's review of the contract rows (A22-33, addendum section 7)",
+        "mio_recurring_payments" to "per-item amounts of a named merchant, up to 6 per record, not limited in time; T3 pending review (A22-33)",
         "lio_memories" to "placeKey / placeLabel can hold a merchant name taken from a payment notification (not user-authored, not raw location); T3 pending review",
         "lio_candidates" to "built from payment-notification merchants and calendar events (third-party, money-derived); T4 pending review",
         "user_profile" to "identity (optional name and optional full date of birth; no email) is not in the approved T4 list; T3 pending review",

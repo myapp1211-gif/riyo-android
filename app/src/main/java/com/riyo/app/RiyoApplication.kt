@@ -56,7 +56,9 @@ class AppContainer(context: Context, opened: StorageOpen) {
         relayRefresh = { pkgs -> relay.refreshLater(pkgs) })
     /** Riyo relay: Riyo's own notifications for what it moved out of the shade (docs/RIYO_RELAY_ALGORITHM.md). */
     /** Contract v4 Decision 5: the retention table, applied at start and on every listener connect. */
-    val retention by lazy { com.riyo.app.data.repository.Retention(database, settings, repository) }
+    val retention by lazy { com.riyo.app.data.repository.Retention(database, settings, repository, mioRecurring) }
+    /** A22: the subscription and AutoPay records the owner chose to keep. Nothing is stored unless the owner says so. */
+    val mioRecurring by lazy { com.riyo.app.data.repository.MioRecurringRepository(database) }
     /** Contract v4 Decision 9: liveness, unobserved intervals, the one trust notification per loss. */
     val visibility = com.riyo.app.data.repository.VisibilityRepository(database,
         notify = { p -> com.riyo.app.service.TrustNotice.post(context.applicationContext, p) },
@@ -116,6 +118,16 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
         android.util.Log.w("Riyo", "Background task failed", e)
     })
+
+    /** A22: attaches a stored payment to the owner's record. Not a listener and not a startup step: it runs only when a row is stored, and only if the owner has any record. */
+    val mioRecurringIngest by lazy {
+        com.riyo.app.data.repository.MioRecurringIngest(mioRecurring, { from, to -> repository.rowsBetween(from, to) }, { java.time.LocalDate.now() })
+    }
+
+    init {
+        // Assigning a callback starts nothing. The work runs on the application scope, inside runCatching, after ingestion.
+        repository.onRowStored = { rowId, postedAt -> appScope.launch { runCatching { mioRecurringIngest.onStored(rowId, postedAt) } } }
+    }
 }
 
 open class RiyoApplication : Application() {

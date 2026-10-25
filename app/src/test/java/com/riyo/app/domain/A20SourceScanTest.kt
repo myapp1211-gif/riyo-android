@@ -144,8 +144,16 @@ class A20SourceScanTest {
     @Test fun t29_noNewSchemaOrMigration() {
         val schemas = File(appRoot, "schemas").walkTopDown().filter { it.isFile && it.extension == "json" }.flatMap { it.walkTopDown().filter { f -> f.isFile } }.map { it.parentFile.name + "/" + it.name }.toList()
         assertTrue(schemas.toString(), schemas.any { it.endsWith("/29.json") })
-        assertFalse("a v30 schema appeared", schemas.any { it.endsWith("/30.json") })
-        assertTrue(src("data/local/RiyoDatabase.kt").contains("version = 29"))
+        // A20 adds no schema. Version numbers are assigned at merge time (Mio A22 round B holds v30 provisionally), so the intent is
+        // pinned on the A20 files themselves: none declares an entity, a DAO, a database or a migration, and no version beyond the
+        // single provisional one exists.
+        assertFalse("an unexpected v31 schema appeared", schemas.any { it.endsWith("/31.json") })
+        val a20Files = listOf(
+            "domain/engine/EventLabel.kt", "domain/engine/Privacy.kt", "ui/screens/NotificationDetailScreen.kt",
+            "ui/screens/ThreadScreen.kt", "domain/engine/Explainer.kt", "domain/engine/EventPhrase.kt",
+        ).map { file(it).also { f -> assertTrue("A20 file missing: ${f.path}", f.isFile) } }
+        val storing = a20Files.filter { f -> Regex("""@Entity|@Dao|@Database|Migration\(""").containsMatchIn(f.readText()) }.map(::rel)
+        assertTrue("A20 code declares storage: $storing", storing.isEmpty())
     }
 
     @Test fun t32_noNewPermissionAndNoNetworkClass() {

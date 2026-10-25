@@ -45,7 +45,12 @@ object CycleStatuses {
         var d = expected
         // Coverage FAILS CLOSED: no coverage information at all is "not watched", never "covered".
         if (coverage == null) return CycleStatus.NOT_WATCHED
-        while (!d.isAfter(graceEnd)) { if (coverage.on(d) != CoverageState.COVERED) return CycleStatus.NOT_WATCHED; d = d.plusDays(1) }
+        // Only an explicit COVERED counts. A source that throws, answers for another day, or has no row is "not covered" (never a default of covered).
+        while (!d.isAfter(graceEnd)) {
+            val answer = try { coverage.on(d) } catch (e: Exception) { return CycleStatus.NOT_WATCHED }
+            if (answer != CoverageState.COVERED) return CycleStatus.NOT_WATCHED
+            d = d.plusDays(1)
+        }
         // An AutoPay alert often announces the debit the day before: the notice window opens with the cycle window.
         if (noticeSeenOn.any { it in DayWindow(window.start, window.end) }) return CycleStatus.NOTICE_SEEN
         return CycleStatus.PAYMENT_NOT_OBSERVED
@@ -79,16 +84,18 @@ object OwnerQuestions {
             if (r.lifecycle == RecurringLifecycle.USER_CONFIRMED_CANCELLED) return@mapNotNull null
             if (CycleStatuses.of(r, today, coverage, config, notices(r), paymentsSeen(r)) != CycleStatus.PAYMENT_NOT_OBSERVED) return@mapNotNull null
             val cycle = ExpectedPayment.nextExpected(r) ?: return@mapNotNull null
-            if (r.askedForCycleDay == cycle) null else OpenQuestion(r.id, cycle)
-        }.sortedWith(compareBy({ it.cycleDay }, { it.recordId }))
+            if (r.askedForCycleDay == cycle) null else Triple(r, cycle, OpenQuestion(r.id, cycle))
+        }.sortedWith(compareBy({ it.second }, { it.first.createdDay }, { it.first.id })).map { it.third }
 
     /**
      * What Mio Home may surface today: at most [RecurringConfig.dailyQuestionCap] (one) open question, and no more than the wider daily
      * budget when the owner has set one (null = not set, no number invented). Pure selection: nothing is delivered or notified.
      */
-    fun surfacedToday(open: List<OpenQuestion>, config: RecurringConfig): List<OpenQuestion> {
+    fun surfacedToday(open: List<OpenQuestion>, config: RecurringConfig, budgetAvailable: () -> Boolean = { true }): List<OpenQuestion> {
         val cap = minOf(config.dailyQuestionCap, config.dailyQuestionBudget ?: Int.MAX_VALUE).coerceAtLeast(0)
-        return open.take(cap)
+        // The wider daily question budget (#49) is a mechanism only: no implementation ships and no number exists. A budget that says
+        // "used up" blocks the question; none wired means only the one-per-day cap applies.
+        return if (budgetAvailable()) open.take(cap) else emptyList()
     }
 }
 

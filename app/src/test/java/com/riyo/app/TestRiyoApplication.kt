@@ -22,10 +22,14 @@ open class TestRiyoApplication : RiyoApplication() {
         // In memory: the app never holds riyo.db open, so storage tests can create and delete it freely.
         return StorageOpen(androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), null)
     }
+
+    /** Settings in memory, fresh for every test's application (see [InMemoryPreferencesStore] for why not the DataStore file). */
+    override fun openSettingsStore() = InMemoryPreferencesStore()
 }
 
 /**
- * Settings in memory, a fresh store for every test's application. The default (and the app) keeps settings in one DataStore file whose
+ * Kept for SetupReconcileTest's explicit @Config; since the default test application is in memory too it is now the same thing.
+ * Why in memory: the app keeps settings in one DataStore file whose
  * atomic rename onto the settings file can fail on Windows (AccessDeniedException while a scanner or indexer has the file open); the
  * repository then drops that write by design, and a test that depends on the write fails at random (SetupReconcileTest). Use this
  * application (`@Config(application = InMemorySettingsTestApplication::class)`) for tests whose outcome depends on settings writes.

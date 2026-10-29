@@ -381,7 +381,7 @@ internal fun LookHeader(
             if (onDioCentre != null) {
                 Row(
                     lookCard(Modifier.height(28.dp), shape = DioFreezeShape.pill)
-                        .clickable(role = Role.Button, onClickLabel = "Open the Dio Centre", onClick = onDioCentre)   // spoken label PROPOSED wording, owner approval pending
+                        .clickable(role = Role.Button, onClickLabel = "Open the Dio Centre", onClick = onDioCentre)   // spoken label: APPROVED wording (OWNER-DIOV2-FOLLOWUPS-1029, 29 Oct)
                         .semantics { contentDescription = "Dio Centre" }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

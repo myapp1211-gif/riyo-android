@@ -198,7 +198,7 @@ internal fun DioAppsContent(st: DioAppsState, coverage: VisibilityState, setBusy
             DioCalmRow(
                 title = DioAppsWords.ACTIVITY_TITLE, line = DioAppsWords.ACTIVITY_LINE, barColor = null,
                 spoken = "${DioAppsWords.ACTIVITY_TITLE}. ${DioAppsWords.ACTIVITY_LINE}", onClick = { go(DioBusyRoutes.BUSY) },
-                clickLabel = "Open ${DioAppsWords.ACTIVITY_TITLE}" /* spoken label: PROPOSED wording, owner approval pending */, modifier = Modifier.padding(top = DioFreezeSpace.gap),
+                clickLabel = "Open ${DioAppsWords.ACTIVITY_TITLE}" /* spoken label: APPROVED wording (OWNER-DIOV2-FOLLOWUPS-1029, 29 Oct) */, modifier = Modifier.padding(top = DioFreezeSpace.gap),
             )
         }
     }

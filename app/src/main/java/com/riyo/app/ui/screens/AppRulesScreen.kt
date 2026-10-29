@@ -118,7 +118,7 @@ object AppsAndChatsText {
     const val NOTE = "Riyo lists the people and groups it has already seen. It cannot know which chats you have muted inside an app."
     // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-21)
     const val CHAT_APPS = "Chat apps"
-    // PROPOSED wording, owner approval pending (not on the approved sheet): the header above the other apps
+    // APPROVED wording (OWNER-DIOV2-FOLLOWUPS-1029, 29 Oct): the header above the other apps
     const val ALL_APPS = "All apps"
     // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-20)
     const val SOMEONE = "A person or group"

@@ -24,12 +24,20 @@ import java.time.ZoneId
  * | Trio days / snapshots / recognitions   | 365 days                                   | LifeRepository / here |
  * | step_hours (B)                         | 90 days                                    | LifeRepository    |
  * | blind periods, pilot logs (L)          | 30 days rolling                            | here / PilotLog   |
+ * | A22 records and payments (U)           | until the owner removes them / Erase; never by retention | MioRecurringRepository (key nulling and dismissal expiry here) |
  */
-class Retention(private val db: RiyoDatabase, private val settings: SettingsRepository, private val repository: NotificationRepository) {
+class Retention(
+    private val db: RiyoDatabase, private val settings: SettingsRepository, private val repository: NotificationRepository,
+    private val recurring: MioRecurringRepository? = null,
+) {
     suspend fun run(now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val s = settings.current()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         repository.pruneOld(s.retentionDays)
+        // A22: AFTER pruneOld, so it sees the rows as they are now. A payment's private key is nulled only when its source row is gone
+        // (never by time alone); dismissals expire; orphans are swept. A record and a real entry are never removed here. A failure
+        // changes nothing (one transaction) and the next run retries.
+        runCatching { recurring?.sweep({ repository.allRowIds() }, today) }
         val ledger = db.ledger()
         ledger.deleteEventsBefore(now - 90 * DAY)
         ledger.deleteAppDaysBefore(today.minusDays(89).toString())

@@ -35,6 +35,28 @@ class CompanySenderPolicyTest {
         assertEquals(MoneySources.SourceTrust.RECOGNISED, MoneySources.trustOf(SourceEvidence(card.packageName, card.title, card.sender, false, null, card.text)))
     }
 
+    @Test fun anUnlistedPersonNameWithDueWordingIsKeptAsAnUnrecognisedBillPaymentInferredAtMostMedium() {
+        // Documented limit (Phase 2C note 2): the person list is short, so an UNLISTED person's name with an EMI or bill notice is kept
+        // (dropping a due would hide an obligation), but it is never presented as a confirmed biller: UNRECOGNISED, INFERRED, at most MEDIUM.
+        val n = sms("Zubin", "Your EMI of Rs 2,000 is due on 5 Nov")
+        assertEquals(EventType.EMI_DUE, n.event?.type)
+        assertEquals(MoneySourceClass.BILL_PAYMENT, cls(n))
+        val trust = MoneySources.trustOf(SourceEvidence(n.packageName, n.title, n.sender, false, null, n.text))
+        assertEquals(MoneySources.SourceTrust.UNRECOGNISED, trust)
+        assertEquals(com.riyo.app.evidence.Provenance.INFERRED, trust.provenance)
+        assertEquals(com.riyo.app.evidence.Confidence.MEDIUM, trust.maxConfidence)
+        // A listed person name stays out; a debit or credit from the unlisted name never takes this road.
+        assertFalse(cls(sms("Ravi", "Your EMI of Rs 2,000 is due on 5 Nov")).countsAsMoneyEvidence)
+        assertFalse(cls(sms("Zubin", "Rs 2,000 credited to your account")).countsAsMoneyEvidence)
+    }
+
+    @Test fun aMinimumDueIsLabelledAsAMinimumInTheModelButNothingDownstreamReadsItYet() {
+        // Phase 2C note 1: TextSignals.amountIsMinimum is produced and pinned here. No screen or event field reads it yet (documented in the report).
+        val only = com.riyo.app.domain.engine.TextSignals.extract("HDFC Bank", "Minimum due Rs 750 by 25 Oct")
+        assertEquals(true, only.amountIsMinimum); assertEquals(750.0, only.amountValue!!, 0.0)
+        assertEquals(false, com.riyo.app.domain.engine.TextSignals.extract("HDFC Bank", "Total due Rs 15,000, minimum due Rs 750").amountIsMinimum)
+    }
+
     @Test fun moreCompanyNamesAreFinancialWithStrongWording() {
         listOf("HDFC Life" to "Your premium of Rs 12,000 is due on 5 Nov", "Axis Bank Credit Card" to "Your card bill of Rs 8,000 is due on 5 Nov",
             "Jio Payments" to "Rs 399 debited for your recharge. Transaction successful", "Muthoot Housing Finance" to "Your EMI Rs 9,000 is due on 7 Nov",

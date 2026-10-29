@@ -3,7 +3,13 @@ package com.riyo.app.domain.mio.recurring
 import java.time.LocalDate
 
 /**
- * PROPOSED WORDING (A22 section 9). Not approved copy: the final consent and privacy words are shown to the owner before shipping.
+ * WORDING STATUS (owner, 23 Oct): APPROVED = D1 to D13 of the wording decisions and the remaining rows 5.1, 5.6 to 5.9, 5.11, 5.13, 5.15, 5.16,
+ * 5.18 to 5.24, 5.27 to 5.29, 5.34 to 5.38, 3.13, 4.6, 4.13, 4.14, 11.3 to 11.5, 12.1 of USER_VISIBLE_WORDING_REVIEW_2026-10-23: the
+ * functions and constants for those rows below are "owner-approved wording 23 Oct". STILL PROPOSED (not approved, listed in the build
+ * report): [autopayMayBeEnabled] (5.12), the AutoPay and suggestion buttons (5.14, 5.30, in RecurringUiStrings), [lastPayment] (5.25),
+ * [suggestion] (5.30), the confirmation-sheet arrangement (5.31), 5.32, 5.33, 5.39 to 5.42 and the Register/Detail labels in RecurringUiStrings.
+ *
+ * (Older note) PROPOSED WORDING (A22 section 9). Not approved copy: the final consent and privacy words are shown to the owner before shipping.
  * Predictions are "Expected around", never a promise. Nothing here accuses ("you forgot"), names a cause, or says what Riyo cannot do.
  */
 object RecurringStrings {
@@ -67,6 +73,8 @@ object RecurringStrings {
     const val REMOVE_ALL_NOTE = "Riyo will not suggest those again until you reset learning."
     /** Owner-approved wording D3 (the A22 part), 23 Oct: what Delete history says about records. */
     const val DELETE_HISTORY_KEEPS_RECORDS = "Your subscription and AutoPay records are kept. You can remove them in Mio."
+    /** Owner-approved wording 3.13 (23 Oct): the short linkage sentence on the confirmation sheet. */
+    const val LINKAGE_TOTALS_SHORT = "Together with monthly totals, a single payment's amount could be matched to this shop by someone who can open Riyo's data on this phone."
     /** A22 R3 (signed): the Cancelled section text. */
     const val CANCELLED_KEPT = "Kept until you remove it"
     const val SECTION_SUBSCRIPTIONS = "Subscriptions"

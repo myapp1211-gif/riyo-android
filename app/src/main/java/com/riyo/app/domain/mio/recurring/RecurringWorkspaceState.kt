@@ -121,4 +121,20 @@ object RecurringViews {
         val info = ordered.filter { it.autopayStatus == AutopayStatus.ACTIVE }.mapIndexed { i, r -> RecurringStrings.autopayActive(name(r, i + 1, ordered.size, s)) }
         return AutopayState(rows, possibleCount, RecurringStrings.CANNOT_ACT, info)
     }
+
+    /** A possible subscription as a row: the sentence and its evidence (days stay visible; amounts only behind Show amounts). In memory only. */
+    fun suggestionRows(sug: Suggestions, s: ShowAmounts): List<SuggestionRow> =
+        sug.subscriptions.mapIndexed { i, x ->
+            val name = if (s.visible) x.name else "Possible subscription ${i + 1} of ${sug.subscriptions.size}"
+            SuggestionRow(i, if (s.visible) RecurringStrings.suggestion(x.days.size, name, intervalWord(x.interval)) else name,
+                x.days.joinToString(", ") { RecurringStrings.day(it) } + "  " + s.display(rupees(x.amountsMinor.last())))
+        }
+
+    fun autopaySuggestionRows(sug: Suggestions, s: ShowAmounts): List<SuggestionRow> =
+        sug.autopay.mapIndexed { i, x ->
+            val name = if (s.visible) x.name else "Possible AutoPay ${i + 1} of ${sug.autopay.size}"
+            SuggestionRow(i, if (s.visible) RecurringStrings.autopaySuggestion(name, x.day) else name, RecurringStrings.day(x.day))
+        }
 }
+
+data class SuggestionRow(val ref: Int, val line: String, val evidence: String)

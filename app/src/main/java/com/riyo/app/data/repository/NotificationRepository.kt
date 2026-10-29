@@ -278,6 +278,8 @@ class NotificationRepository(
         // The user already took this very post out of the shade before Riyo stored it: record that now.
         earlyRemovals.remove(raw.key)?.takeIf { it.postTime == raw.postedAt && System.currentTimeMillis() - it.at <= EARLY_REMOVAL_MS }
             ?.let { recordSourceRemoved(raw.key, it.reaction, raw.postedAt, it.teach) }
+        // A22: tell the (optional) records hook that a row was stored. It only starts work elsewhere and can never fail ingestion.
+        onRowStored?.let { hook -> runCatching { hook(id, raw.postedAt) } }
         return IngestResult(id, processed.priority.level)
     }
 
@@ -1394,6 +1396,21 @@ class NotificationRepository(
         return stale.size
     }
 
+    /**
+     * A22: the retained REAL rows in a time window (for matching a stored payment to the owner's records and for suggestions). Read only.
+     * Demo rows are excluded by the query itself, so no caller can forget it.
+     */
+    suspend fun rowsBetween(from: Long, to: Long): List<RiyoNotification> = dao.getRealBetween(from, to).map { it.toDomain() }
+
+    /** A22: ids of the rows that still exist. */
+    suspend fun allRowIds(): List<Long> = dao.allIds()
+
+    /**
+     * A22: called after a notification was stored, with its id and time. Set once by the container. It must never delay or fail
+     * ingestion: it only starts work on the application scope, inside runCatching.
+     */
+    @Volatile var onRowStored: ((Long, Long) -> Unit)? = null
+
     suspend fun deleteAllHistory() {
         dao.deleteAll()
         reminderDao.deleteAll()
@@ -1409,6 +1426,7 @@ class NotificationRepository(
     suspend fun resetLearning() {
         behaviorDao.deleteAll()
         correctionDao.deleteAll()
+        db.mioRecurring().deleteAllDismissals()          // A22: only the hashed "not a subscription" keys; records and entries stay
         rescoreAll()
     }
 
@@ -1428,6 +1446,7 @@ class NotificationRepository(
             db.life().clearDays(); db.life().clearSnapshots(); db.life().clearRecognitions(); db.life().clearSteps()
             db.people().clearMoments(); db.people().clearPeople()
             db.lio().clearMemories(); db.lio().clearCandidates()
+            db.mioRecurring().deleteAllPayments(); db.mioRecurring().deleteAllRecords(); db.mioRecurring().deleteAllDismissals()   // A22
         } } finally { rulesChanged() }   // after the commit (N1)
     }
 

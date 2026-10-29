@@ -92,14 +92,10 @@ class MioBoundaryTest {
         assertTrue("logging in the money path: $hits", hits.isEmpty())
     }
 
-    @Test fun mAChangedNoPermissionNoListenerNoDatabaseVersion() {
+    @Test fun noPermissionAndNoSecondListenerWasAdded() {
         val manifest = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
         assertFalse(Regex("""<uses-permission[^>]*INTERNET""").containsMatchIn(manifest))
         assertFalse(Regex("""<uses-permission[^>]*(READ_SMS|RECEIVE_SMS)""").containsMatchIn(manifest))
         assertEquals("one notification listener only", 1, Regex("""android\.permission\.BIND_NOTIFICATION_LISTENER_SERVICE""").findAll(manifest).count())
-        val db = File(root, "com/riyo/app/data/local/RiyoDatabase.kt").readText()
-        assertTrue("Room stays at v29", Regex("""version\s*=\s*29\b""").containsMatchIn(db))
-        val schemas = File(moduleRoot, "schemas").walkTopDown().filter { it.isFile && it.name == "30.json" }.toList()
-        assertTrue("no v30 schema in M-A: $schemas", schemas.isEmpty())
     }
 }

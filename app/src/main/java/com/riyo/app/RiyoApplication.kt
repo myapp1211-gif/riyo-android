@@ -34,13 +34,17 @@ data class StorageProblem(
     val stuckSince: Long? = null,
 )
 
-class AppContainer(context: Context, opened: StorageOpen) {
+/**
+ * [settingsStore]: where the settings live. null = the app's own DataStore file (always, in the app). Tests may pass an in-memory
+ * store so a settings write cannot be dropped by a disk error (see [SettingsRepository]: a write that fails on disk is dropped).
+ */
+class AppContainer(context: Context, opened: StorageOpen, settingsStore: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>? = null) {
     val appContext: Context = context.applicationContext
     /** Encrypted at rest, always. On failure the database is an empty one in memory and capture stays off: never plaintext on disk. */
     val storage = DatabaseStorage(context)
     val database: RiyoDatabase = opened.database
     val storageProblem: StorageProblem? = opened.problem
-    val settings = SettingsRepository(context)
+    val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**
@@ -56,7 +60,9 @@ class AppContainer(context: Context, opened: StorageOpen) {
         relayRefresh = { pkgs -> relay.refreshLater(pkgs) })
     /** Riyo relay: Riyo's own notifications for what it moved out of the shade (docs/RIYO_RELAY_ALGORITHM.md). */
     /** Contract v4 Decision 5: the retention table, applied at start and on every listener connect. */
-    val retention by lazy { com.riyo.app.data.repository.Retention(database, settings, repository) }
+    val retention by lazy { com.riyo.app.data.repository.Retention(database, settings, repository, mioRecurring) }
+    /** A22: the subscription and AutoPay records the owner chose to keep. Nothing is stored unless the owner says so. */
+    val mioRecurring by lazy { com.riyo.app.data.repository.MioRecurringRepository(database) }
     /** Contract v4 Decision 9: liveness, unobserved intervals, the one trust notification per loss. */
     val visibility = com.riyo.app.data.repository.VisibilityRepository(database,
         notify = { p -> com.riyo.app.service.TrustNotice.post(context.applicationContext, p) },
@@ -116,6 +122,16 @@ class AppContainer(context: Context, opened: StorageOpen) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
         android.util.Log.w("Riyo", "Background task failed", e)
     })
+
+    /** A22: attaches a stored payment to the owner's record. Not a listener and not a startup step: it runs only when a row is stored, and only if the owner has any record. */
+    val mioRecurringIngest by lazy {
+        com.riyo.app.data.repository.MioRecurringIngest(mioRecurring, { from, to -> repository.rowsBetween(from, to) }, { java.time.LocalDate.now() })
+    }
+
+    init {
+        // Assigning a callback starts nothing. The work runs on the application scope, inside runCatching, after ingestion.
+        repository.onRowStored = { rowId, postedAt -> appScope.launch { runCatching { mioRecurringIngest.onStored(rowId, postedAt) } } }
+    }
 }
 
 open class RiyoApplication : Application() {
@@ -147,13 +163,16 @@ open class RiyoApplication : Application() {
         return StorageOpen(db ?: androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), problem)
     }
 
+    /** Where settings are kept. The app always uses its own DataStore file (null); tests may replace this. */
+    protected open fun openSettingsStore(): androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>? = null
+
     override fun onCreate() {
         super.onCreate()
         com.riyo.app.service.PilotLog.init(this)
         com.riyo.app.service.PilotCrashHook.install()   // debug builds only; the release stub does nothing
         com.riyo.app.service.PilotUsage.init(this)
         com.riyo.app.service.LivenessLog.init(this)
-        container = AppContainer(this, openStorage())
+        container = AppContainer(this, openStorage(), openSettingsStore())
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
         runCatching { com.riyo.app.service.RiyoChannels.retireOld(this) }
@@ -241,6 +260,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.57.9"
-    const val VERSION_CODE = 108
+    const val VERSION = "0.58.0"
+    const val VERSION_CODE = 109
 }

@@ -48,6 +48,20 @@ class UnknownAppPolicyTest {
         assertEquals(MoneySourceClass.AMBIGUOUS, cls(post("com.example.coolgame", "Cool Game", "Debited", "Rs 500 credited")))
     }
 
+    @Test fun pinnedPackageIdentityMatchesWholePackageSegmentsNotSubstrings() {
+        // A package that merely CONTAINS a money word inside a longer game or media word is not a money app (Phase 2C note 3).
+        listOf("com.example.payday", "com.studio.creditsroll", "com.example.playpayroll", "com.example.capitalquiz", "com.example.upirace").forEach { pkg ->
+            val n = post(pkg, "Cool Game", "Cool Game", "Rs 500 credited")
+            assertEquals(pkg, MoneySourceClass.AMBIGUOUS, cls(n)); assertFalse(pkg, n.event?.type in money)
+        }
+        // Whole segments, or a long money word at the start or end of a segment, count.
+        assertEquals(MoneySourceClass.FINANCIAL_SYSTEM, cls(post("com.example.pay", "Pay", "Pay", "Rs 500 credited")))
+        assertEquals(MoneySourceClass.FINANCIAL_SYSTEM, cls(post("com.example.upi", "U", "U", "Rs 500 credited")))
+        assertEquals(MoneySourceClass.FINANCIAL_SYSTEM, cls(post("com.example.walletpay", "Wallet", "Wallet", "Rs 500 credited")))
+        assertEquals(MoneySourceClass.BANK_CARD, cls(post("com.example.mybank", "B", "B", "Rs 500 credited")))
+        assertEquals(MoneySourceClass.BANK_CARD, cls(post("com.synthetic.bank", "Bank", "Debited", "Rs.4,500.00 debited from A/c XX12 for UPI payment.")))
+    }
+
     @Test fun anUnknownAppWithACompanyStyleTitleAndStrongWordingCounts() {
         val n = post("com.example.utility", "Acme", "Acme Utilities Ltd", "Your bill of Rs 800 is due on 5 Nov")
         assertEquals(MoneySourceClass.BILL_PAYMENT, cls(n)); assertEquals(EventType.BILL_DUE, n.event?.type)

@@ -8,6 +8,19 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
+ * The Room version. PROVISIONAL on this branch: Room versions follow MERGE ORDER (owner decision via Master, 23 Oct): whichever
+ * branch merges first takes the next number and the others renumber mechanically. RENUMBER PROCEDURE, all in one commit:
+ * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO] (the migration is built from these two
+ * constants, never from literals); (3) rename the exported schema `app/schemas/.../<n>.json` to the new number; (4) re-run every
+ * migration test (they read the constants) and the schema and table-set tests; (5) check the schema diff against the previous
+ * version is only this branch's own tables. No other file names a version number.
+ */
+const val RIYO_DB_VERSION = 30
+/** The migration that adds the A22 tables: from the version `main` had when this branch started, to [RIYO_DB_VERSION]. */
+const val MIO_RECURRING_FROM = 29
+const val MIO_RECURRING_TO = RIYO_DB_VERSION
+
+/**
  * All notification data lives in this single on-device SQLite file (app-private storage,
  * encrypted at rest by Android's file-based encryption; excluded from backups in the manifest).
  */
@@ -38,8 +51,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // P3-G1 (docs/phase3/RIO_RELATIONSHIP_SUGGESTIONS_CONTRACT.md): your "Not now" / "Not from this" choices only.
         RelationshipSuggestionSuppressionEntity::class,
         // Capture S4 (owner rulings OWNER-CAPTURE-RULINGS-2 (6)): content-free per-class daily counts.
-        CaptureClassDayEntity::class],
-    version = 29,
+        CaptureClassDayEntity::class,
+        // A22 (signed R1/R2/R3): the subscription and AutoPay records the owner chose to keep, their last payments, and hashed "not a subscription" keys.
+        MioRecurringEntity::class, MioRecurringPaymentEntity::class, MioRecurringDismissedEntity::class],
+    version = RIYO_DB_VERSION,
     exportSchema = true,
 )
 abstract class RiyoDatabase : RoomDatabase() {
@@ -64,6 +79,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun mirror(): MirrorDao
     abstract fun profile(): ProfileDao
     abstract fun captureClasses(): CaptureClassDao
+    abstract fun mioRecurring(): MioRecurringDao
 
     companion object {
         /**
@@ -596,7 +612,26 @@ abstract class RiyoDatabase : RoomDatabase() {
                     "`progress` INTEGER NOT NULL DEFAULT 0, `serviceSystem` INTEGER NOT NULL DEFAULT 0, `empty` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`day`))")
             }
         }
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29)
+        /**
+         * A22 R1: three new tables for the subscription and AutoPay records the owner keeps. Nothing existing changes, no existing
+         * row is touched, the three tables start empty. Built from [MIO_RECURRING_FROM] / [MIO_RECURRING_TO].
+         */
+        val MIGRATION_MIO_RECURRING = object : Migration(MIO_RECURRING_FROM, MIO_RECURRING_TO) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mio_recurring` (`id` TEXT NOT NULL, `displayName` TEXT NOT NULL, `merchantKey` TEXT NOT NULL, " +
+                    "`inSubscriptions` INTEGER NOT NULL, `autopayStatus` TEXT NOT NULL, `autopayConfirmedDay` TEXT, `lastAutopayNoticeDay` TEXT, " +
+                    "`currency` TEXT NOT NULL, `typicalAmountMinor` INTEGER NOT NULL, `intervalKind` TEXT NOT NULL, `intervalProvenance` TEXT, " +
+                    "`lifecycle` TEXT NOT NULL, `lifecycleDay` TEXT NOT NULL, `askedForCycleDay` TEXT, `provenance` TEXT NOT NULL, `sourceKind` TEXT, " +
+                    "`createdDay` TEXT NOT NULL, `updatedDay` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_mio_recurring_merchantKey` ON `mio_recurring` (`merchantKey`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mio_recurring_payments` (`id` TEXT NOT NULL, `recordId` TEXT NOT NULL, `payDay` TEXT NOT NULL, " +
+                    "`amountMinor` INTEGER NOT NULL, `role` TEXT NOT NULL, `uncertain` INTEGER NOT NULL, `evidenceKey` TEXT, `entrySource` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_mio_recurring_payments_recordId_payDay` ON `mio_recurring_payments` (`recordId`, `payDay`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_mio_recurring_payments_recordId_evidenceKey` ON `mio_recurring_payments` (`recordId`, `evidenceKey`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `mio_recurring_dismissed` (`keyHash` TEXT NOT NULL, `dismissedDay` TEXT NOT NULL, PRIMARY KEY(`keyHash`))")
+            }
+        }
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING)
 
         const val NAME = "riyo.db"
 

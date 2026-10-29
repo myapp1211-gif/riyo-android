@@ -116,7 +116,7 @@ class HideNamesRuleLabelTest {
         val why = Explainer.explain(note, System.currentTimeMillis())
         assertNoName("Explainer (detail 'why')", listOf(why.title, why.heading, why.oneLine) + why.because)
         val trace = DecisionTracer.trace(note, listOf(note), f.rules().toDomainRules(), System.currentTimeMillis(), inputs = AttentionInputs.NONE)
-        assertNoName("Detail > Details > How Riyo decided", trace.steps.map { it.text } + trace.candidates.map { "${it.rule.label}: ${it.note}" } + trace.result)
+        assertNoName("Detail > Details > How Riyo decided", trace.steps.map { it.text } + trace.candidates.map { "${RuleText.whoOf(it.rule)}: ${it.note}" } + trace.result)
     }
 
     @Test fun summaries_ofAppRows_noNameWhenHidden() {

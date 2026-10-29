@@ -47,6 +47,8 @@ data class PeopleUi(
     val suggestionsOn: Boolean = false,
     /** P3-G1: your "Not now" / "Not from this" choices (the only stored part of a suggestion). */
     val suppressions: List<com.riyo.app.domain.rio.SuggestionSuppression> = emptyList(),
+    /** "Hide names" (Settings): a hidden person is not named on another person's detail (owner Q3). */
+    val hideNames: Boolean = false,
 ) {
     /** The People Directory: alphabetical by name only, hidden people apart. */
     val visible: List<Person> get() = PeopleList.visible(people)
@@ -80,7 +82,7 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
             contactsPermitted = ok, today = today, context = rio.context, intentions = rio.intentions, momentsWith = rio.momentsWith,
             rituals = rio.rituals, comingUpOn = prefs.ritualsComingUp,
-            suggestionsOn = prefs.relationshipSuggestions, suppressions = rio.suppressions,
+            suggestionsOn = prefs.relationshipSuggestions, suppressions = rio.suppressions, hideNames = prefs.hideNames,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 

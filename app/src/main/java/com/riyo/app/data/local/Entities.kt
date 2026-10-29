@@ -490,7 +490,7 @@ data class StepHourEntity(
 data class PersonEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    /** Legacy free-text label (pre-RIO); kept as stored, read by nothing. */
+    /** Legacy free-text label (pre-RIO); kept as stored and still read; no new value is written (owner Q5). */
     val label: String?,
     /** Legacy note; moves into RIO context only when the user chooses "Use as context". */
     val note: String?,

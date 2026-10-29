@@ -31,7 +31,7 @@ enum class PersonPrivacy { NORMAL, DISCREET }
 data class Person(
     val id: Long = 0,
     val name: String,
-    /** Legacy free-text label from before RIO (not on the Gate 6 decision list): kept as stored, read by nothing. */
+    /** Legacy free-text label from before RIO: kept as stored and still read; never written for new values (owner Q5, OWNER-RIO-Q1-Q6-1029). */
     val label: String? = null,
     /** Legacy "note only you see": shown read-only until you choose "Use as context" (moves it into RIO). */
     val note: String? = null,

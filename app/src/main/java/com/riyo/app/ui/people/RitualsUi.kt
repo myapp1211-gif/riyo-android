@@ -106,7 +106,7 @@ fun RitualsSection(p: Person, ui: PeopleUi, vm: PeopleViewModel) {
                 val next = Rituals.words(Rituals.next(r, ui.today, dateOf), ui.today)
                 Text(listOfNotNull(Rituals.rhythmWords(r), next?.let { "Next: $it" }.takeIf { !r.archived }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                val others = ui.people.filter { it.uid in r.personUids && it.uid != p.uid }.map { it.name }
+                val others = alsoNames(ui, r.personUids, p.uid)
                 if (others.isNotEmpty()) Text("Also with " + others.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RiyoChip("Edit", false, onClick = { editing = r.id })

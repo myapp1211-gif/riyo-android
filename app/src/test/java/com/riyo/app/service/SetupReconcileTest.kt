@@ -30,7 +30,7 @@ import android.os.Looper
  * NORMAL. Drives the real listener catch-up and the real setup completion; synthetic notifications only.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = com.riyo.app.InMemorySettingsTestApplication::class)
 class SetupReconcileTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
     private val c get() = app.container
@@ -118,8 +118,9 @@ class SetupReconcileTest {
         connectWhileLocked()
         // Posted while locked (not stored), then removed from the shade before setup finished: Android no longer shows it.
         val gone = sbn("com.whatsapp", "Ravi", "Running late")
-        listener.onNotificationPosted(gone)
-        idleUntil { true }
+        // onNotificationPosted hands the post to a listener coroutine that nothing can join; under load it can run after setup has
+        // unlocked capture, and would then rightly store the post. Run the same handler to completion here, while capture is locked.
+        runBlocking { listener.handleForTests(gone, live = true) }
         listener.onNotificationRemoved(gone, null, android.service.notification.NotificationListenerService.REASON_CANCEL)
         completeSetup()
         assertEquals(listOf(stays.key), storedKeys())

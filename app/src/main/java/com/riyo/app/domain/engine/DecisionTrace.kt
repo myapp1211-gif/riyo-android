@@ -51,9 +51,13 @@ object DecisionTracer {
         else -> a.name.lowercase()
     }
 
+    /** Hide names (Decision 10): a person's or group's name is never printed; the approved masked form stands in (DV-20). */
+    private fun hidden() = PrivacyPresentationPolicy.hideNames
+    private fun personOr(name: String?): String? = if (hidden() && name != null) RuleText.SOMEONE else name
+
     private fun scopeLabel(r: Rule): String = when (r.scope) {
-        RuleScope.CONVERSATION -> "conversation ${r.sender}"
-        RuleScope.SENDER -> "person ${r.sender}"
+        RuleScope.CONVERSATION -> if (hidden()) RuleText.SOMEONE else "conversation ${r.sender}"
+        RuleScope.SENDER -> if (hidden()) RuleText.SOMEONE else "person ${r.sender}"
         RuleScope.APP -> "app"
         RuleScope.APP_CATEGORY -> "this app in ${r.spaceKey}"
         RuleScope.CATEGORY -> "Area ${r.spaceKey}"
@@ -89,13 +93,13 @@ object DecisionTracer {
         step(TraceLayer.APP, "${n.appName}: " + (appRule?.let { "default ${treatment(it.action)}" } ?: "no app setting (Riyo decides)"))
         if (n.sender != null && conv?.isGroup != true) {
             val r = matching.firstOrNull { it.scope == RuleScope.SENDER }
-            step(TraceLayer.PERSON, "${n.sender}: " + (r?.let { treatment(it.action) } ?: "no rule for this person"))
+            step(TraceLayer.PERSON, "${personOr(n.sender)}: " + (r?.let { treatment(it.action) } ?: "no rule for this person"))
         }
         if (conv?.isGroup == true) {
             val kind = if (conv.isWork) "work group" else "group"
             val r = matching.firstOrNull { it.scope == RuleScope.CONVERSATION }
-            step(TraceLayer.CONVERSATION, "${conv.name} ($kind): " + (r?.let { treatment(it.action) } ?: "no rule for this conversation"))
-            n.sender?.let { s -> matching.firstOrNull { it.scope == RuleScope.SENDER }?.let { step(TraceLayer.PERSON, "$s: ${treatment(it.action)}") } }
+            step(TraceLayer.CONVERSATION, "${personOr(conv.name)} ($kind): " + (r?.let { treatment(it.action) } ?: "no rule for this conversation"))
+            n.sender?.let { s -> matching.firstOrNull { it.scope == RuleScope.SENDER }?.let { step(TraceLayer.PERSON, "${personOr(s)}: ${treatment(it.action)}") } }
         }
         if (winner != null) {
             val effect = when {

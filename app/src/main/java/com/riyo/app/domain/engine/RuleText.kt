@@ -20,8 +20,16 @@ enum class RuleGroup(val title: String) {
  * (WhatsApp)". No automation jargon: every rule reads like something the user said.
  */
 object RuleText {
+    /** The approved masked form of a person or group (DV-20), used wherever Hide names is on and a rule names one. */
+    const val SOMEONE = "A person or group"
+
+    /** Who a rule is about, for a line the user reads. A person's or conversation's name is never shown while Hide names is on. */
+    fun whoOf(rule: Rule, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+        if (hide && (rule.scope == RuleScope.SENDER || rule.scope == RuleScope.CONVERSATION)) SOMEONE
+        else rule.label.ifBlank { rule.packageName ?: "this app" }
+
     fun describe(rule: Rule, catalog: SpaceCatalog): RuleLine {
-        val who = rule.label.ifBlank { rule.packageName ?: "this app" }
+        val who = whoOf(rule)
         val space = rule.spaceKey?.let { catalog.label(it) }
         return when (rule.action) {
             RuleAction.MOVE_TO_SPACE -> RuleLine(

@@ -75,7 +75,8 @@ fun LearnedScreen(nav: Nav) {
             RiyoCard { Text("Riyo learns who you answer from how you treat their notifications. Nothing to show yet.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary) }
         } else s.people.forEach { p ->
             item(key = "p-${p.pkg}-${p.key}") {
-                LearnedRow("${p.name}${if (p.group) " (group)" else ""} · ${p.appName}", p.line, "Forget what Riyo learned about ${p.name}") { vm.forgetPerson(p.pkg, p.key) }
+                LearnedRow(learnedPersonTitle(p.name, p.group, p.appName, com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames), p.line,
+                    learnedForgetLabel(p.name, com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames)) { vm.forgetPerson(p.pkg, p.key) }
             }
         }
         item(key = "priority") {
@@ -97,10 +98,11 @@ fun LearnedScreen(nav: Nav) {
         items(learned, key = { "l${it.packageName}|${it.sender}" }) { p ->
             RiyoCard(contentPadding = PaddingValues(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(p.packageName, p.displayName, 32.dp)
+                    val shownLearned = if (p.sender != null && com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames) com.riyo.app.domain.engine.RuleText.SOMEONE else p.displayName
+                    AppIcon(p.packageName, shownLearned, 32.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(p.displayName, style = MaterialTheme.typography.titleSmall)
+                        Text(shownLearned, style = MaterialTheme.typography.titleSmall)
                         Text(LearningExplainer.describe(p.snapshot),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -164,8 +166,15 @@ fun LearnedScreen(nav: Nav) {
     }
 }
 
+/** Hide names (Decision 10): the name is neither printed nor spoken; the approved masked form stands in (DV-20). */
+internal fun learnedPersonTitle(name: String, group: Boolean, appName: String, hide: Boolean): String =
+    if (hide) "${com.riyo.app.domain.engine.RuleText.SOMEONE} · $appName" else "$name${if (group) " (group)" else ""} · $appName"
+
+internal fun learnedForgetLabel(name: String, hide: Boolean): String =
+    "Forget what Riyo learned about ${if (hide) com.riyo.app.domain.engine.RuleText.SOMEONE else name}"
+
 @Composable
-private fun LearnedRow(title: String, evidence: String, forgetLabel: String, onForget: () -> Unit) {
+internal fun LearnedRow(title: String, evidence: String, forgetLabel: String, onForget: () -> Unit) {
     val c = RiyoTheme.colors
     RiyoCard {
         Row(verticalAlignment = Alignment.CenterVertically) {

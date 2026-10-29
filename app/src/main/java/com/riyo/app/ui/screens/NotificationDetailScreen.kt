@@ -191,7 +191,7 @@ fun NotificationDetailScreen(nav: Nav) {
                         if (t.candidates.size > 1) {
                             Text("Rules that matched", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                             t.candidates.forEach { rc ->
-                                Text("${if (rc.won) "Applied:" else "Not applied:"} ${rc.rule.label}: ${rc.note}", style = MaterialTheme.typography.bodySmall,
+                                Text("${if (rc.won) "Applied:" else "Not applied:"} ${com.riyo.app.domain.engine.RuleText.whoOf(rc.rule)}: ${rc.note}", style = MaterialTheme.typography.bodySmall,
                                     color = if (rc.won) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -295,12 +295,12 @@ fun NotificationDetailScreen(nav: Nav) {
         prioritySuggestion?.let { s ->
             item {
                 RiyoCard(modifier = Modifier.padding(top = 4.dp)) {
-                    Text(s.question, style = MaterialTheme.typography.bodyLarge)
+                    Text(if (com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames) s.question.replace(s.name, com.riyo.app.domain.engine.RuleText.SOMEONE) else s.question, style = MaterialTheme.typography.bodyLarge)
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { vm.declinePrioritySuggestion(s) }) { Text("No") }
                         TextButton(onClick = {
                             vm.acceptPrioritySuggestion(s)
-                            scope.launch { snackbar.showSnackbar("${s.name} will be treated as important. Greetings still stay quiet.") }
+                            scope.launch { snackbar.showSnackbar("${if (com.riyo.app.domain.engine.PrivacyPresentationPolicy.hideNames) com.riyo.app.domain.engine.RuleText.SOMEONE else s.name} will be treated as important. Greetings still stay quiet.") }
                         }) { Text("Yes") }
                     }
                 }

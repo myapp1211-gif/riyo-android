@@ -116,10 +116,10 @@ object AppsAndChatsText {
     const val TITLE = "Apps and chats"
     /** RR-02 (approved). */
     const val NOTE = "Riyo lists the people and groups it has already seen. It cannot know which chats you have muted inside an app."
-    // PROPOSED wording, owner approval pending (DV-21)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-21)
     const val CHAT_APPS = "Chat apps"
     const val ALL_APPS = "All apps"
-    // PROPOSED wording, owner approval pending (DV-20)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-20)
     const val SOMEONE = "A person or group"
     /** RR-12 (approved). */
     fun ownSettings(app: String) = "Open $app's own notification settings"

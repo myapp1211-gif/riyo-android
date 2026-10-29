@@ -224,7 +224,7 @@ object DioAppsWords {
         else -> "Every app here has something in progress" to null
     }
 
-    // PROPOSED wording, owner approval pending (DV-08): the evidence door that replaces the Busiest apps block
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-08): the evidence door that replaces the Busiest apps block
     const val ACTIVITY_TITLE = "See app activity"
     const val ACTIVITY_LINE = "Which apps sent the most, in detail"
     const val BUSY_TITLE = "Busiest apps"

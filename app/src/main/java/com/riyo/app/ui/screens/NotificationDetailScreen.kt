@@ -354,7 +354,7 @@ fun NotificationDetailScreen(nav: Nav) {
             SectionLabel("Rules", Modifier.padding(start = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(rules.appPrioritized, { vm.toggleApp(RuleAction.PRIORITIZE) }, { Text("Riyo priority for ${note.appName}") })
-                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Keep ${note.appName} out of Riyo's attention") })   // DV-22, DV-23: PROPOSED wording, owner approval pending
+                FilterChip(rules.appMuted, { vm.toggleApp(RuleAction.MUTE) }, { Text("Keep ${note.appName} out of Riyo's attention") })   // DV-22, DV-23: APPROVED wording (OWNER-DIOV2-WORDING-1029)
                 if (note.sender != null) {
                     FilterChip(rules.senderPrioritized, { vm.toggleSender(RuleAction.PRIORITIZE) }, { Text("Riyo priority for ${ruleSenderName(note)}") })
                     FilterChip(rules.senderMuted, { vm.toggleSender(RuleAction.MUTE) }, { Text("Keep ${ruleSenderName(note)} out of Riyo's attention") })

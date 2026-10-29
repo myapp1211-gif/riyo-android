@@ -57,15 +57,15 @@ import com.riyo.app.ui.screens.AppsAndChatsText
 
 /** The strings of this view. CV-* are PROPOSED (wording sheet); RR-02 and EM-01 are approved. */
 object CommunicationText {
-    // PROPOSED wording, owner approval pending (CV-01)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (CV-01)
     fun sub(app: String) = "How Riyo treats $app."
-    // PROPOSED wording, owner approval pending (CV-03, CV-05, CV-06)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (CV-03, CV-05, CV-06)
     const val QUIET = "Quiet"
     const val RIYO_ATTENTION = "Riyo attention"
     const val ADJUST = "Adjust"
-    // PROPOSED wording, owner approval pending (CV-04)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (CV-04)
     fun appLevel(app: String) = "Riyo cannot tell the chats in $app apart here, so your choice applies to the whole app."
-    // PROPOSED wording, owner approval pending (CV-04b)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (CV-04b)
     fun namesHidden(app: String) = "Names are hidden, so $app is shown as a whole."
     /** EM-01 (approved). */
     const val EMPTY = "Riyo has not seen any people or groups here yet. They appear after a notification from them."

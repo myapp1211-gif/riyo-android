@@ -42,9 +42,9 @@ object DioLookCopy {
     const val SUBLINE = SUBLINE_HONEST
 
     const val HOW_LABEL = "How Dio works"
-    // PROPOSED wording, owner approval pending (DV-02): was "Needs Your Awareness"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-02): was "Needs Your Awareness"
     const val AWARENESS = "Needs your awareness"
-    // PROPOSED wording, owner approval pending (DV-03): was "What's Changing"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-03): was "What's Changing"
     const val CHANGING = "Recent changes"
     const val VIEW_ALL = "View all"
     const val SHOW_FEWER = "Show fewer"
@@ -52,13 +52,13 @@ object DioLookCopy {
 
     const val ACTIVE = "Active Situations"
     const val ACTIVE_ONE = "Active Situation"
-    // PROPOSED wording, owner approval pending (DV-05): was "Needs attention"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-05): was "Needs attention"
     const val CHIP_NEEDS = "Needs awareness"
     const val CHIP_WAY = "On its way"
     const val CHIP_SETTLED = "Settled"
 
     /** DIO V2: the settled door (no number) and the two words an area bubble carries instead of an age and an app count. */
-    // PROPOSED wording, owner approval pending (DV-04, DV-06, DV-06a)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-04, DV-06, DV-06a)
     const val QUIETLY_HANDLED = "Quietly handled"
     const val QUIETLY_SHOW = "Show what Riyo quietly handled"
     const val QUIETLY_HIDE = "Hide what Riyo quietly handled"
@@ -68,7 +68,7 @@ object DioLookCopy {
     /** What the "How Dio works" sheet says (the dial is no longer on the tab). */
     val HOW_POINTS: List<Pair<String, String>> = listOf(
         "The orb counts what is active." to "Active situations are the open ones Riyo can name. The smaller line says how many of them need your awareness.",
-        "Bubbles are your areas." to // PROPOSED wording, owner approval pending (DV-07)
+        "Bubbles are your areas." to // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-07)
         "Each bubble is one area with something open. Open it to see what is happening there.",
         "Needs your awareness is a short list." to "Only what needs you. View all shows the rest.",
     )

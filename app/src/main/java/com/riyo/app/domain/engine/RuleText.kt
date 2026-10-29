@@ -34,7 +34,7 @@ object RuleText {
                 when (rule.scope) {
                     RuleScope.CATEGORY -> "Keep $space quiet"
                     RuleScope.APP_CATEGORY -> "Keep $who quiet"
-                    else -> "Keep $who out of Riyo's attention"        // DV-24 (PROPOSED wording, owner approval pending)
+                    else -> "Keep $who out of Riyo's attention"        // DV-24 (APPROVED wording (OWNER-DIOV2-WORDING-1029))
                 },
                 "Possible fraud, failed payments and security alerts still come through",
             )

@@ -97,10 +97,10 @@ object CentreText {
     const val LOADING = "Loading your notifications."
     const val EMPTY = "No notifications to show yet. When apps send some, they appear here."
     const val EMPTY_FILTER = "Nothing matches this filter."
-    // PROPOSED wording, owner approval pending (DV-10): was "New"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-10): was "New"
     const val NEW = "Unseen"
     const val SEEN = "Seen"
-    // PROPOSED wording, owner approval pending (one name for one idea, DV-05): was "Need awareness"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (one name for one idea, DV-05): was "Need awareness"
     const val NEED_AWARENESS = "Needs awareness"
     const val ALL_NOTIFICATIONS = "All notifications"
     const val UNSEEN = "Unseen"
@@ -109,13 +109,13 @@ object CentreText {
     const val SEARCH_EMPTY = "Type a name, an app or a word. Results show who, the kind and when; open one to read it."
     const val SUGGESTIONS_SUB = "Things Riyo would change for you. Nothing changes unless you say so."
     const val SUGGESTIONS_EMPTY = "Nothing to suggest right now."
-    // PROPOSED wording, owner approval pending (DV-15): was "History, your week, what Riyo learned, rules, modes and settings."
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-15): was "History, your week, what Riyo learned, rules, modes and settings."
     const val MORE_SUB = "Apps and chats, rules, history and delivery."
     const val DASHBOARD_SUB = "Where things stand. Tap a tile to open the list."
-    // PROPOSED wording, owner approval pending (DV-17)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-17)
     const val GROUP_DIO = "Dio"
     const val GROUP_ACROSS = "Across Riyo"
-    // PROPOSED wording, owner approval pending (DV-16)
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-16)
     const val DELIVERY = "Delivery"
     const val DELIVERY_LINE = "How Riyo brings notifications to you"
     /** RR-01 and RR-14 (approved). */

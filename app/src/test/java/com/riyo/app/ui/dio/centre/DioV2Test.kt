@@ -243,7 +243,7 @@ class DioV2Test {
         comm(view(hide = true, rules = listOf(rule("Priya", RuleAction.QUIET))))
         val all = texts().joinToString(" | ")
         assertFalse("a name leaked with Hide names on: $all", all.contains("Priya") || all.contains("SECRET"))
-        assertTrue(all.contains(CommunicationText.namesHidden("WhatsApp")))
+        assertTrue(all.contains(CommunicationText.appLevel("WhatsApp")))
     }
 
     @Test fun theChatViewFallsBackToTheWholeApp_withoutFakingPerChatRows() {
@@ -273,7 +273,9 @@ class DioV2Test {
         assertEquals("Riyo attention rule: keep out", AppAttention.IGNORE.label)
         assertEquals("Normal", AppAttention.NORMAL.label)
         AppAttention.entries.filter { it != AppAttention.NORMAL }.forEach {
-            assertTrue(it.explain("WhatsApp").contains("does not change") || it.explain("WhatsApp").contains("Riyo"))
+            val e = it.explain("WhatsApp")
+            if (it == AppAttention.PRIORITY) assertEquals("no approved sentence exists for Priority, so none is shown", "", e)
+            else assertTrue(e.contains("does not change"))
             assertFalse(it.explain("WhatsApp").contains("muted", ignoreCase = true))
         }
     }
@@ -331,5 +333,18 @@ class DioV2Test {
         assertTrue("the column is at most 640 dp wide plus its gutters", title.right.value <= (rootW + 640f) / 2f + 1f)
         // and its content is not a thin strip: tiles fill the column
         compose.onNodeWithContentDescription("WhatsApp, 3 unseen, needs awareness").assertWidthIsAtLeast(100.dp)
+    }
+
+    /** Every string marked APPROVED in code must be on the approved wording list (DV-26 and CV-04b were never approved). */
+    @Test fun noCodeMarkerSaysApprovedForTextOutsideTheApprovedList() {
+        val approved = setOf("DV-02", "DV-03", "DV-04", "DV-04a", "DV-05", "DV-06", "DV-06a", "DV-06b", "DV-07", "DV-08", "DV-10", "DV-11", "DV-12", "DV-13",
+            "DV-15", "DV-16", "DV-17", "DV-20", "DV-21", "DV-22", "DV-23", "DV-24", "CV-01", "CV-03", "CV-04", "CV-05", "CV-06")
+        val root = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }
+        val bad = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { f ->
+            f.readLines().filter { "APPROVED wording (OWNER-DIOV2-WORDING-1029)" in it }.flatMap { l ->
+                Regex("""(DV|CV)-\d+[a-z]?""").findAll(l).map { it.value }.filter { it !in approved }.map { "${f.name}: $it" }.toList()
+            }
+        }.toList()
+        assertTrue("markers say APPROVED for ids that are not approved: $bad", bad.isEmpty())
     }
 }

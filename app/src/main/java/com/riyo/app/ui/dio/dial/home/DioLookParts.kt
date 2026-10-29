@@ -381,7 +381,7 @@ internal fun LookHeader(
             if (onDioCentre != null) {
                 Row(
                     lookCard(Modifier.height(28.dp), shape = DioFreezeShape.pill)
-                        .clickable(role = Role.Button, onClickLabel = "Open the Dio Centre", onClick = onDioCentre)
+                        .clickable(role = Role.Button, onClickLabel = "Open the Dio Centre", onClick = onDioCentre)   // spoken label PROPOSED wording, owner approval pending
                         .semantics { contentDescription = "Dio Centre" }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -591,7 +591,7 @@ private fun Bubble(b: AreaBubble, onOpen: (AreaBubble) -> Unit, slot: StageSlot)
                 Text(b.title, style = DioLookType.bubbleTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(13.dp))
             }
-            b.line?.let { Text(it, style = DioLookType.bubbleLine, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            b.line?.let { Text(it, style = DioLookType.bubbleLine, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis) }   // two lines: the approved words are not cut on a 393 dp phone
             if (b.apps.isNotEmpty() && card.w >= 88f) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 b.apps.take(if (card.w >= 110f) 3 else 2).forEach { a -> LookAppIcon(a.packageName, a.label, 18.dp) }
             }

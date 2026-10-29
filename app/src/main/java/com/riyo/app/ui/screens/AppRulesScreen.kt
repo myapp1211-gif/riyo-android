@@ -118,6 +118,7 @@ object AppsAndChatsText {
     const val NOTE = "Riyo lists the people and groups it has already seen. It cannot know which chats you have muted inside an app."
     // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-21)
     const val CHAT_APPS = "Chat apps"
+    // PROPOSED wording, owner approval pending (not on the approved sheet): the header above the other apps
     const val ALL_APPS = "All apps"
     // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-20)
     const val SOMEONE = "A person or group"
@@ -193,7 +194,7 @@ internal fun AppRuleSheet(
         title = { Text(row.appName) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Riyo's rule for ${row.appName}", style = MaterialTheme.typography.labelLarge)
+                Text(com.riyo.app.ui.dio.centre.CommunicationText.RIYO_ATTENTION, style = MaterialTheme.typography.labelLarge)   // CV-05 (approved)
                 AppAttention.entries.forEach { a ->
                     Row(
                         Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
@@ -205,7 +206,7 @@ internal fun AppRuleSheet(
                         Text(a.label, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                if (collect) {
+                if (collect && attention.explain(row.appName).isNotBlank()) {
                     Text(attention.explain(row.appName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp))
                 }

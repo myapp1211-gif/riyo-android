@@ -65,8 +65,6 @@ object CommunicationText {
     const val ADJUST = "Adjust"
     // APPROVED wording (OWNER-DIOV2-WORDING-1029) (CV-04)
     fun appLevel(app: String) = "Riyo cannot tell the chats in $app apart here, so your choice applies to the whole app."
-    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (CV-04b)
-    fun namesHidden(app: String) = "Names are hidden, so $app is shown as a whole."
     /** EM-01 (approved). */
     const val EMPTY = "Riyo has not seen any people or groups here yet. They appear after a notification from them."
 }
@@ -125,7 +123,7 @@ fun CommunicationContent(
         // 1. who needs the user, or the honest app-level fallback
         item(key = "needs-h") { DioSmallCaps(DioLookCopy.AWARENESS) }
         when {
-            view.hiddenNames -> item(key = "fallback") { GlanceCard(view.appName, CommunicationText.namesHidden(view.appName), Modifier.padding(top = DioFreezeSpace.tight), colors) }
+            view.hiddenNames -> item(key = "fallback") { GlanceCard(view.appName, CommunicationText.appLevel(view.appName), Modifier.padding(top = DioFreezeSpace.tight), colors) }
             view.appLevelOnly -> item(key = "fallback") {
                 GlanceCard(view.appName, if (view.sawNotifications) CommunicationText.appLevel(view.appName) else CommunicationText.EMPTY,
                     Modifier.padding(top = DioFreezeSpace.tight), colors)
@@ -158,7 +156,7 @@ fun CommunicationContent(
                 }
             }
         }
-        item(key = "explain") { Text(view.appRule.explain(view.appName), style = MaterialTheme.typography.bodySmall, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.hair)) }
+        item(key = "explain") { if (view.appRule.explain(view.appName).isNotBlank()) Text(view.appRule.explain(view.appName), style = MaterialTheme.typography.bodySmall, color = c.inkSoft, modifier = Modifier.padding(top = DioFreezeSpace.hair)) }
         item(key = "adjust") { GlanceAction(CommunicationText.ADJUST, onAdjust, c.energyInk, Modifier.padding(top = DioFreezeSpace.tight)) }
         item(key = "own") { GlanceAction(AppsAndChatsText.ownSettings(view.appName), onOwnSettings, c.energyInk) }
     }

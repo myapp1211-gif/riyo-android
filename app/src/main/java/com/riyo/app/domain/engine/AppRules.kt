@@ -17,8 +17,8 @@ import com.riyo.app.domain.model.RuleScope
  */
 enum class AppAttention(val label: String, val action: RuleAction?, private val template: String) {
     // DIO V2 (25 Oct): these are RIYO's own rules, never the source app's mute. Names: RR-03 to RR-06 (approved). The words after the
-    // name are RR-10 and RR-11 (approved) and, for Priority, DV-26 (APPROVED wording (OWNER-DIOV2-WORDING-1029)).
-    PRIORITY("Riyo priority", RuleAction.PRIORITIZE, "Riyo brings substantive notifications from {app} to you first. This does not change {app}'s own settings."),
+    // name are RR-10 and RR-11 (approved). Priority has NO explanation line: no approved sentence exists for it, so none is shown.
+    PRIORITY("Riyo priority", RuleAction.PRIORITIZE, ""),
     NORMAL("Normal", null, "Riyo reads each notification on its own."),
     QUIET("Riyo quiet rule", RuleAction.QUIET, "Riyo holds routine notifications from {app}. Real events still reach you. This does not change {app}'s own settings."),
     IGNORE("Riyo attention rule: keep out", RuleAction.MUTE, "Riyo keeps {app} out of what needs you. It stays in History. Safety alerts such as possible fraud still come through. This does not change {app}'s own settings.");

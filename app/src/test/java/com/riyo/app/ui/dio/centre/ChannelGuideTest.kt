@@ -22,6 +22,9 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,7 +55,29 @@ class ChannelGuideTest {
     @Before fun fakes() {
         ChannelGuideSeams.launcher = ChannelSettingsLauncher { _, pkg, ch -> opened += pkg to ch }
     }
-    @After fun restore() { ChannelGuideSeams.source = liveSource; ChannelGuideSeams.launcher = liveLauncher }
+    @After fun restore() {
+        ChannelGuideSeams.source = liveSource; ChannelGuideSeams.launcher = liveLauncher
+        quiesce()
+    }
+
+    /**
+     * The screen's view models and the app's own collectors keep Room flows running on background threads. When the test ends
+     * Robolectric resets its SQLite shadow; a query still in flight then fails with "Illegal connection pointer", that error
+     * escapes as an uncaught exception, and the NEXT test fails before it starts (UncaughtExceptionsBeforeTest, at random, more
+     * often under load). Stop the collectors and wait until every disk-io thread is idle before the test is allowed to end.
+     */
+    private fun quiesce() {
+        val container = ApplicationProvider.getApplicationContext<RiyoApplication>().container
+        container.appScope.coroutineContext[Job]?.cancel()
+        compose.activity.viewModelStore.clear()
+        // Room's query executor is the arch disk-io pool: 4 threads. Four tasks that wait for each other can only all start once
+        // every thread has finished what it was doing.
+        val pool = 4
+        val barrier = java.util.concurrent.CyclicBarrier(pool)
+        val done = java.util.concurrent.CountDownLatch(pool)
+        repeat(pool) { container.database.queryExecutor.execute { runCatching { barrier.await(15, java.util.concurrent.TimeUnit.SECONDS) }; done.countDown() } }
+        assertTrue("the database threads did not go idle", done.await(20, java.util.concurrent.TimeUnit.SECONDS))
+    }
 
     private fun open(vararg counts: ChannelCount) {
         ChannelGuideSeams.source = FakeSource(counts.toList())

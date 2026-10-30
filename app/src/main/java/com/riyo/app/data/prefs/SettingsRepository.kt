@@ -336,7 +336,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             forgottenLearning = values(sealedSet(p[Keys.eForgotten])),
             captureLocked = p[Keys.captureLocked] ?: false,
             learningResetAt = p[Keys.learningResetAt] ?: 0L,
-            hideNames = p[Keys.hideNames] ?: false,
+            hideNames = p[Keys.hideNames] ?: isFreshInstall(p),
             contactsOnly = com.riyo.app.domain.engine.ContactsOnlyConfig(p[Keys.contactsOnly] ?: false, p[Keys.contactsOnlyUntil] ?: 0L, p[Keys.contactsOnlyStarred] ?: false),
             allowedContacts = allowedStored.people, contactsOnlyGuideSeen = allowedStored.guideSeen, contactsOnlyLastChoice = allowedStored.last,
             digestEnabled = p[Keys.digestEnabled] ?: false,
@@ -384,7 +384,19 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
 
     override suspend fun current(): RiyoSettings = settings.first()
 
-    suspend fun setOnboardingDone(done: Boolean) = write { it[Keys.onboardingDone] = done }
+    /**
+     * Owner decision OWNER-DIOV2-FOLLOWUPS-1029: "Hide names on Home" is ON by default for NEW installs only. A fresh
+     * install (or one just erased) has neither the onboarding marker nor a stored Hide names choice; every install that
+     * has ever reached onboarding has `onboarding_done` stored (true after setup, false after a replay), so an upgrade
+     * from 0.57.x/0.58.0 never reads as fresh. A stored Hide names value always wins.
+     */
+    private fun isFreshInstall(p: Preferences): Boolean = p[Keys.onboardingDone] == null
+
+    /** Completing setup on a fresh install stores the new-install default once; it never overwrites a stored choice or touches a replay. */
+    suspend fun setOnboardingDone(done: Boolean) = write {
+        if (done && it[Keys.hideNames] == null && it[Keys.onboardingDone] == null) it[Keys.hideNames] = true
+        it[Keys.onboardingDone] = done
+    }
     suspend fun setUserName(name: String) = write { seal(it, Keys.eUserName, name.trim().take(40)) }
     suspend fun setProcessingEnabled(enabled: Boolean) = write { it[Keys.processingEnabled] = enabled }
     suspend fun setRetentionDays(days: Int) = write { it[Keys.retentionDays] = days.coerceIn(1, 30) }

@@ -7,6 +7,7 @@ import com.riyo.app.domain.model.CategorySource
 import com.riyo.app.domain.model.Rule
 import com.riyo.app.domain.model.RuleAction
 import com.riyo.app.domain.model.RuleScope
+import com.riyo.app.domain.model.SpaceCatalog
 import com.riyo.app.ui.screens.MoveScope
 import com.riyo.app.ui.screens.notImportantMessage
 import com.riyo.app.ui.screens.spaceSourceLine
@@ -202,5 +203,33 @@ class HideNamesScreenLeakTest {
         assertEquals("A person", priorityRowName("555 123 4567", hide = true))
         PrivacyPresentationPolicy.hideNames = true
         assertFalse(priorityRowName("Zorblat Test").contains("Zorblat"))
+    }
+
+    // ---- directive C (30 Oct): exact whole-sentence checks for the four approved "A person" surfaces ----
+
+    @Test fun directiveC_detailsSpaceLine_exactSentence_onAndOff() {
+        val n = spaceRuleNotif(); val r = senderSpaceRule()
+        val on = spaceSourceLine(n, r, SpaceCatalog.EMPTY, hide = true)
+        assertTrue(on, on.startsWith("Moved to ") && on.endsWith(" because you asked Riyo to always move A person here."))
+        assertFalse(on, on.contains("Zorblat") || on.contains("WhatsApp"))
+        val off = spaceSourceLine(n, r, SpaceCatalog.EMPTY, hide = false)
+        assertTrue(off, off.endsWith("always move Zorblat Test (WhatsApp) here."))
+    }
+
+    @Test fun directiveC_centreQuestionEvidenceAndAccept_neverNameThePerson() {
+        for (conv in listOf(true, false)) {
+            val p = prio(conv)
+            assertFalse(p.evidence, p.evidence.contains("Zorblat"))             // provenance line printed with the card
+            assertEquals("A person", priorityRowName(p.name, hide = true))      // name part used by accept/decline text
+        }
+        assertEquals("You marked messages from Zorblat Test useful or pinned them 3 times. Treat Zorblat Test as important?", priorityQuestionShown(prio(false), hide = false))
+        assertEquals("You marked messages in Zorblat Test useful or pinned them 3 times. Treat this conversation as important?", priorityQuestionShown(prio(true), hide = false))
+    }
+
+    @Test fun directiveC_spioAndRankLower_blankOrNullSender_neverNamesAnyone() {
+        // the Spio menu item is only shown when sender != null; the helpers still never invent a name
+        assertEquals("Riyo priority for A person", spioPriorityLabel("", hide = true))
+        assertEquals("Got it. Riyo will rank A person lower over time", notImportantMessage("Zorblat Test", "Zorblat Test App", hide = true))
+        assertFalse(notImportantMessage("Zorblat Test", "WhatsApp", hide = true).contains("Zorblat"))
     }
 }

@@ -173,7 +173,7 @@ fun HomeScreen(nav: Nav) {
     }
     fun notImportant(at: AttentionThread) {
         vm.notImportantThread(at)
-        say("Got it. Riyo will rank ${shownWho(at.lead.sender ?: at.lead.appName)} lower over time") { vm.undoThread(at) }
+        say(notImportantMessage(at.lead.sender, at.lead.appName)) { vm.undoThread(at) }
     }
     // "Since you last looked" counts from when you leave Home.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -452,7 +452,7 @@ private fun CardMenu(
             val group = n.conversation?.takeIf { it.isGroup }
             if (group != null) {
                 val on = vm.isPrioritized(n, conversation = true)
-                DropdownMenuItem(text = { Text(prioritizeMenuLabel(on, group.name)) },
+                DropdownMenuItem(text = { Text(prioritizeMenuLabel(on, group.name, group = true)) },
                     onClick = { open = false; vm.togglePriority(n, conversation = true) })
             }
             if (n.sender != null && n.event?.type?.isFinancial != true) {

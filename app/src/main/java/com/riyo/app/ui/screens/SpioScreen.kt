@@ -370,7 +370,7 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             }
             DropdownMenuItem(
                 text = { Text("Mark not important") }, leadingIcon = { Icon(RiyoIcons.NotImportant, null) },
-                onClick = { vm.notImportant(n.id); done("Got it. Riyo will rank ${PrivacyPresentationPolicy.mask(n.sender ?: n.appName)} lower over time") },
+                onClick = { vm.notImportant(n.id); done(notImportantMessage(n.sender, n.appName)) },
             )
             DropdownMenuItem(
                 text = { Text("Move to Space…") }, leadingIcon = { Icon(RiyoIcons.Move, null) },
@@ -384,8 +384,8 @@ private fun RowMenu(n: RiyoNotification, vm: SpaceDetailViewModel, snackbar: Sna
             )
             if (n.sender != null) {
                 DropdownMenuItem(
-                    text = { Text("Riyo priority for ${PrivacyPresentationPolicy.mask(n.sender.orEmpty())}") }, leadingIcon = { Icon(RiyoIcons.PersonAdd, null) },
-                    onClick = { vm.prioritizeSender(n); done("${PrivacyPresentationPolicy.mask(n.sender.orEmpty())} will always be surfaced") },
+                    text = { Text(spioPriorityLabel(n.sender.orEmpty())) }, leadingIcon = { Icon(RiyoIcons.PersonAdd, null) },
+                    onClick = { vm.prioritizeSender(n); done(spioPriorityDone(n.sender.orEmpty())) },
                 )
             }
             HorizontalDivider()

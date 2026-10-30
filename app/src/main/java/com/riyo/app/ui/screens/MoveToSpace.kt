@@ -38,13 +38,13 @@ import com.riyo.app.ui.components.CustomSpaceBadge
  * Plain sentence about who decided this item's Space. [rule] is the Space rule that applies, if
  * any. Never "AI decided": it names the user's own choice or Riyo's.
  */
-fun spaceSourceLine(n: RiyoNotification, rule: Rule? = null, catalog: SpaceCatalog = SpaceCatalog.EMPTY): String {
+fun spaceSourceLine(n: RiyoNotification, rule: Rule? = null, catalog: SpaceCatalog = SpaceCatalog.EMPTY, hide: Boolean = PrivacyPresentationPolicy.hideNames): String {
     val here = catalog.label(n.spaceId)
     return when (n.categorySource) {
         CategorySource.SYSTEM -> "Riyo put this in $here."
         CategorySource.RULE ->
             if (rule?.origin == RuleOrigin.LEARNED) SpaceLearning.learnedRuleExplanation(here)
-            else SpaceLearning.ruleExplanation(here, rule?.label ?: n.appName)
+            else SpaceLearning.ruleExplanation(here, spaceRuleWho(rule, n.appName, hide))
         CategorySource.OVERRIDE -> "You moved this to $here. Riyo had put it in ${n.systemCategory.label}."
     }
 }

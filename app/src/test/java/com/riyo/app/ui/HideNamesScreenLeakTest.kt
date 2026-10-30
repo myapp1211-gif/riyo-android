@@ -3,7 +3,15 @@ package com.riyo.app.ui
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.WorthRow
 import com.riyo.app.domain.engine.WorthVerdict
+import com.riyo.app.domain.model.CategorySource
+import com.riyo.app.domain.model.Rule
+import com.riyo.app.domain.model.RuleAction
+import com.riyo.app.domain.model.RuleScope
 import com.riyo.app.ui.screens.MoveScope
+import com.riyo.app.ui.screens.notImportantMessage
+import com.riyo.app.ui.screens.spaceSourceLine
+import com.riyo.app.ui.screens.spioPriorityDone
+import com.riyo.app.ui.screens.spioPriorityLabel
 import com.riyo.app.ui.screens.moveMessage
 import com.riyo.app.ui.screens.prioritizeMenuLabel
 import com.riyo.app.ui.screens.senderScopeLabel
@@ -113,5 +121,53 @@ class HideNamesScreenLeakTest {
         assertEquals("Moved to Work", moveMessage(notif("Zorblat Test"), "Work", MoveScope.THIS_ONLY, hide = true))
         assertEquals("WhatsApp will go to Work from now on", moveMessage(notif("Zorblat Test"), "Work", MoveScope.APP, hide = true))
         assertEquals("WhatsApp will go to Work from now on", moveMessage(notif(null), "Work", MoveScope.SENDER, hide = true))
+    }
+
+    // ---- fix5: Spio card menu, Space-source line, "rank lower" snackbar, group name OFF ----
+
+    @Test fun spioMenu_hideOn_noSenderName_hideOffUnchanged() {
+        assertEquals("Riyo priority for Zorblat Test", spioPriorityLabel("Zorblat Test", hide = false))
+        assertEquals("Zorblat Test will always be surfaced", spioPriorityDone("Zorblat Test", hide = false))
+        assertEquals("Riyo priority for A person", spioPriorityLabel("Zorblat Test", hide = true))
+        assertEquals("A person will always be surfaced", spioPriorityDone("Zorblat Test", hide = true))
+        PrivacyPresentationPolicy.hideNames = true
+        assertFalse(spioPriorityLabel("Zorblat Test").contains("Zorblat"))
+        assertFalse(spioPriorityDone("Zorblat Test").contains("Zorblat"))
+    }
+
+    private fun spaceRuleNotif() = notif("Zorblat Test").copy(categorySource = CategorySource.RULE)
+    private fun senderSpaceRule(scope: RuleScope = RuleScope.SENDER) = Rule(
+        scope = scope, action = RuleAction.MOVE_TO_SPACE, packageName = "com.whatsapp",
+        sender = if (scope == RuleScope.SENDER) "Zorblat Test" else null,
+        label = if (scope == RuleScope.SENDER) "Zorblat Test (WhatsApp)" else "WhatsApp")
+
+    @Test fun spaceSourceLine_senderRule_leaksNameWhenOff_maskedWhenOn() {
+        val n = spaceRuleNotif(); val r = senderSpaceRule()
+        val off = spaceSourceLine(n, r, hide = false)
+        assertTrue(off, off.contains("Zorblat"))                       // proves the label carries the name
+        val on = spaceSourceLine(n, r, hide = true)
+        assertFalse(on, on.contains("Zorblat", ignoreCase = true))
+        assertTrue(on, on.contains("always move A person here"))      // sentence keeps its text
+        PrivacyPresentationPolicy.hideNames = true
+        assertFalse(spaceSourceLine(n, r).contains("Zorblat"))
+    }
+
+    @Test fun spaceSourceLine_appRule_keepsAppName_onAndOff() {
+        val n = spaceRuleNotif(); val r = senderSpaceRule(RuleScope.APP)
+        assertTrue(spaceSourceLine(n, r, hide = true).contains("always move WhatsApp here"))
+        assertTrue(spaceSourceLine(n, r, hide = false).contains("always move WhatsApp here"))
+        assertTrue(spaceSourceLine(n, null, hide = true).contains("always move WhatsApp here"))
+    }
+
+    @Test fun rankLower_hideOn_noSenderKeepsAppName_senderMasked_offUnchanged() {
+        assertEquals("Got it. Riyo will rank WhatsApp lower over time", notImportantMessage(null, "WhatsApp", hide = true))
+        assertEquals("Got it. Riyo will rank A person lower over time", notImportantMessage("Zorblat", "WhatsApp", hide = true))
+        assertEquals("Got it. Riyo will rank Zorblat lower over time", notImportantMessage("Zorblat", "WhatsApp", hide = false))
+        assertEquals("Got it. Riyo will rank WhatsApp lower over time", notImportantMessage(null, "WhatsApp", hide = false))
+    }
+
+    @Test fun groupName_hideOff_isExactlyTheRawName() {
+        assertEquals("Prioritize 555 123 4567 Crew", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = false, group = true))
+        assertEquals("Prioritize A person", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = true, group = true))
     }
 }

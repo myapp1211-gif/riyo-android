@@ -13,9 +13,36 @@ internal const val MASKED_PERSON = "A person"
 internal fun shownWho(name: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
     if (hide) MASKED_PERSON else PrivacyPresentationPolicy.mask(name)
 
+/** A group name with Hide names OFF is printed exactly as before (no identifier masking). */
+internal fun shownGroup(name: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    if (hide) MASKED_PERSON else name
+
+/**
+ * "Rank X lower" style lines: a sender is a person (masked while hidden); with no sender the app name is printed, as app
+ * names are never hidden.
+ */
+internal fun shownSenderOrApp(sender: String?, appName: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    if (sender != null) shownWho(sender, hide) else PrivacyPresentationPolicy.mask(appName)
+
 /** Home card menu line: "Prioritize X" / "Stop prioritizing X". */
-internal fun prioritizeMenuLabel(on: Boolean, name: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
-    (if (on) "Stop prioritizing " else "Prioritize ") + shownWho(name, hide)
+internal fun prioritizeMenuLabel(on: Boolean, name: String, hide: Boolean = PrivacyPresentationPolicy.hideNames, group: Boolean = false): String =
+    (if (on) "Stop prioritizing " else "Prioritize ") + (if (group) shownGroup(name, hide) else shownWho(name, hide))
+
+/** The Spio card menu: "Riyo priority for X" and its confirmation. */
+internal fun spioPriorityLabel(sender: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    "Riyo priority for ${shownWho(sender, hide)}"
+internal fun spioPriorityDone(sender: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    "${shownWho(sender, hide)} will always be surfaced"
+internal fun notImportantMessage(sender: String?, appName: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    "Got it. Riyo will rank ${shownSenderOrApp(sender, appName, hide)} lower over time"
+
+/** Who a Space rule names in "…always move <label> here": a sender/conversation rule's label holds the name. */
+internal fun spaceRuleWho(rule: com.riyo.app.domain.model.Rule?, appName: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    when {
+        rule == null -> appName
+        hide && (rule.scope == com.riyo.app.domain.model.RuleScope.SENDER || rule.scope == com.riyo.app.domain.model.RuleScope.CONVERSATION) -> MASKED_PERSON
+        else -> rule.label.ifEmpty { appName }
+    }
 
 /** The row Worth it prints: a person row's label (and the fact built from it) never names the person while hidden. */
 internal fun WorthRow.shownFor(hide: Boolean = PrivacyPresentationPolicy.hideNames): WorthRow =

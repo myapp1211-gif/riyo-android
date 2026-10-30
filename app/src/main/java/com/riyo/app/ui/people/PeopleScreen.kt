@@ -326,8 +326,8 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, say: (String, (() -> Uni
         Text("A birthday, an anniversary, a day that matters. In your own words.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(text, { text = it.take(120) }, Modifier.fillMaxWidth(), placeholder = { Text("Mom's birthday is November 14") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (parsed != null) save() }))
+            // Owner Q4: nothing is saved (and no person matched by name) until the Remember button is tapped; the keyboard's Done key only closes the keyboard.
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done))
         AnimatedVisibility(result != null) {
             Column(Modifier.padding(top = 10.dp)) {
                 when (result) {
@@ -571,7 +571,7 @@ private fun IntentionsSection(p: Person, ui: PeopleUi, vm: PeopleViewModel) {
                 Row { RiyoTertiaryButton("Save", { vm.editIntention(i.id, t); editing = null }); RiyoTertiaryButton("Cancel", { editing = null }) }
             } else {
                 Text(i.text, style = MaterialTheme.typography.bodyLarge, color = if (i.archived) c.textMuted else c.textPrimary)
-                val others = ui.people.filter { it.uid in i.personUids && it.uid != p.uid }.map { it.name }
+                val others = alsoNames(ui, i.personUids, p.uid)
                 if (others.isNotEmpty()) Text("Also about " + others.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RiyoChip("Edit", false, onClick = { editing = i.id })

@@ -39,7 +39,8 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     // ---------------------------------------------------------------- people
 
     suspend fun addPerson(p: Person, now: Long = System.currentTimeMillis()): Long =
-        dao.insertPerson(p.copy(id = 0, name = p.name.trim().take(40), createdAt = now, updatedAt = now).toEntity())
+        // Owner Q5 (OWNER-RIO-Q1-Q6-1029): the legacy Person.label is never written for a new person.
+        dao.insertPerson(p.copy(id = 0, label = null, name = p.name.trim().take(40), createdAt = now, updatedAt = now).toEntity())
 
     /**
      * Edits only what the user can edit. Identity state (uid, hidden, lifecycle, purge) is kept from the stored row, and a
@@ -48,7 +49,8 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     suspend fun updatePerson(p: Person, now: Long = System.currentTimeMillis()) = db.withTransaction {
         val stored = dao.person(p.id) ?: return@withTransaction
         val e = p.copy(name = p.name.trim().take(40).ifBlank { p.name }, note = p.note?.trim()?.take(280)?.ifBlank { null }, updatedAt = now).toEntity()
-        dao.updatePerson(e.copy(uid = stored.uid, hidden = stored.hidden, lifecycle = stored.lifecycle, deletedAt = stored.deletedAt,
+        // Owner Q5: whatever legacy label is stored stays exactly as stored (still read); an edit never writes a new one.
+        dao.updatePerson(e.copy(label = stored.label, uid = stored.uid, hidden = stored.hidden, lifecycle = stored.lifecycle, deletedAt = stored.deletedAt,
             purgeAt = stored.purgeAt, purgeAttempts = stored.purgeAttempts, createdAt = stored.createdAt))
     }
 

@@ -123,7 +123,7 @@ fun CentreSuggestionsScreen(nav: Nav) {
         }
         prioritySuggestions.forEach { p ->
             card("learned-priority-${p.packageName}|${p.key}") {
-                SuggestionCompact(p.question, p.appName, "Yes", onAccept = { learning.acceptPriority(p) }, onDecline = { learning.declinePriority(p) }, provenance = p.evidence)
+                SuggestionCompact(com.riyo.app.ui.screens.priorityQuestionShown(p), p.appName, "Yes", onAccept = { learning.acceptPriority(p) }, onDecline = { learning.declinePriority(p) }, provenance = p.evidence)
             }
         }
         moveSuggestions.forEach { m ->

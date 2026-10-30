@@ -36,13 +36,22 @@ internal fun spioPriorityDone(sender: String, hide: Boolean = PrivacyPresentatio
 internal fun notImportantMessage(sender: String?, appName: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
     "Got it. Riyo will rank ${shownSenderOrApp(sender, appName, hide)} lower over time"
 
-/** Who a Space rule names in "…always move <label> here": a sender/conversation rule's label holds the name. */
+/** Who a Space rule names in "...always move <label> here": a sender/conversation rule's label holds the name. */
 internal fun spaceRuleWho(rule: com.riyo.app.domain.model.Rule?, appName: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
     when {
         rule == null -> appName
         hide && (rule.scope == com.riyo.app.domain.model.RuleScope.SENDER || rule.scope == com.riyo.app.domain.model.RuleScope.CONVERSATION) -> MASKED_PERSON
         else -> rule.label.ifEmpty { appName }
     }
+
+/** Centre Suggestions: the priority question with the person's or chat's name replaced while Hide names is ON. */
+internal fun priorityQuestionShown(s: com.riyo.app.domain.engine.PrioritySuggestion, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    s.copy(name = shownGroup(s.name, hide)).question
+
+/** Settings "who should reach you at once" and Profile "People who should reach you": the name printed for a row. */
+internal fun priorityRowName(name: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String = shownGroup(name, hide)
+internal fun priorityRowDescription(name: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    "${priorityRowName(name, hide)} is a priority"
 
 /** The row Worth it prints: a person row's label (and the fact built from it) never names the person while hidden. */
 internal fun WorthRow.shownFor(hide: Boolean = PrivacyPresentationPolicy.hideNames): WorthRow =

@@ -13,6 +13,10 @@ import com.riyo.app.ui.screens.spaceSourceLine
 import com.riyo.app.ui.screens.spioPriorityDone
 import com.riyo.app.ui.screens.spioPriorityLabel
 import com.riyo.app.ui.screens.moveMessage
+import com.riyo.app.ui.screens.priorityQuestionShown
+import com.riyo.app.ui.screens.priorityRowDescription
+import com.riyo.app.ui.screens.priorityRowName
+import com.riyo.app.domain.engine.PrioritySuggestion
 import com.riyo.app.ui.screens.prioritizeMenuLabel
 import com.riyo.app.ui.screens.senderScopeLabel
 import com.riyo.app.ui.screens.shownFor
@@ -169,5 +173,34 @@ class HideNamesScreenLeakTest {
     @Test fun groupName_hideOff_isExactlyTheRawName() {
         assertEquals("Prioritize 555 123 4567 Crew", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = false, group = true))
         assertEquals("Prioritize A person", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = true, group = true))
+    }
+
+    private fun prio(isConv: Boolean) = PrioritySuggestion("com.whatsapp", "WhatsApp", "k", "Zorblat Test", isConv, useful = 2, pinned = 1)
+
+    @Test fun centrePriorityQuestion_hideOn_noName_hideOff_unchanged() {
+        for (conv in listOf(true, false)) {
+            val p = prio(conv)
+            assertEquals(p.question, priorityQuestionShown(p, hide = false))
+            assertTrue(priorityQuestionShown(p, hide = false).contains("Zorblat"))
+            val on = priorityQuestionShown(p, hide = true)
+            assertFalse(on, on.contains("Zorblat", ignoreCase = true))
+            assertTrue(on, on.contains("A person"))
+        }
+        assertEquals("You marked messages from A person useful or pinned them 3 times. Treat A person as important?", priorityQuestionShown(prio(false), hide = true))
+        assertEquals("You marked messages in A person useful or pinned them 3 times. Treat this conversation as important?", priorityQuestionShown(prio(true), hide = true))
+    }
+
+    @Test fun settingsPriorityRow_hideOn_noName_hideOff_unchanged() {
+        assertEquals("Zorblat Test", priorityRowName("Zorblat Test", hide = false))
+        assertEquals("Zorblat Test is a priority", priorityRowDescription("Zorblat Test", hide = false))
+        assertEquals("A person", priorityRowName("Zorblat Test", hide = true))
+        assertEquals("A person is a priority", priorityRowDescription("Zorblat Test", hide = true))
+    }
+
+    @Test fun profilePeopleRow_hideOn_noName_hideOff_unchanged() {
+        assertEquals("555 123 4567", priorityRowName("555 123 4567", hide = false))
+        assertEquals("A person", priorityRowName("555 123 4567", hide = true))
+        PrivacyPresentationPolicy.hideNames = true
+        assertFalse(priorityRowName("Zorblat Test").contains("Zorblat"))
     }
 }

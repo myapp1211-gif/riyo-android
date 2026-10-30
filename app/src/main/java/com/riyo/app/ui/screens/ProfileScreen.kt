@@ -74,7 +74,7 @@ fun ProfileScreen(nav: Nav) {
                     AppIcon(person.packageName, person.appName, 28.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(person.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(priorityRowName(person.name), style = MaterialTheme.typography.bodyLarge)
                         Text(person.appName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = person.prioritized, onCheckedChange = { vm.togglePerson(person) })

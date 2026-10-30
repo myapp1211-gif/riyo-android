@@ -326,12 +326,12 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                                 com.riyo.app.ui.components.AppIcon(p.pkg, p.appName, 32.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(priorityRowName(p.name), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     Text("${if (p.group) "Group · " else ""}${p.appName} · ${p.count} in 30 days" + (if (p.engaged > 0) " · you opened ${p.engaged}" else ""),
                                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                                 }
                                 androidx.compose.material3.Switch(p.priority, { v -> vm.setPriority(p, v) },
-                                    modifier = Modifier.semantics { contentDescription = "${p.name} is a priority" })
+                                    modifier = Modifier.semantics { contentDescription = priorityRowDescription(p.name) })
                             }
                         }
                     }

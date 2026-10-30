@@ -93,8 +93,8 @@ class HideNamesScreenLeakTest {
     @Test fun maskedStandIn_isExactly_APerson() {
         assertEquals("Prioritize A person", prioritizeMenuLabel(false, GROUP, hide = true))
         assertEquals("A person", shownWho(PERSON, hide = true))
-        assertEquals("A person", row(PERSON, true, WorthVerdict.NOISY).shownFor(true).label)
-        assertEquals("A person will be held quietly", worthItSnackbar(row(PERSON, true, WorthVerdict.NOISY), " will be held quietly", true))
+        assertEquals("A person or group", row(PERSON, true, WorthVerdict.NOISY).shownFor(true).label)
+        assertEquals("A person or group will be held quietly", worthItSnackbar(row(PERSON, true, WorthVerdict.NOISY), " will be held quietly", true))
     }
 
     private fun notif(sender: String?) = com.riyo.app.domain.model.RiyoNotification(
@@ -173,7 +173,7 @@ class HideNamesScreenLeakTest {
 
     @Test fun groupName_hideOff_isExactlyTheRawName() {
         assertEquals("Prioritize 555 123 4567 Crew", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = false, group = true))
-        assertEquals("Prioritize A person", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = true, group = true))
+        assertEquals("Prioritize this conversation", prioritizeMenuLabel(false, "555 123 4567 Crew", hide = true, group = true))
     }
 
     private fun prio(isConv: Boolean) = PrioritySuggestion("com.whatsapp", "WhatsApp", "k", "Zorblat Test", isConv, useful = 2, pinned = 1)
@@ -185,10 +185,10 @@ class HideNamesScreenLeakTest {
             assertTrue(priorityQuestionShown(p, hide = false).contains("Zorblat"))
             val on = priorityQuestionShown(p, hide = true)
             assertFalse(on, on.contains("Zorblat", ignoreCase = true))
-            assertTrue(on, on.contains("A person"))
+            assertTrue(on, on.contains("A person") || on.contains("this conversation"))
         }
         assertEquals("You marked messages from A person useful or pinned them 3 times. Treat A person as important?", priorityQuestionShown(prio(false), hide = true))
-        assertEquals("You marked messages in A person useful or pinned them 3 times. Treat this conversation as important?", priorityQuestionShown(prio(true), hide = true))
+        assertEquals("You marked messages in this conversation useful or pinned them 3 times. Treat this conversation as important?", priorityQuestionShown(prio(true), hide = true))
     }
 
     @Test fun settingsPriorityRow_hideOn_noName_hideOff_unchanged() {
@@ -231,5 +231,62 @@ class HideNamesScreenLeakTest {
         assertEquals("Riyo priority for A person", spioPriorityLabel("", hide = true))
         assertEquals("Got it. Riyo will rank A person lower over time", notImportantMessage("Zorblat Test", "Zorblat Test App", hide = true))
         assertFalse(notImportantMessage("Zorblat Test", "WhatsApp", hide = true).contains("Zorblat"))
+    }
+
+    // ---- owner wording amendments 30 Oct (OWNER-WORDING-DECISIONS-1030): W-01, W-06, W-08, W-10 ----
+
+    @Test fun w01_spaceLine_conversationSenderApp_onAndOff() {
+        val n = spaceRuleNotif()
+        val conv = Rule(scope = RuleScope.CONVERSATION, action = RuleAction.MOVE_TO_SPACE, packageName = "com.whatsapp",
+            sender = "Zorblat Crew", label = "Zorblat Crew (WhatsApp)")
+        val onConv = spaceSourceLine(n, conv, SpaceCatalog.EMPTY, hide = true)
+        assertTrue(onConv, onConv.endsWith(" because you asked Riyo to always move this conversation here.") && !onConv.contains("Zorblat"))
+        val onSender = spaceSourceLine(n, senderSpaceRule(), SpaceCatalog.EMPTY, hide = true)
+        assertTrue(onSender, onSender.endsWith(" because you asked Riyo to always move A person here."))
+        val onApp = spaceSourceLine(n, senderSpaceRule(RuleScope.APP), SpaceCatalog.EMPTY, hide = true)
+        assertTrue(onApp, onApp.endsWith(" because you asked Riyo to always move WhatsApp here."))
+        assertTrue(spaceSourceLine(n, conv, SpaceCatalog.EMPTY, hide = false).endsWith("always move Zorblat Crew (WhatsApp) here."))
+        assertTrue(spaceSourceLine(n, senderSpaceRule(), SpaceCatalog.EMPTY, hide = false).endsWith("always move Zorblat Test (WhatsApp) here."))
+    }
+
+    @Test fun w06_priorityQuestion_personVsConversation_onAndOff_exact() {
+        assertEquals("You marked messages in this conversation useful or pinned them 3 times. Treat this conversation as important?",
+            priorityQuestionShown(prio(true), hide = true))
+        assertEquals("You marked messages from A person useful or pinned them 3 times. Treat A person as important?",
+            priorityQuestionShown(prio(false), hide = true))
+        assertEquals("You marked messages in this conversation useful or pinned them 1 time. Treat this conversation as important?",
+            priorityQuestionShown(PrioritySuggestion("com.whatsapp", "WhatsApp", "k", "Zorblat Crew", true, useful = 1), hide = true))
+        assertEquals("You marked messages in Zorblat Test useful or pinned them 3 times. Treat this conversation as important?",
+            priorityQuestionShown(prio(true), hide = false))
+        assertEquals("You marked messages from Zorblat Test useful or pinned them 3 times. Treat Zorblat Test as important?",
+            priorityQuestionShown(prio(false), hide = false))
+    }
+
+    @Test fun w08_homeMenu_groupLineVsSenderLine_distinguishable_onAndOff() {
+        assertEquals("Prioritize this conversation", prioritizeMenuLabel(false, GROUP, hide = true, group = true))
+        assertEquals("Stop prioritizing this conversation", prioritizeMenuLabel(true, GROUP, hide = true, group = true))
+        assertEquals("Prioritize A person", prioritizeMenuLabel(false, PERSON, hide = true))
+        assertEquals("Stop prioritizing A person", prioritizeMenuLabel(true, PERSON, hide = true))
+        for (on in listOf(true, false))
+            assertTrue(prioritizeMenuLabel(on, GROUP, hide = true, group = true) != prioritizeMenuLabel(on, PERSON, hide = true))
+        assertEquals("Prioritize $GROUP", prioritizeMenuLabel(false, GROUP, hide = false, group = true))
+        assertEquals("Stop prioritizing $PERSON", prioritizeMenuLabel(true, PERSON, hide = false))
+    }
+
+    @Test fun w10_worthIt_personAndGroupRows_exactStrings_onAndOff() {
+        for (l in listOf("$PERSON (WhatsApp)", GROUP)) {
+            val r = row(l, true, WorthVerdict.NOISY)
+            val s = r.shownFor(true)
+            assertEquals("A person or group", s.label)
+            assertEquals("You marked 4 items from A person or group as not important", s.fact)
+            assertEquals("A person or group will be held quietly", worthItSnackbar(r, " will be held quietly", true))
+            assertEquals("A person or group will always reach you", worthItSnackbar(r, " will always reach you", true))
+            assertEquals("A person or group: back to Riyo's own reading", worthItSnackbar(r, ": back to Riyo's own reading", true))
+            assertEquals(l, r.label)                                   // row used for rule/Undo is not rewritten
+            assertEquals("$l will be held quietly", worthItSnackbar(r, " will be held quietly", false))
+            assertEquals("You marked 4 items from $l as not important", r.shownFor(false).fact)
+        }
+        val one = WorthRow("k", GROUP, "WhatsApp", "com.whatsapp", true, 9, 4, WorthVerdict.NOISY, null, 1, 3)
+        assertEquals("You marked 1 item from A person or group as not important", one.shownFor(true).fact)
     }
 }

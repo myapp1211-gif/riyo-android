@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
@@ -98,17 +99,19 @@ class DioLookUiTest {
         val arcs = listOf(arc("a", "Offer"), arc("b", "Invoice"))
         show(ui(arcs, world(listOf(sit("a", "WORK"), sit("b", "FINANCE")), emptyList()), head = "Two things need you."), onNavigate = { routes += it })
         compose.onNodeWithContentDescription("2 active situations. 2 need your awareness.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Work. One open situation. The oldest started 8 hours ago. Across 2 apps.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Money. One open situation. The oldest started 8 hours ago. Across 2 apps.").assertIsDisplayed()
-        compose.onAllNodes(hasText("8h · 2 apps", substring = true)).assertCountEquals(2)
-        compose.onNodeWithContentDescription("Work. One open situation. The oldest started 8 hours ago. Across 2 apps.").performClick()
+        compose.onNodeWithContentDescription("Work. Needs your awareness.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Money. Needs your awareness.").assertIsDisplayed()
+        // DIO V2: no age and no app count on a bubble
+        assertTrue(compose.onAllNodes(hasText("8h", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("2 apps", substring = true)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("Work. Needs your awareness.").performClick()
         assertEquals(listOf(DioWorldRoutes.area("WORK")), routes)
     }
 
     @Test fun noDataNoBubblesAndACalmOrbOnlyWhenObserved() {
         show(ui(emptyList(), world(emptyList())))
         compose.onNodeWithContentDescription("${DioLookCopy.NOTHING}.").assertIsDisplayed()
-        assertTrue(compose.onAllNodes(hasContentDescription("open situation", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription("Needs your awareness", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun fogKeepsTheOrbHonest_andNothingSaysWhatRiyoCouldNotSee() {
@@ -135,11 +138,11 @@ class DioLookUiTest {
         listOf("Thing 0", "Thing 1", "Thing 2").forEach { scrollToText(it); compose.onNodeWithText(it).assertExists() }
     }
 
-    @Test fun aRowShowsARealCountsLineAndOpensItsSituation() {
+    @Test fun aRowShowsNoCountsLineAndOpensItsSituation() {
         val routes = ArrayList<String>()
         show(ui(listOf(arc("a", "Offer")), world(listOf(sit("a", "WORK")))), onNavigate = { routes += it })
         scrollToText("Offer")
-        compose.onNodeWithText("1 notification \u00B7 2 apps", substring = true).assertIsDisplayed()
+        assertTrue("DIO V2: no counts line on a row", compose.onAllNodes(hasText("1 notification", substring = true)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText(DioLookCopy.CHIP_NEEDS).assertIsDisplayed()
         compose.onNodeWithText("Offer").performClick()
         assertEquals(listOf(DioWorldRoutes.situation("a")), routes)
@@ -183,8 +186,10 @@ class DioLookUiTest {
         compose.onNodeWithContentDescription("Search your digital world").performClick()
         compose.onNodeWithContentDescription("Archive").performClick()
         compose.onNodeWithContentDescription("More Dio options").performClick()
-        compose.onNodeWithText("Dio settings").performClick()
-        assertEquals(listOf(DioWorldRoutes.SEARCH, DioWorldRoutes.ARCHIVE, DioWorldRoutes.SETTINGS), routes)
+        compose.onAllNodes(hasText("Dio Centre")).onLast().performClick()
+        compose.onNodeWithContentDescription("Dio Centre").performClick()      // the visible entry in the header row
+        assertEquals(listOf(DioWorldRoutes.SEARCH, DioWorldRoutes.ARCHIVE, com.riyo.app.ui.dio.centre.CentreRoutes.HOME, com.riyo.app.ui.dio.centre.CentreRoutes.HOME), routes)
+        assertTrue("no 'Dio settings' on the menu any more", compose.onAllNodes(hasText("Dio settings")).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText(DialText.INFO_LABEL).performClick()
         compose.onNodeWithText(DialText.INFO_TITLE).assertIsDisplayed()
     }
@@ -200,7 +205,7 @@ class DioLookUiTest {
         show(ui(listOf(arc("a", "Offer"), arc("b", "Invoice")), world(listOf(sit("a", "WORK"), sit("b", "FINANCE")), emptyList()), head = "Two things need you."), onNavigate = { routes += it }, fontScale = 1.3f)
         compose.onNodeWithContentDescription("2 active situations. 2 need your awareness.").assertExists()
         scrollToText("Work")
-        compose.onNodeWithContentDescription("Work. One open situation. The oldest started 8 hours ago. Across 2 apps.").performClick()
+        compose.onNodeWithContentDescription("Work. Needs your awareness.").performClick()
         assertEquals(listOf(DioWorldRoutes.area("WORK")), routes)
         scrollToText("Offer")
         compose.onNodeWithText("Offer").assertIsDisplayed()
@@ -248,7 +253,43 @@ class DioLookUiTest {
         assertTrue("What's Changing ends at $bottom, must be <= 775dp", bottom <= 775.dp)
         // and nothing scrolls: every block is already on screen
         compose.onNodeWithText(DioLookCopy.CHANGING).assertIsDisplayed()
-        compose.onNodeWithText(DioLookCopy.AWARENESS).assertIsDisplayed()
+        compose.onNode(hasText(DioLookCopy.AWARENESS).and(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading))).assertIsDisplayed()
+    }
+
+    /** DIO V2 (ruling Q11 and the directive): the Dio tab shows no age, no app count and no notification count anywhere except the signed orb words. */
+    @Test fun theDioTabShowsNoAgeNoAppCountNoNotificationCount() {
+        val arcs = listOf(arc("a", "Offer"), arc("b", "Invoice"), arc("w", "Parcel", DialBand.ON_ITS_WAY), arc("s", "Done", DialBand.SETTLED))
+        show(ui(arcs, world(listOf(sit("a", "WORK"), sit("b", "FINANCE")), emptyList()), head = "Two things need you."))
+        compose.waitForIdle()
+        val all = ArrayList<String>()
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
+            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.forEach { all += it.text }
+            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.let { all += it }
+            n.children.forEach(::walk)
+        }
+        compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().forEach(::walk)
+        val bad = Regex("""(?i)(\d+\s*apps?|oldest|\d+\s*notifications?|\d+h|started \d+)""")
+        val hits = all.filter { bad.containsMatchIn(it) }
+        assertTrue("the Dio tab shows telemetry: $hits", hits.isEmpty())
+        // the signed orb words are still there
+        compose.onNodeWithContentDescription("3 active situations. 2 need your awareness.").assertIsDisplayed()
+    }
+
+    @Test fun theSettledDoorAndOnItsWayCarryNoNumber() {
+        val arcs = listOf(arc("a", "Offer"), arc("w", "Parcel", DialBand.ON_ITS_WAY), arc("s", "Done", DialBand.SETTLED), arc("s2", "Done 2", DialBand.SETTLED))
+        show(ui(arcs, world(listOf(sit("a", "WORK")), emptyList()), head = "One thing needs you."), fontScale = 1.3f)
+        scrollToText(DioLookCopy.QUIETLY_HANDLED)
+        compose.onNodeWithText(DioLookCopy.QUIETLY_HANDLED).assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("Settled today", substring = true)).fetchSemanticsNodes().isEmpty())
+        scrollToText(DialText.bandLabel(DialBand.ON_ITS_WAY).uppercase())
+        assertTrue(compose.onAllNodes(hasText(DialText.bandLabel(DialBand.ON_ITS_WAY).uppercase())).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun theSectionsAreNamedInTheNewWords() {
+        assertEquals("Needs your awareness", DioLookCopy.AWARENESS)
+        assertEquals("Recent changes", DioLookCopy.CHANGING)
+        assertEquals("Needs awareness", DioLookCopy.CHIP_NEEDS)
+        assertEquals("Quietly handled", DioLookCopy.QUIETLY_HANDLED)
     }
 
     @Test fun theCentreStaysOneTapFromTheLeafOrb() {

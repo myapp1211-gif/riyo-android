@@ -26,6 +26,7 @@ import com.riyo.app.ui.dio.freeze.DioFreezeSpace
 import com.riyo.app.ui.dio.freeze.DioFreezeTheme
 import com.riyo.app.ui.dio.freeze.DioFreezeType
 import com.riyo.app.domain.engine.CentreModel
+import com.riyo.app.domain.engine.VisibilityState
 import com.riyo.app.ui.design.RiyoGlyphs
 
 /*
@@ -44,8 +45,12 @@ fun CentreHome(nav: Nav, initialFilter: CentreFilter = CentreFilter.ALL) {
     val suggestions = rememberSuggestionCount()
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     var tab by rememberSaveable { mutableStateOf(CentreTab.APPS) }
+    // DIO V2: the Centre says what is true about Riyo's own sight: access off, paused or reconnect are stated, never hidden.
+    val visibility = com.riyo.app.ui.dio.rememberDioCoverage(paused = s.paused, now = s.now.takeIf { it > 0 } ?: System.currentTimeMillis())
     CentreHomeContent(
         state = s, suggestionCount = suggestions, filter = filter, onFilter = { filter = it }, tab = tab, onTab = { tab = it },
+        visibility = visibility, notices = { com.riyo.app.ui.screens.StorageNotices() },
+        onFixVisibility = { nav.to(it) },
         onBack = nav::back,
         onOpenApp = { a -> nav.to(CentreRoutes.app(a.pkg, null, filter)) },
         onOpenCategory = { nav.to(CentreRoutes.category(it, filter)) },
@@ -70,6 +75,9 @@ fun CentreHomeContent(
     onNavigate: (String) -> Unit,
     onClear: (CentreClearScope) -> Unit,
     modifier: Modifier = Modifier,
+    visibility: VisibilityState = VisibilityState.OBSERVING,
+    notices: @Composable () -> Unit = {},
+    onFixVisibility: (String) -> Unit = {},
 ) {
     val c = DioFreezeTheme.colors
     val showChip = com.riyo.app.ui.dio.prototypeMarkersShown()
@@ -79,16 +87,17 @@ fun CentreHomeContent(
     // Under a chip the grid shows only the apps that have items in it, each counted over those items (same as its page).
     val apps = CentreModel.appsFor(state.data, filter, state.now)
     val categories = CentreModel.categoriesFor(state.data, filter, state.now)
-    val filteredTotal = apps.sumOf { it.total }
     val filteredUnseenIds = apps.flatMap { it.unseenIds }
     CentreFrame(modifier) {
         centreHeader(CentreText.TITLE, CentreText.HOME_SUB, onBack)
         if (showChip) item(key = "marker") { PrototypeMarker(Modifier.padding(top = DioFreezeSpace.tight)) }
+        item(key = "notices") { notices() }
+        // State first: if Riyo cannot read notifications right now the page says so and offers the fix. Nothing below it may read as "all clear".
+        if (visibility.blindNow()) item(key = "state") { CentreStateCard(visibility, onFixVisibility, Modifier.padding(top = DioFreezeSpace.gap)) }
         item(key = "doors") {
             CentreDoors(
                 listOf(
                     CentreDoor(CentreText.SEARCH, RiyoGlyphs.Search) { onNavigate(CentreRoutes.SEARCH) },
-                    CentreDoor(CentreText.DASHBOARD, RiyoGlyphs.Insight) { onNavigate(CentreRoutes.DASHBOARD) },
                     CentreDoor(CentreText.SUGGESTIONS, RiyoGlyphs.Notification, suggestionCount) { onNavigate(CentreRoutes.SUGGESTIONS) },
                     CentreDoor(CentreText.MORE, RiyoGlyphs.More) { onNavigate(CentreRoutes.MORE) },
                 ),
@@ -96,8 +105,9 @@ fun CentreHomeContent(
             )
         }
         item(key = "tabs") {
+            // DIO V2: no "Apps 97" / "Categories 10" counts (Q11).
             CentreChips(
-                listOf(DioFilter(CentreTab.APPS.name, CentreText.APPS, d.appCount), DioFilter(CentreTab.CATEGORIES.name, CentreText.CATEGORIES, d.categoryCount)),
+                listOf(DioFilter(CentreTab.APPS.name, CentreText.APPS), DioFilter(CentreTab.CATEGORIES.name, CentreText.CATEGORIES)),
                 tab.name, { k -> onTab(CentreTab.valueOf(k)) }, Modifier.padding(top = DioFreezeSpace.gap),
             )
         }
@@ -105,7 +115,7 @@ fun CentreHomeContent(
         item(key = "filters") {
             CentreChips(
                 listOf(
-                    DioFilter(CentreFilter.ALL.name, CentreText.filterLabel(CentreFilter.ALL), d.total),
+                    DioFilter(CentreFilter.ALL.name, CentreText.filterLabel(CentreFilter.ALL)),   // no total (Q11)
                     DioFilter(CentreFilter.UNSEEN.name, CentreText.filterLabel(CentreFilter.UNSEEN), d.unseen),
                     DioFilter(CentreFilter.NEED_AWARENESS.name, CentreText.filterLabel(CentreFilter.NEED_AWARENESS), d.needAwareness),
                 ),
@@ -115,10 +125,7 @@ fun CentreHomeContent(
         // "Clear all" ALWAYS means the whole Centre, so it shows only under All. Under a chip the button acts on exactly what is shown.
         item(key = "summary") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (filter != CentreFilter.ALL) androidx.compose.material3.Text(
-                    CentreText.plural(filteredTotal, "notification") + " in " + CentreText.plural(apps.size, "app"),
-                    style = DioFreezeType.meta, color = c.inkSoft, modifier = Modifier.weight(1f),
-                ) else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))     // no "N notifications in M apps" (Q11)
                 if (filter == CentreFilter.ALL && d.unseen > 0) CentreClearButton({ pending = ClearRequest(CentreClearScope.All, d.unseen, "") }, label = "Clear all")
                 if (filter != CentreFilter.ALL && filteredUnseenIds.isNotEmpty()) CentreClearButton(
                     { pending = ClearRequest(CentreClearScope.Ids(filteredUnseenIds), filteredUnseenIds.size, "", "Mark ${CentreText.plural(filteredUnseenIds.size, "notification")} seen?") },
@@ -127,11 +134,11 @@ fun CentreHomeContent(
             }
         }
         if (tab == CentreTab.CATEGORIES) {
-            if (state.data.categories.isEmpty()) item(key = "empty") { CentreNote(CentreText.EMPTY) }
+            if (state.data.categories.isEmpty()) item(key = "empty") { CentreEmpty(visibility) }
             else if (categories.isEmpty()) item(key = "empty-filter") { CentreNote(CentreText.EMPTY_FILTER) }
             else categoryRows(categories, onOpenCategory)
         } else {
-            if (state.data.apps.isEmpty()) item(key = "empty") { CentreNote(CentreText.EMPTY) }
+            if (state.data.apps.isEmpty()) item(key = "empty") { CentreEmpty(visibility) }
             else if (apps.isEmpty()) item(key = "empty-filter") { CentreNote(CentreText.EMPTY_FILTER) }
             else appTileRows(apps, columns, onOpenApp)
             item(key = "kept") {

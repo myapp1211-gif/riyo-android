@@ -10,11 +10,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 
-/** Riyo's glyph (top right of every world) → the Riyo Centre. */
+/** Riyo's glyph (top right of every world) → the notification Centre, presented as the Dio Centre (EN-07). */
 fun ComposeTestRule.openCentre() {
     onAllNodes(hasContentDescription("Riyo Centre", substring = true)).onFirst().performClick()
     mainClock.advanceTimeBy(1_500)
-    runCatching { waitUntil(10_000) { onAllNodes(hasText("Riyo Centre")).fetchSemanticsNodes().isNotEmpty() && onAllNodes(hasText("More")).fetchSemanticsNodes().isNotEmpty() } }   // the Centre has loaded
+    runCatching { waitUntil(10_000) { onAllNodes(hasText("Dio Centre")).fetchSemanticsNodes().isNotEmpty() && onAllNodes(hasText("More")).fetchSemanticsNodes().isNotEmpty() } }   // the Centre has loaded
 }
 
 /** A row in the Centre (History, What Riyo learned, Rules, Modes, Settings…). */

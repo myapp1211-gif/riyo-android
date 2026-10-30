@@ -81,7 +81,8 @@ fun CentreAppPageContent(
             item(key = "none") { CentreNote(if (state.loaded) CentreText.EMPTY_FILTER else CentreText.LOADING) }
             return@CentreFrame
         }
-        val sub = CentreText.plural(app.total, "notification") + (if (app.unseen > 0) " · ${app.unseen} unseen" else " · all seen") + (category?.let { " · in ${it.label}" } ?: "")
+        // DV-13 (PROPOSED): unseen only; no total.
+        val sub = (if (app.unseen > 0) "${app.unseen} unseen" else "All seen") + (category?.let { " · in ${it.label}" } ?: "")
         centreHeader(
             app.appName, sub, onBack,
             leading = { AppIcon(app.pkg, app.appName, 48.dp) },
@@ -101,7 +102,7 @@ fun CentreAppPageContent(
         item(key = "filters") {
             CentreChips(
                 listOf(
-                    DioFilter(CentreFilter.ALL.name, CentreText.filterLabel(CentreFilter.ALL), app.total),
+                    DioFilter(CentreFilter.ALL.name, CentreText.filterLabel(CentreFilter.ALL)),
                     DioFilter(CentreFilter.UNSEEN.name, CentreText.filterLabel(CentreFilter.UNSEEN), app.unseen),
                     DioFilter(CentreFilter.NEED_AWARENESS.name, CentreText.filterLabel(CentreFilter.NEED_AWARENESS), app.needAwareness),
                 ),

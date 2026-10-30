@@ -41,7 +41,7 @@ class AppRuleTest {
         assertEquals(AppAttention.PRIORITY, s.attention)
         assertTrue(s.collect)
         assertEquals(2, f.rules().size)                                   // one Space rule + one priority rule
-        assertEquals("Always in Deals · Priority", AppRules.summary(s) { f.runCatchingLabel(it, deals.name) })
+        assertEquals("Always in Deals · Riyo priority", AppRules.summary(s) { f.runCatchingLabel(it, deals.name) })
 
         // Changing attention keeps the Space rule, and vice versa.
         f.repo.applyAppRule(amazon, "Amazon", deals.id, AppAttention.IGNORE, collect = true)

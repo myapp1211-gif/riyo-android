@@ -9,8 +9,8 @@ import com.riyo.app.domain.model.Category
 import com.riyo.app.ui.Nav
 
 /**
- * RIYO CENTRE routes (DIO-owned notification surface; task DIO-RC-UX-001). Routes.CENTRE ("centre", used by the Riyo glyph on
- * every tab, Riyo's own relay notification and old deep links) renders the SAME [CentreHome]: one Centre, no copy.
+ * DIO CENTRE routes (DIO-owned notification surface; task DIO-RC-UX-001; presented to users as the DIO Centre since DIO V2, never as
+ * "Riyo Centre"). Routes.CENTRE ("centre", used by the Riyo glyph on every tab, Riyo's own relay notification and old deep links) renders the SAME [CentreHome]: one Centre, no copy.
  */
 object CentreRoutes {
     const val HOME = "dio/centre"
@@ -22,6 +22,9 @@ object CentreRoutes {
     const val SEARCH = "dio/centre/search"
     const val SUGGESTIONS = "dio/centre/suggestions"
     const val MORE = "dio/centre/more"
+    /** DIO V2: the view of one chat app (WhatsApp, Telegram, ...): where Riyo's own rules for it live. */
+    const val CHAT_PATTERN = "dio/centre/chat/{pkg}"
+    fun chat(pkg: String) = "dio/centre/chat/" + android.net.Uri.encode(pkg)
 
     const val ARG_PKG = "pkg"
     const val ARG_CATEGORY = "category"
@@ -70,4 +73,7 @@ fun NavGraphBuilder.dioCentreRoutes(nav: Nav) {
     composable(CentreRoutes.SEARCH) { CentreSearchScreen(nav) }
     composable(CentreRoutes.SUGGESTIONS) { CentreSuggestionsScreen(nav) }
     composable(CentreRoutes.MORE) { CentreMoreScreen(nav) }
+    composable(CentreRoutes.CHAT_PATTERN, arguments = listOf(navArgument(CentreRoutes.ARG_PKG) { type = NavType.StringType })) { e ->
+        CommunicationAppScreen(e.arguments?.getString(CentreRoutes.ARG_PKG).orEmpty(), nav)
+    }
 }

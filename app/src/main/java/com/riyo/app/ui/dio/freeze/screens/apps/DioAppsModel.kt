@@ -224,6 +224,9 @@ object DioAppsWords {
         else -> "Every app here has something in progress" to null
     }
 
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-08): the evidence door that replaces the Busiest apps block
+    const val ACTIVITY_TITLE = "See app activity"
+    const val ACTIVITY_LINE = "Which apps sent the most, in detail"
     const val BUSY_TITLE = "Busiest apps"
     fun busyCaption(p: SpioPeriod) = "Supporting detail: notifications Riyo kept, by app, ${if (p == SpioPeriod.TODAY) "today" else "in the last 7 days"}."
     const val BUSY_ALL = "See every app by notifications"

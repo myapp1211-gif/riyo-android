@@ -190,6 +190,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     SideEffect { if (com.riyo.app.ui.design.HomeSceneHost.hour != ui.hour) com.riyo.app.ui.design.HomeSceneHost.hour = ui.hour }
     DisposableEffect(Unit) { onDispose { com.riyo.app.ui.design.HomeSceneHost.hour = null } }
     val barHeight = com.riyo.app.ui.design.LocalBottomBarHeight.current
+    val signedHomeLinkAllowed = com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current)
     androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.design.LocalHomeGlass provides com.riyo.app.ui.design.HomeGlass.ALPHA) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -291,7 +292,8 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                 }
                 glimpses?.observation?.let { o -> item(key = "observation") { ObservationLine(o) } }
             }
-            item(key = "show-signed") {
+            // B3 (Slice 0b): the way back to the signed Home is a developer tool, offered in debuggable builds only.
+            if (signedHomeLinkAllowed) item(key = "show-signed") {
                 TextButton(onClick = onShowSigned, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = DioSpace.touch).padding(top = DioSpace.section)) {
                     Text(CalmHome.SHOW_SIGNED, style = DioType.caption, color = DioTheme.colors.inkSoft)
                 }

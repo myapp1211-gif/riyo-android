@@ -51,6 +51,8 @@ data class CentreState(
     val now: Long = 0L,
     /** Decision 10: show the app instead of a person. */
     val hideNames: Boolean = false,
+    /** DIO V2: the user paused Riyo (or capture waits for onboarding): the Centre states it instead of looking calm. */
+    val paused: Boolean = false,
 )
 
 class RiyoCentreViewModel(private val c: AppContainer) : ViewModel() {
@@ -60,10 +62,10 @@ class RiyoCentreViewModel(private val c: AppContainer) : ViewModel() {
     val state: StateFlow<CentreState> = combine(
         c.repository.observeAll(),
         c.settings.settings.map { it.retentionDays }.distinctUntilChanged(),
-        c.settings.settings.map { it.hideNames }.distinctUntilChanged(),
+        c.settings.settings.map { it.hideNames to (!it.processingEnabled || it.captureLocked) }.distinctUntilChanged(),
         UiClock.ticks(),
-    ) { all, retention, hide, now ->
-        CentreState(loaded = true, data = CentreModel.of(all, now, retention), now = now, hideNames = hide)
+    ) { all, retention, hidePaused, now ->
+        CentreState(loaded = true, data = CentreModel.of(all, now, retention), now = now, hideNames = hidePaused.first, paused = hidePaused.second)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, CentreState())
 
     val query = MutableStateFlow("")

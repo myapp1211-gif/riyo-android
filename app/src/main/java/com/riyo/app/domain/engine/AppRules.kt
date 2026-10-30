@@ -15,11 +15,16 @@ import com.riyo.app.domain.model.RuleScope
  * - IGNORE: kept out of Attention (still collected, still in History). Stored as the existing Mute
  *   rule. Possible fraud, failed payments and security alerts still come through (safety floor).
  */
-enum class AppAttention(val label: String, val action: RuleAction?, val explain: String) {
-    PRIORITY("Priority", RuleAction.PRIORITIZE, "Anything substantive from this app is surfaced."),
+enum class AppAttention(val label: String, val action: RuleAction?, private val template: String) {
+    // DIO V2 (25 Oct): these are RIYO's own rules, never the source app's mute. Names: RR-03 to RR-06 (approved). The words after the
+    // name are RR-10 and RR-11 (approved). Priority has NO explanation line: no approved sentence exists for it, so none is shown.
+    PRIORITY("Riyo priority", RuleAction.PRIORITIZE, ""),
     NORMAL("Normal", null, "Riyo reads each notification on its own."),
-    QUIET("Quiet", RuleAction.QUIET, "Routine notifications stay low. Real events still come through."),
-    IGNORE("Ignore", RuleAction.MUTE, "Kept out of Attention, still in History. Possible fraud, failed payments and security alerts still come through.");
+    QUIET("Riyo quiet rule", RuleAction.QUIET, "Riyo holds routine notifications from {app}. Real events still reach you. This does not change {app}'s own settings."),
+    IGNORE("Riyo attention rule: keep out", RuleAction.MUTE, "Riyo keeps {app} out of what needs you. It stays in History. Safety alerts such as possible fraud still come through. This does not change {app}'s own settings.");
+
+    /** What this treatment does, for [app] (RR-10, RR-11). Riyo's own behaviour only. */
+    fun explain(app: String): String = template.replace("{app}", app)
 
     companion object {
         fun of(action: RuleAction?): AppAttention = entries.firstOrNull { it.action == action && action != null } ?: NORMAL

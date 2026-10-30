@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,7 +79,8 @@ import com.riyo.app.ui.screens.latestTime
 
 /** Every user-visible string of the Centre's own screens in one place (the banned-word test reads this and the screens). */
 object CentreText {
-    const val TITLE = "Riyo Centre"
+    /** EN-07 (approved): the notification Centre is presented as the Dio Centre, never "Riyo Centre". The route string stays "centre". */
+    const val TITLE = "Dio Centre"
     const val HOME_SUB = "Your notifications, app by app."
     const val SEARCH = "Search"
     const val DASHBOARD = "Dashboard"
@@ -95,9 +97,11 @@ object CentreText {
     const val LOADING = "Loading your notifications."
     const val EMPTY = "No notifications to show yet. When apps send some, they appear here."
     const val EMPTY_FILTER = "Nothing matches this filter."
-    const val NEW = "New"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-10): was "New"
+    const val NEW = "Unseen"
     const val SEEN = "Seen"
-    const val NEED_AWARENESS = "Need awareness"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (one name for one idea, DV-05): was "Need awareness"
+    const val NEED_AWARENESS = "Needs awareness"
     const val ALL_NOTIFICATIONS = "All notifications"
     const val UNSEEN = "Unseen"
     const val KEPT_NOTE = "Seen notifications stay listed here, and in History, for the days you keep them."
@@ -105,21 +109,37 @@ object CentreText {
     const val SEARCH_EMPTY = "Type a name, an app or a word. Results show who, the kind and when; open one to read it."
     const val SUGGESTIONS_SUB = "Things Riyo would change for you. Nothing changes unless you say so."
     const val SUGGESTIONS_EMPTY = "Nothing to suggest right now."
-    const val MORE_SUB = "History, your week, what Riyo learned, rules, modes and settings."
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-15): was "History, your week, what Riyo learned, rules, modes and settings."
+    const val MORE_SUB = "Apps and chats, rules, history and delivery."
     const val DASHBOARD_SUB = "Where things stand. Tap a tile to open the list."
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-17)
+    const val GROUP_DIO = "Dio"
+    const val GROUP_ACROSS = "Across Riyo"
+    // APPROVED wording (OWNER-DIOV2-WORDING-1029) (DV-16)
+    const val DELIVERY = "Delivery"
+    const val DELIVERY_LINE = "How Riyo brings notifications to you"
+    /** RR-01 and RR-14 (approved). */
+    const val APPS_AND_CHATS = "Apps and chats"
+    const val APPS_AND_CHATS_LINE = "Set how Riyo treats each app, person and group"
+    /** RC-22 sub-line (approved); the row title stays "Settings" until the Riyo Centre exists. */
+    const val SETTINGS_LINE = "Controls that apply to all of Riyo"
+    /** DC-02 (approved): only while Riyo is observing. */
+    const val NOTHING_WAITING = "Nothing is waiting in the Centre."
 
     fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
 
-    /** "WhatsApp, 12 notifications, 3 unseen" (the icon tile's spoken form). */
+    /** DV-11 (PROPOSED): "WhatsApp, 3 unseen, needs awareness" or "WhatsApp, all seen" (the icon tile's spoken form; no total). */
     fun appSpoken(a: CentreApp): String =
-        "${a.appName}, ${plural(a.total, "notification")}, " + (if (a.unseen > 0) "${a.unseen} unseen" else "all seen") +
-            (if (a.needAwareness > 0) ", ${a.needAwareness} need awareness" else "")
+        "${a.appName}, " + (if (a.unseen > 0) "${a.unseen} unseen" else "all seen") + (if (a.needAwareness > 0) ", needs awareness" else "")
 
     fun filterLabel(f: CentreFilter) = when (f) { CentreFilter.ALL -> "All"; CentreFilter.UNSEEN -> NEW; CentreFilter.NEED_AWARENESS -> NEED_AWARENESS }
 }
 
 /** A Clear the user asked for and has not confirmed yet. [where] reads after the count: " from WhatsApp", " in Money" or "". */
 internal data class ClearRequest(val scope: CentreClearScope, val count: Int, val where: String, val title: String? = null)
+
+/** The widest the Centre's list gets (dp); wider windows centre it. */
+internal val CENTRE_MAX_WIDTH = 640.dp
 
 /** The page behind every Centre screen: organic background and one scrolling column. */
 @Composable
@@ -129,11 +149,15 @@ internal fun CentreFrame(
     content: LazyListScope.() -> Unit,
 ) {
     DioFreezePage(modifier) {
-        LazyColumn(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = DioFreezeSpace.gutter, end = DioFreezeSpace.gutter, bottom = DioFreezeSpace.section * 2),
-            content = content,
-        )
+        // DIO V2: on a wide window (landscape, tablet, foldable) the page background stays full bleed and the list is a centred
+        // column of at most 640 dp, so the screen is never a narrow strip against an empty block.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.fillMaxHeight().widthIn(max = CENTRE_MAX_WIDTH).fillMaxWidth().statusBarsPadding().navigationBarsPadding(),
+                contentPadding = PaddingValues(start = DioFreezeSpace.gutter, end = DioFreezeSpace.gutter, bottom = DioFreezeSpace.section * 2),
+                content = content,
+            )
+        }
         overlay()
     }
 }
@@ -205,7 +229,7 @@ internal fun CentreAppTile(app: CentreApp, onClick: () -> Unit, modifier: Modifi
         }
         Spacer(Modifier.height(DioFreezeSpace.tight))
         Text(app.appName, style = DioFreezeType.rowTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(CentreText.plural(app.total, "notification"), style = DioFreezeType.meta, color = c.inkSoft, textAlign = TextAlign.Center)
+        // DIO V2: no "12 notifications" on the tile; the unseen badge is the awareness state, the time says how fresh it is.
         Text(latestTime(app.latestAt), style = DioFreezeType.meta, color = c.inkFaint, textAlign = TextAlign.Center)
     }
 }
@@ -288,7 +312,7 @@ internal fun CentreChips(options: List<DioFilter>, selected: String, onSelect: (
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DioFreezeSpace.tight)) {
         options.forEach { o ->
             val on = o.key == selected
-            Box(Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch).selectable(selected = on, role = Role.Tab, onClick = { onSelect(o.key) }), contentAlignment = Alignment.Center) {
+            Box(Modifier.defaultMinSize(minHeight = DioFreezeSpace.touch, minWidth = DioFreezeSpace.touch).selectable(selected = on, role = Role.Tab, onClick = { onSelect(o.key) }), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.clip(DioFreezeShape.pill).background(if (on) c.energyContainer else c.glass)
                         .border(1.dp, if (on) c.energy else c.hairline, DioFreezeShape.pill).padding(horizontal = 14.dp, vertical = 7.dp),

@@ -61,9 +61,9 @@ fun WorthItScreen(nav: Nav) {
             item { RiyoEmptyState("Your week is still forming", "After a few days, Riyo shows which people, chats and apps are worth your attention. Counts only.") }
             return@RiyoScaffold
         }
-        items(list, key = { it.source }) { r -> WorthCard(r, onQuiet = { choose(r, RuleAction.QUIET, "${r.label} will be held quietly") },
-            onThrough = { choose(r, RuleAction.PRIORITIZE, "${r.label} will always reach you") },
-            onReset = { choose(r, null, "${r.label}: back to Riyo's own reading") }) }
+        items(list, key = { it.source }) { r -> WorthCard(r, onQuiet = { choose(r, RuleAction.QUIET, worthItSnackbar(r, " will be held quietly")) },
+            onThrough = { choose(r, RuleAction.PRIORITIZE, worthItSnackbar(r, " will always reach you")) },
+            onReset = { choose(r, null, worthItSnackbar(r, ": back to Riyo's own reading")) }) }
         item {
             Text("Only what you said counts: 👍, Pin, Not important and 👎. Opening, swiping, clearing or leaving something untouched never does. " +
                 "Holding quietly keeps routine ones in Held quietly; real updates still come through. Riyo never blocks apps.", style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textMuted,
@@ -73,8 +73,9 @@ fun WorthItScreen(nav: Nav) {
 }
 
 @Composable
-private fun WorthCard(r: WorthRow, onQuiet: () -> Unit, onThrough: () -> Unit, onReset: () -> Unit) {
+private fun WorthCard(row: WorthRow, onQuiet: () -> Unit, onThrough: () -> Unit, onReset: () -> Unit) {
     val c = RiyoTheme.colors
+    val r = row.shownFor()
     Box(Modifier.padding(vertical = 5.dp)) {
         RiyoSurface(padding = PaddingValues(RiyoSpacing.m)) {
             Column {

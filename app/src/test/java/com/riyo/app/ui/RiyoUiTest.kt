@@ -263,6 +263,8 @@ class RiyoUiTest {
     }
 
     @Test fun threadCardTakesOnlyASafeSummary() {
+        // A fresh install now hides names by default (OWNER-DIOV2-FOLLOWUPS-1029); this test is about the masked number, not the default.
+        kotlinx.coroutines.runBlocking { app.container.settings.setHideNames(false) }
         val secret = "zq-private-body 482913 https://example.test"
         val n = com.riyo.app.domain.Fixtures.note(level = PriorityLevel.IMPORTANT, title = "+91 90000 12345", sender = "+91 90000 12345",
             text = secret, app = "WhatsApp Business", pkg = "com.whatsapp.w4b")

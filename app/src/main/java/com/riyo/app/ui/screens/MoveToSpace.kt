@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.SpaceLearning
 import com.riyo.app.domain.model.Category
 import com.riyo.app.domain.model.CategorySource
@@ -51,11 +52,19 @@ fun spaceSourceLine(n: RiyoNotification, rule: Rule? = null, catalog: SpaceCatal
 /** How far a move reaches: "just this" or "always" (for the app, or for this sender). */
 enum class MoveScope { THIS_ONLY, APP, SENDER }
 
+/** The sender as the Move-to-space texts print it: never the raw name while Hide names is ON. */
+internal fun senderShown(sender: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    if (hide) MASKED_PERSON else sender
+
+/** The scope option line "Future notifications from <sender>". */
+internal fun senderScopeLabel(sender: String, hide: Boolean = PrivacyPresentationPolicy.hideNames): String =
+    "Future notifications from ${senderShown(sender, hide)}"
+
 /** Confirmation after a move, in the user's words. */
-fun moveMessage(n: RiyoNotification, spaceLabel: String, scope: MoveScope): String = when (scope) {
+fun moveMessage(n: RiyoNotification, spaceLabel: String, scope: MoveScope, hide: Boolean = PrivacyPresentationPolicy.hideNames): String = when (scope) {
     MoveScope.THIS_ONLY -> "Moved to $spaceLabel"
     MoveScope.APP -> "${n.appName} will go to $spaceLabel from now on"
-    MoveScope.SENDER -> "${n.sender ?: n.appName} will go to $spaceLabel from now on"
+    MoveScope.SENDER -> "${n.sender?.let { senderShown(it, hide) } ?: n.appName} will go to $spaceLabel from now on"
 }
 
 /**
@@ -85,7 +94,7 @@ fun MoveToSpaceDialog(
                     ScopeOption("Future notifications from ${n.appName}", "Riyo remembers this as your rule for the app",
                         scope == MoveScope.APP) { scope = MoveScope.APP }
                     n.sender?.takeIf { it.isNotBlank() }?.let { sender ->
-                        ScopeOption("Future notifications from $sender", "Only this sender in ${n.appName}",
+                        ScopeOption(senderScopeLabel(sender), "Only this sender in ${n.appName}",
                             scope == MoveScope.SENDER) { scope = MoveScope.SENDER }
                     }
                 }

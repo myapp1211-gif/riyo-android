@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 
 import com.riyo.app.ui.design.RiyoIcons
 
-import com.riyo.app.domain.engine.PrivacyPresentationPolicy
 import com.riyo.app.domain.engine.ThreadSummary
 import com.riyo.app.domain.engine.ThreadResolver
 import com.riyo.app.domain.engine.AttentionThread

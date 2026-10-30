@@ -1,10 +1,12 @@
 package com.riyo.app.ui
 
 import com.riyo.app.domain.engine.PrivacyPresentationPolicy
-import com.riyo.app.domain.engine.RuleText
 import com.riyo.app.domain.engine.WorthRow
 import com.riyo.app.domain.engine.WorthVerdict
+import com.riyo.app.ui.screens.MoveScope
+import com.riyo.app.ui.screens.moveMessage
 import com.riyo.app.ui.screens.prioritizeMenuLabel
+import com.riyo.app.ui.screens.senderScopeLabel
 import com.riyo.app.ui.screens.shownFor
 import com.riyo.app.ui.screens.shownWho
 import com.riyo.app.ui.screens.worthItSnackbar
@@ -45,7 +47,7 @@ class HideNamesScreenLeakTest {
         for (on in listOf(true, false)) for (n in listOf(GROUP, PERSON)) {
             val s = prioritizeMenuLabel(on, n, hide = true)
             assertFalse(s, s.contains("Zorblat", ignoreCase = true))
-            assertTrue(s, s.endsWith(RuleText.SOMEONE))
+            assertTrue(s, s.endsWith("A person"))
         }
         PrivacyPresentationPolicy.hideNames = true            // the default the screen uses
         assertFalse(prioritizeMenuLabel(false, GROUP).contains("Zorblat"))
@@ -73,5 +75,43 @@ class HideNamesScreenLeakTest {
         val p = row(PERSON, true, WorthVerdict.NOISY)
         p.shownFor(true)
         assertEquals(PERSON, p.label)                          // the row used for the rule/Undo is not rewritten
+    }
+
+    @Test fun maskedStandIn_isExactly_APerson() {
+        assertEquals("Prioritize A person", prioritizeMenuLabel(false, GROUP, hide = true))
+        assertEquals("A person", shownWho(PERSON, hide = true))
+        assertEquals("A person", row(PERSON, true, WorthVerdict.NOISY).shownFor(true).label)
+        assertEquals("A person will be held quietly", worthItSnackbar(row(PERSON, true, WorthVerdict.NOISY), " will be held quietly", true))
+    }
+
+    private fun notif(sender: String?) = com.riyo.app.domain.model.RiyoNotification(
+        id = 1L, key = "k", packageName = "com.whatsapp", appName = "WhatsApp", title = "t", text = "x", sender = sender,
+        postedAt = 0L, category = com.riyo.app.domain.model.Category.PERSONAL, score = 50,
+        level = com.riyo.app.domain.model.PriorityLevel.NORMAL, reasons = emptyList(), isRead = false, isPinned = false,
+        feedback = 0, isDemo = false)
+
+    @Test fun control_moveToSpace_hideOff_namesSender() {
+        val n = notif("Zorblat Test")
+        assertEquals("Zorblat Test will go to Work from now on", moveMessage(n, "Work", MoveScope.SENDER, hide = false))
+        assertEquals("Future notifications from Zorblat Test", senderScopeLabel("Zorblat Test", hide = false))
+    }
+
+    @Test fun moveToSpace_hideOn_noRawSender_inSnackbarOrScopeOption() {
+        val n = notif("Zorblat Test")
+        val snack = moveMessage(n, "Work", MoveScope.SENDER, hide = true)
+        val opt = senderScopeLabel("Zorblat Test", hide = true)
+        assertFalse(snack, snack.contains("Zorblat", ignoreCase = true))
+        assertFalse(opt, opt.contains("Zorblat", ignoreCase = true))
+        assertEquals("A person will go to Work from now on", snack)
+        assertEquals("Future notifications from A person", opt)
+        PrivacyPresentationPolicy.hideNames = true            // the default both screens use
+        assertFalse(moveMessage(n, "Work", MoveScope.SENDER).contains("Zorblat"))
+        assertFalse(senderScopeLabel("Zorblat Test").contains("Zorblat"))
+    }
+
+    @Test fun moveToSpace_hideOn_otherScopesAndNullSenderUnchanged() {
+        assertEquals("Moved to Work", moveMessage(notif("Zorblat Test"), "Work", MoveScope.THIS_ONLY, hide = true))
+        assertEquals("WhatsApp will go to Work from now on", moveMessage(notif("Zorblat Test"), "Work", MoveScope.APP, hide = true))
+        assertEquals("WhatsApp will go to Work from now on", moveMessage(notif(null), "Work", MoveScope.SENDER, hide = true))
     }
 }

@@ -156,7 +156,15 @@ open class RiyoApplication : Application() {
             } else StorageProblem(com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo's encryption key is unavailable right now. Nothing was deleted.")
             null
         } else when (val r = storage.open()) {
-            is DatabaseStorage.Opened.Ready -> { problem = null; RiyoDatabase.create(this, r.passphrase) }
+            // DP-2 (D-S2): open Room NOW so a failed upgrade is a visible MIGRATION_FAILED state (original file kept, capture off),
+            // not a later crash. NOTE: this puts the migration cost on the start-up path; it was not measured (no device run).
+            is DatabaseStorage.Opened.Ready -> when (val o = com.riyo.app.data.local.guardedFirstOpen { RiyoDatabase.create(this, r.passphrase).also { it.openHelper.writableDatabase } }) {
+                is com.riyo.app.data.local.FirstOpen.Opened -> { problem = null; o.value }
+                is com.riyo.app.data.local.FirstOpen.Failed -> {
+                    android.util.Log.w("RiyoApp", "The database could not be opened after the update; nothing was deleted", o.cause)
+                    problem = StorageProblem(o.kind, o.reason); null
+                }
+            }
             is DatabaseStorage.Opened.Failed -> { problem = StorageProblem(r.kind, r.reason, r.shortfallBytes, storage.stuckSince); null }
         }
         salt?.let { com.riyo.app.data.local.IdHash.install(it) }

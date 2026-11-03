@@ -134,6 +134,15 @@ internal fun storageScreen(p: StorageProblem, now: Long = System.currentTimeMill
             confirm = StorageConfirm("Start fresh?", "Riyo deletes its previous history, which can't be opened, and starts again with new encrypted storage. This can't be undone.", "Start fresh"))
         com.riyo.app.data.local.StorageFailure.INSUFFICIENT_STORAGE -> StorageScreen("Riyo needs more free space to encrypt your data",
             "Your data is safe and unchanged. $notReading $space")
+        // DP-2 (D-S2), wording approved conversationally by the owner (4 Nov 2026): refuse, delete nothing, let the owner decide.
+        com.riyo.app.data.local.StorageFailure.NEWER_DATA -> StorageScreen("Riyo's saved notes are from a newer version",
+            "These notes were saved by a newer version of Riyo than the one now installed. Nothing has been deleted. Riyo isn't reading new notifications until you choose. " +
+                "Install the newer version of Riyo to keep your notes, or tap Try again.",
+            destructive = "Erase and start fresh",
+            confirm = StorageConfirm("Erase and start fresh?", "Riyo deletes its saved notes and starts again. This can't be undone.", "Erase and start fresh"))
+        com.riyo.app.data.local.StorageFailure.MIGRATION_FAILED -> StorageScreen("Riyo couldn't open its storage",
+            "Riyo tried to update its saved notes and couldn't finish. Your notes were not changed. Riyo isn't reading new notifications until this is fixed. " +
+                "Tap Try again; if it keeps happening, restart your phone.")
     }
     // SD-1: after 7 days stuck with unencrypted data, the explicit choice. The clock itself changes nothing.
     val stuck = p.stuckSince?.let { now - it >= com.riyo.app.data.local.DatabaseStorage.RECOVERY_WINDOW_MS } == true &&

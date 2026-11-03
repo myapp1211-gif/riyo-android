@@ -256,13 +256,36 @@ data class StageSlot(val anchor: BubbleAnchor, val box: StageRect, val card: Sta
  */
 object StageGeometry {
     const val DESIGN_W = 411f
-    const val HEIGHT = 356f
+    /** 356 dp before UX-4: the cards grew by 16 dp (see [CARD_H]) and the stage grew by the same amount so the lowest bubble keeps [CARD_GAP]. */
+    const val HEIGHT = 372f
     /** The least gap kept between the lowest bubble and the awareness card below, and between two bubbles. */
     const val CARD_GAP = 10f
     const val BUBBLE_GAP = 6f
     const val SIDE_MARGIN = 6f
-    const val CARD_H = 64f
+    /** 64 dp before UX-4 (it clipped the app-icon row when the state line wraps); now the height [neededCardHeight] asks for under the orb (79.8 dp, rounded up). */
+    const val CARD_H = 80f
     const val ICON = 44f
+
+    // A bubble card's content, top to bottom, at the default font. The composable draws exactly these numbers, so the pure test
+    // below the geometry proves the card is tall enough for what it holds: the title, the state line at its widest (two lines:
+    // "Needs your awareness" wraps on a narrow card and the approved words are not cut), and the row of app icons.
+    // Measured in the render of the real composable (3 Nov, 393 dp and 423 dp, default font): the title row is 16.6 dp and each
+    // state-line line is 14.1 dp, a little more than the styles' 15 sp and 13 sp line heights.
+    const val TITLE_LINE = 16.6f
+    const val STATE_LINE = 14.1f
+    const val STATE_LINES_MAX = 2
+    const val APP_ICON = 18f
+    const val ICON_ROW_GAP = 3f
+    const val CARD_PAD_BOTTOM = 3f
+    const val CARD_PAD_TOP_LEFT = 5f
+    /** The orb's icon overlaps the top of a TOP_* card by 12 dp, so its content starts below it. */
+    const val CARD_PAD_TOP_BELOW_ORB = 11f
+
+    /** The least card height that holds the title, a two-line state line and the app-icon row without clipping. */
+    fun neededCardHeight(anchor: BubbleAnchor): Float {
+        val top = if (anchor == BubbleAnchor.LEFT) CARD_PAD_TOP_LEFT else CARD_PAD_TOP_BELOW_ORB
+        return top + TITLE_LINE + STATE_LINES_MAX * STATE_LINE + ICON_ROW_GAP + APP_ICON + CARD_PAD_BOTTOM
+    }
 
     private fun k(w: Float) = (w / DESIGN_W).coerceIn(0.8f, 1.05f)
 

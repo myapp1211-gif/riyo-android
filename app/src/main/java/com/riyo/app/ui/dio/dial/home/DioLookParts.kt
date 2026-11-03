@@ -585,15 +585,19 @@ private fun Bubble(b: AreaBubble, onOpen: (AreaBubble) -> Unit, slot: StageSlot)
         Column(
             Modifier.offset(x = (card.x - box.x).dp, y = (card.y - box.y).dp).size(card.w.dp, card.h.dp)
                 .then(lookCard(Modifier, shape = RoundedCornerShape(16.dp)))
-                .padding(start = if (leftAnchor) 28.dp else 10.dp, end = 8.dp, top = if (leftAnchor) 5.dp else 11.dp, bottom = 3.dp),
+                .padding(
+                    start = if (leftAnchor) 28.dp else 10.dp, end = 8.dp,
+                    top = (if (leftAnchor) StageGeometry.CARD_PAD_TOP_LEFT else StageGeometry.CARD_PAD_TOP_BELOW_ORB).dp,
+                    bottom = StageGeometry.CARD_PAD_BOTTOM.dp,
+                ),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(b.title, style = DioLookType.bubbleTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Icon(RiyoGlyphs.ChevronRight.vector, contentDescription = null, tint = c.inkSoft, modifier = Modifier.size(13.dp))
             }
             b.line?.let { Text(it, style = DioLookType.bubbleLine, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis) }   // two lines: the approved words are not cut on a 393 dp phone
-            if (b.apps.isNotEmpty() && card.w >= 88f) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                b.apps.take(if (card.w >= 110f) 3 else 2).forEach { a -> LookAppIcon(a.packageName, a.label, 18.dp) }
+            if (b.apps.isNotEmpty() && card.w >= 88f) Row(Modifier.padding(top = StageGeometry.ICON_ROW_GAP.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                b.apps.take(if (card.w >= 110f) 3 else 2).forEach { a -> LookAppIcon(a.packageName, a.label, StageGeometry.APP_ICON.dp) }
             }
         }
         AreaOrb(b.areaId, Modifier.offset(x = (slot.circle.cx - slot.circle.r - box.x).dp, y = (slot.circle.cy - slot.circle.r - box.y).dp))

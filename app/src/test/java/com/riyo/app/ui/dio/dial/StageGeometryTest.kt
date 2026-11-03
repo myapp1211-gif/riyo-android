@@ -68,6 +68,17 @@ class StageGeometryTest {
         }
     }
 
+    // UX-4 (OWNER-UX-DECISIONS-1030): on the phone at 423.5 dp "Needs your awareness" wraps to two lines and the app-icon row was
+    // clipped (Money and Work bubbles). The wording is not the defect; the card must be tall enough for title + two lines + icons.
+    @Test fun everyCardIsTallEnoughForTheTitleATwoLineStateAndTheIconRow() {
+        widths.forEach { w ->
+            StageGeometry.slots(w).forEachIndexed { i, s ->
+                val needed = StageGeometry.neededCardHeight(s.anchor)
+                assertTrue("w=$w slot$i (${s.anchor}) card ${s.card.h} dp, needs $needed dp", s.card.h >= needed)
+            }
+        }
+    }
+
     @Test fun theHeroSublineEndsBeforeTheOrbAndBubbles() {
         widths.forEach { w ->
             val last = StageGeometry.hero(w).maxOf { it.bottom }

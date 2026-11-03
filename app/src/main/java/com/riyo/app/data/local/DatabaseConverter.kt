@@ -26,6 +26,12 @@ interface DatabaseConverter {
 
     /** Can [passphrase] open [target]? A light check for every start (schema readable). Throws if not; never deletes anything. */
     fun probe(target: File, passphrase: String) { verify(target, passphrase) }
+
+    /**
+     * The schema version stored in [target] (`PRAGMA user_version`). DP-2: a version newer than this build's [RIYO_DB_VERSION]
+     * is refused, never wiped. The default reads it from [verify] (fakes in tests); SQLCipher reads only the pragma, read-only.
+     */
+    fun userVersion(target: File, passphrase: String): Int = verify(target, passphrase).userVersion
 }
 
 /** SQLCipher, as the app uses it. */
@@ -88,6 +94,13 @@ object SqlCipherConverter : DatabaseConverter {
         net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
             target.path, passphrase, null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY, keepFiles, null,
         ).use { db -> db.rawQuery("SELECT COUNT(*) FROM sqlite_master", null).use { it.moveToFirst() } }
+    }
+
+    override fun userVersion(target: File, passphrase: String): Int {
+        System.loadLibrary("sqlcipher")
+        return net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            target.path, passphrase, null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY, keepFiles, null,
+        ).use { db -> db.rawQuery("PRAGMA user_version", null).use { c -> c.moveToFirst(); c.getInt(0) } }
     }
 
     private fun census(db: net.zetetic.database.sqlcipher.SQLiteDatabase, schema: String): DatabaseCensus {

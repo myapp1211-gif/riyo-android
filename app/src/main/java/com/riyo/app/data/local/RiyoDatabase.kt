@@ -669,9 +669,9 @@ abstract class RiyoDatabase : RoomDatabase() {
                 }
                 // Contract v4 (Decision 5): deleted content is overwritten, not just unlinked.
                 .addCallback(OPEN_CALLBACK)
-                // Upgrades must migrate (no silent data loss). Only a downgrade, which a
-                // normal user can't do, falls back to recreating the database.
-                .fallbackToDestructiveMigrationOnDowngrade()
+                // DP-2 (D-S2): upgrades must migrate and a downgrade must NOT recreate the database. Riyo never erases its own database
+                // on a version comparison: DatabaseStorage refuses a newer database first (NEWER_DATA), and a failure that still
+                // reaches Room throws, to be shown as MIGRATION_FAILED with the original file kept.
                 .build()
     }
 }

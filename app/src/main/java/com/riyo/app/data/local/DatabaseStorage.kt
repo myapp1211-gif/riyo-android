@@ -25,6 +25,13 @@ enum class StorageFailure {
     KEY_LOST,
     /** Not enough free space to encrypt; the plaintext database is untouched. */
     INSUFFICIENT_STORAGE,
+    /**
+     * DP-2 (D-S2): the stored database was written by a NEWER Riyo than this build understands. Riyo opens no database and
+     * deletes nothing; the user installs the newer build, tries again, or explicitly erases and starts fresh.
+     */
+    NEWER_DATA,
+    /** DP-2 (D-S2): upgrading the stored database failed. The original file is kept; Riyo runs on an empty in-memory database with capture off. */
+    MIGRATION_FAILED,
 }
 
 /**
@@ -181,6 +188,16 @@ class DatabaseStorage(
             try { converter.probe(dbFile, pass) } catch (t: Throwable) {
                 Log.w(TAG, "The encrypted database can't be opened with the stored key; nothing is deleted", t)
                 return Opened.Failed(StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo can't open its encrypted storage right now. Nothing was deleted.")
+            }
+            // DP-2 (D-S2): a database written by a NEWER Riyo is refused and kept, never wiped. Room migrates forward; it is never
+            // asked to go back (the destructive downgrade fallback is gone from RiyoDatabase.create).
+            val found = try { converter.userVersion(dbFile, pass) } catch (t: Throwable) {
+                Log.w(TAG, "The stored database version can't be read; nothing is deleted", t)
+                return Opened.Failed(StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo can't open its encrypted storage right now. Nothing was deleted.")
+            }
+            if (found > RIYO_DB_VERSION) {
+                Log.w(TAG, "The stored database is version $found; this build understands up to $RIYO_DB_VERSION. Nothing is deleted.")
+                return Opened.Failed(StorageFailure.NEWER_DATA, "These notes were saved by a newer version of Riyo. Nothing was deleted.")
             }
         }
         return Opened.Ready(pass.toByteArray(Charsets.US_ASCII))

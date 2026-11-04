@@ -13,6 +13,7 @@ import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.Season
 import com.riyo.app.domain.rio.SuggestionSetting
+import com.riyo.app.ui.people.RioBoundary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,9 +38,10 @@ data class PeopleUi(
     val context: Map<String, RelationshipContext> = emptyMap(),
     /** RIO: your Relationship Intentions (literal text), each about one or more people. */
     val intentions: List<com.riyo.app.domain.rio.RelationshipIntention> = emptyList(),
-    /** Lio: the Moments you linked to each person (by uid), newest first. Displayed literally; never counted. */
-    val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>> = emptyMap(),
-    /** People with at least one linked Moment (no Moment text, id or count). */
+    /**
+     * Lio: which people have at least one Moment linked to them. Only uids: no Moment title, description or text, id or count
+     * is carried here (owner CC-2). It only decides whether "Also delete the Moments only they were part of" is offered.
+     */
     val peopleWithMoments: Set<String> = emptySet(),
     /** RIO Rituals (passive relationship context, never tasks). */
     val rituals: List<com.riyo.app.domain.rio.Ritual> = emptyList(),
@@ -69,22 +71,22 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<PeopleUi> = combine(
         // RIO contract v2.0: People reads no Dio data (no notification senders, no "heard from").
         c.people.observePeople(), c.people.observeMoments(), c.settings.settings,
-        combine(c.relationships.observe(), c.relationships.observeIntentions(), c.lio.observeMemories(), c.lio.observePeopleLinks(), c.relationships.observeRituals()) { ctx, ints, mems, links, rituals ->
-            val byId = mems.associateBy { it.id }
-            val with = links.entries.flatMap { (mid, uids) -> uids.mapNotNull { u -> byId[mid]?.let { u to it } } }
-                .groupBy({ it.first }, { it.second }).mapValues { (_, ms) -> ms.sortedByDescending { it.start } }
-            RioState(ctx, ints, with, rituals)
+        combine(c.relationships.observe(), c.relationships.observeIntentions(), c.lio.observePeopleLinks(), c.relationships.observeRituals()) { ctx, ints, links, rituals ->
+            RioState(ctx, ints, links, rituals)
         }.let { rio -> combine(rio, c.relationships.observeSuggestionSuppressions()) { r, sup -> r.copy(suppressions = sup) } },
         combine(found, permitted, salt) { f, p, s -> Triple(f, p, s) },
     ) { people, moments, prefs, rio, (events, ok, s) ->
         val today = LocalDate.now(zone)
+        // Sealed people leave RIO state here (the consumer boundary): a shared record keeps its survivor, the sealed one is absent.
+        val active = people.mapTo(HashSet()) { it.uid }
+        val read = RioBoundary.forActivePeople(active, rio.context, rio.intentions, rio.rituals, rio.suppressions)
         PeopleUi(
             loaded = true, people = people, moments = moments,
             upcoming = LifeMoments.upcoming(people, moments, today),
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
-            contactsPermitted = ok, today = today, context = rio.context, intentions = rio.intentions, momentsWith = rio.momentsWith,
-            rituals = rio.rituals, comingUpOn = prefs.ritualsComingUp,
-            suggestionsOn = prefs.relationshipSuggestions, suppressions = rio.suppressions, hideNames = prefs.hideNames,
+            contactsPermitted = ok, today = today, context = read.context, intentions = read.intentions, peopleWithMoments = RioBoundary.peopleWithMoments(rio.momentLinks, active),
+            rituals = read.rituals, comingUpOn = prefs.ritualsComingUp,
+            suggestionsOn = prefs.relationshipSuggestions, suppressions = read.suppressions, hideNames = prefs.hideNames,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 
@@ -141,7 +143,8 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     fun setContextNote(p: Person, note: String?) = rio(p) { c.relationships.setNote(it, note) }
     fun setSeason(p: Person, season: Season?) = rio(p) { c.relationships.setSeason(it, season) }
     fun setSuggestions(p: Person, setting: SuggestionSetting, until: LocalDate? = null) = rio(p) { c.relationships.setSuggestions(it, setting, until) }
-    fun removeContext(p: Person) = rio(p) { c.relationships.removeContext(it) }
+    /** [onResult] is false when nothing was removed (the screen then says so: never a silent no-op). */
+    fun removeContext(p: Person, onResult: (Boolean) -> Unit) = viewModelScope.launch { onResult(p.uid.isNotBlank() && c.relationships.removeContext(p.uid)) }
 
     // RIO: Relationship Intentions (your words, literally; never tasks, streaks or progress)
     fun addIntention(p: Person, text: String) = rio(p) { c.relationships.addIntention(text, setOf(it)) }
@@ -195,7 +198,8 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
 private data class RioState(
     val context: Map<String, RelationshipContext>,
     val intentions: List<com.riyo.app.domain.rio.RelationshipIntention>,
-    val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>>,
+    /** memoryId to the ACTIVE people linked (uids only). */
+    val momentLinks: Map<Long, Set<String>>,
     val rituals: List<com.riyo.app.domain.rio.Ritual>,
     val suppressions: List<com.riyo.app.domain.rio.SuggestionSuppression> = emptyList(),
 )

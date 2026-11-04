@@ -22,8 +22,15 @@ internal data class RioRead(
  */
 internal object RioBoundary {
     fun forActivePeople(activeUids: Set<String>, context: Map<String, RelationshipContext>, intentions: List<RelationshipIntention>,
-                        rituals: List<Ritual>, suppressions: List<SuggestionSuppression>): RioRead = RioRead(context, intentions, rituals, suppressions)
+                        rituals: List<Ritual>, suppressions: List<SuggestionSuppression>): RioRead = RioRead(
+        context = context.filterKeys { it in activeUids },
+        // A sealed participant is simply absent; a record left with nobody (it was only theirs) is not shown. Shared records stay.
+        intentions = intentions.mapNotNull { i -> i.personUids.filterTo(HashSet()) { it in activeUids }.takeIf { it.isNotEmpty() }?.let { i.copy(personUids = it) } },
+        rituals = rituals.mapNotNull { r -> r.personUids.filterTo(HashSet()) { it in activeUids }.takeIf { it.isNotEmpty() }?.let { r.copy(personUids = it) } },
+        suppressions = suppressions.filter { it.personUid in activeUids },
+    )
 
     /** Which people have at least one Moment linked to them. No Moment text, id or count crosses this boundary. */
-    fun peopleWithMoments(links: Map<Long, Set<String>>, activeUids: Set<String>): Set<String> = emptySet()
+    fun peopleWithMoments(links: Map<Long, Set<String>>, activeUids: Set<String>): Set<String> =
+        links.values.flatMapTo(HashSet()) { it }.filterTo(HashSet()) { it in activeUids }
 }

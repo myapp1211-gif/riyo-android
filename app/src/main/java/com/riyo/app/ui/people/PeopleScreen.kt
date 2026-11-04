@@ -396,25 +396,12 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth()) {
             // ---- RIO: what this relationship is to you (yours alone; Riyo never sets or reads meaning into it)
-            RelationshipSection(p, ctx, vm, ui.today, ui)
+            RelationshipSection(p, ctx, vm, ui.today, ui, onRemoveFailed = { say(REMOVE_CONTEXT_FAILED, null) })
             Spacer(Modifier.height(14.dp))
             IntentionsSection(p, ui, vm)
             Spacer(Modifier.height(14.dp))
             RitualsSection(p, ui, vm)
             Spacer(Modifier.height(14.dp))
-            // ---- Lio: Moments you linked them to (your Moments, shown as you kept them; never counted)
-            val with = ui.momentsWith[p.uid].orEmpty()
-            if (with.isNotEmpty()) {
-                Text("MOMENTS WITH THEM", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
-                with.forEach { m ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Text(m.heading, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text(java.time.Instant.ofEpochMilli(m.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(dayMonth),
-                            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-            }
             // ---- Lio: the dates you remember for them
             Text("DAYS YOU REMEMBER", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
             theirs.sortedBy { MomentCalendar.daysUntil(it, ui.today) ?: Long.MAX_VALUE }.forEach { m ->
@@ -474,7 +461,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
         }
     }
     var alsoMoments by remember(p.id) { mutableStateOf(false) }
-    val onlyTheirs = ui.momentsWith[p.uid].orEmpty().isNotEmpty()
+    val onlyTheirs = p.uid in ui.peopleWithMoments
     if (confirmDelete) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Remove ${p.name}?") },
@@ -495,7 +482,8 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
 /** RIO: label, Season, context note and suggestions. Every value is yours; "Remove relationship context" clears them all. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.RelationshipContext?, vm: PeopleViewModel, today: LocalDate, ui: PeopleUi) {
+private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.RelationshipContext?, vm: PeopleViewModel, today: LocalDate, ui: PeopleUi,
+                                onRemoveFailed: () -> Unit) {
     val c = RiyoTheme.colors
     var label by rememberSaveable(p.id, ctx?.label) { mutableStateOf(ctx?.label ?: "") }
     var note by rememberSaveable(p.id, ctx?.contextNote) { mutableStateOf(ctx?.contextNote ?: "") }
@@ -545,7 +533,7 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
     }
     // P3-G1: your "Not from this" choices for this person, each undoable; never a "Not now" (P3-D68).
     NotFromThisList(com.riyo.app.domain.rio.RelationshipSuggestions.notFromThis(p, ui.intentions, ui.suppressions)) { vm.undoNotFromThis(p, it) }
-    if (ctx != null) RiyoTertiaryButton("Remove relationship context", { vm.removeContext(p) })
+    if (ctx != null) RiyoTertiaryButton("Remove relationship context", { vm.removeContext(p) { done -> if (!done) onRemoveFailed() } })
 }
 
 /**

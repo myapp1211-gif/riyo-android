@@ -50,11 +50,21 @@ class RelationshipRepository(private val db: RiyoDatabase) {
 
     /**
      * "Remove relationship context" (A9): label, Season, note, suggestions and the Intentions about only this person go at
-     * once; shared Intentions just lose them. The person, their dates and Moments stay.
+     * once; shared Intentions just lose them. The person, their dates and Moments stay. Returns false, with nothing changed, when
+     * there was nothing to remove, the person is not ACTIVE, or the removal failed (rolled back): never a silent no-op.
      */
     suspend fun removeContext(uid: String): Boolean {
-        db.withTransaction { dao.deleteSuggestionSuppressionsOfPerson(uid); dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid) }
-        return true
+        if (uid.isBlank()) return false
+        return try {
+            db.withTransaction {
+                // A sealed or purged person is Core's purge to clear, not a user action: nothing is changed.
+                if (db.people().people().none { it.uid == uid }) return@withTransaction false
+                val had = dao.get(uid) != null || dao.intentionsOf(uid).isNotEmpty() || dao.anchorsOf(uid).isNotEmpty() || dao.suppressionCountOfPerson(uid) > 0
+                if (!had) return@withTransaction false
+                dao.deleteSuggestionSuppressionsOfPerson(uid); dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid)
+                true
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }   // rolled back: nothing was changed
     }
 
     /** Core's purge only (inside its transaction): everything RIO holds about this person, in the contract's order. */

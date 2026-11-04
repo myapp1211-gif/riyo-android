@@ -14,4 +14,9 @@ internal fun alsoNames(people: List<Person>, hideNames: Boolean, shared: Set<Str
     people.filter { it.uid in shared && it.uid != selfUid }
         .map { if (hideNames && it.hidden) HIDDEN_PERSON_STAND_IN else it.name }
 
-internal fun alsoNames(ui: PeopleUi, shared: Set<String>, selfUid: String): List<String> = alsoNames(ui.people, ui.hideNames, shared, selfUid)
+/**
+ * What the screens show. Owner ruling 4 Nov 2026 (OWNER-RIO-2A-SEALED-NO-PLACEHOLDER-1104): a HIDDEN participant is "A person"
+ * whatever "Hide names" says (Q3 masking is independent of the global switch). A SEALED participant is not in [PeopleUi.people]
+ * (Core lists ACTIVE people only), so they are never named, never a placeholder, and nothing hints they were on the record.
+ */
+internal fun alsoNames(ui: PeopleUi, shared: Set<String>, selfUid: String): List<String> = alsoNames(ui.people, hideNames = true, shared, selfUid)

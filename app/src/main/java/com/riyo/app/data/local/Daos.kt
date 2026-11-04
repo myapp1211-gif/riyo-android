@@ -761,10 +761,11 @@ interface PeopleDao {
 /** Gate 4, Lio: which people a Moment involved. Set only by the user's choice on the Moment. */
 @Dao
 interface MomentPeopleDao {
-    @Query("SELECT * FROM moment_people")
+    /** Links of ACTIVE people only: a sealed (PENDING_DELETION) or purged person's links are unreadable at once (CC-5); the rows stay until the ordered purge. */
+    @Query("SELECT * FROM moment_people WHERE personUid IN (SELECT uid FROM people WHERE lifecycle = 'ACTIVE')")
     fun observeAll(): Flow<List<MomentPersonEntity>>
 
-    @Query("SELECT personUid FROM moment_people WHERE memoryId = :memoryId")
+    @Query("SELECT personUid FROM moment_people WHERE memoryId = :memoryId AND personUid IN (SELECT uid FROM people WHERE lifecycle = 'ACTIVE')")
     suspend fun peopleOf(memoryId: Long): List<String>
 
     @Query("SELECT memoryId FROM moment_people WHERE personUid = :uid")
@@ -911,6 +912,9 @@ interface RelationshipDao {
 
     @Query("DELETE FROM relationship_suggestion_suppressions WHERE personUid = :personUid")
     suspend fun deleteSuggestionSuppressionsOfPerson(personUid: String)
+
+    @Query("SELECT COUNT(*) FROM relationship_suggestion_suppressions WHERE personUid = :personUid")
+    suspend fun suppressionCountOfPerson(personUid: String): Int
 
     @Query("DELETE FROM relationship_suggestion_suppressions WHERE intentionUid = :intentionUid")
     suspend fun deleteSuggestionSuppressionsOfIntention(intentionUid: String)

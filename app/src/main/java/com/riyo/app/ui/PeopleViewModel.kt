@@ -39,6 +39,8 @@ data class PeopleUi(
     val intentions: List<com.riyo.app.domain.rio.RelationshipIntention> = emptyList(),
     /** Lio: the Moments you linked to each person (by uid), newest first. Displayed literally; never counted. */
     val momentsWith: Map<String, List<com.riyo.app.domain.lio.LioMemory>> = emptyMap(),
+    /** People with at least one linked Moment (no Moment text, id or count). */
+    val peopleWithMoments: Set<String> = emptySet(),
     /** RIO Rituals (passive relationship context, never tasks). */
     val rituals: List<com.riyo.app.domain.rio.Ritual> = emptyList(),
     /** AN-2: whether the quiet "Coming up" may appear at all (Settings; default on). */

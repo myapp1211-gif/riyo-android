@@ -52,8 +52,9 @@ class RelationshipRepository(private val db: RiyoDatabase) {
      * "Remove relationship context" (A9): label, Season, note, suggestions and the Intentions about only this person go at
      * once; shared Intentions just lose them. The person, their dates and Moments stay.
      */
-    suspend fun removeContext(uid: String) = db.withTransaction {
-        dao.deleteSuggestionSuppressionsOfPerson(uid); dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid)
+    suspend fun removeContext(uid: String): Boolean {
+        db.withTransaction { dao.deleteSuggestionSuppressionsOfPerson(uid); dao.delete(uid); dropIntentionsOf(uid); dropRitualsOf(uid) }
+        return true
     }
 
     /** Core's purge only (inside its transaction): everything RIO holds about this person, in the contract's order. */

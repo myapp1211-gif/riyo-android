@@ -32,13 +32,22 @@ import java.time.ZoneId
 interface UsageSource {
     /** Usage access granted (special access in Android settings). */
     fun hasAccess(): Boolean
+    /**
+     * Android's usage events in [from, to). An empty list means "Android answered and there was nothing". If the platform
+     * cannot answer at all (no usage service, no result, access refused) this throws [UsageSourceUnavailable]: a failed
+     * read must never look like a quiet period.
+     */
+    @Throws(UsageSourceUnavailable::class)
     fun events(from: Long, to: Long): List<RawUsageEvent>
     /** Packages that are not app use (home screen, System UI, Android). */
     fun excludedPackages(): Set<String> = SessionBuilder.SYSTEM_EXCLUDED
 }
 
-/** What a collection run found. */
-enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED }
+/** The platform could not supply usage events (which is not the same as "there were none"). Carries no usage data. */
+class UsageSourceUnavailable(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** What a collection run found. [FAILED]: the platform could not be read; nothing was written and the cursor did not move. */
+enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED, FAILED }
 
 /**
  * Phase 3A/3B measurement: Android usage events → app sessions → day summaries → daily behaviour
@@ -128,36 +137,60 @@ class BehaviourRepository(
         if (!settings.enabled) return CollectResult.DISABLED
         if (!hasAccess()) return CollectResult.NO_ACCESS
         val before = settings.measurementVersion
+        val now = clock()
+        lastRun = now
+        val zone = zone()
         // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
         // Android keeps them), so a corrected rule never leaves wrong numbers behind.
-        if (before < 2) {
-            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays(); dao.deleteAllBehaviourDays()
-            prefs.resetProgress()
-        } else if (before < 3 && settings.cursor != null) {
+        val rebuild = before < 2
+        val storedCursor = if (rebuild) null else settings.cursor
+        val from = storedCursor ?: (now - BACKFILL_MS)
+        // Android keeps its events for about a week. A cursor older than that ("a lost gap") may cover days Android can no
+        // longer return: they are NOT MEASURED (no row, no zeros), never "no activity". The read still starts at the cursor,
+        // so every event Android does still return is kept.
+        val lostGap = storedCursor != null && storedCursor < now - BACKFILL_MS
+        // Every platform read comes first: a read that fails (UsageSourceUnavailable) writes nothing and leaves the stored
+        // data, the cursor and any rebuild exactly as they were, so the span stays unmeasured and the next read recovers it.
+        val screensBack = if (before < 3 && storedCursor != null) {
             // v3 only adds screen-on periods: read them back as far as Android keeps its records, up to
             // where measurement had got; app sessions and stored days are left exactly as they were.
-            val until = settings.cursor
-            val back = SessionBuilder.build(source.events(clock() - BACKFILL_MS, until), windowEnd = until, excluded = source.excludedPackages())
-            dao.insertSessions(back.screens.filter { it.end <= until }.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) })
+            val back = try {
+                source.events(now - BACKFILL_MS, storedCursor)
+            } catch (e: UsageSourceUnavailable) {
+                return CollectResult.FAILED
+            }
+            SessionBuilder.build(back, windowEnd = storedCursor, excluded = source.excludedPackages()).screens.filter { it.end <= storedCursor }
+        } else null
+        val events = try {
+            source.events(from, now)
+        } catch (e: UsageSourceUnavailable) {
+            return CollectResult.FAILED
         }
+        if (rebuild) {
+            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays(); dao.deleteAllBehaviourDays()
+            prefs.resetProgress()
+        }
+        screensBack?.let { back -> dao.insertSessions(back.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }) }
         if (before < MEASUREMENT_VERSION) {
             prefs.saveMeasurementVersion(MEASUREMENT_VERSION)
             settings = prefs.behaviour()
         }
-        val now = clock()
-        lastRun = now
-        val zone = zone()
         // The stored days may have been cut at another zone's midnights: re-cut every day whose sessions are all still
         // kept, so no hour is counted in two days and none is lost. Older days keep only their totals.
         val recut = cutZone != zone
-        val from = settings.cursor ?: (now - BACKFILL_MS)
-        val events = source.events(from, now)
         val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
 
         // Measurement begins at the earliest event Android actually returned, never earlier.
         val firstMeasured = settings.firstMeasuredAt ?: build.firstEventAt
+        // After a lost gap, measurement is claimed again only from the earliest event Android actually returned in this read.
+        // If it returned nothing at all, nothing is measured yet: nothing is written and the cursor stays where it was.
+        val resumedAt = if (lostGap) build.firstEventAt else null
+        if (lostGap && resumedAt == null) {
+            prune(now, zone, settings.keepHistory, settings.perAppDetail)
+            return CollectResult.COLLECTED
+        }
 
-        dao.deleteSessionsFrom(from)
+        dao.deleteSessionsFrom(resumedAt ?: from)                 // after a lost gap, never delete what Android no longer returns
         dao.insertSessions(
             build.closed.map { UsageSessionEntity(packageName = it.packageName, start = it.start, end = it.end, kind = KIND_APP) } +
                 build.unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) } +
@@ -173,11 +206,16 @@ class BehaviourRepository(
             // Recompute every day touched by this run (from the old cursor's day to today); after an
             // upgrade to rollups, every day whose sessions are still kept.
             val today = DailyAggregator.dayOf(now, zone)
-            var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
+            val spanStart = DailyAggregator.dayOf(minOf(from, cursor), zone)
+            var day = spanStart
             if (before in 2 until MEASUREMENT_VERSION) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
             if (recut) day = minOf(day, firstFullyKeptDay(now, zone))
+            // The days this run read: measured from where measurement began or, after a lost gap, from where it resumed.
+            val claimFrom = resumedAt?.let { maxOf(firstMeasured, it) } ?: firstMeasured
+            val prior = dao.getDays().associateBy { it.day }
             while (!day.isAfter(today)) {
-                saveDay(day, zone, firstMeasured, now, build.open, settings, modes)
+                val inSpan = !day.isBefore(spanStart)
+                saveDay(day, zone, if (inSpan) claimFrom else firstMeasured, now, build.open, settings, modes, prior[day.toString()], inSpan)
                 day = day.plusDays(1)
             }
         }
@@ -202,17 +240,32 @@ class BehaviourRepository(
         }
     }
 
-    private suspend fun saveDay(day: LocalDate, zone: ZoneId, firstMeasured: Long, now: Long, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?) {
+    /**
+     * @param inSpan the day lies in what this run read (from the old cursor's day to today); otherwise it is only re-cut
+     * @param prior the day's stored row before this run, if any
+     */
+    private suspend fun saveDay(
+        day: LocalDate, zone: ZoneId, firstMeasured: Long, now: Long, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?,
+        prior: UsageDayEntity?, inSpan: Boolean,
+    ) {
         val from = DailyAggregator.dayStart(day, zone)
         val to = DailyAggregator.dayStart(day.plusDays(1), zone)
         val stored = dao.sessionsBetween(from, to)
+        // A day before this run's span with no row and nothing stored in it was never measured (it fell in a gap, or before
+        // measurement): it stays without a row, never zeros. One with stored sessions (a re-cut's new edge day) is written.
+        if (!inSpan && prior == null && stored.none { it.start >= from || it.end > from }) return
+        // A stored partial day is never claimed from earlier than it was measured; one before this run's span also keeps the
+        // time it was measured until (a re-cut must not extend it, so it never becomes complete without being measured).
+        val partial = prior?.takeIf { !it.complete }
+        val measuredFrom = if (partial != null) maxOf(firstMeasured, partial.measuredFrom) else firstMeasured
+        val until = if (!inSpan && partial != null) partial.updatedAt else now
         val sessions = stored.filter { it.kind == KIND_APP }.map { UsageSession(it.packageName, it.start, it.end) } +
             open.filter { it.end > from && it.start < to }                     // still in use: counted up to now
         val unlocks = stored.filter { it.kind == KIND_UNLOCK }.map { it.start }
-        val d = DailyAggregator.aggregate(sessions, unlocks, day, zone, firstMeasured, now)
+        val d = DailyAggregator.aggregate(sessions, unlocks, day, zone, measuredFrom, until)
         if (d.measuredFrom >= to) return                                          // before measurement began: no row, no zeros
         val key = day.toString()
-        dao.upsertDay(UsageDayEntity(key, d.screenTimeMs, d.sessions, d.unlocks, d.measuredFrom, d.complete, now))
+        dao.upsertDay(UsageDayEntity(key, d.screenTimeMs, d.sessions, d.unlocks, d.measuredFrom, d.complete, until))
         dao.deleteAppDays(key)
         if (s.perAppDetail) dao.upsertAppDays(d.apps.map { UsageAppDayEntity(key, it.packageName, it.foregroundMs, it.sessions) })
         saveRollup(day, zone, open, s, modes)

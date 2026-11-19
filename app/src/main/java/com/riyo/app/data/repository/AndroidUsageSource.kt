@@ -33,8 +33,14 @@ class AndroidUsageSource(private val context: Context) : UsageSource {
     }
 
     override fun events(from: Long, to: Long): List<RawUsageEvent> {
-        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
-        val events = usm.queryEvents(from, to) ?: return emptyList()
+        // A platform that cannot answer is not "no activity": it throws (an empty list means Android answered).
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: throw UsageSourceUnavailable("usage service missing")
+        val answer: UsageEvents? = try {
+            usm.queryEvents(from, to)
+        } catch (e: SecurityException) {
+            throw UsageSourceUnavailable("usage access refused", e)
+        }
+        val events = answer ?: throw UsageSourceUnavailable("usage query returned nothing")
         val out = ArrayList<RawUsageEvent>()
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {

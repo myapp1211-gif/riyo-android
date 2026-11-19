@@ -1,5 +1,6 @@
 package com.riyo.app.domain.people
 
+import java.text.Normalizer
 import java.time.LocalDate
 
 /**
@@ -102,15 +103,21 @@ object MomentParser {
         }
     }
 
+    /**
+     * RG-1 (RIO-05): a name keeps letters of any script and their combining marks (Unicode L and M), spaces, apostrophes,
+     * hyphens and full stops; everything else becomes a space. The name is in NFC, so an accent typed as one character and
+     * the same accent typed as a separate mark give the same name. Length 1 to 40 as before.
+     */
     private fun cleanWho(s: String): String? {
-        val t = s.replace(filler, " ")
+        val t = Normalizer.normalize(s, Normalizer.Form.NFC).replace(filler, " ")
             .replace(Regex("""'s\b|\bs'"""), " ")
             .replace(Regex("""\b(ka|ki|ke|ko|my|the|a|an|of|for|tell|riyo|that)\b"""), " ")
-            .replace(Regex("""[^a-z &'.-]"""), " ")
+            .replace(Regex("""[^\p{L}\p{M} &'.-]"""), " ")
             .replace(Regex("""\s+"""), " ").trim().trim('-', '.', '&', ' ')
         if (t.isEmpty()) return if (Regex("""\bour\b""").containsMatchIn(s)) "our" else null
         if (t == "our") return "our"
         return t.split(" ").filter { it.isNotBlank() }.joinToString(" ") { w -> if (w in SMALL) w else w.replaceFirstChar { it.uppercase() } }
+            .let { Normalizer.normalize(it, Normalizer.Form.NFC) }
             .takeIf { it.length in 1..40 }
     }
 

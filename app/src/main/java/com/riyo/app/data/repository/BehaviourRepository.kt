@@ -166,6 +166,15 @@ class BehaviourRepository(
         } catch (e: UsageSourceUnavailable) {
             return CollectResult.FAILED
         }
+        val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
+        // After a lost gap, measurement is claimed again only from the earliest event Android actually returned in this read.
+        // If it returned nothing at all, nothing is measured yet: nothing is written (no session, day, rollup, screen back-fill
+        // or measurement-version change, so an upgrade still runs in full on a later read) and the cursor stays where it was.
+        val resumedAt = if (lostGap) build.firstEventAt else null
+        if (lostGap && resumedAt == null) {
+            prune(now, zone, settings.keepHistory, settings.perAppDetail)
+            return CollectResult.COLLECTED
+        }
         if (rebuild) {
             dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays(); dao.deleteAllBehaviourDays()
             prefs.resetProgress()
@@ -178,17 +187,9 @@ class BehaviourRepository(
         // The stored days may have been cut at another zone's midnights: re-cut every day whose sessions are all still
         // kept, so no hour is counted in two days and none is lost. Older days keep only their totals.
         val recut = cutZone != zone
-        val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
 
         // Measurement begins at the earliest event Android actually returned, never earlier.
         val firstMeasured = settings.firstMeasuredAt ?: build.firstEventAt
-        // After a lost gap, measurement is claimed again only from the earliest event Android actually returned in this read.
-        // If it returned nothing at all, nothing is measured yet: nothing is written and the cursor stays where it was.
-        val resumedAt = if (lostGap) build.firstEventAt else null
-        if (lostGap && resumedAt == null) {
-            prune(now, zone, settings.keepHistory, settings.perAppDetail)
-            return CollectResult.COLLECTED
-        }
 
         dao.deleteSessionsFrom(resumedAt ?: from)                 // after a lost gap, never delete what Android no longer returns
         dao.insertSessions(
@@ -206,16 +207,19 @@ class BehaviourRepository(
             // Recompute every day touched by this run (from the old cursor's day to today); after an
             // upgrade to rollups, every day whose sessions are still kept.
             val today = DailyAggregator.dayOf(now, zone)
-            val spanStart = DailyAggregator.dayOf(minOf(from, cursor), zone)
-            var day = spanStart
+            var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
             if (before in 2 until MEASUREMENT_VERSION) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
             if (recut) day = minOf(day, firstFullyKeptDay(now, zone))
-            // The days this run read: measured from where measurement began or, after a lost gap, from where it resumed.
-            val claimFrom = resumedAt?.let { maxOf(firstMeasured, it) } ?: firstMeasured
-            val prior = dao.getDays().associateBy { it.day }
+            // Where measurement is known to have run, as instants (so it holds whatever zone the stored days were cut in):
+            // each stored day row from where it was measured to how far it was measured (measuredFrom to updatedAt), and
+            // what this run read (from the cursor or, after a lost gap, from where Android's records resume). Never before
+            // measurement began, never past now. A stretch nobody measured (a lost gap) is in none of them, so no day,
+            // whatever its zone, can be claimed over it.
+            val measured = measuredStretches(
+                dao.getDays().map { it.measuredFrom to it.updatedAt } + ((resumedAt ?: from) to now), floor = firstMeasured, ceiling = now,
+            )
             while (!day.isAfter(today)) {
-                val inSpan = !day.isBefore(spanStart)
-                saveDay(day, zone, if (inSpan) claimFrom else firstMeasured, now, build.open, settings, modes, prior[day.toString()], inSpan)
+                saveDay(day, zone, measured, build.open, settings, modes)
                 day = day.plusDays(1)
             }
         }
@@ -241,30 +245,37 @@ class BehaviourRepository(
     }
 
     /**
-     * @param inSpan the day lies in what this run read (from the old cursor's day to today); otherwise it is only re-cut
-     * @param prior the day's stored row before this run, if any
+     * The union of [stretches] (start to end instants), cut to [floor, ceiling]: sorted pieces that neither overlap nor touch.
+     */
+    private fun measuredStretches(stretches: List<Pair<Long, Long>>, floor: Long, ceiling: Long): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        for ((s, e) in stretches.map { maxOf(it.first, floor) to minOf(it.second, ceiling) }.filter { it.second > it.first }.sortedBy { it.first }) {
+            val last = out.lastOrNull()
+            if (last != null && s <= last.second) out[out.size - 1] = last.first to maxOf(last.second, e) else out += s to e
+        }
+        return out
+    }
+
+    /**
+     * @param measured where measurement is known to have run (sorted pieces, see [measuredStretches]). The day is claimed only
+     * inside the latest piece that reaches into it: complete only if that piece covers it from midnight to midnight.
      */
     private suspend fun saveDay(
-        day: LocalDate, zone: ZoneId, firstMeasured: Long, now: Long, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?,
-        prior: UsageDayEntity?, inSpan: Boolean,
+        day: LocalDate, zone: ZoneId, measured: List<Pair<Long, Long>>, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?,
     ) {
         val from = DailyAggregator.dayStart(day, zone)
         val to = DailyAggregator.dayStart(day.plusDays(1), zone)
+        // No known measurement reaches into this day (before measurement began, or in a lost gap): no row, never zeros.
+        val (measuredFrom, until) = measured.lastOrNull { it.first < to && it.second > from } ?: return
         val stored = dao.sessionsBetween(from, to)
-        // A day before this run's span with no row and nothing stored in it was never measured (it fell in a gap, or before
-        // measurement): it stays without a row, never zeros. One with stored sessions (a re-cut's new edge day) is written.
-        if (!inSpan && prior == null && stored.none { it.start >= from || it.end > from }) return
-        // A stored partial day is never claimed from earlier than it was measured; one before this run's span also keeps the
-        // time it was measured until (a re-cut must not extend it, so it never becomes complete without being measured).
-        val partial = prior?.takeIf { !it.complete }
-        val measuredFrom = if (partial != null) maxOf(firstMeasured, partial.measuredFrom) else firstMeasured
-        val until = if (!inSpan && partial != null) partial.updatedAt else now
         val sessions = stored.filter { it.kind == KIND_APP }.map { UsageSession(it.packageName, it.start, it.end) } +
             open.filter { it.end > from && it.start < to }                     // still in use: counted up to now
         val unlocks = stored.filter { it.kind == KIND_UNLOCK }.map { it.start }
         val d = DailyAggregator.aggregate(sessions, unlocks, day, zone, measuredFrom, until)
         if (d.measuredFrom >= to) return                                          // before measurement began: no row, no zeros
         val key = day.toString()
+        // updatedAt = how far this day's piece of measurement runs (now, unless a lost gap follows it), so a later run can
+        // read the stored rows back as where measurement is known to have run.
         dao.upsertDay(UsageDayEntity(key, d.screenTimeMs, d.sessions, d.unlocks, d.measuredFrom, d.complete, until))
         dao.deleteAppDays(key)
         if (s.perAppDetail) dao.upsertAppDays(d.apps.map { UsageAppDayEntity(key, it.packageName, it.foregroundMs, it.sessions) })

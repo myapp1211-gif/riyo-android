@@ -268,11 +268,7 @@ class LioRepository(
 
     /** You chose this person for this Moment. Riyo never links anyone by reading the Moment's words. */
     suspend fun linkPerson(memoryId: Long, personUid: String) {
-        // Only an ACTIVE person can be linked: a sealed, purged or unknown uid is refused (nothing is written).
-        if (personUid.isBlank() || dao.memory(memoryId) == null) return
-        db.withTransaction {
-            if (db.people().people().any { it.uid == personUid }) db.momentPeople().link(com.riyo.app.data.local.MomentPersonEntity(memoryId, personUid))
-        }
+        if (personUid.isNotBlank() && dao.memory(memoryId) != null) db.momentPeople().link(com.riyo.app.data.local.MomentPersonEntity(memoryId, personUid))
     }
 
     suspend fun unlinkPerson(memoryId: Long, personUid: String) = db.momentPeople().unlink(memoryId, personUid)

@@ -13,8 +13,9 @@ import java.time.LocalDate
  * marks, plus spaces, apostrophes, hyphens and full stops, and is held in NFC.
  *
  * Pure JVM, through the same public entry point as Rt1RioTest: `MomentParser.parse(input, today)` with a fixed today. Every
- * name is synthetic. Names are written as Unicode escapes so the file's encoding cannot change them; the comment beside each
- * shows the name as written.
+ * name is synthetic. The names are written as literal UTF-8 characters (the file is UTF-8 without a BOM), not as Unicode
+ * escapes; the comment beside each repeats the name or says which code points it holds. The emoji in the round-2 tests
+ * below are written as Unicode escapes, so their invisible marks (U+FE0F, U+20E3) are visible in the source.
  */
 class Rg1MultiScriptNamesTest {
     private val today = LocalDate.of(2026, 9, 30)
@@ -74,5 +75,34 @@ class Rg1MultiScriptNamesTest {
         assertEquals("the same name after NFC", a, b)
         assertEquals("held in the composed form", composed, a)
         assertEquals(nfc(decomposed), b)
+    }
+
+    // RG-1 round 2: a combining mark that does not follow a letter (U+FE0F VARIATION SELECTOR-16, U+20E3 COMBINING
+    // ENCLOSING KEYCAP, left behind when the emoji's base symbol becomes a space) never leaks into a name or a title.
+    private val heart = "❤️"           // heart emoji: U+2764 then U+FE0F
+    private val plane = "✈️"           // airplane emoji: U+2708 then U+FE0F
+    private val hashKeycap = "#️⃣"     // keycap number sign: '#', U+FE0F, U+20E3
+
+    @Test fun anEmojiBeforeAName_leavesNoMarkInThePerson() {
+        assertEquals("Mom", personOf("$heart Mom's birthday 3 March"))
+    }
+
+    @Test fun anEmojiBeforeTheKindWord_doesNotTakeThePersonFromBirthdayOf() {
+        assertEquals("Priya", personOf("$heart birthday of Priya 3 March"))
+    }
+
+    @Test fun anEnclosingKeycapMark_leavesNoMarkInThePerson() {
+        assertEquals("Asha", personOf("$hashKeycap Asha's birthday 3 March"))
+    }
+
+    @Test fun anEmojiBeforeATitle_leavesNoMarkInTheTitle() {
+        val r = MomentParser.parse("$plane Goa trip 12 Dec", today)
+        assertTrue("understood, got $r", r is MomentParser.Parsed)
+        val p = r as MomentParser.Parsed
+        assertEquals(MomentKind.CUSTOM, p.kind)
+        val title = p.title!!
+        assertTrue("no U+FE0F anywhere in the title, got $title", '️' !in title)
+        assertTrue("the title starts with a letter, got $title", Character.isLetter(title.codePointAt(0)))
+        assertEquals("Goa Trip", title)
     }
 }

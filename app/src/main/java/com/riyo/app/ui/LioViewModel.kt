@@ -60,12 +60,17 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun unmutePlaces() = viewModelScope.launch { c.settings.clearNoticed("lio:place:") }
 
-    /** Yes (the guess) or a chosen kind. [onDone] receives the new memory's id, for "How was it?". */
+    /**
+     * Yes (the guess) or a chosen kind. [onDone] receives the new memory's id, for "How was it?"; it receives null when the
+     * repository refused (Lio is off, SA16) or the candidate is no longer open, and the screens then show nothing.
+     */
     fun confirm(cand: MomentCandidate, type: ExperienceType, yes: Boolean, onDone: (Long?) -> Unit) = viewModelScope.launch {
         onDone(c.lio.confirm(cand.id, type, if (yes) ConfirmationSource.PROMPT_YES else ConfirmationSource.PROMPT_CHOICE))
     }
-    fun reject(cand: MomentCandidate, onDone: () -> Unit = {}) = viewModelScope.launch { c.lio.reject(cand.id); onDone() }
+    /** [onDone] runs only when the candidate was actually closed; a refusal (Lio is off, SA16) changes nothing and says nothing. */
+    fun reject(cand: MomentCandidate, onDone: () -> Unit = {}) = viewModelScope.launch { if (c.lio.reject(cand.id) != null) onDone() }
     fun ignore(cand: MomentCandidate, onDone: (muted: Boolean) -> Unit) = viewModelScope.launch { onDone(c.lio.ignore(cand.id)) }
+    /** The repository refuses while Lio is off (SA16) and writes nothing; there is nothing to show for a refusal. */
     fun reopen(cand: MomentCandidate) = viewModelScope.launch { c.lio.reopen(cand.id) }
 
     fun rate(memoryId: Long, r: Rating?) = viewModelScope.launch { c.lio.rate(memoryId, r) }

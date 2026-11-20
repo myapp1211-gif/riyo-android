@@ -66,8 +66,40 @@ object Places {
         else w.lowercase().replaceFirstChar { it.uppercase() }
     }.take(40)
 
-    /** Category, or null for what is probably a person (UPI to a name): Lio 1.0 never guesses about people. */
+    /**
+     * Category, or null for what is probably a person (UPI to a name): Lio 1.0 never guesses about people.
+     * The whole-word result stands, except where V's matching kept the payment out of Lio's questions and the whole-word
+     * result would let it in: then V's category is kept (see [categoryAtV]). A whole-word null stays null.
+     */
     fun category(merchant: String): PlaceCategory? {
+        val word = wholeWordCategory(merchant) ?: return null
+        val atV = categoryAtV(merchant)
+        return if (!keptOut(word) && atV != null && keptOut(atV)) atV else word
+    }
+
+    /** The categories CandidateEngine.detect drops before any candidate exists, read from the flags: online or sensitive. */
+    private fun keptOut(c: PlaceCategory): Boolean = c.online || c.sensitive
+
+    /**
+     * Owner's rule for LI-3 review F-1, typed: "LI-3 review F-1: a, V1's exclusions still apply". A payment may be considered
+     * for a question only if V's original matching would also have allowed it. This is V's `category()` (4858e1ba) unchanged:
+     * substring matching on the space-padded, lower-cased merchant, the same lists in the same order. It is used solely for
+     * that safety check in [category], never as a result of its own: where it gives a category the scan excludes and the
+     * whole-word result is one the scan would ask about, V's category is returned, so "... Healthcare Ltd", "lalpathlabs@ybl"
+     * or "healthinsurance@ybl" stay out as at V. Where the whole-word result is null (a person), null stands.
+     */
+    private fun categoryAtV(merchant: String): PlaceCategory? {
+        val m = " " + merchant.lowercase() + " "
+        if (online.any { m.contains(it) }) return PlaceCategory.ONLINE
+        table.firstOrNull { (_, words) -> words.any { m.contains(it) } }?.let { return it.first }
+        if (business.any { m.contains(it) } || merchant.any { it.isDigit() }) return PlaceCategory.OTHER
+        val words = merchant.trim().split(Regex("\\s+"))
+        // One to three plain words and no business marker: most likely a person.
+        return if (words.size in 1..3 && words.all { w -> w.all { it.isLetter() || it == '.' } }) null else PlaceCategory.OTHER
+    }
+
+    /** LI-3 whole-word matching, the order of the checks as at V: online, the table in its order, business or a digit, the person test. */
+    private fun wholeWordCategory(merchant: String): PlaceCategory? {
         val m = merchant.lowercase()
         if (onlineCues.any { it.containsMatchIn(m) }) return PlaceCategory.ONLINE
         tableCues.firstOrNull { (_, cues) -> cues.any { it.containsMatchIn(m) } }?.let { return it.first }

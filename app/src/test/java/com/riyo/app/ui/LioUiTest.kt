@@ -99,11 +99,21 @@ class LioUiTest {
         compose.onAllNodes(hasText("☕ Yes")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().any { it == "How was it?" } }
+        // Only the rate card shows "❤️ Loved" here (the Moment sheet with its rating chips is not open), so the click target is that card.
+        assertEquals("one Loved chip, on the rate card", 1, compose.onAllNodes(hasText("❤️ Loved")).fetchSemanticsNodes().size)
         compose.onAllNodes(hasText("❤️ Loved")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_000)
-        compose.waitUntil(5_000) { runBlocking { app.container.lio.observeMemories().first() }.firstOrNull()?.rating == com.riyo.app.domain.lio.Rating.LOVED }
+        // The rate card's onRate calls vm.rate(id, LOVED) and closes the card in the same handler: the click reached it.
+        compose.waitUntil(5_000) { allText().none { it == "How was it?" } }
+        // vm.rate runs on viewModelScope (the Android main looper) and resumes there after each Room call. A condition that only
+        // reads the database never lets that looper run, so idle the app on every poll (as allText() does for the waits above).
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            runBlocking { app.container.lio.observeMemories().first() }.firstOrNull()?.rating == com.riyo.app.domain.lio.Rating.LOVED
+        }
         val m = runBlocking { app.container.lio.observeMemories().first() }
         assertEquals(1, m.size); assertEquals("Lantern Coffee House", m[0].placeLabel)
+        assertEquals("the rating is saved as Loved", com.riyo.app.domain.lio.Rating.LOVED, m[0].rating)
         assertEquals("the yes was given on the Lio screen", com.riyo.app.domain.lio.ConfirmationSource.PROMPT_YES, m[0].confirmationSource)
         assertTrue("nothing left open", runBlocking { app.container.lio.observeOpen().first() }.isEmpty())
         assertNull("XF-Q1: no phone numbers on a new Moment, null not 0", m[0].phoneActiveMin); assertNull(m[0].unlocks)

@@ -77,7 +77,7 @@ object MomentParser {
             val idx = text.indexOf(hit.first)
             val before = text.substring(0, idx)
             val after = text.substring(idx + hit.first.length)
-            val ofWho = Regex("""^\s*(?:of|for)\s+([a-z][a-z .'&-]*)""").find(after)?.groupValues?.get(1)
+            val ofWho = Regex("""^\s*(?:of|for)\s+(\p{L}[\p{L}\p{M} .'&-]*)""").find(after)?.groupValues?.get(1)
             val who = (cleanWho(before) ?: ofWho?.let { cleanWho(it) })
             when {
                 who == null -> {}

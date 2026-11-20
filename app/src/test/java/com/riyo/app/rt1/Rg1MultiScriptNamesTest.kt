@@ -15,7 +15,8 @@ import java.time.LocalDate
  * Pure JVM, through the same public entry point as Rt1RioTest: `MomentParser.parse(input, today)` with a fixed today. Every
  * name is synthetic. The names are written as literal UTF-8 characters (the file is UTF-8 without a BOM), not as Unicode
  * escapes; the comment beside each repeats the name or says which code points it holds. The emoji in the round-2 tests
- * below are written as Unicode escapes, so their invisible marks (U+FE0F, U+20E3) are visible in the source.
+ * below are literal UTF-8 too, so their invisible marks (U+FE0F, U+20E3) do not show in most editors; the comment beside
+ * each emoji names its code points.
  */
 class Rg1MultiScriptNamesTest {
     private val today = LocalDate.of(2026, 9, 30)
@@ -104,5 +105,40 @@ class Rg1MultiScriptNamesTest {
         assertTrue("no U+FE0F anywhere in the title, got $title", '️' !in title)
         assertTrue("the title starts with a letter, got $title", Character.isLetter(title.codePointAt(0)))
         assertEquals("Goa Trip", title)
+    }
+
+    // RG-1b: "birthday of X" (MomentParser `ofWho`) takes a name that starts with a letter of any script and goes on with
+    // the characters cleanWho keeps, so it gives the same name as "X's birthday". cleanWho still cleans it and makes it NFC.
+    @Test fun birthdayOf_anAccentedName_isKeptWhole_andMatchesThePossessiveForm() {
+        val jose = "José"                               // José, e with acute as one character (U+00E9)
+        assertKeptWhole(jose, "birthday of $jose 3 March")
+        assertEquals("the same name both ways", personOf("$jose's birthday 3 March"), personOf("birthday of $jose 3 March"))
+    }
+
+    @Test fun birthdayOf_aDecomposedAccent_isHeldInTheComposedForm() {
+        val composed = "José"                           // e with acute as one character (U+00E9)
+        val decomposed = "Jose" + 0x0301.toChar()      // e, then the combining acute (U+0301), built from its code so no editor composes it
+        assertTrue("the inputs differ before normalising", composed != decomposed)
+        assertKeptWhole(composed, "birthday of $decomposed 3 March")
+    }
+
+    @Test fun birthdayOf_aDevanagariName_isKeptWhole_andMatchesThePossessiveForm() {
+        val aarti = "आरती"               // आरती (the last sign is a spacing combining mark)
+        assertKeptWhole(aarti, "birthday of $aarti 14 November")
+        assertEquals("the same name both ways", personOf("$aarti's birthday 14 November"), personOf("birthday of $aarti 14 November"))
+    }
+
+    @Test fun birthdayOf_aTamilName_isKeptWhole_andMatchesThePossessiveForm() {
+        val karthik = "கார்த்திக்"   // கார்த்திக் (with vowel signs and virama marks)
+        assertKeptWhole(karthik, "birthday of $karthik 2 February")
+        assertEquals("the same name both ways", personOf("$karthik's birthday 2 February"), personOf("birthday of $karthik 2 February"))
+    }
+
+    @Test fun birthdayOf_anEmojiBeforeTheKindWordOrAfterTheName_leavesNoMarkInTheName() {
+        // The control: the same input as anEmojiBeforeTheKindWord_doesNotTakeThePersonFromBirthdayOf, repeated so this group
+        // reads on its own. It passes before and after RG-1b.
+        assertEquals("Priya", personOf("$heart birthday of Priya 3 March"))
+        assertEquals("José", personOf("$heart birthday of José 3 March"))       // José with U+00E9
+        assertEquals("José", personOf("birthday of José $heart 3 March"))       // José with U+00E9
     }
 }

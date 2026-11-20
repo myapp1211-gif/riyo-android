@@ -77,7 +77,7 @@ class TrioViewTest {
             sentence = LifeSentence("Your days have been close to your usual.", ClaimType.OBSERVATION, Confidence.MEDIUM))
         val i = TrioView.insight(LifeZoom.WEEK, calm, emptyList(), emptyList(), emptyList(), today).check()
         assertEquals("Your days have been close to your usual.", i.title)
-        assertEquals("The tree grows as Riyo measures your days — attention, events, balance and rest.", i.detail)
+        assertEquals("The tree grows as Riyo measures your days — attention, moments, balance and rest.", i.detail)
         assertFalse(i.reviewAccess)
     }
 

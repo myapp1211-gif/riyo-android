@@ -102,7 +102,7 @@ class LioRepository(
         return LioPrefs(s.lioEnabled, s.lioPayments, s.lioIdle, s.lioCalendar, mutedPlaces = s.noticedDeclined.filter { it.startsWith("lio:place:") }.toSet())
     }
 
-    /** One pass: expire, detect, prune. Cheap; run when Riyo opens and every half hour while Home is open. */
+    /** One pass: expire, detect, prune. Cheap; run when Riyo opens, when the Lio page opens, and every half hour while Riyo is on screen. */
     suspend fun scan(now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Int = lock.withLock {
         withContext(Dispatchers.IO) {
             val prefs = prefs()

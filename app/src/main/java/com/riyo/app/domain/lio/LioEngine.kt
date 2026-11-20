@@ -38,6 +38,24 @@ object Places {
     )
     private val business = listOf("pvt", "ltd", "llp", "enterprises", "& co", "traders", "services", "india", "corporation", "co.", "shop", "centre", "center", "point", "house", "world", "hub")
 
+    /**
+     * One list entry as a whole-word cue (LI-3): it matches only where it is not glued to a letter or digit on either side,
+     * so "chai" no longer matches inside "Chaitanya" nor "art" inside "Parth". A multi-word entry matches as the whole phrase.
+     * A single-word entry ending in a letter also matches with one trailing "s" ("stores", "medicals", "mcdonalds").
+     * The padding spaces in "vi ", "lab ", "tea " and "bar " were the old word end; they are trimmed, the word rule replaces them.
+     * An entry's punctuation stays part of the cue: "& co" needs the "&", "co." needs the ".", "nature's basket" the apostrophe.
+     */
+    private fun cue(entry: String): Regex {
+        val k = entry.trim()
+        val edge = """[\p{L}\p{N}]"""
+        val plural = ' ' !in k && k.last().isLetter()
+        return Regex((if (k.first().isLetterOrDigit()) "(?<!$edge)" else "") + Regex.escape(k) + (if (plural) "s?" else "") +
+            (if (k.last().isLetterOrDigit()) "(?!$edge)" else ""))
+    }
+    private val onlineCues = online.map(::cue)
+    private val tableCues = table.map { (cat, words) -> cat to words.map(::cue) }
+    private val businessCues = business.map(::cue)
+
     /** A stable, case-insensitive key for one merchant. */
     fun key(merchant: String): String = merchant.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
         .replace(Regex("\\b(pvt|private|ltd|limited|llp|india)\\b"), "").replace(Regex("\\s+"), " ").trim()
@@ -48,12 +66,49 @@ object Places {
         else w.lowercase().replaceFirstChar { it.uppercase() }
     }.take(40)
 
-    /** Category, or null for what is probably a person (UPI to a name): Lio 1.0 never guesses about people. */
+    /**
+     * Category, or null for what is probably a person (UPI to a name): Lio 1.0 never guesses about people.
+     * A payment may be asked about only if both V's matching and the whole-word matching allow it. Owner's line for this
+     * round, typed: "LI-3 may have one extra author round to treat V1's "no category" as excluded too (askable only if both
+     * V1's matching and the whole-word matching allow it)". So a whole-word null stays null, and a whole-word category the
+     * scan excludes stands. Where the whole-word result is askable: V's null stays null (so "Fern Teas" or "Bar." are not
+     * read as a café or a bar where V saw no place), V's excluded category is kept (see [categoryAtV]), and only where V's
+     * category was askable too does the whole-word result stand.
+     */
     fun category(merchant: String): PlaceCategory? {
+        val word = wholeWordCategory(merchant) ?: return null
+        if (keptOut(word)) return word
+        val atV = categoryAtV(merchant) ?: return null
+        return if (keptOut(atV)) atV else word
+    }
+
+    /** The categories CandidateEngine.detect drops before any candidate exists, read from the flags: online or sensitive. */
+    private fun keptOut(c: PlaceCategory): Boolean = c.online || c.sensitive
+
+    /**
+     * Owner's rule for LI-3 review F-1, typed: "LI-3 review F-1: a, V1's exclusions still apply". A payment may be considered
+     * for a question only if V's original matching would also have allowed it. This is V's `category()` (4858e1ba) unchanged:
+     * substring matching on the space-padded, lower-cased merchant, the same lists in the same order. It is used solely for
+     * that safety check in [category], never as a result of its own: where it gives a category the scan excludes and the
+     * whole-word result is one the scan would ask about, V's category is returned, so "... Healthcare Ltd", "lalpathlabs@ybl"
+     * or "healthinsurance@ybl" stay out as at V. Where the whole-word result is null (a person), null stands.
+     */
+    private fun categoryAtV(merchant: String): PlaceCategory? {
         val m = " " + merchant.lowercase() + " "
         if (online.any { m.contains(it) }) return PlaceCategory.ONLINE
         table.firstOrNull { (_, words) -> words.any { m.contains(it) } }?.let { return it.first }
         if (business.any { m.contains(it) } || merchant.any { it.isDigit() }) return PlaceCategory.OTHER
+        val words = merchant.trim().split(Regex("\\s+"))
+        // One to three plain words and no business marker: most likely a person.
+        return if (words.size in 1..3 && words.all { w -> w.all { it.isLetter() || it == '.' } }) null else PlaceCategory.OTHER
+    }
+
+    /** LI-3 whole-word matching, the order of the checks as at V: online, the table in its order, business or a digit, the person test. */
+    private fun wholeWordCategory(merchant: String): PlaceCategory? {
+        val m = merchant.lowercase()
+        if (onlineCues.any { it.containsMatchIn(m) }) return PlaceCategory.ONLINE
+        tableCues.firstOrNull { (_, cues) -> cues.any { it.containsMatchIn(m) } }?.let { return it.first }
+        if (businessCues.any { it.containsMatchIn(m) } || merchant.any { it.isDigit() }) return PlaceCategory.OTHER
         val words = merchant.trim().split(Regex("\\s+"))
         // One to three plain words and no business marker: most likely a person.
         return if (words.size in 1..3 && words.all { w -> w.all { it.isLetter() || it == '.' } }) null else PlaceCategory.OTHER

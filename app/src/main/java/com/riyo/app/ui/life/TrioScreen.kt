@@ -513,6 +513,7 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
     Section("What Tio uses")
     listOf(
         "Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.",
+        "Which apps send you notifications, used only to sort apps into areas. Never their text.",
         "Your estimated rest window: the longest overnight stretch without phone use. It is not a sleep measurement.",
         "Moments you kept in Lio glow on the tree.",
         "Steps and a rough location only if you turned them on.",

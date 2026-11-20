@@ -24,8 +24,9 @@ import java.time.LocalDate
  * there). `control_...` tests pass at both: what S6c must not change (the categories read, which belongs to S2; confirmed
  * Moment names; Health Connect; the LIMITED state code; TrioScene's events input; S6a's W7-b line).
  *
- * Comments are stripped by a small Kotlin lexer, not a regex: a "/*" or "//" inside a string or char literal is kept as
- * code, nested block comments are handled, and string templates are followed (see [stripperIsSafe]).
+ * Comments are stripped by a small Kotlin lexer, not a regex: a block-comment opener or a line-comment marker inside a
+ * string or char literal is kept as code, nested block comments are handled, and string templates are followed (see
+ * [stripperIsSafe]).
  */
 class S6cTioNoDioRowsTest {
     private val root = listOf(File("src/main/java/com/riyo/app"), File("app/src/main/java/com/riyo/app")).first { it.isDirectory }
@@ -141,6 +142,14 @@ class S6cTioNoDioRowsTest {
         assertTrue("11a", screen.contains("Callout(\"Crystals = Key moments\", \"Moments you kept in Lio during the \$period appear as glowing crystals.\", c.coral)"))
         assertTrue("B-1 with its condition unchanged", screen.contains(
             "if (!ui.behaviourOn || !ui.usageAccess) Text(\"Phone-use measurement is off, so the tree can't show your phone rhythm yet. Turn it on in Fio.\","))
+    }
+
+    @Test fun m1_theCategoriesLineInWhatTioUses_exactly_failsAtBase() {
+        val screen = code(screenPath)
+        val usage = "\"Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.\","
+        val m1 = "\"Which apps send you notifications, used only to sort apps into areas. Never their text.\","
+        assertTrue("M-1, exactly", screen.contains(m1))
+        assertTrue("M-1 sits right after the usage-records entry", Regex(Regex.escape(usage) + """\s*""" + Regex.escape(m1)).containsMatchIn(screen))
     }
 
     @Test fun b2_b3_b4_exactly_failsAtBase() {

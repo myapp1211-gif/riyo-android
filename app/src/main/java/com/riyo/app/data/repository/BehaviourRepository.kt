@@ -1,6 +1,7 @@
 package com.riyo.app.data.repository
 
 import com.riyo.app.data.local.BehaviourDayEntity
+import com.riyo.app.data.local.CoverageTransitionEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.UsageAppDayEntity
 import com.riyo.app.data.local.UsageDao
@@ -21,6 +22,8 @@ import com.riyo.app.domain.behaviour.ScreenPeriod
 import com.riyo.app.domain.behaviour.SessionBuilder
 import com.riyo.app.domain.behaviour.UsageSession
 import com.riyo.app.domain.engine.ThreadResolver
+import com.riyo.app.evidence.CoverageRules
+import com.riyo.app.evidence.Domain
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -46,7 +49,11 @@ interface UsageSource {
 /** The platform could not supply usage events (which is not the same as "there were none"). Carries no usage data. */
 class UsageSourceUnavailable(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** What a collection run found. [FAILED]: the platform could not be read; nothing was written and the cursor did not move. */
+/**
+ * What a collection run found. [FAILED]: the platform could not be read; nothing was written and the cursor did not move.
+ * [NO_ACCESS]: Usage access is off, or Riyo's own record of it still says off (access is back but not yet recorded); nothing
+ * was read or written and the cursor did not move.
+ */
 enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED, FAILED }
 
 /**
@@ -136,6 +143,12 @@ class BehaviourRepository(
         var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
         if (!hasAccess()) return CollectResult.NO_ACCESS
+        // GQ-21 a: what Android recorded while Usage access was off is never counted as measured. The only record of when it
+        // was off is Riyo Core's coverage_transitions (written by the evidence layer at the times it sampled the permission;
+        // only read here, never written), so these are the same stretches coverage reads as NOT_PERMITTED. If the newest row
+        // still says off while access is back, the switch-on has not been recorded yet: this run reads and writes nothing and
+        // leaves the cursor, so the next run (after the record catches up) does the work.
+        val revoked = revokedSpans(db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE)) ?: return CollectResult.NO_ACCESS
         val before = settings.measurementVersion
         val now = clock()
         lastRun = now
@@ -160,6 +173,7 @@ class BehaviourRepository(
                 return CollectResult.FAILED
             }
             SessionBuilder.build(back, windowEnd = storedCursor, excluded = source.excludedPackages()).screens.filter { it.end <= storedCursor }
+                .screensOutside(revoked)
         } else null
         val events = try {
             source.events(from, now)
@@ -188,14 +202,21 @@ class BehaviourRepository(
         // kept, so no hour is counted in two days and none is lost. Older days keep only their totals.
         val recut = cutZone != zone
 
-        // Measurement begins at the earliest event Android actually returned, never earlier.
-        val firstMeasured = settings.firstMeasuredAt ?: build.firstEventAt
+        // Measurement begins at the earliest event Android actually returned, never earlier (GQ-21 a: and never while Usage
+        // access was recorded off, so an earliest event inside such a stretch moves to where access was recorded back).
+        val firstMeasured = settings.firstMeasuredAt ?: build.firstEventAt?.let { t -> revoked.fold(t) { acc, (a, b) -> if (acc >= a && acc < b) b else acc } }
+        // GQ-21 a: nothing inside a revoked stretch is kept: sessions and screen-on periods crossing its edges are cut at them,
+        // unlocks inside it are dropped. With no revoked stretch these are the lists the builder returned.
+        val closed = build.closed.sessionsOutside(revoked)
+        val open = build.open.sessionsOutside(revoked)
+        val unlocks = if (revoked.isEmpty()) build.unlocks else build.unlocks.filterNot { t -> revoked.any { t >= it.first && t < it.second } }
+        val screens = build.screens.screensOutside(revoked)
 
         dao.deleteSessionsFrom(resumedAt ?: from)                 // after a lost gap, never delete what Android no longer returns
         dao.insertSessions(
-            build.closed.map { UsageSessionEntity(packageName = it.packageName, start = it.start, end = it.end, kind = KIND_APP) } +
-                build.unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) } +
-                build.screens.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }
+            closed.map { UsageSessionEntity(packageName = it.packageName, start = it.start, end = it.end, kind = KIND_APP) } +
+                unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) } +
+                screens.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }
         )
         // Next time, start at the earliest app still open, so its whole session is read again once it ends.
         // Likewise for a screen that is still on.
@@ -214,12 +235,13 @@ class BehaviourRepository(
             // each stored day row from where it was measured to how far it was measured (measuredFrom to updatedAt), and
             // what this run read (from the cursor or, after a lost gap, from where Android's records resume). Never before
             // measurement began, never past now. A stretch nobody measured (a lost gap) is in none of them, so no day,
-            // whatever its zone, can be claimed over it.
+            // whatever its zone, can be claimed over it. GQ-21 a: a stretch with Usage access recorded off is cut out of them
+            // the same way, so a day wholly inside one gets no row and a day partly inside one is never complete.
             val measured = measuredStretches(
                 dao.getDays().map { it.measuredFrom to it.updatedAt } + ((resumedAt ?: from) to now), floor = firstMeasured, ceiling = now,
-            )
+            ).flatMap { (s, e) -> outside(s, e, revoked) }
             while (!day.isAfter(today)) {
-                saveDay(day, zone, measured, build.open, settings, modes)
+                saveDay(day, zone, measured, open, settings, modes)
                 day = day.plusDays(1)
             }
         }
@@ -255,6 +277,36 @@ class BehaviourRepository(
         }
         return out
     }
+
+    /**
+     * GQ-21 a: the closed stretches with Usage access recorded off, from an "off" row to the next "on" row at the times they
+     * were sampled (as coverage reads them, CoverageRules.fio), sorted and apart. Null while the newest row still says off.
+     */
+    private fun revokedSpans(rows: List<CoverageTransitionEntity>): List<Pair<Long, Long>>? {
+        val out = ArrayList<Pair<Long, Long>>()
+        var offSince: Long? = null
+        for (t in rows.sortedBy { it.at }) {
+            val since = offSince
+            if (!t.permitted && since == null) offSince = t.at
+            else if (t.permitted && since != null) { if (t.at > since) out += since to t.at; offSince = null }
+        }
+        return if (offSince != null) null else out
+    }
+
+    /** [start, end) without the [spans]: the pieces outside them, in order (the whole stretch when none touches it). */
+    private fun outside(start: Long, end: Long, spans: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
+        var pieces = listOf(start to end)
+        for ((a, b) in spans) pieces = pieces.flatMap { (s, e) ->
+            if (b <= s || a >= e) listOf(s to e) else listOfNotNull((s to a).takeIf { a > s }, (b to e).takeIf { e > b })
+        }
+        return pieces
+    }
+
+    private fun List<UsageSession>.sessionsOutside(spans: List<Pair<Long, Long>>): List<UsageSession> =
+        if (spans.isEmpty()) this else flatMap { x -> outside(x.start, x.end, spans).map { (a, b) -> x.copy(start = a, end = b) } }
+
+    private fun List<ScreenPeriod>.screensOutside(spans: List<Pair<Long, Long>>): List<ScreenPeriod> =
+        if (spans.isEmpty()) this else flatMap { x -> outside(x.start, x.end, spans).map { (a, b) -> x.copy(start = a, end = b) } }
 
     /**
      * @param measured where measurement is known to have run (sorted pieces, see [measuredStretches]). The day is claimed only

@@ -161,9 +161,18 @@ class BehaviourRepositoryTest {
         source.access = false
         now = at(15)
         use("yt", 13, 0, 13, 20)                                               // Android records it anyway
+        // GQ-21 a (RGR-4): Riyo Core's record of the switch-off (sampled at 12:30) and of the switch-on (sampled at 15:00).
+        db.evidence().insertTransition(com.riyo.app.data.local.CoverageTransitionEntity(domain = com.riyo.app.evidence.Domain.FIO.name,
+            source = com.riyo.app.evidence.CoverageRules.SOURCE_USAGE, at = at(12, 30), permitted = false, reason = "not_permitted", retention = "USAGE_SESSIONS", expiresAt = null))
         assertEquals(CollectResult.NO_ACCESS, repo.collect())
         source.access = true
+        db.evidence().insertTransition(com.riyo.app.data.local.CoverageTransitionEntity(domain = com.riyo.app.evidence.Domain.FIO.name,
+            source = com.riyo.app.evidence.CoverageRules.SOURCE_USAGE, at = at(15), permitted = true, reason = "permitted", retention = "USAGE_SESSIONS", expiresAt = null))
         repo.collect()
-        assertEquals(50 * 60_000L, repo.observeDays().first().single { it.day == today }.screenTimeMs)
+        // The use recorded while access was off is not counted (30, not 50 minutes), and the day is not measured across that stretch.
+        assertEquals(30 * 60_000L, repo.observeDays().first().single { it.day == today }.screenTimeMs)
+        val row = db.usage().getDays().single { it.day == today.toString() }
+        assertFalse(row.complete)
+        assertEquals(at(12, 30), row.updatedAt)                                // measured only up to the recorded switch-off
     }
 }

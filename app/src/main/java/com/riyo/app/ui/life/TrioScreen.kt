@@ -127,8 +127,9 @@ fun TrioScreen(nav: Nav) {
 
     // The range's scene, moments and words: all from real data, recomputed only when they change.
     val lights = remember(zoom, ui.memories, today) { TrioView.lights(zoom, today, zone, ui.memories) }
-    val scene = remember(zoom, ui.reading, ui.states, ui.days, lights, ui.events, today) {
-        TrioScenes.of(zoom, today, zone, ui.reading, ui.states, ui.days, lights, ui.events)
+    // S6c (X11-1): Tio reads no Dio notification rows, so no finished real-world event is passed (no OBSERVED crystal).
+    val scene = remember(zoom, ui.reading, ui.states, ui.days, lights, today) {
+        TrioScenes.of(zoom, today, zone, ui.reading, ui.states, ui.days, lights, events = emptyList())
     }
     // The six core areas, weighted: what shapes the tree and what Trio says first (never a score).
     val readings = remember(zoom, ui.days, lights, scene, ui.health, ui.stepsOn) {
@@ -238,7 +239,7 @@ private fun HowTrioWorks(zoom: LifeZoom, modifier: Modifier, onClose: () -> Unit
     val right = listOf(
         Callout("Today's leaves", "Today's growth is brighter so you can easily spot it.", c.sun),
         Callout("Different leaf sizes", "Bigger leaves: the day touched more areas of your life. Smaller: fewer. Both are valid.", c.teal),
-        Callout("Crystals = Key moments", "Important events of the $period appear as glowing crystals (e.g., deliveries, travel, achievements or meaningful moments).", c.coral),
+        Callout("Crystals = Key moments", "Moments you kept in Lio during the $period appear as glowing crystals.", c.coral),
         Callout("Light in the roots = Quiet nights", "Longer overnight phone inactivity than your usual: brighter light travelling slowly along the roots.", c.aqua),
     )
     Box(modifier.background(c.background.copy(alpha = 0.55f)).clickable(onClick = onClose).padding(horizontal = 12.dp)) {
@@ -375,9 +376,10 @@ private fun MomentSheet(m: Crystal) {
     Spacer(Modifier.height(RiyoSpacing.s))
     ProvenanceTag(m.provenance)
     // S6a (7b): no INFERRED light reaches Tio any more, so that case shows no text (its line was removed, no new wording).
+    // S6c (11b): no OBSERVED crystal is made any more (Tio reads no notification rows), so that case shows no text either.
     when (m.provenance) {
         Provenance.CONFIRMED -> "It glows on your tree because you kept it."
-        Provenance.OBSERVED -> "A real-world event Riyo saw finish in your notifications. Shown as context, never as a memory."
+        Provenance.OBSERVED -> null
         Provenance.INFERRED -> null
     }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) }
 }
@@ -478,7 +480,7 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
     var year by remember(ui.birthYear) { mutableStateOf(ui.birthYear?.toString() ?: "") }
 
     Section("What helps your tree see")
-    if (!ui.behaviourOn || !ui.usageAccess) Text("Phone-use measurement is off, so the tree only knows your notifications. Turn it on in Fio.",
+    if (!ui.behaviourOn || !ui.usageAccess) Text("Phone-use measurement is off, so the tree can't show your phone rhythm yet. Turn it on in Fio.",
         style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     // Trio never asks for a permission itself: without access, a switch points to Riyo access.
     Toggle("Count steps (optional)", "On-device step counter for the Body branch. Counts only while you carry your phone. Stays on this phone.", ui.stepsOn) { on ->
@@ -512,7 +514,6 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
     listOf(
         "Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.",
         "Your estimated rest window: the longest overnight stretch without phone use. It is not a sleep measurement.",
-        "Notification counts (how many came, how many Riyo held). Never their text.",
         "Moments you kept in Lio glow on the tree.",
         "Steps and a rough location only if you turned them on.",
         "Everything stays on this phone. Nothing is sent anywhere.",

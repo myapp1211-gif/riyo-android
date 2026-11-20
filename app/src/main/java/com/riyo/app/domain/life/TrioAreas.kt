@@ -35,7 +35,7 @@ enum class LifeArea(
     CONNECTION("Connection", 15, "Time with the people in your life.", "the relationships branch and pink crystals",
         "Time in messaging and social apps (Fio)."),
     MOMENTS("Moments", 10, "Experiences that mattered to you.", "the crystals",
-        "Moments you confirm in Lio, and real-world events Riyo saw finish (a trip, a delivery)."),
+        "Moments you confirm in Lio."),
 }
 
 /** What a reading rests on. Confidence decides how strongly it moves the tree. */

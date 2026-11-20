@@ -13,9 +13,10 @@ import java.time.temporal.ChronoUnit
  * - LEAF CLUSTERS are periods of your life: a day (Day/Week/Month), a week (Year), a month (Life).
  *   Their colour is what that period was like (descriptive, never a grade), their size how many areas
  *   of life it touched, and the current one is brighter. OBSERVED from Srio's measured days.
- * - CRYSTALS are key moments: moments you kept in Lio (CONFIRMED; no People data, RIO contract v2.0 #43),
- *   finished real-world events such as a trip or a delivery (OBSERVED), and Lio's open questions
- *   (INFERRED: drawn hollow, never as fact).
+ * - CRYSTALS are key moments: moments you kept in Lio (CONFIRMED; no People data, RIO contract v2.0 #43).
+ *   S6c (X11-1): Tio reads no Dio notification rows, so the app passes no finished real-world events; the
+ *   [TrioScenes.of] events input is kept (owner's ruling) and stays empty in the app. S6a: Lio's open
+ *   questions are not an input either.
  * - ROOTS are your rhythm's steadiness; the POND your estimated rest window against your usual.
  * Nothing is invented: with no data the tree is still drawn, bare and calm.
  */
@@ -23,7 +24,7 @@ import java.time.temporal.ChronoUnit
 /** What a period was like. Descriptive states, not grades: no state is better than another. */
 enum class LeafState(val label: String, val meaning: String) {
     NORMAL("Normal day", "Close to your usual rhythm."),
-    IMPORTANT("Important events", "Something you kept or a real-world event happened."),
+    IMPORTANT("Important events", "A moment you kept in Lio."),
     HIGH_ATTENTION("More phone time", "More phone use, or more short checks, than your usual."),
     CALM("Quieter phone", "Less phone use, or longer stretches without a check, than your usual."),
     LOW_ACTIVITY("Less activity", "Little was measured, or a lighter day."),

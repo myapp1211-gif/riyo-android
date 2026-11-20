@@ -177,7 +177,7 @@ object TrioView {
         val measured = days.count { it.measured }
         if (s == null || s.completeness == Completeness.LIMITED) return TrioInsight(
             "Your recent rhythm is still taking shape.",
-            "Right now Riyo only sees your notifications, not how you use your phone.", reviewAccess = true)
+            "Riyo hasn't measured enough of your phone use to show a rhythm yet.", reviewAccess = true)
         val confirmed = lights.count { it.provenance == Provenance.CONFIRMED }
         val moments = if (confirmed > 0) " · $confirmed ${if (confirmed == 1) "moment" else "moments"} you kept" else ""
         return when (zoom) {
@@ -198,7 +198,7 @@ object TrioView {
                 val generic = sentence == "Your days have been close to your usual."
                 when (mood(reading)) {
                     TreeMood.STABLE -> if (generic) TrioInsight("Your days have been close to your usual.",
-                        "The tree grows as Riyo measures your days — attention, events, balance and rest.$moments")
+                        "The tree grows as Riyo measures your days — attention, moments, balance and rest.$moments")
                         else TrioInsight("Your rhythm has been steady.", sentence + moments)
                     TreeMood.CHANGING -> TrioInsight("Something changed ${if (zoom == LifeZoom.WEEK) "this week" else "recently"}.", sentence + moments)
                     TreeMood.FRAGMENTED -> TrioInsight("Your recent days have been different from your usual rhythm.", sentence + moments)

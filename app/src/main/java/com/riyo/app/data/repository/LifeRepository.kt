@@ -39,12 +39,17 @@ import java.time.ZoneId
  * Life Tree storage and the daily job (plan §5): RAW → life_days (aggregate, incremental) → life_snapshots
  * (LifeState replayed day by day so slow parts move as they would) → recognitions. Runs in the
  * background (on open, on day rollover, every 15 minutes while the page is open); the UI only reads.
+ *
+ * S6c (X11-1): Tio reads no Dio notification rows. The per-day surfaced and held counts are no longer counted here: a day
+ * that is rebuilt keeps the numbers already stored for it (S6-9, Q-B a), a new day has none (never a zero), and the
+ * notifications-only completeness input is off (the LIMITED state code stays, unreachable from real data).
+ * [notifications] is still passed in by the app container but is not read.
  */
 class LifeRepository(
     private val db: RiyoDatabase,
     private val settings: SettingsRepository,
     private val behaviour: BehaviourRepository,
-    private val notifications: NotificationRepository,
+    @Suppress("unused") private val notifications: NotificationRepository,
     private val change: ChangeRepository,
     /** Health Connect (optional; nothing without the user's permission). */
     private val health: HealthData = NoHealth,
@@ -95,8 +100,6 @@ class LifeRepository(
         val usage = db.usage().getDays().associateBy { it.day }
         val rollups = behaviour.rollups().associateBy { it.day }
         val apps = behaviour.appDaysSince(keepFrom)
-        val notes = notifications.observeAll().first().filter { !it.isDemo }
-        val notesByDay = notes.groupBy { Instant.ofEpochMilli(it.postedAt).atZone(zone).toLocalDate() }
         val sessionsFrom = today.minusDays(13)
         // Health Connect: the last 30 days (what Android lets an app read back), only what the user allowed.
         val healthDays = runCatching { health.days(today.minusDays(29).coerceAtLeast(keepFrom), today, zone) }.getOrDefault(emptyMap())
@@ -113,14 +116,14 @@ class LifeRepository(
                     val end = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                     val screens = if (d >= sessionsFrom.minusDays(1)) behaviour.checks(start - 6 * 3_600_000L, end + 3 * 3_600_000L).second else emptyList()
                     val sessions = if (d >= sessionsFrom) behaviour.sessions(start, end) else emptyList()
-                    val dayNotes = notesByDay[d]
                     val steps = if (s.stepsEnabled) dao.stepHours(start, end).takeIf { it.isNotEmpty() }?.let { hs -> IntArray(24).also { a ->
                         hs.forEach { h -> a[Instant.ofEpochMilli(h.hour).atZone(zone).hour] += h.steps } } } else null
                     val totals = usage[key]?.let { UsageTotals(it.screenTimeMs, it.unlocks, it.measuredFrom, it.complete) }
                     val built = LifeDayAggregator.build(
                         d, zone, now, totals, rollups[d], apps[d].orEmpty().associate { it.packageName to it.foregroundMs }, categoryOf,
                         screens, sessions, b.firstMeasuredAt, b.lastCollectedAt,
-                        dayNotes?.count { !it.level.isFiltered } ?: old?.notifSurfaced, dayNotes?.count { it.level.isFiltered } ?: old?.notifHeld,
+                        // S6c (S6-9, Q-B a): the stored counts carry forward unchanged; nothing is counted from notifications.
+                        old?.notifSurfaced, old?.notifHeld,
                         steps, null,
                     )
                     // Never lose what was measured: keep a stored rest window if it can't be measured any more.
@@ -140,7 +143,8 @@ class LifeRepository(
         val rebuildAll = snaps.values.any { it.version != VERSION }
         val firstMissing = days.firstOrNull { it.day.toString() !in snaps }?.day ?: today
         val from = if (rebuildAll || snaps.isEmpty()) days.first().day else minOf(sessionsFrom, firstMissing).coerceAtLeast(days.first().day)
-        val notificationsOnly = notes.isNotEmpty()
+        // S6c (X11-1 C keep): the notifications-only input is off; LifeStateEngine keeps its LIMITED branch.
+        val notificationsOnly = false
         var prev: LifeState? = snaps[from.minusDays(1).toString()]?.takeIf { !rebuildAll }?.toDomain()
         val out = ArrayList<LifeSnapshotEntity>()
         var last: LifeReading? = null

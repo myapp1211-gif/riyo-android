@@ -61,8 +61,7 @@ data class TrioUi(
     // Real-life moments for Trio's lights: only the Moments you kept in Lio (S6a: Lio's open questions are not read here).
     // Never invented. No People data (RIO contract v2.0 #43).
     val memories: List<com.riyo.app.domain.lio.LioMemory> = emptyList(),
-    // Real-world events from notifications (finished trips, deliveries…) for crystals. Labels only, never text.
-    val events: List<com.riyo.app.domain.engine.EventThread> = emptyList(),
+    // S6c (X11-1): no real-world events from Dio's notification rows; Tio draws no finished-event crystal.
     /** What Health Connect lets Riyo read (empty = not allowed or not on this phone). */
     val health: Set<com.riyo.app.data.repository.HealthType> = emptySet(),
 )
@@ -102,7 +101,8 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
         val states = c.life.observeStates().first()
         val recognitions = c.life.observeRecognitions().first()
         val experiments = c.change.observeExperiments().first().filter { it.status == ExperimentStatus.ACTIVE }
-        val r = reading ?: LifeStateEngine.read(days, LocalDate.now(zone), zone, states.lastOrNull(), access, c.repository.observeAll().first().isNotEmpty())
+        // S6c (X11-1): Tio reads no Dio notification rows, so the notifications-only input is off (the LIMITED state code stays).
+        val r = reading ?: LifeStateEngine.read(days, LocalDate.now(zone), zone, states.lastOrNull(), access, false)
         lastReading = r
         val buds = experiments.mapNotNull { domainOf(it.type) }.toSet()
         val blooms = recognitions.filter { it.level == RecognitionLevel.ESTABLISHED || it.level == RecognitionLevel.EMBEDDED }.map { it.kind.branch }.toSet()
@@ -113,7 +113,6 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
             activeExperiments = experiments.size, demo = null, usageAccess = access, behaviourOn = s.behaviour.enabled,
             stepsOn = s.stepsEnabled, placeKnown = s.lifeLat != null, birthYear = s.birthYear,
             memories = runCatching { c.lio.memories() }.getOrDefault(emptyList()),
-            events = runCatching { com.riyo.app.domain.engine.EventThreads.link(c.repository.observeAll().first()).values.distinctBy { it.key } }.getOrDefault(emptyList()),
             health = runCatching { c.health.granted() }.getOrDefault(emptySet()),
         )
     }

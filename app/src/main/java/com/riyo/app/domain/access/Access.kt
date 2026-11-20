@@ -41,7 +41,7 @@ enum class AccessKind(
         "Your phone use", "Understand how you use your phone",
         what = "Android's usage records: which app was in front, when, and for how long. Never what's on the screen.",
         why = "So Fio can show your rhythm and Tio can grow from your real days.",
-        where = "Fio and Tio.",
+        where = "Fio, Tio and Home.",
         privacy = "Counted on this phone. Compared only with you.",
         permission = null,
     ),

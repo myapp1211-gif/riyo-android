@@ -35,7 +35,7 @@ data class LioUi(
     val labels: List<com.riyo.app.domain.lio.UserLabel> = emptyList(),
 )
 
-/** Lio's state and answers, shared by Home's micro-prompt and the Lio page. */
+/** Lio's state and answers, for the Lio page (S6a: Home and Calm Home no longer ask Lio's questions or create this). */
 class LioViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll(), c.lio.observeLabels()) { open, mems, s, all, labels ->
         val now = System.currentTimeMillis()
@@ -110,8 +110,8 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
 
     companion object {
         /**
-         * S10-1 (a): the open candidates the screens may ask about. While Lio is off there are none, so Home, Calm Home and the
-         * Lio page show no Yes / No / Ignore prompt. Only what is shown changes: nothing is deleted, and turning Lio back on
+         * S10-1 (a): the open candidates the Lio page may ask about (S6a: only the Lio page asks). While Lio is off there are
+         * none, so the Lio page shows no Yes / No / Ignore prompt. Only what is shown changes: nothing is deleted, and turning Lio back on
          * shows them again (unless the scan's own expiry has closed them meanwhile, as before).
          */
         internal fun shownOpen(open: List<MomentCandidate>, lioEnabled: Boolean): List<MomentCandidate> =

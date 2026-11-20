@@ -12,7 +12,7 @@ import java.time.ZoneId
  *
  *   SPIO   your digital world today: what entered, how much Riyo surfaced, from how many areas
  *   SRIO   your attention: time on the phone today and unlocks (only when measured)
- *   LIO    your real life: a moment waiting for your yes, or the moments remembered this week
+ *   LIO    your real life: the moments remembered this week (S6a: Lio's open questions are never counted on Home)
  *   TRIO   your life today: today's life state (only when Trio has one), always with its confidence (it is inferred)
  *
  * Plus at most ONE observation, a mirror: a habit that fits this moment ("On Fridays, you often open Swiggy
@@ -37,7 +37,7 @@ object HomeGlimpses {
         items: List<RiyoNotification>, now: Long, zone: ZoneId,
         spaceOf: (RiyoNotification) -> String,
         screenTimeMs: Long? = null, unlocks: Int? = null,
-        lioToConfirm: Int = 0, lioThisWeek: Int = 0,
+        lioThisWeek: Int = 0,
         /** Today's Trio state and its confidence label ("Medium confidence"); INFERRED, so the confidence is always shown. */
         lifeMood: Pair<String, String>? = null,
         habits: List<Pair<Habit, String>> = emptyList(),
@@ -53,10 +53,7 @@ object HomeGlimpses {
         }
         if (screenTimeMs != null && screenTimeMs > 0) out += Glimpse(GlimpseKind.SRIO, duration(screenTimeMs),
             "on your phone" + (unlocks?.takeIf { it > 0 }?.let { " · $it unlocks" } ?: ""), short = unlocks?.takeIf { it > 0 }?.let { "$it checks" } ?: "on your phone")
-        when {
-            lioToConfirm > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioToConfirm", if (lioToConfirm == 1) "moment waiting for your yes" else "moments waiting for your yes", short = "to confirm")
-            lioThisWeek > 0 -> out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week", short = if (lioThisWeek == 1) "moment this week" else "moments this week")
-        }
+        if (lioThisWeek > 0) out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week", short = if (lioThisWeek == 1) "moment this week" else "moments this week")
         lifeMood?.let { (mood, confidence) -> out += Glimpse(GlimpseKind.TRIO, mood, "how today is shaping · Inferred · $confidence", short = confidence.lowercase()) }
         return HomeGlimpsesView(out, observation(habits, now, zone), habits)
     }

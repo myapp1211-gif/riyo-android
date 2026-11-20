@@ -126,7 +126,7 @@ fun TrioScreen(nav: Nav) {
     val today = LocalDate.now(zone)
 
     // The range's scene, moments and words: all from real data, recomputed only when they change.
-    val lights = remember(zoom, ui.memories, ui.candidates, today) { TrioView.lights(zoom, today, zone, ui.memories, ui.candidates) }
+    val lights = remember(zoom, ui.memories, today) { TrioView.lights(zoom, today, zone, ui.memories) }
     val scene = remember(zoom, ui.reading, ui.states, ui.days, lights, ui.events, today) {
         TrioScenes.of(zoom, today, zone, ui.reading, ui.states, ui.days, lights, ui.events)
     }
@@ -374,11 +374,12 @@ private fun MomentSheet(m: Crystal) {
     Text("${m.day.dayOfMonth} ${m.day.month.name.lowercase().replaceFirstChar(Char::uppercase)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     Spacer(Modifier.height(RiyoSpacing.s))
     ProvenanceTag(m.provenance)
-    Text(when (m.provenance) {
+    // S6a (7b): no INFERRED light reaches Tio any more, so that case shows no text (its line was removed, no new wording).
+    when (m.provenance) {
         Provenance.CONFIRMED -> "It glows on your tree because you kept it."
         Provenance.OBSERVED -> "A real-world event Riyo saw finish in your notifications. Shown as context, never as a memory."
-        Provenance.INFERRED -> "Only an outline: Riyo wonders about this one. Answer it in Lio, or let it pass."
-    }, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        Provenance.INFERRED -> null
+    }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) }
 }
 
 @Composable
@@ -512,7 +513,7 @@ private fun TrioControls(ui: TrioUi, vm: TrioViewModel, say: (String) -> Unit, o
         "Android's usage records: when the screen was on, which apps (by category) and for how long, switches and checks.",
         "Your estimated rest window: the longest overnight stretch without phone use. It is not a sleep measurement.",
         "Notification counts (how many came, how many Riyo held). Never their text.",
-        "Moments you kept in Lio and dates you saved in People: they glow on the tree. Lio's open questions show as hollow lights.",
+        "Moments you kept in Lio glow on the tree.",
         "Steps and a rough location only if you turned them on.",
         "Everything stays on this phone. Nothing is sent anywhere.",
         "Tio is a reflection of patterns, not a medical tool. It doesn't diagnose or predict anything about your health or life, and it never rates you.",

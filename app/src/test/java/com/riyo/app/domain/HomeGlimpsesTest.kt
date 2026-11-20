@@ -33,14 +33,19 @@ class HomeGlimpsesTest {
     @Test fun g2_spioSrioLioTrio_eachFromItsOwnRealData() {
         val items = listOf(n(1, PriorityLevel.IMPORTANT, "Social", 10), n(2, PriorityLevel.NOISE, "Social", 20), n(3, PriorityLevel.NOISE, "Shopping", 30),
             n(4, PriorityLevel.NOISE, "Shopping", 60 * 30))                       // older than 24 h: not today
-        val v = HomeGlimpses.of(items, friday8pm, zone, spaceOf = { it.appName }, screenTimeMs = 134 * 60_000L, unlocks = 41, lioToConfirm = 1, lioThisWeek = 3, lifeMood = "Balanced" to "Medium confidence")
+        val v = HomeGlimpses.of(items, friday8pm, zone, spaceOf = { it.appName }, screenTimeMs = 134 * 60_000L, unlocks = 41, lioThisWeek = 3, lifeMood = "Balanced" to "Medium confidence")
         assertEquals(listOf(GlimpseKind.SPIO, GlimpseKind.SRIO, GlimpseKind.LIO, GlimpseKind.TRIO), v.glimpses.map { it.kind })
         assertEquals(listOf("Dio", "Fio", "Lio", "Tio"), v.glimpses.map { it.kind.label })
         assertEquals("3", v.glimpses[0].value)
         assertTrue(v.glimpses[0].line.endsWith("surfaced · 2 areas"))
         assertEquals("2h 14m", v.glimpses[1].value); assertEquals("on your phone · 41 unlocks", v.glimpses[1].line)
-        assertEquals("a moment waiting for your yes comes first", "moment waiting for your yes", v.glimpses[2].line)
+        // S6a: Home never counts Lio's open questions; the Lio glimpse is only the moments remembered this week.
+        assertEquals("3", v.glimpses[2].value)
+        assertEquals("moments remembered this week", v.glimpses[2].line); assertEquals("moments this week", v.glimpses[2].short)
+        assertTrue("no question count on Home", v.glimpses.none { it.line.contains("waiting for your yes") || it.short == "to confirm" })
         assertEquals("moments remembered this week", HomeGlimpses.of(items, friday8pm, zone, spaceOf = { it.appName }, lioThisWeek = 3).glimpses.first { it.kind == GlimpseKind.LIO }.line)
+        assertTrue("nothing remembered this week: no Lio glimpse, never a zero",
+            HomeGlimpses.of(items, friday8pm, zone, spaceOf = { it.appName }, lioThisWeek = 0).glimpses.none { it.kind == GlimpseKind.LIO })
         assertEquals("Balanced", v.glimpses[3].value)
         assertTrue("Tio on Home always carries its confidence", v.glimpses[3].line.contains("Inferred · Medium confidence"))
     }

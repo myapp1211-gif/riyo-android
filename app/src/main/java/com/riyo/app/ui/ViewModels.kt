@@ -243,19 +243,19 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Home's glimpses (Signal, Rhythm, Life today, Your world) and at most one observation. Real data only. */
     val glimpses: StateFlow<com.riyo.app.domain.engine.HomeGlimpsesView?> = combine(
         c.repository.observeAll(), catalogOf(c), minuteTicker, c.settings.settings,
-        combine(c.behaviour.observeDays(1), c.life.observeStates(), c.lio.observeOpen(), c.lio.observeMemories()) { d, l, open, mem -> listOf(d, l, open, mem) },
+        // S6a: Home reads no open Lio candidates (no question card, no "to confirm" count); only the kept Moments' count.
+        combine(c.behaviour.observeDays(1), c.life.observeStates(), c.lio.observeMemories()) { d, l, mem -> listOf(d, l, mem) },
     ) { all, catalog, now, prefs, extra ->
         @Suppress("UNCHECKED_CAST") val days = extra[0] as List<com.riyo.app.domain.behaviour.DayUsage>
         @Suppress("UNCHECKED_CAST") val states = extra[1] as List<com.riyo.app.domain.life.LifeState>
-        val lioOpen = (extra[2] as List<*>).size
-        @Suppress("UNCHECKED_CAST") val lioWeek = (extra[3] as List<com.riyo.app.domain.lio.LioMemory>).count { now - it.start <= 7 * DAY }
+        @Suppress("UNCHECKED_CAST") val lioWeek = (extra[2] as List<com.riyo.app.domain.lio.LioMemory>).count { now - it.start <= 7 * DAY }
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now(zone)
         val usageOn = prefs.behaviour.enabled && c.behaviour.hasAccess()
         val day = days.firstOrNull { it.day == today }.takeIf { usageOn }
         val v: com.riyo.app.domain.engine.HomeGlimpsesView? = com.riyo.app.domain.engine.HomeGlimpses.of(all, now, zone,
             spaceOf = { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) },
-            screenTimeMs = day?.screenTimeMs, unlocks = day?.unlocks, lioToConfirm = lioOpen, lioThisWeek = lioWeek,
+            screenTimeMs = day?.screenTimeMs, unlocks = day?.unlocks, lioThisWeek = lioWeek,
             // Contract v4: a Trio state on Home carries its confidence; no state (or not enough data) shows nothing.
             lifeMood = states.firstOrNull { it.day == today }?.takeIf { it.mood != com.riyo.app.domain.life.LifeMood.FORMING && it.confidence != com.riyo.app.domain.behaviour.Confidence.INSUFFICIENT_DATA }
                 ?.let { it.mood.label to it.confidence.label },

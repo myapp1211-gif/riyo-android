@@ -1,11 +1,9 @@
 package com.riyo.app.domain.life
 
 import com.riyo.app.domain.behaviour.SrioText
-import com.riyo.app.domain.lio.CandidateState
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.LioMemory
 import com.riyo.app.domain.lio.MomentMeaning
-import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.ValueTag
 import java.time.Instant
 import java.time.LocalDate
@@ -13,9 +11,9 @@ import java.time.ZoneId
 
 /*
  * TRIO VIEW — what Trio shows for a time range, as pure functions over data Riyo already has:
- * Srio's days (OBSERVED), Trio's own life reading (patterns and estimates: INFERRED), Lio's
- * confirmed moments (CONFIRMED), Lio's open questions (INFERRED). No People data: no person, no
- * remembered date, no person count (RIO contract v2.0 #43).
+ * Srio's days (OBSERVED), Trio's own life reading (patterns and estimates: INFERRED) and Lio's
+ * confirmed moments (CONFIRMED). Lio's open questions are not an input (S6a): they stay in Lio. No
+ * People data: no person, no remembered date, no person count (RIO contract v2.0 #43).
  *
  * DIGITAL LIFE + REAL LIFE + TIME + MEANING. Srio says what happens on the phone, Lio what happens
  * in life, Trio shows the shape over time. No score, no rating, no grade: states are visual moods
@@ -139,16 +137,16 @@ object TrioView {
     }
 
     /**
-     * Every real moment inside the range: Lio's confirmed memories that fell in it (CONFIRMED), and Lio's still-open
-     * questions (INFERRED: a hollow light, never a fact). People's remembered dates are not lights: Tio receives no
-     * People data (RIO contract v2.0 #43; the dates stay Lio's own reminders).
+     * Every real moment inside the range: Lio's confirmed memories that fell in it (CONFIRMED). Lio's still-open questions
+     * are not lights (S6a, owner's S6-3 a): Tio takes no open-question input, so it draws no hollow Maybe light.
+     * People's remembered dates are not lights: Tio receives no People data (RIO contract v2.0 #43; the dates stay Lio's
+     * own reminders).
      */
     fun lights(
         zoom: LifeZoom,
         today: LocalDate,
         zone: ZoneId,
         memories: List<LioMemory> = emptyList(),
-        candidates: List<MomentCandidate> = emptyList(),
     ): List<LifeLight> {
         val from = zoom.days?.let { today.minusDays(it - 1) }
         fun inRange(d: LocalDate) = d <= today && (from == null || d >= from)
@@ -158,11 +156,6 @@ object TrioView {
             val d = dayOf(m.start)
             if (inRange(d)) out += LifeLight("lio:${m.id}", m.start, d, kindOf(m), Provenance.CONFIRMED,
                 m.name)                                                        // B1: never your typed words on Trio; B4: no inferred place as fact
-        }
-        candidates.filter { it.state == CandidateState.CANDIDATE }.forEach { c ->
-            val d = dayOf(c.start)
-            if (inRange(d)) out += LifeLight("ask:${c.id}", c.start, d, kindOf(c.guess), Provenance.INFERRED,
-                "Maybe ${(c.guess?.phrase ?: "a moment")}, at ${c.placeLabel}")
         }
         return out.sortedBy { it.at }
     }
@@ -266,7 +259,7 @@ object TrioView {
 
     /**
      * Today, rebuilt only from what Riyo has: phone use by hour and the estimated rest window from
-     * Srio, Lio's confirmed moments and open questions. Nothing is filled in between.
+     * Srio, and Lio's confirmed moments. Nothing is filled in between.
      */
     fun replay(day: LifeDay?, todayLights: List<LifeLight>, zone: ZoneId, nowHour: Float): List<ReplayMoment> {
         val out = ArrayList<ReplayMoment>()

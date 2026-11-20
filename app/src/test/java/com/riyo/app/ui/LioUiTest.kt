@@ -26,8 +26,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Lio in the real app: a synthetic payment → Home asks one question → Yes → remembered. XF-02: Fio's screen periods
- * around it are stored but Lio reads none of them (no quiet stretch, no phone numbers on the Moment).
+ * Lio in the real app: a synthetic payment → one open question → Home asks nothing (S6a, S6-6) → the Lio screen asks →
+ * Yes → "How was it?" → remembered. XF-02: Fio's screen periods around it are stored but Lio reads none of them (no quiet
+ * stretch, no phone numbers on the Moment).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
@@ -48,7 +49,7 @@ class LioUiTest {
         walk(root)
     }
 
-    @Test fun homeAsksOnceAndYesRemembers() {
+    @Test fun homeAsksNothing_theLioScreenAsksOnce_andYesRemembers() {
         com.riyo.app.ui.design.RiyoAmbient.enabled = false
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
         com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true)          // Robolectric never binds a listener
@@ -74,19 +75,36 @@ class LioUiTest {
             assertEquals(pay, open.single().start); assertEquals(pay, open.single().end)
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
+        // Home (the signed Home under Robolectric): wait for the shell, then let Home's flows settle.
+        compose.waitUntil(15_000) { allText().any { it == "Lio" } }
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        // S6a: Home asks nothing, although one question is open: no card, no "How was it?", no "to confirm" count.
+        val home = allText()
+        assertTrue("no Lio question on Home: ${home.joinToString(" | ")}", home.none { it == "Was this a coffee break?" || it == "A moment to confirm, if you like" })
+        assertTrue("no Yes on Home", compose.onAllNodes(hasText("☕ Yes")).fetchSemanticsNodes().isEmpty())
+        assertTrue("no How was it? on Home", home.none { it == "How was it?" })
+        assertTrue("no question count on Home", home.none { it.contains("waiting for your yes") || it == "to confirm" })
+        assertTrue("Contract v4 Decision 10: never a merchant name on Home", home.none { it.contains("Lantern", ignoreCase = true) })
+        assertEquals("the question is still open, unanswered", 1, runBlocking { app.container.lio.observeOpen().first() }.size)
+        // The Lio screen asks it, once.
+        compose.onAllNodes(hasText("Lio")).onLast().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(15_000) { allText().any { it == "Was this a coffee break?" } }
-        val shown = allText()
-        assertTrue("the kind of place", shown.contains("Café"))
-        assertTrue("Contract v4 Decision 10: never a merchant name on Home", shown.none { it.contains("Lantern", ignoreCase = true) })
-        assertTrue("never an amount on Home", shown.none { it.contains("350") })
+        val lio = allText()
+        assertTrue("this is the Lio screen", lio.contains("Real-life moments, remembered only when you say so."))
+        assertEquals("asked once", 1, lio.count { it == "Was this a coffee break?" })
+        assertTrue("never an amount", lio.none { it.contains("350") })
         compose.onAllNodes(hasText("☕ Yes")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().any { it == "How was it?" } }
-        assertTrue("still no merchant on Home", allText().none { it.contains("Lantern", ignoreCase = true) })
         compose.onAllNodes(hasText("❤️ Loved")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_000)
+        compose.waitUntil(5_000) { runBlocking { app.container.lio.observeMemories().first() }.firstOrNull()?.rating == com.riyo.app.domain.lio.Rating.LOVED }
         val m = runBlocking { app.container.lio.observeMemories().first() }
         assertEquals(1, m.size); assertEquals("Lantern Coffee House", m[0].placeLabel)
+        assertEquals("the yes was given on the Lio screen", com.riyo.app.domain.lio.ConfirmationSource.PROMPT_YES, m[0].confirmationSource)
+        assertTrue("nothing left open", runBlocking { app.container.lio.observeOpen().first() }.isEmpty())
         assertNull("XF-Q1: no phone numbers on a new Moment, null not 0", m[0].phoneActiveMin); assertNull(m[0].unlocks)
     }
 }

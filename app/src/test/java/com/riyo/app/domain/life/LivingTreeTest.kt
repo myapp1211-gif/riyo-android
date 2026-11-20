@@ -6,9 +6,6 @@ import com.riyo.app.domain.engine.EventThreads
 import com.riyo.app.domain.lio.ConfirmationSource
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.LioMemory
-import com.riyo.app.domain.lio.MomentCandidate
-import com.riyo.app.domain.lio.PlaceCategory
-import com.riyo.app.domain.lio.Strength
 import com.riyo.app.ui.life.TrioHit
 import com.riyo.app.ui.life.buildTree
 import com.riyo.app.ui.life.hitTree
@@ -67,15 +64,15 @@ class LivingTreeTest {
     }
 
     @Test fun crystalsAreKeyMomentsWithTheirProvenance() {
-        val ask = MomentCandidate(id = 9, key = "k", start = at(today, 13), end = at(today, 14), placeKey = "p", placeLabel = "Green Park",
-            category = PlaceCategory.OUTDOOR, guess = ExperienceType.OUTDOOR, strength = Strength.STRONG, reasons = emptyList(), evidence = emptyList())
-        val lights = TrioView.lights(LifeZoom.MONTH, today, zone, listOf(keep(1, today.minusDays(2), ExperienceType.SOCIAL)), listOf(ask))
+        // S6a (S6-3 a): Lio's open questions are no longer a Tio input, so no INFERRED (hollow) crystal is drawn.
+        val lights = TrioView.lights(LifeZoom.MONTH, today, zone, listOf(keep(1, today.minusDays(2), ExperienceType.SOCIAL)))
         val trip = listOf(
             Msg.run(Msg.app("in.goindigo.android", "IndiGo", "Boarding", "Flight 6E 2131 is now boarding at gate 4.", 300)),
             Msg.run(Msg.app("in.goindigo.android", "IndiGo", "Landed", "Flight 6E 2131 has landed.", 60)),
         ).mapIndexed { i, n -> n.copy(id = 500L + i, postedAt = at(today.minusDays(1), 10 + i)) }
         val s = scene(LifeZoom.MONTH, lights, EventThreads.link(trip).values.distinctBy { it.key })
-        assertEquals(setOf(Provenance.CONFIRMED, Provenance.INFERRED, Provenance.OBSERVED), s.crystals.map { it.provenance }.toSet())
+        assertEquals(setOf(Provenance.CONFIRMED, Provenance.OBSERVED), s.crystals.map { it.provenance }.toSet())
+        assertTrue("no hollow crystal", s.crystals.none { it.provenance == Provenance.INFERRED })
         assertEquals(CrystalHue.PINK, s.crystals.first { it.provenance == Provenance.CONFIRMED }.hue)
         assertEquals(CrystalHue.BLUE, s.crystals.first { it.provenance == Provenance.OBSERVED }.hue)
         assertEquals("the day of a kept moment is important", LeafState.IMPORTANT, s.clusters.first { it.from == today.minusDays(2) }.state)

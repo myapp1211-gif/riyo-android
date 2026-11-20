@@ -1,13 +1,10 @@
 package com.riyo.app.domain.life
 
 import com.riyo.app.domain.behaviour.Confidence
-import com.riyo.app.domain.lio.CandidateState
 import com.riyo.app.domain.lio.ConfirmationSource
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.LioMemory
-import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.PlaceCategory
-import com.riyo.app.domain.lio.Strength
 import com.riyo.app.domain.lio.ValueTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,8 +23,6 @@ class TrioViewTest {
     private fun memory(id: Long, day: LocalDate, type: ExperienceType, tags: Set<ValueTag> = emptySet()) = LioMemory(
         id = id, start = at(day, 18), end = at(day, 19), placeKey = "p$id", placeLabel = "Lantern Coffee House", experienceType = type,
         category = PlaceCategory.CAFE, valueTags = tags, evidenceSummary = "a payment notification", confirmationSource = ConfirmationSource.PROMPT_YES)
-    private fun ask(id: Long, day: LocalDate) = MomentCandidate(id = id, key = "k$id", start = at(day, 13), end = at(day, 14), placeKey = "q$id",
-        placeLabel = "Green Park", category = PlaceCategory.OUTDOOR, guess = ExperienceType.OUTDOOR, strength = Strength.STRONG, reasons = emptyList(), evidence = emptyList())
 
     private val allTexts = mutableListOf<String>()
     private fun TrioInsight.check(): TrioInsight = also { allTexts += title; detail?.let { allTexts += it } }
@@ -48,17 +43,19 @@ class TrioViewTest {
 
     // ------------------------------------------------------------------ lights
 
+    /** S6a (S6-3 a): Tio takes no open-question input, so every light is a Moment you kept (CONFIRMED); none is hollow. */
     @Test fun lightsFollowTheRangeAndKeepTheirProvenance() {
         val mem = listOf(memory(1, today, ExperienceType.SOCIAL), memory(2, today.minusDays(5), ExperienceType.WORKOUT), memory(3, today.minusDays(40), ExperienceType.COFFEE))
-        val asks = listOf(ask(9, today), ask(10, today.minusDays(2)).copy(state = CandidateState.REJECTED))
-        val day = TrioView.lights(LifeZoom.DAY, today, zone, mem, asks)
-        assertEquals(listOf("ask:9", "lio:1"), day.map { it.id })
-        assertEquals(Provenance.INFERRED, day.first { it.id == "ask:9" }.provenance)
+        val day = TrioView.lights(LifeZoom.DAY, today, zone, mem)
+        assertEquals(listOf("lio:1"), day.map { it.id })
         assertEquals(Provenance.CONFIRMED, day.first { it.id == "lio:1" }.provenance)
-        assertTrue("an open question is never phrased as fact", day.first { it.id == "ask:9" }.label.startsWith("Maybe"))
-        assertEquals(2, TrioView.lights(LifeZoom.WEEK, today, zone, mem, asks).count { it.provenance == Provenance.CONFIRMED })
-        assertEquals(3, TrioView.lights(LifeZoom.LIFE, today, zone, mem, asks).count { it.provenance == Provenance.CONFIRMED })
-        assertTrue("a refused question leaves no light", TrioView.lights(LifeZoom.LIFE, today, zone, mem, asks).none { it.id == "ask:10" })
+        assertEquals(2, TrioView.lights(LifeZoom.WEEK, today, zone, mem).count { it.provenance == Provenance.CONFIRMED })
+        assertEquals(3, TrioView.lights(LifeZoom.LIFE, today, zone, mem).count { it.provenance == Provenance.CONFIRMED })
+        LifeZoom.entries.forEach { z ->
+            val l = TrioView.lights(z, today, zone, mem)
+            assertTrue("$z: only kept Moments are lights", l.all { it.provenance == Provenance.CONFIRMED && it.id.startsWith("lio:") })
+            assertTrue("$z: no hollow Maybe light", l.none { it.label.startsWith("Maybe") })
+        }
         assertEquals(LightKind.CONNECTION, day.first { it.id == "lio:1" }.kind)
         assertEquals(LightKind.HEALTH, TrioView.lights(LifeZoom.WEEK, today, zone, mem).first { it.id == "lio:2" }.kind)
         assertEquals(LightKind.ACHIEVEMENT, TrioView.lights(LifeZoom.DAY, today, zone, listOf(memory(7, today, ExperienceType.OTHER, setOf(ValueTag.ACHIEVEMENT)))).single().kind)
@@ -131,12 +128,14 @@ class TrioViewTest {
         assertTrue("no data, nothing invented", TrioView.replay(null, emptyList(), zone, 15f).isEmpty())
         val hours = List(24) { h -> when (h) { 8, 9 -> 40; 13 -> 30; else -> 0 } }
         val day = LifeDay(today, 1f, hourScreenMin = hours, restEnd = at(today, 7))
-        val lights = TrioView.lights(LifeZoom.DAY, today, zone, listOf(memory(1, today, ExperienceType.SOCIAL)), listOf(ask(2, today)))
+        val lights = TrioView.lights(LifeZoom.DAY, today, zone, listOf(memory(1, today, ExperienceType.SOCIAL)))
         val r = TrioView.replay(day, lights, zone, 20f)
         assertEquals(Provenance.INFERRED, r.first().provenance)                        // the rest window is an estimate
         assertTrue(r.any { it.label == "Phone in use" && it.start == 8f && it.end == 10f && it.provenance == Provenance.OBSERVED })
         assertTrue(r.any { it.provenance == Provenance.CONFIRMED && it.start == 18f })
-        assertTrue(r.any { it.provenance == Provenance.INFERRED && it.label.startsWith("Maybe") })
+        // S6a: an open Lio question is no longer an input, so the replay has no "Maybe ..." item.
+        assertTrue(r.none { it.label.startsWith("Maybe") })
+        assertEquals("the only INFERRED item is the rest window", listOf("Estimated rest window ended"), r.filter { it.provenance == Provenance.INFERRED }.map { it.label })
         assertTrue("nothing after now", r.none { it.label == "Phone in use" && it.start > 20f })
         assertEquals(DayPhase.MORNING, r.first { it.start == 8f }.phase)
         assertEquals(DayPhase.EVENING, r.first { it.start == 18f }.phase)

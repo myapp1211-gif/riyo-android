@@ -66,7 +66,6 @@ import com.riyo.app.ui.FlowZone
 import com.riyo.app.ui.HomeFlow
 import com.riyo.app.ui.HomeUiModel
 import com.riyo.app.ui.HomeViewModel
-import com.riyo.app.ui.LioViewModel
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.Routes
@@ -111,7 +110,6 @@ import kotlinx.coroutines.launch
 fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val vm: HomeViewModel = viewModel(factory = RiyoViewModels.Factory)
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
-    val lioVm: LioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val experiment by vm.activeExperiment.collectAsStateWithLifecycle()
     val glimpses by vm.glimpses.collectAsStateWithLifecycle()
     val inRiyo by vm.inRiyo.collectAsStateWithLifecycle()
@@ -120,7 +118,6 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
-    val lio by lioVm.ui.collectAsStateWithLifecycle()
     val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val reconciling by RiyoNotificationListener.reconciling.collectAsStateWithLifecycle()
     val granted = rememberNotificationAccess()
@@ -152,10 +149,9 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val zone = java.time.ZoneId.systemDefault()
     val current = ui.live.filter { Horizon.isNow(it) }
     val approaching = ui.live.filter { !Horizon.isNow(it) }
+    // S6a: no Lio question on Home; Lio's questions are answered on the Lio screen.
     val invites = buildList {
         lifeMoment?.let { v -> add(FlowObject("moment:${v.moment.id}", FlowZone.NOW, FlowKind.INVITE, null, "Moments", v.title, v.what, v.whenText, needsYou = false)) }
-        lio.open.firstOrNull()?.let { cand -> add(FlowObject("lio:${cand.id}", FlowZone.NOW, FlowKind.INVITE, null, "Lio", cand.category.label,
-            "A moment to confirm, if you like", formatTime(cand.start), needsYou = false)) }
     }
     val bands = HomeFlow.of(current, approaching, ui.urgent, ui.waiting, ui.people, ui.upcoming, ui.asks, invites,
         routines = HomeFlow.routines(glimpses?.habits.orEmpty(), now = state.now, zone = zone),

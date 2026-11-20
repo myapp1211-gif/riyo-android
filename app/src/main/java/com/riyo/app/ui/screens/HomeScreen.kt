@@ -140,8 +140,7 @@ fun HomeScreen(nav: Nav) {
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
-    val lioVm: com.riyo.app.ui.LioViewModel = viewModel(factory = RiyoViewModels.Factory)
-    val lio by lioVm.ui.collectAsStateWithLifecycle()
+    // S6a: Home asks nothing for Lio (no question card, no "How was it?"); Lio's questions are answered on the Lio screen.
     val granted = rememberNotificationAccess()
     val context = LocalContext.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -149,8 +148,6 @@ fun HomeScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    // After a yes to Lio: "How was it?" (one tap, optional), in the same place.
-    var lioRate by remember { mutableStateOf<Pair<Long, String>?>(null) }
     // Decision 9: what Riyo can see right now. Unknown is never healthy; silence is never blindness.
     val reconciling by RiyoNotificationListener.reconciling.collectAsStateWithLifecycle()
     val visibility = com.riyo.app.domain.engine.Visibility.state(paused = !state.processingEnabled || state.captureLocked, accessGranted = granted,
@@ -190,10 +187,6 @@ fun HomeScreen(nav: Nav) {
     val invites = buildList {
         lifeMoment?.let { v -> add(com.riyo.app.ui.FlowObject("moment:${v.moment.id}", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
             null, "Moments", v.title, v.what, v.whenText, needsYou = false)) }
-        lioRate?.let { r -> add(com.riyo.app.ui.FlowObject("lio-rate", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
-            null, "Lio", r.second, "How was it?", "", needsYou = false)) }
-        if (lioRate == null)         lio.open.firstOrNull()?.let { cand -> add(com.riyo.app.ui.FlowObject("lio:${cand.id}", com.riyo.app.ui.FlowZone.NOW, com.riyo.app.ui.FlowKind.INVITE,
-            null, "Lio", cand.category.label, "A moment to confirm, if you like", formatTime(cand.start), needsYou = false)) }
     }
     val bands = com.riyo.app.ui.HomeFlow.of(current, approaching, ui.urgent, ui.waiting, ui.people, ui.upcoming, ui.asks, invites,
         routines = com.riyo.app.ui.HomeFlow.routines(glimpses?.habits.orEmpty(), now = state.now, zone = zone),
@@ -287,8 +280,6 @@ fun HomeScreen(nav: Nav) {
                     waitingObject = { o -> WaitingObject(o.people) { p -> if (p.isConversation) nav.thread(p.threadId) else nav.notification(p.leadId) } },
                     invite = { o ->
                         val v = lifeMoment
-                        val cand = lio.open.firstOrNull()
-                        val rate = lioRate
                         when {
                             o.key.startsWith("moment:") && v != null -> {
                                 fun acted(open: suspend () -> Unit) = scope.launch {
@@ -304,15 +295,6 @@ fun HomeScreen(nav: Nav) {
                                     onLater = { vm.momentLater(v); say("Later, then") { vm.momentUndo(v) } },
                                     onOpen = { nav.tab(Routes.RIO) })
                             }
-                            o.key == "lio-rate" && rate != null ->
-                                com.riyo.app.ui.lio.LioRateCard(rate.second, onRate = { r -> lioVm.rate(rate.first, r); lioRate = null }, onSkip = { lioRate = null })
-                            o.key.startsWith("lio:") && cand != null ->
-                                com.riyo.app.ui.lio.LioPromptCard(cand,
-                                    onYes = { lioVm.confirm(cand, cand.guess ?: com.riyo.app.domain.lio.ExperienceType.OTHER, true) { id -> id?.let { lioRate = it to cand.category.label } } },
-                                    onChoose = { t -> lioVm.confirm(cand, t, false) { id -> id?.let { lioRate = it to cand.category.label } } },
-                                    onNo = { lioVm.reject(cand) { say("Got it. Not remembered") { lioVm.reopen(cand) } } },
-                                    onIgnore = { lioVm.ignore(cand) { muted -> say(if (muted) "Lio won't ask about this place again" else "Won't ask about this again") { lioVm.reopen(cand) } } },
-                                    onWhy = { nav.to(Routes.LIO) }, collapsed = true)
                         }
                     },
                 )

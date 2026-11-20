@@ -56,7 +56,7 @@ class LioScanScheduler(
             val wait = if (since == null || since < 0) 0L else (intervalMs - since).coerceAtLeast(0L)
             if (wait > 0) delay(wait)
             last.at = clock()
-            try { scan() } catch (e: CancellationException) { throw e } catch (_: Throwable) { /* a failed look waits for the next one */ }
+            try { scan() } catch (e: CancellationException) { throw e } catch (t: Throwable) { /* a failed look waits for the next one */ }
         }
     }
 

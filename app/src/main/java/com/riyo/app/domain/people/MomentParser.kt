@@ -1,5 +1,6 @@
 package com.riyo.app.domain.people
 
+import java.text.Normalizer
 import java.time.LocalDate
 
 /**
@@ -76,7 +77,7 @@ object MomentParser {
             val idx = text.indexOf(hit.first)
             val before = text.substring(0, idx)
             val after = text.substring(idx + hit.first.length)
-            val ofWho = Regex("""^\s*(?:of|for)\s+([a-z][a-z .'&-]*)""").find(after)?.groupValues?.get(1)
+            val ofWho = Regex("""^\s*(?:of|for)\s+(\p{L}[\p{L}\p{M} .'&-]*)""").find(after)?.groupValues?.get(1)
             val who = (cleanWho(before) ?: ofWho?.let { cleanWho(it) })
             when {
                 who == null -> {}
@@ -102,15 +103,42 @@ object MomentParser {
         }
     }
 
+    /**
+     * RG-1 (RIO-05): a name keeps letters of any script and their combining marks (Unicode L and M), spaces, apostrophes,
+     * hyphens and full stops; everything else becomes a space. A mark is kept only when it follows a kept letter or another
+     * kept mark; a mark after a space, punctuation, the start or a removed character (for example U+FE0F or U+20E3 left
+     * over from an emoji) becomes a space, so the name never starts with a mark. The name is in NFC, so an accent typed as
+     * one character and the same accent typed as a separate mark give the same name. Length 1 to 40 as before.
+     */
     private fun cleanWho(s: String): String? {
-        val t = s.replace(filler, " ")
+        val u = Normalizer.normalize(s, Normalizer.Form.NFC).replace(filler, " ")
             .replace(Regex("""'s\b|\bs'"""), " ")
             .replace(Regex("""\b(ka|ki|ke|ko|my|the|a|an|of|for|tell|riyo|that)\b"""), " ")
-            .replace(Regex("""[^a-z &'.-]"""), " ")
-            .replace(Regex("""\s+"""), " ").trim().trim('-', '.', '&', ' ')
+        // One code point at a time: a letter (L) is kept; a mark (Mn, Mc, Me) is kept only right after a kept letter or mark;
+        // a space, '&', apostrophe, full stop or hyphen is kept; anything else becomes a space.
+        val kept = buildString(u.length) {
+            var afterLetterOrMark = false
+            var i = 0
+            while (i < u.length) {
+                val cp = u.codePointAt(i)
+                i += Character.charCount(cp)
+                val type = Character.getType(cp)
+                val mark = type == Character.NON_SPACING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt() ||
+                    type == Character.ENCLOSING_MARK.toInt()
+                val keep = Character.isLetter(cp) || (mark && afterLetterOrMark)
+                when {
+                    keep -> appendCodePoint(cp)
+                    cp == ' '.code || cp == '&'.code || cp == '\''.code || cp == '.'.code || cp == '-'.code -> append(cp.toChar())
+                    else -> append(' ')
+                }
+                afterLetterOrMark = keep
+            }
+        }
+        val t = kept.replace(Regex("""\s+"""), " ").trim().trim('-', '.', '&', ' ')
         if (t.isEmpty()) return if (Regex("""\bour\b""").containsMatchIn(s)) "our" else null
         if (t == "our") return "our"
         return t.split(" ").filter { it.isNotBlank() }.joinToString(" ") { w -> if (w in SMALL) w else w.replaceFirstChar { it.uppercase() } }
+            .let { Normalizer.normalize(it, Normalizer.Form.NFC) }
             .takeIf { it.length in 1..40 }
     }
 

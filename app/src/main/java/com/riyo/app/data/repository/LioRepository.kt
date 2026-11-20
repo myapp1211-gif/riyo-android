@@ -132,9 +132,9 @@ class LioRepository(
     // ---------------------------------------------------------------- answers
 
     /**
-     * SA16: while Lio is off, no candidate is confirmed, rejected or reopened. Each of those answers is refused here, before
-     * anything is read or written, so no caller can go around the rule; the refusal is the same "nothing happened" result
-     * the answer already had (null, or false for [reopen]).
+     * SA16: while Lio is off, no candidate is confirmed, rejected, ignored or reopened. Each of those answers is refused here,
+     * before anything is read or written, so no caller can go around the rule; the refusal is the same "nothing happened"
+     * result the answer already had (null, or false for [ignore] and [reopen]).
      */
     private suspend fun lioOn(): Boolean = settings.current().lioEnabled
 
@@ -164,9 +164,19 @@ class LioRepository(
         return close(candidateId, CandidateState.REJECTED, now)
     }
 
-    /** "Ignore": never asked again; two ignores at one place mute it (kept as a hash). */
-    suspend fun ignore(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean {
-        val c = close(candidateId, CandidateState.IGNORED, now) ?: return false
+    /**
+     * "Ignore": never asked again; two ignores at one place mute it (kept as a hash). True when this ignore muted the place.
+     * False, writing no IGNORED state and no mute, while Lio is off (SA16).
+     */
+    suspend fun ignore(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean = ignoreOrNull(candidateId, now) == true
+
+    /**
+     * [ignore], telling a refusal apart for the screens: null when nothing was ignored (Lio is off, SA16, checked before
+     * anything is read or written; or the candidate is no longer open), otherwise whether this ignore muted the place.
+     */
+    suspend fun ignoreOrNull(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean? {
+        if (!lioOn()) return null
+        val c = close(candidateId, CandidateState.IGNORED, now) ?: return null
         val history = dao.candidatesSince(now - 120 * DAY).map { it.toDomain() }
         if (CandidateEngine.shouldMute(c.placeKey, history)) { settings.declineNoticed(CandidateEngine.placeHash(salt(), c.placeKey)); return true }
         return false

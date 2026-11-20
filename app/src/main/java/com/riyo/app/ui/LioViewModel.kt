@@ -42,7 +42,7 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll(), c.lio.observeLabels()) { open, mems, s, all, labels ->
         val now = System.currentTimeMillis()
         LioUi(true, s.lioEnabled, s.lioPayments, s.lioIdle, s.lioCalendar, s.behaviour.enabled, s.noticedDeclined.count { it.startsWith("lio:place:") },
-            open.filter { it.strength != Strength.FILTERED }, mems,
+            shownOpen(open, s.lioEnabled), mems,
             offer = !s.lioEnabled && "lio_offer" !in s.noticedDeclined &&
                 all.any { !it.isDemo && it.event?.type == EventType.DEBIT && it.event.counterparty != null && now - it.postedAt < 14 * 86_400_000L },
             labels = labels)
@@ -69,7 +69,10 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     }
     /** [onDone] runs only when the candidate was actually closed; a refusal (Lio is off, SA16) changes nothing and says nothing. */
     fun reject(cand: MomentCandidate, onDone: () -> Unit = {}) = viewModelScope.launch { if (c.lio.reject(cand.id) != null) onDone() }
-    fun ignore(cand: MomentCandidate, onDone: (muted: Boolean) -> Unit) = viewModelScope.launch { onDone(c.lio.ignore(cand.id)) }
+    /** [onDone] runs only when the candidate was actually ignored; a refusal (Lio is off, SA16) changes nothing and says nothing. */
+    fun ignore(cand: MomentCandidate, onDone: (muted: Boolean) -> Unit) = viewModelScope.launch {
+        c.lio.ignoreOrNull(cand.id)?.let { muted -> onDone(muted) }
+    }
     /** The repository refuses while Lio is off (SA16) and writes nothing; there is nothing to show for a refusal. */
     fun reopen(cand: MomentCandidate) = viewModelScope.launch { c.lio.reopen(cand.id) }
 
@@ -105,4 +108,14 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     fun useLabel(memoryId: Long, labelId: Long) = viewModelScope.launch { c.lio.useLabel(memoryId, labelId) }
     fun clearLabel(memoryId: Long, kind: com.riyo.app.domain.lio.LabelKind) = viewModelScope.launch { c.lio.clearLabel(memoryId, kind) }
     fun deleteLabel(labelId: Long) = viewModelScope.launch { c.lio.deleteLabel(labelId) }
+
+    companion object {
+        /**
+         * S10-1 (a): the open candidates the screens may ask about. While Lio is off there are none, so Home, Calm Home and the
+         * Lio page show no Yes / No / Ignore prompt. Only what is shown changes: nothing is deleted, and turning Lio back on
+         * shows them again (unless the scan's own expiry has closed them meanwhile, as before).
+         */
+        internal fun shownOpen(open: List<MomentCandidate>, lioEnabled: Boolean): List<MomentCandidate> =
+            if (lioEnabled) open.filter { it.strength != Strength.FILTERED } else emptyList()
+    }
 }

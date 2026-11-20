@@ -12,6 +12,7 @@ import com.riyo.app.domain.lio.ConfirmationSource
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.model.RawNotification
+import com.riyo.app.ui.LioViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -109,5 +110,56 @@ class S10LioRulesTest {
         settings.setLio(enabled = false)
         lio.reopen(c.id)
         assertEquals("reopen must refuse while Lio is off: the candidate stays closed", CandidateState.REJECTED.name, stateOf(c.id))
+    }
+
+    // ------------------------------------------------------------------ S10 round 2: ignore (S10-2) and the hidden prompts (S10-1 a)
+
+    @Test fun ignoreIsRefusedWhenLioIsOff_failsIfS10_2Absent() = runBlocking {
+        val c = oneOpenCandidate()
+        settings.setLio(enabled = false)
+        assertFalse("precondition: Lio is off", settings.current().lioEnabled)
+        assertFalse("a refused ignore mutes nothing", lio.ignore(c.id, now = at(23, 5)))
+        assertEquals("ignore must refuse while Lio is off: the candidate is unchanged", CandidateState.CANDIDATE.name, stateOf(c.id))
+        assertTrue("and no place is muted", settings.current().noticedDeclined.none { it.startsWith("lio:place:") })
+    }
+
+    /** The two-ignores flow of LioRepositoryTest.ignoringTwiceMutesThePlaceAndForgetAllClearsIt, with Lio off before the second. */
+    @Test fun ignoreWhileLioIsOffWritesNoMute_failsIfS10_2Absent() = runBlocking {
+        settings.setLio(enabled = true)
+        pay("Rs.350.00 paid to FERN KITCHEN via UPI.", 19, 40); evening()
+        lio.scan(now = at(23, 0))
+        assertFalse("precondition: a first ignore, with Lio on, does not mute", lio.ignore(lio.observeOpen().first().single().id, now = at(23, 1)))
+        pay("Rs.220.00 paid to FERN KITCHEN via UPI.", 13, 10)
+        lio.scan(now = at(23, 2))
+        val second = lio.observeOpen().first().single()
+        settings.setLio(enabled = false)
+        assertFalse("ignore must refuse while Lio is off: it mutes nothing", lio.ignore(second.id, now = at(23, 3)))
+        assertTrue("no mute hash is written", settings.current().noticedDeclined.none { it.startsWith("lio:place:") })
+        assertEquals("and the second candidate is unchanged", CandidateState.CANDIDATE.name, stateOf(second.id))
+    }
+
+    /** What the view model reads: null (no "Won't ask about this again", no undo) while Lio is off; a result once it is on. */
+    @Test fun ignoreOrNullTellsTheRefusalApart_failsIfS10_2Absent() = runBlocking {
+        val c = oneOpenCandidate()
+        settings.setLio(enabled = false)
+        assertNull("refused while Lio is off: the screens show no follow-up", lio.ignoreOrNull(c.id, now = at(23, 5)))
+        assertEquals("and the candidate is unchanged", CandidateState.CANDIDATE.name, stateOf(c.id))
+        settings.setLio(enabled = true)
+        assertEquals("control: with Lio on it is ignored, not muted, so the follow-up shows", false, lio.ignoreOrNull(c.id, now = at(23, 6)))
+        assertEquals(CandidateState.IGNORED.name, stateOf(c.id))
+    }
+
+    /** The open list the screens observe (LioUi.open, built by LioViewModel.shownOpen): empty while Lio is off, nothing deleted. */
+    @Test fun theScreensSeeNoOpenCandidateWhileLioIsOff_andSeeItAgainWhenOn_failsIfS10_1Absent() = runBlocking {
+        val c = oneOpenCandidate()
+        assertEquals("precondition: with Lio on, the screens see the candidate", listOf(c.id),
+            LioViewModel.shownOpen(lio.observeOpen().first(), settings.current().lioEnabled).map { it.id })
+        settings.setLio(enabled = false)
+        assertTrue("while Lio is off, no open candidate reaches a screen",
+            LioViewModel.shownOpen(lio.observeOpen().first(), settings.current().lioEnabled).isEmpty())
+        assertEquals("hiding deletes nothing: the candidate is still stored and open", CandidateState.CANDIDATE.name, stateOf(c.id))
+        settings.setLio(enabled = true)
+        assertEquals("turning Lio back on shows it again", listOf(c.id),
+            LioViewModel.shownOpen(lio.observeOpen().first(), settings.current().lioEnabled).map { it.id })
     }
 }

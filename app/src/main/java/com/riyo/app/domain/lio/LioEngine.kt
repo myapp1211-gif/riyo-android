@@ -10,7 +10,10 @@ import kotlin.math.abs
 /** A payment Riyo already read from a notification: merchant and time only (never the amount). */
 data class PaymentSignal(val at: Long, val merchant: String, val app: String)
 
-/** A screen-on period (Srio usage_sessions, kind SCREEN) or an unlock marker. */
+/**
+ * A screen-on period or an unlock marker. XF-02: Lio reads no screen or unlock periods; this type remains only as the
+ * parameter of the older [CandidateEngine.detect] signature, whose spans are ignored.
+ */
 data class ScreenSpan(val start: Long, val end: Long, val unlock: Boolean = false)
 
 /** A calendar instance, reduced on the phone to its time and a derived kind (the title is dropped). */
@@ -118,37 +121,11 @@ object Places {
 // ============================================================== signals → evidence
 
 object LioSignals {
-    private const val GLANCE_MS = 3 * 60_000L
-    private const val PAY_SLACK_MS = 5 * 60_000L
-    private const val BACK_MS = 3 * 3_600_000L
-    private const val FWD_MS = 2 * 3_600_000L
-
     fun payment(p: PaymentSignal): MomentEvidence? {
         val cat = Places.category(p.merchant) ?: return null
         val label = Places.label(p.merchant)
         return MomentEvidence(SignalType.PAYMENT, "notification:${p.app}", p.at, p.at, Reliability.HIGH, "Payment to $label",
             placeKey = Places.key(p.merchant), placeLabel = label, category = cat)
-    }
-
-    /**
-     * The stretch around [at] when the phone was mostly idle: glances under 3 minutes don't end it;
-     * the payment itself (±5 min) doesn't count. Unknown stays unknown: without usage records on
-     * both sides of the window there is no evidence at all (idle ≠ unmeasured).
-     */
-    fun idleAround(at: Long, spans: List<ScreenSpan>): MomentEvidence? {
-        val screens = spans.filter { !it.unlock && it.end > it.start }.sortedBy { it.start }
-        if (screens.none { it.end <= at - PAY_SLACK_MS && it.end >= at - 6 * 3_600_000L } ||
-            screens.none { it.start >= at + PAY_SLACK_MS && it.start <= at + 6 * 3_600_000L }) return null
-        val outside = screens.filter { it.end < at - PAY_SLACK_MS || it.start > at + PAY_SLACK_MS }
-        // Backwards: the first real use (≥3 min) before the payment ends the window.
-        val before = outside.filter { it.end <= at - PAY_SLACK_MS && it.end - it.start >= GLANCE_MS }.maxOfOrNull { it.end }
-        val after = outside.filter { it.start >= at + PAY_SLACK_MS && it.end - it.start >= GLANCE_MS }.minOfOrNull { it.start }
-        val start = maxOf(before ?: (at - BACK_MS), at - BACK_MS)
-        val end = minOf(after ?: (at + FWD_MS), at + FWD_MS)
-        if (end - start < 10 * 60_000L) return null
-        val active = screens.sumOf { s -> (minOf(s.end, end) - maxOf(s.start, start)).coerceAtLeast(0) } / 60_000L
-        return MomentEvidence(SignalType.PHONE_IDLE, "srio:usage", start, end, Reliability.MEDIUM,
-            "Phone mostly idle for about ${Words.duration(end - start)}", activeMinutes = active.toInt())
     }
 
     fun calendar(c: CalendarSignal): MomentEvidence = MomentEvidence(SignalType.CALENDAR, "calendar", c.start, c.end, Reliability.HIGH,
@@ -258,12 +235,22 @@ object CandidateEngine {
     }
 
     /**
-     * New candidates from payments, with idle and calendar evidence fused in. Filtered visits are
+     * The older signature, kept so existing callers compile. XF-02: [spans] is ignored; Lio reads no screen or unlock
+     * periods, so the result is exactly that of the signature without it.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun detect(
+        payments: List<PaymentSignal>, spans: List<ScreenSpan>, calendar: List<CalendarSignal>,
+        history: LioHistory, prefs: LioPrefs, now: Long, zone: ZoneId, salt: String,
+    ): List<MomentCandidate> = detect(payments, calendar, history, prefs, now, zone, salt)
+
+    /**
+     * New candidates from payments, with calendar evidence fused in. Filtered visits are
      * kept SILENT (no prompt) so routines and novelty can be learned; nothing sensitive, online, to
      * a person, muted, too recent or too old ever becomes a candidate.
      */
     fun detect(
-        payments: List<PaymentSignal>, spans: List<ScreenSpan>, calendar: List<CalendarSignal>,
+        payments: List<PaymentSignal>, calendar: List<CalendarSignal>,
         history: LioHistory, prefs: LioPrefs, now: Long, zone: ZoneId, salt: String,
     ): List<MomentCandidate> {
         if (!prefs.enabled || !prefs.payments) return emptyList()
@@ -277,12 +264,12 @@ object CandidateEngine {
             if (placeHash(salt, placeKey) in prefs.mutedPlaces) return@forEach
             val k = key(placeKey, p.at, zone)
             if (k in known) return@forEach
-            val idle = if (prefs.phoneIdle) LioSignals.idleAround(p.at, spans) else null
-            val windowStart = idle?.start ?: p.at
-            val windowEnd = idle?.end ?: p.at
+            // XF-02: no quiet-stretch evidence; the window is the payment's own time.
+            val windowStart = p.at
+            val windowEnd = p.at
             if (now - windowEnd < SETTLE_MS || now - windowEnd > LOOKBACK_MS) return@forEach
             val cal = if (prefs.calendar) calendar.firstOrNull { it.start <= maxOf(windowEnd, p.at + 30 * 60_000L) && it.end >= minOf(windowStart, p.at - 30 * 60_000L) } else null
-            val evidence = listOfNotNull(pay, idle, cal?.let(LioSignals::calendar))
+            val evidence = listOfNotNull(pay, cal?.let(LioSignals::calendar))
             val (strength, reasons, guess) = MeaningModel.assess(evidence, placeKey, p.at, zone, history)
             val ret = if (strength == Strength.FILTERED) null else UnseenReturn.check(placeKey, history.memories, p.at)
             known += k
@@ -305,35 +292,17 @@ object CandidateEngine {
 
     fun placeHash(salt: String, placeKey: String): String = "lio:place:" + com.riyo.app.domain.people.LifeMoments.key(salt, placeKey)
 
-    /** Turning a candidate into a memory: the experience and its provenance, not the telemetry. */
-    fun confirm(c: MomentCandidate, type: ExperienceType, source: ConfirmationSource, spans: List<ScreenSpan>, now: Long): LioMemory {
-        val presence = Presence.during(c.start, c.end, spans)
-        return LioMemory(start = c.start, end = c.end, placeKey = c.placeKey, placeLabel = c.placeLabel, experienceType = type, category = c.category,
+    /**
+     * Turning a candidate into a memory: the experience and its provenance, not the telemetry. XF-02: no phone numbers;
+     * [LioMemory.phoneActiveMin] and [LioMemory.unlocks] are written as null (missing, never 0).
+     */
+    fun confirm(c: MomentCandidate, type: ExperienceType, source: ConfirmationSource, now: Long): LioMemory =
+        LioMemory(start = c.start, end = c.end, placeKey = c.placeKey, placeLabel = c.placeLabel, experienceType = type, category = c.category,
             evidenceSummary = c.evidence.map { it.type.label }.distinct().joinToString(" · "), confirmationSource = source,
-            phoneActiveMin = presence?.activeMin, unlocks = presence?.unlocks, createdAt = now, updatedAt = now)
-    }
+            phoneActiveMin = null, unlocks = null, createdAt = now, updatedAt = now)
 }
 
-// ============================================================== presence, return, prompts
-
-/** Srio → Lio: how much the phone was used during a moment. A reflection, never a score. */
-object Presence {
-    data class Observation(val activeMin: Int, val unlocks: Int)
-
-    fun during(start: Long, end: Long, spans: List<ScreenSpan>): Observation? {
-        if (end - start < 20 * 60_000L) return null
-        if (spans.none { it.end <= start } || spans.none { it.start >= end }) return null   // not measured around it
-        val active = spans.filter { !it.unlock }.sumOf { (minOf(it.end, end) - maxOf(it.start, start)).coerceAtLeast(0) } / 60_000L
-        val unlocks = spans.count { it.unlock && it.start > start && it.start < end }   // an unlock at the edge belongs to the use around it
-        return Observation(active.toInt(), unlocks)
-    }
-
-    fun sentence(m: LioMemory): String? {
-        val d = m.durationMin ?: return null
-        val a = m.phoneActiveMin ?: return null
-        return "During this ${Words.duration(d * 60_000L)} moment, your phone was active for about $a ${if (a == 1) "minute" else "minutes"}."
-    }
-}
+// ============================================================== return, prompts
 
 object UnseenReturn {
     const val MIN_DAYS = 60

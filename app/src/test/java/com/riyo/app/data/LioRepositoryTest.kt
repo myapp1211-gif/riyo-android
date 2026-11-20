@@ -16,6 +16,7 @@ import com.riyo.app.domain.lio.CandidateState
 import com.riyo.app.domain.lio.ConfirmationSource
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.Rating
+import com.riyo.app.domain.lio.SignalType
 import com.riyo.app.domain.lio.ValueTag
 import com.riyo.app.domain.model.EventType
 import com.riyo.app.domain.model.RawNotification
@@ -36,8 +37,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Lio end to end on the real pipeline: a synthetic bank notification → Riyo's own extractor → Srio
- * screen sessions → a candidate → an answer → a memory. Plus forgetting, erasing and v13 → v14.
+ * Lio end to end on the real pipeline: a synthetic bank notification → Riyo's own extractor → a candidate
+ * → an answer → a memory (XF-02: Srio's screen sessions are present but not read). Plus forgetting, erasing and v13 → v14.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -67,12 +68,16 @@ class LioRepositoryTest {
         settings.setLio(enabled = true)
         pay("Rs.350.00 paid to LANTERN COFFEE HOUSE via UPI. Ref 000000000000", 19, 40)
         assertEquals("the real extractor read the merchant", EventType.DEBIT, f.all().single().event?.type)
-        evening()
+        evening()   // Fio's own screen periods are stored, as on a phone with Behaviour on; XF-02: Lio reads none of them.
         assertEquals(1, lio.scan(now = at(23, 0)))
         val c = lio.observeOpen().first().single()
         assertEquals("Lantern Coffee House", c.placeLabel); assertEquals(ExperienceType.COFFEE, c.guess)
+        assertEquals("the payment only, no quiet stretch", listOf(SignalType.PAYMENT), c.evidence.map { it.type })
+        assertEquals("timed at the payment", at(19, 40), c.start); assertEquals(at(19, 40), c.end)
         val memId = lio.confirm(c.id, ExperienceType.COFFEE, ConfirmationSource.PROMPT_YES, now = at(23, 5))!!
         assertTrue(lio.observeOpen().first().isEmpty())
+        val row = f.db.lio().memory(memId)!!
+        assertNull("XF-Q1: no phone numbers stored, null not 0", row.phoneActiveMin); assertNull(row.unlocks)
         lio.rate(memId, Rating.LOVED); lio.setTags(memId, setOf(ValueTag.PEACE))
         val m = lio.memories().single()
         assertEquals(Rating.LOVED, m.rating); assertEquals(setOf(ValueTag.PEACE), m.valueTags)

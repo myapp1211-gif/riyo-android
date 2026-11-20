@@ -20,7 +20,10 @@ class LioEngineTest {
     private val on = LioPrefs(enabled = true, calendar = true)
     private val none = LioHistory(emptyList(), emptyList())
 
-    /** Use until 18:40, a glance, the payment at 19:40, then use again from 21:05: about 2h 25m mostly idle. */
+    /**
+     * Use until 18:40, a glance, the payment at 19:40, then use again from 21:05 (at V: about 2h 25m mostly idle).
+     * XF-02: Lio reads none of this; the tests that pass it check that it changes nothing.
+     */
     private fun evening(d: LocalDate, pay: Long = at(d, 19, 40)) = listOf(
         ScreenSpan(at(d, 18, 20), at(d, 18, 40)), ScreenSpan(at(d, 18, 40), at(d, 18, 40), unlock = true),
         ScreenSpan(at(d, 19, 5), at(d, 19, 6)),                               // a glance
@@ -60,15 +63,16 @@ class LioEngineTest {
         assertEquals(CandidateState.SILENT, out.single().state)
     }
 
-    @Test fun aLongQuietCafeEveningIsAStrongCandidate() {
+    @Test fun aSaturdayEveningCafePaymentIsAStrongCandidateTimedAtThePayment() {
         val pay = at(sat, 19, 40)
         val c = detect(listOf(PaymentSignal(pay, "LANTERN COFFEE HOUSE", "Bank")), evening(sat), now = at(sat, 23, 0)).single()
         assertEquals(Strength.STRONG, c.strength); assertEquals(ExperienceType.COFFEE, c.guess); assertTrue(c.open)
-        assertEquals(at(sat, 18, 40), c.start); assertEquals(at(sat, 21, 5), c.end)
+        // XF-02: no quiet stretch widens the window; it is the payment's own time.
+        assertEquals(pay, c.start); assertEquals(pay, c.end)
         val p = LioPrompts.of(c, zone)
         assertEquals("Was this a coffee break?", p.question); assertTrue(p.yesNo)
         assertTrue(p.lines.first().startsWith("Paid here around 7:40 PM"))
-        assertTrue(p.lines.any { it.startsWith("Phone mostly idle for about 2h 25m") })
+        assertEquals("only the payment line: nothing about the phone", 1, p.lines.size)
     }
 
     @Test fun durationIsOneSignalNotTheDefinition() {
@@ -111,21 +115,32 @@ class LioEngineTest {
         val pay = listOf(PaymentSignal(at(sat, 19, 40), "Fern Kitchen", "Bank"))
         assertTrue(detect(pay, evening(sat), prefs = LioPrefs(enabled = false), now = at(sat, 23, 0)).isEmpty())
         assertTrue(detect(pay, evening(sat), prefs = on.copy(payments = false), now = at(sat, 23, 0)).isEmpty())
-        // Idle off: still a candidate, without the idle evidence.
-        val c = detect(pay, evening(sat), prefs = on.copy(phoneIdle = false), now = at(sat, 23, 0)).single()
-        assertTrue(c.evidence.none { it.type == SignalType.PHONE_IDLE })
+        // XF-02: the stored quiet-stretch switch no longer changes anything; on or off, the same candidate, no quiet-stretch evidence.
+        val idleOn = detect(pay, evening(sat), prefs = on.copy(phoneIdle = true), now = at(sat, 23, 0)).single()
+        val idleOff = detect(pay, evening(sat), prefs = on.copy(phoneIdle = false), now = at(sat, 23, 0)).single()
+        assertEquals(idleOn, idleOff)
+        assertTrue(idleOn.evidence.none { it.type == SignalType.PHONE_IDLE })
     }
 
-    @Test fun unmeasuredIsNotIdle() {
-        val pay = at(sat, 19, 40)
-        assertNull(LioSignals.idleAround(pay, emptyList()))
-        assertNull("no records after the moment", LioSignals.idleAround(pay, listOf(ScreenSpan(at(sat, 18, 0), at(sat, 18, 20)))))
+    @Test fun screenPeriodsChangeNothing() {
+        // XF-02: measured or not, with use around it or not, the payment alone sets the candidate.
+        val pay = listOf(PaymentSignal(at(sat, 19, 40), "Fern Kitchen", "Bank"))
+        val bare = detect(pay, emptyList(), now = at(sat, 23, 0)).single()
+        assertEquals(bare, detect(pay, evening(sat), now = at(sat, 23, 0)).single())
+        assertEquals("records before the moment only", bare, detect(pay, listOf(ScreenSpan(at(sat, 18, 0), at(sat, 18, 20))), now = at(sat, 23, 0)).single())
+        assertEquals("the signature without screen periods gives the same", bare,
+            CandidateEngine.detect(pay, emptyList(), none, on, at(sat, 23, 0), zone, "salt").single())
+        assertEquals(at(sat, 19, 40), bare.start); assertEquals(at(sat, 19, 40), bare.end)
     }
 
     @Test fun onlyOnceItIsOverAndWhileFresh() {
-        val pay = listOf(PaymentSignal(at(sat, 19, 40), "Fern Kitchen", "Bank"))
-        assertTrue("still going on", detect(pay, evening(sat), now = at(sat, 21, 30)).isEmpty())
-        assertTrue("too old", detect(pay, evening(sat), now = at(sat, 21, 5) + 49 * 3_600_000L).isEmpty())
+        // XF-02: "over" is one hour after the payment itself (no quiet stretch extends it); "fresh" is 48 hours after it.
+        val paid = at(sat, 19, 40)
+        val pay = listOf(PaymentSignal(paid, "Fern Kitchen", "Bank"))
+        assertTrue("still going on", detect(pay, evening(sat), now = paid + CandidateEngine.SETTLE_MS - 1).isEmpty())
+        assertEquals("over: asked", 1, detect(pay, evening(sat), now = paid + CandidateEngine.SETTLE_MS).size)
+        assertEquals("still fresh at 48 hours", 1, detect(pay, evening(sat), now = paid + CandidateEngine.LOOKBACK_MS).size)
+        assertTrue("too old", detect(pay, evening(sat), now = paid + CandidateEngine.LOOKBACK_MS + 1).isEmpty())
     }
 
     // ---------------------------------------------------------------- lifecycle
@@ -144,15 +159,15 @@ class LioEngineTest {
         assertEquals(CandidateState.EXPIRED, e.state); assertTrue(e.evidence.isEmpty())
     }
 
-    @Test fun confirmingCreatesAMemoryWithProvenanceAndPresence() {
-        val spans = evening(sat)
-        val c = detect(listOf(PaymentSignal(at(sat, 19, 40), "LANTERN COFFEE HOUSE", "Bank")), spans, now = at(sat, 23, 0)).single()
-        val m = CandidateEngine.confirm(c, ExperienceType.COFFEE, ConfirmationSource.PROMPT_YES, spans, at(sat, 23, 1))
+    @Test fun confirmingCreatesAMemoryWithProvenanceAndNoPhoneNumbers() {
+        val c = detect(listOf(PaymentSignal(at(sat, 19, 40), "LANTERN COFFEE HOUSE", "Bank")), evening(sat), now = at(sat, 23, 0)).single()
+        val m = CandidateEngine.confirm(c, ExperienceType.COFFEE, ConfirmationSource.PROMPT_YES, at(sat, 23, 1))
         assertEquals("Lantern Coffee House", m.placeLabel); assertEquals(ExperienceType.COFFEE, m.experienceType)
-        assertEquals("a payment notification · a quiet stretch on your phone", m.evidenceSummary)
-        assertEquals(4, m.phoneActiveMin)   // glance 1 min + paying 3 min
-        assertEquals(0, m.unlocks)
-        assertEquals("During this 2h 25m moment, your phone was active for about 4 minutes.", Presence.sentence(m))
+        assertEquals("a payment notification", m.evidenceSummary)
+        // XF-02 / XF-Q1: no phone numbers on a new Moment; missing is null, never 0.
+        assertNull(m.phoneActiveMin)
+        assertNull(m.unlocks)
+        assertEquals(at(sat, 19, 40), m.start); assertEquals(at(sat, 19, 40), m.end)
         assertEquals("You remembered a coffee break at Lantern Coffee House", Words.memoryLine(m))
     }
 
@@ -205,7 +220,7 @@ class LioEngineTest {
     @Test fun observedInferredAndConfirmedStayApart() {
         val c = detect(listOf(PaymentSignal(at(sat, 19, 40), "LANTERN COFFEE HOUSE", "Bank")), evening(sat), now = at(sat, 23, 0)).single()
         c.evidence.forEach { e -> assertTrue(e.source.isNotBlank()); assertFalse("evidence is observation, not inference", e.observed.contains("coffee break")) }
-        assertEquals(setOf(SignalType.PAYMENT, SignalType.PHONE_IDLE), c.evidence.map { it.type }.toSet())
+        assertEquals("XF-02: the payment only, no quiet stretch", listOf(SignalType.PAYMENT), c.evidence.map { it.type })
         assertEquals("notification:Bank", c.evidence.first { it.type == SignalType.PAYMENT }.source)
         assertTrue(LioPrompts.of(c, zone).question.startsWith("Was this"))
     }
@@ -213,8 +228,8 @@ class LioEngineTest {
     @Test fun lioNeverJudgesOrDiagnoses() {
         val c = detect(listOf(PaymentSignal(at(sat, 19, 40), "LANTERN COFFEE HOUSE", "Bank")), evening(sat), now = at(sat, 23, 0)).single()
         val p = LioPrompts.of(c, zone)
-        val m = CandidateEngine.confirm(c, ExperienceType.COFFEE, ConfirmationSource.PROMPT_YES, evening(sat), at(sat, 23, 1))
-        (listOf(p.kicker, p.title, p.question) + p.lines + c.reasons.map { it.text } + listOfNotNull(Presence.sentence(m), Words.memoryLine(m)))
+        val m = CandidateEngine.confirm(c, ExperienceType.COFFEE, ConfirmationSource.PROMPT_YES, at(sat, 23, 1))
+        (listOf(p.kicker, p.title, p.question) + p.lines + c.reasons.map { it.text } + listOf(Words.memoryLine(m)))
             .forEach { assertTrue(it, HealthLanguagePolicy.allowed(it)) }
         assertFalse("no amounts anywhere", (p.lines + p.title).any { Regex("""₹|\bRs\b|\d+\.\d\d""").containsMatchIn(it) })
     }

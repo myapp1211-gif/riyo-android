@@ -35,7 +35,6 @@ import com.riyo.app.domain.lio.Rating
 import com.riyo.app.domain.lio.Reason
 import com.riyo.app.domain.lio.Reliability
 import com.riyo.app.domain.lio.RepeatIntent
-import com.riyo.app.domain.lio.ScreenSpan
 import com.riyo.app.domain.lio.SignalType
 import com.riyo.app.domain.lio.Strength
 import com.riyo.app.domain.lio.ValueTag
@@ -74,8 +73,8 @@ class AndroidCalendarSource(private val context: Context) : CalendarSource {
 
 /**
  * Lio storage and the scan that turns real signals into candidates (docs/LIO_ARCHITECTURE.md).
- * Reads only what Riyo already has (payment notifications, Srio's screen periods) and, if the user
- * allowed it, the calendar. Nothing leaves the phone.
+ * Reads only what Riyo already has (payment notifications) and, if the user allowed it, the calendar.
+ * XF-02: no screen or unlock periods are read, at the scan or at a confirm. Nothing leaves the phone.
  */
 class LioRepository(
     private val db: RiyoDatabase,
@@ -115,15 +114,8 @@ class LioRepository(
             val payments = notifications().filter { !it.isDemo && it.postedAt >= from && it.event?.type == EventType.DEBIT && !it.event.counterparty.isNullOrBlank() }
                 .map { PaymentSignal(it.postedAt, it.event!!.counterparty!!, it.appName) }
             if (payments.isEmpty()) return@withContext 0
-            val spans = db.usage().sessionsBetween(from - 6 * HOUR, now).mapNotNull {
-                when (it.kind) {
-                    BehaviourRepository.KIND_SCREEN -> ScreenSpan(it.start, it.end)
-                    BehaviourRepository.KIND_UNLOCK -> ScreenSpan(it.start, it.start, unlock = true)
-                    else -> null
-                }
-            }
             val cal = if (prefs.calendar) calendar.between(from, now) else emptyList()
-            val fresh = CandidateEngine.detect(payments, spans, cal, LioHistory(memories(), history), prefs, now, zone, salt())
+            val fresh = CandidateEngine.detect(payments, cal, LioHistory(memories(), history), prefs, now, zone, salt())
             if (fresh.isNotEmpty()) dao.insertCandidates(fresh.map { it.toEntity() })
             fresh.count { it.open }
         }
@@ -146,14 +138,7 @@ class LioRepository(
 
     private suspend fun confirmOpen(candidateId: Long, type: ExperienceType, source: ConfirmationSource, now: Long): Long? = db.withTransaction {
         val c = dao.candidate(candidateId)?.toDomain()?.takeIf { it.open } ?: return@withTransaction null
-        val spans = db.usage().sessionsBetween(c.start - 6 * HOUR, c.end + 6 * HOUR).mapNotNull {
-            when (it.kind) {
-                BehaviourRepository.KIND_SCREEN -> ScreenSpan(it.start, it.end)
-                BehaviourRepository.KIND_UNLOCK -> ScreenSpan(it.start, it.start, unlock = true)
-                else -> null
-            }
-        }
-        val id = dao.insertMemory(CandidateEngine.confirm(c, type, source, spans, now).toEntity())
+        val id = dao.insertMemory(CandidateEngine.confirm(c, type, source, now).toEntity())
         dao.updateCandidate(c.copy(state = CandidateState.CONFIRMED, evidence = emptyList(), updatedAt = now).toEntity())
         id
     }

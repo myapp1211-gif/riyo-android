@@ -25,9 +25,7 @@ data class LioUi(
     val loaded: Boolean = false,
     val enabled: Boolean = false,
     val payments: Boolean = true,
-    val idle: Boolean = true,
     val calendar: Boolean = false,
-    val behaviourOn: Boolean = false,
     val mutedPlaces: Int = 0,
     val open: List<MomentCandidate> = emptyList(),
     val memories: List<LioMemory> = emptyList(),
@@ -41,7 +39,7 @@ data class LioUi(
 class LioViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll(), c.lio.observeLabels()) { open, mems, s, all, labels ->
         val now = System.currentTimeMillis()
-        LioUi(true, s.lioEnabled, s.lioPayments, s.lioIdle, s.lioCalendar, s.behaviour.enabled, s.noticedDeclined.count { it.startsWith("lio:place:") },
+        LioUi(true, s.lioEnabled, s.lioPayments, s.lioCalendar, s.noticedDeclined.count { it.startsWith("lio:place:") },
             shownOpen(open, s.lioEnabled), mems,
             offer = !s.lioEnabled && "lio_offer" !in s.noticedDeclined &&
                 all.any { !it.isDemo && it.event?.type == EventType.DEBIT && it.event.counterparty != null && now - it.postedAt < 14 * 86_400_000L },
@@ -55,8 +53,9 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
 
     fun enable(on: Boolean) = viewModelScope.launch { c.settings.setLio(enabled = on); if (on) c.lio.scan() }
     fun declineOffer() = viewModelScope.launch { c.settings.declineNoticed("lio_offer") }
-    fun setSignals(payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = viewModelScope.launch {
-        c.settings.setLio(payments = payments, idle = idle, calendar = calendar); c.lio.scan()
+    /** XF-02: no quiet-stretch switch here; its stored setting stays untouched until the registry owner acts. */
+    fun setSignals(payments: Boolean? = null, calendar: Boolean? = null) = viewModelScope.launch {
+        c.settings.setLio(payments = payments, calendar = calendar); c.lio.scan()
     }
     fun unmutePlaces() = viewModelScope.launch { c.settings.clearNoticed("lio:place:") }
 

@@ -58,7 +58,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.riyo.app.domain.lio.ExperienceType
 import com.riyo.app.domain.lio.LioMemory
 import com.riyo.app.domain.lio.MomentCandidate
-import com.riyo.app.domain.lio.Presence
 import com.riyo.app.domain.lio.Rating
 import com.riyo.app.domain.lio.RepeatIntent
 import com.riyo.app.domain.lio.LabelKind
@@ -218,7 +217,6 @@ private fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel,
         Text(listOfNotNull(m.provenance.replaceFirstChar { it.uppercase() }, Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt),
             "you set this time".takeIf { m.timeSource == TimeSource.USER_ENTERED }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-        Presence.sentence(m)?.let { Spacer(Modifier.height(6.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary) }
         // 2B-lite: everything below is optional (B6). Your words stay here, in Lio; nothing reads them (B7).
         Section("TITLE (OPTIONAL)")
         EditableText(m.title, "Give it a name of your own", MomentTime.MAX_TITLE, singleLine = true) { vm.setTitle(m.id, it) }
@@ -378,8 +376,6 @@ fun LioSettingsScreen(nav: Nav) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).padding(18.dp)) {
                 Text("What Lio may use", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 SignalLine("Payments in your notifications", "The place and time of a payment. Never the amount, account or message.", ui.payments, ui.enabled) { vm.setSignals(payments = it) }
-                SignalLine("Quiet stretches on your phone", if (ui.behaviourOn) "From Fio: how long the phone stayed mostly idle around then."
-                    else "Needs Behaviour measurement (Fio) to be on.", ui.idle, ui.enabled) { vm.setSignals(idle = it) }
                 SignalLine("Calendar", "Whether an event lines up, and its kind (dinner, meeting…). Titles are never kept.", ui.calendar, ui.enabled) { on ->
                     // Calendar access is given only on the Riyo access screen: Lio never asks itself.
                     if (!on) vm.setSignals(calendar = false)

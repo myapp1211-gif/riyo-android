@@ -17,6 +17,7 @@ import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +25,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Lio in the real app: a synthetic payment + quiet stretch → Home asks one question → Yes → remembered. */
+/**
+ * Lio in the real app: a synthetic payment → Home asks one question → Yes → remembered. XF-02: Fio's screen periods
+ * around it are stored but Lio reads none of them (no quiet stretch, no phone numbers on the Moment).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
 class LioUiTest {
@@ -63,7 +67,11 @@ class LioUiTest {
             ))
             c.lio.scan()
             // Riyo may already have found it in the background; either way there is exactly one open question.
-            assertEquals(1, c.lio.observeOpen().first().size)
+            val open = c.lio.observeOpen().first()
+            assertEquals(1, open.size)
+            // XF-02: the screen periods above are Fio's own and are not read: the payment alone, timed at the payment.
+            assertEquals(listOf(com.riyo.app.domain.lio.SignalType.PAYMENT), open.single().evidence.map { it.type })
+            assertEquals(pay, open.single().start); assertEquals(pay, open.single().end)
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.waitUntil(15_000) { allText().any { it == "Was this a coffee break?" } }
@@ -79,5 +87,6 @@ class LioUiTest {
         compose.mainClock.advanceTimeBy(1_000)
         val m = runBlocking { app.container.lio.observeMemories().first() }
         assertEquals(1, m.size); assertEquals("Lantern Coffee House", m[0].placeLabel)
+        assertNull("XF-Q1: no phone numbers on a new Moment, null not 0", m[0].phoneActiveMin); assertNull(m[0].unlocks)
     }
 }

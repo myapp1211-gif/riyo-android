@@ -68,13 +68,18 @@ object Places {
 
     /**
      * Category, or null for what is probably a person (UPI to a name): Lio 1.0 never guesses about people.
-     * The whole-word result stands, except where V's matching kept the payment out of Lio's questions and the whole-word
-     * result would let it in: then V's category is kept (see [categoryAtV]). A whole-word null stays null.
+     * A payment may be asked about only if both V's matching and the whole-word matching allow it. Owner's line for this
+     * round, typed: "LI-3 may have one extra author round to treat V1's "no category" as excluded too (askable only if both
+     * V1's matching and the whole-word matching allow it)". So a whole-word null stays null, and a whole-word category the
+     * scan excludes stands. Where the whole-word result is askable: V's null stays null (so "Fern Teas" or "Bar." are not
+     * read as a café or a bar where V saw no place), V's excluded category is kept (see [categoryAtV]), and only where V's
+     * category was askable too does the whole-word result stand.
      */
     fun category(merchant: String): PlaceCategory? {
         val word = wholeWordCategory(merchant) ?: return null
-        val atV = categoryAtV(merchant)
-        return if (!keptOut(word) && atV != null && keptOut(atV)) atV else word
+        if (keptOut(word)) return word
+        val atV = categoryAtV(merchant) ?: return null
+        return if (keptOut(atV)) atV else word
     }
 
     /** The categories CandidateEngine.detect drops before any candidate exists, read from the flags: online or sensitive. */

@@ -27,6 +27,11 @@ import java.time.ZoneId
  * Round 2 (owner's rule for review F-1: "V1's exclusions still apply"): the `..._failsAtRound1` tests pass at V and fail at
  * round 1 (e65be159). A payment V kept out of Lio's questions (health or online) stays out; a name stays a name.
  * The merchant strings there are the review's illustrative shapes, not records from any phone.
+ *
+ * Round 3 (owner's line: V1's "no category" is excluded too; askable only if both V1's matching and the whole-word matching
+ * allow it): the `..._failsAtRound2` tests pass at V and fail at round 1 (e65be159) and round 2 (4fa8c172). A merchant V gave
+ * no category stays without one, even where "tea" or "bar" now match as a whole word. The last test checks every merchant
+ * string in this file (and the reviews' named shapes) against V's own matching.
  */
 class Li3PlaceCueTest {
 
@@ -61,8 +66,12 @@ class Li3PlaceCueTest {
 
     // ------------------------------------------------------------------ one trailing "s"
 
-    @Test fun pluralOfAPaddedEntryMatches_teas_failsAtV() =
-        assertEquals("\"tea\" with one trailing s is still a café", PlaceCategory.CAFE, Places.category("Fern Teas"))
+    // Round 3, owner's line: "treat V1's "no category" as excluded too (askable only if both V1's matching and the whole-word
+    // matching allow it)". V gave "Fern Teas" no category (two plain words, the person test), so it stays without one; the
+    // round-1 expectation (CAFE, owner's plural answer 2a) gives way here. "City Medicals" and "Fern Stores" below keep theirs.
+    @Test fun paddedEntryPluralStaysKeptOutAsAtV_teas_failsAtRound2() =
+        assertNull("V gave \"Fern Teas\" no category, so it stays out of Lio's questions; read as ${Places.category("Fern Teas")}",
+            Places.category("Fern Teas"))
 
     @Test fun control_pluralMedicalsKeepsItsCategory_passesAtV() =
         assertEquals("\"medical\" with one trailing s is still health", PlaceCategory.MEDICAL, Places.category("City Medicals"))
@@ -121,5 +130,68 @@ class Li3PlaceCueTest {
     @Test fun aSaturdayEveningHealthOrOnlinePaymentCreatesNoCandidate_failsAtRound1() =
         listOf("DR LAL PATHLABS LTD", "lalpathlabs@ybl", "Pharmacy24", "Herbal Healthcare Store", "healthinsurance@ybl", "AMAZONPAY INDIA").forEach {
             assertTrue("\"$it\" must create no candidate, as at V", scan(it).isEmpty())
+        }
+
+    // ------------------------------------------------------------------ V's "no category" is kept out too (round 3, re-review F-R2-1)
+
+    /** V gave these no category (one to three plain words, the person test); as whole words "tea" reads them as a café. */
+    private val vNullThroughTea = listOf("Fern Teas", "Fern Teas.", "Fern Tea.", "Fern.Tea.", "Green Teas", "Ice Tea.", "Mr.Tea.", "Mr. teas",
+        "Teas", "Tea.", "TEAS", "teas Fern", "Fern teas Lane", "Teas Bars")
+
+    /** V gave these no category; as whole words "bar" reads them as a restaurant. */
+    private val vNullThroughBar = listOf("Fern Bars", "Fern Bar.", "Asha Bars", "Bars", "Bar.", "BARS.", "Mr. bars", "bars Fern", "Fern bars Lane", "Fern.bars")
+
+    @Test fun vNullMerchantsThroughTeaStayKeptOut_failsAtRound2() = vNullThroughTea.forEach {
+        assertNull("V gave \"$it\" no category, so it stays out of Lio's questions; read as ${Places.category(it)}", Places.category(it))
+    }
+
+    @Test fun vNullMerchantsThroughBarStayKeptOut_failsAtRound2() = vNullThroughBar.forEach {
+        assertNull("V gave \"$it\" no category, so it stays out of Lio's questions; read as ${Places.category(it)}", Places.category(it))
+    }
+
+    /** "Bar-B-Q Nation" and "Tea-Time" were OTHER at V, a category V asked about: there the whole-word category stands. */
+    @Test fun aMerchantVAlreadyAskedAboutKeepsItsWholeWordCategory_failsAtV() {
+        assertEquals("\"Bar-B-Q Nation\"", PlaceCategory.RESTAURANT, Places.category("Bar-B-Q Nation"))
+        assertEquals("\"Tea-Time\"", PlaceCategory.CAFE, Places.category("Tea-Time"))
+    }
+
+    @Test fun aSaturdayEveningPaymentVSawNoPlaceInCreatesNoCandidate_failsAtRound2() =
+        listOf("Fern Teas", "Fern Bars", "Tea.", "Bar.").forEach {
+            assertTrue("\"$it\" must create no candidate, as at V", scan(it).isEmpty())
+        }
+
+    // ------------------------------------------------------------------ guard: nothing is askable that V kept out
+
+    /**
+     * V's own matching, `Places.categoryAtV` (private in production), read by reflection so production visibility is unchanged.
+     * Before round 2 there is no such method: the guard then errors (NoSuchMethodException) instead of passing.
+     */
+    private fun categoryAtV(merchant: String): PlaceCategory? =
+        Places::class.java.getDeclaredMethod("categoryAtV", String::class.java).apply { setAccessible(true) }.invoke(Places, merchant) as PlaceCategory?
+
+    /** Every merchant string the earlier tests in this file use. */
+    private val merchantsOfTheEarlierTests = listOf("Lantern Coffee House", "Chaitanya", "Parth", "Kartik", "Aarti", "Shubham", "Ravi", "Lola",
+        "Fern Teas", "City Medicals", "Fern Stores",
+        "DR LAL PATHLABS LTD", "Dr. Lal PathLabs Ltd.", "Metropolis Healthcare Ltd", "Fortis Healthcare Ltd", "Max Healthcare Institute Ltd",
+        "XYZ Pharmaceuticals Ltd", "City Polyclinic Pvt Ltd", "Sai Pathlab Pvt Ltd", "HealthKart Pvt Ltd", "HEALTHIANS PVT LTD",
+        "Wellness Pharmacies Pvt Ltd", "ApolloPharmacy Pvt Ltd", "CUREFIT HEALTHCARE PVT LTD",
+        "Apollo247", "Pharmacy24", "Tata1mg", "apollopharmacy@hdfcbank", "lalpathlabs@ybl", "healthkart.payu@hdfcbank", "cityclinic@ybl", "apollo247@icici",
+        "Herbal Healthcare Store", "Pharmacist Store", "Cult Fit Healthcare", "Fitness Healthclub",
+        "healthinsurance@ybl", "carehealthinsurance@icici", "lifeinsurance@ybl", "electricitybill@ybl", "AMAZONPAY INDIA",
+        "Kola", "Viola", "Orbit Traders Pvt Ltd", "Bar-B-Q Nation", "Tea-Time")
+
+    /** Shapes the LI-3 reviews named, and the merchants of the other Lio tests (illustrative, not records from any phone). */
+    private val merchantsNamedElsewhere = listOf("Lola Fashion Store", "Uberoi Sweets", "Kolar Traders", "Motorola Service Centre", "Primerose Restaurant",
+        "Amazonia Cafe", "Pineapple Cafe", "Recharged Fitness", "Healthy Bites Cafe", "XYZ Hospitality Pvt Ltd", "Ravi Medical Store", "General Stores",
+        "Parking", "Chai24", "IVF Centre", "Physio Centre", "Sai Lab.", "Vi.",
+        "LANTERN COFFEE HOUSE", "Fern Kitchen", "FERN KITCHEN", "City Pharmacy", "Swiggy", "Daily Fresh Supermarket", "Asha Rao", "Apollo Clinic")
+
+    @Test fun nothingIsAskableThatVKeptOut_everyMerchantHere_failsAtRound2() =
+        (merchantsOfTheEarlierTests + vNullThroughTea + vNullThroughBar + merchantsNamedElsewhere).forEach { m ->
+            val now = Places.category(m)
+            if (now != null && !now.online && !now.sensitive) {
+                val atV = categoryAtV(m)
+                assertTrue("\"$m\" can be asked about now ($now) but V kept it out ($atV)", atV != null && !atV.online && !atV.sensitive)
+            }
         }
 }

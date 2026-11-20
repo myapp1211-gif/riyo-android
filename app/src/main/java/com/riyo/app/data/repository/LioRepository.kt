@@ -131,8 +131,20 @@ class LioRepository(
 
     // ---------------------------------------------------------------- answers
 
-    /** Yes / a chosen kind: the memory is created and the candidate closed (its evidence summarised, then dropped). */
-    suspend fun confirm(candidateId: Long, type: ExperienceType, source: ConfirmationSource, now: Long = System.currentTimeMillis()): Long? = db.withTransaction {
+    /**
+     * SA16: while Lio is off, no candidate is confirmed, rejected, ignored or reopened. Each of those answers is refused here,
+     * before anything is read or written, so no caller can go around the rule; the refusal is the same "nothing happened"
+     * result the answer already had (null, or false for [ignore] and [reopen]).
+     */
+    private suspend fun lioOn(): Boolean = settings.current().lioEnabled
+
+    /** Yes / a chosen kind: the memory is created and the candidate closed (its evidence summarised, then dropped). Null while Lio is off (SA16). */
+    suspend fun confirm(candidateId: Long, type: ExperienceType, source: ConfirmationSource, now: Long = System.currentTimeMillis()): Long? {
+        if (!lioOn()) return null
+        return confirmOpen(candidateId, type, source, now)
+    }
+
+    private suspend fun confirmOpen(candidateId: Long, type: ExperienceType, source: ConfirmationSource, now: Long): Long? = db.withTransaction {
         val c = dao.candidate(candidateId)?.toDomain()?.takeIf { it.open } ?: return@withTransaction null
         val spans = db.usage().sessionsBetween(c.start - 6 * HOUR, c.end + 6 * HOUR).mapNotNull {
             when (it.kind) {
@@ -146,19 +158,40 @@ class LioRepository(
         id
     }
 
-    /** "No" or "Just passing by": not that; the place counts down next time. */
-    suspend fun reject(candidateId: Long, now: Long = System.currentTimeMillis()) = close(candidateId, CandidateState.REJECTED, now)
+    /** "No" or "Just passing by": not that; the place counts down next time. Null, changing nothing, while Lio is off (SA16). */
+    suspend fun reject(candidateId: Long, now: Long = System.currentTimeMillis()): MomentCandidate? {
+        if (!lioOn()) return null
+        return close(candidateId, CandidateState.REJECTED, now)
+    }
 
-    /** "Ignore": never asked again; two ignores at one place mute it (kept as a hash). */
-    suspend fun ignore(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean {
-        val c = close(candidateId, CandidateState.IGNORED, now) ?: return false
+    /**
+     * "Ignore": never asked again; two ignores at one place mute it (kept as a hash). True when this ignore muted the place.
+     * False, writing no IGNORED state and no mute, while Lio is off (SA16).
+     */
+    suspend fun ignore(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean = ignoreOrNull(candidateId, now) == true
+
+    /**
+     * [ignore], telling a refusal apart for the screens: null when nothing was ignored (Lio is off, SA16, checked before
+     * anything is read or written; or the candidate is no longer open), otherwise whether this ignore muted the place.
+     */
+    suspend fun ignoreOrNull(candidateId: Long, now: Long = System.currentTimeMillis()): Boolean? {
+        if (!lioOn()) return null
+        val c = close(candidateId, CandidateState.IGNORED, now) ?: return null
         val history = dao.candidatesSince(now - 120 * DAY).map { it.toDomain() }
         if (CandidateEngine.shouldMute(c.placeKey, history)) { settings.declineNoticed(CandidateEngine.placeHash(salt(), c.placeKey)); return true }
         return false
     }
 
-    /** Undo for reject/ignore: the candidate is asked again (evidence is gone, so it shows its place and time). */
-    suspend fun reopen(candidateId: Long) = dao.candidate(candidateId)?.let { dao.updateCandidate(it.copy(state = CandidateState.CANDIDATE.name, updatedAt = System.currentTimeMillis())) }
+    /**
+     * Undo for reject/ignore: the candidate is asked again (evidence is gone, so it shows its place and time). Returns false,
+     * changing nothing, while Lio is off (SA16) or when there is no such candidate.
+     */
+    suspend fun reopen(candidateId: Long): Boolean {
+        if (!lioOn()) return false
+        val row = dao.candidate(candidateId) ?: return false
+        dao.updateCandidate(row.copy(state = CandidateState.CANDIDATE.name, updatedAt = System.currentTimeMillis()))
+        return true
+    }
 
     private suspend fun close(id: Long, state: CandidateState, now: Long): MomentCandidate? {
         val c = dao.candidate(id)?.toDomain()?.takeIf { it.open } ?: return null
@@ -268,7 +301,11 @@ class LioRepository(
 
     /** You chose this person for this Moment. Riyo never links anyone by reading the Moment's words. */
     suspend fun linkPerson(memoryId: Long, personUid: String) {
-        if (personUid.isNotBlank() && dao.memory(memoryId) != null) db.momentPeople().link(com.riyo.app.data.local.MomentPersonEntity(memoryId, personUid))
+        // Only an ACTIVE person can be linked: a sealed, purged or unknown uid is refused (nothing is written).
+        if (personUid.isBlank() || dao.memory(memoryId) == null) return
+        db.withTransaction {
+            if (db.people().people().any { it.uid == personUid }) db.momentPeople().link(com.riyo.app.data.local.MomentPersonEntity(memoryId, personUid))
+        }
     }
 
     suspend fun unlinkPerson(memoryId: Long, personUid: String) = db.momentPeople().unlink(memoryId, personUid)

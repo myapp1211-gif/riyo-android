@@ -48,7 +48,7 @@ data class MomentEvidence(
     val category: PlaceCategory? = null,
     /** CALENDAR only: the kind of event, derived from its title (the title itself is not kept). */
     val calendarKind: ExperienceType? = null,
-    /** PHONE_IDLE only: minutes the screen was on inside the window. */
+    /** PHONE_IDLE only: minutes the screen was on inside the window. Read only from candidates stored before XF-02; Lio no longer produces PHONE_IDLE. */
     val activeMinutes: Int? = null,
 )
 
@@ -124,7 +124,7 @@ data class LioMemory(
     val rating: Rating? = null,
     val repeatIntent: RepeatIntent? = null,
     val notes: String? = null,
-    /** Kinds of evidence only: "a payment notification · a quiet stretch on your phone". */
+    /** Kinds of evidence only: "a payment notification · a calendar event" (one confirmed from a candidate stored before XF-02 may also name a quiet stretch). */
     val evidenceSummary: String,
     val confirmationSource: ConfirmationSource,
     /** Srio presence, derived numbers only. */

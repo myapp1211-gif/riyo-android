@@ -38,8 +38,8 @@ import java.time.ZoneId
 val LioGreen = Color(0xFF6FBF8F)
 
 /**
- * A Lio micro-prompt: small, quiet, one tap. What was observed first ("Paid here around 7:40 PM",
- * "Phone mostly idle for about 1h 20m"), then the inferred question ("Was this a coffee break?").
+ * A Lio micro-prompt: small, quiet, one tap. What was observed first ("Paid here around 7:40 PM"),
+ * then the inferred question ("Was this a coffee break?").
  * Never an amount; never shown for sensitive places (they never become candidates).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -109,7 +109,7 @@ fun LioOfferCard(onTurnOn: () -> Unit, onNotNow: () -> Unit, modifier: Modifier 
         Text("NEW · LIO", style = MaterialTheme.typography.labelSmall, color = k.textMuted, letterSpacing = 1.8.sp)
         Text("Remember real-life moments, without writing anything", style = MaterialTheme.typography.titleMedium, color = k.textPrimary)
         Spacer(Modifier.height(4.dp))
-        Text("When you pay at a café or restaurant and your phone stays quiet for a while, Riyo can ask one small question and remember it. " +
+        Text("When you pay at a café or restaurant, Riyo can later ask one small question and remember it. " +
             "It never asks about health places or online shopping, never shows amounts, and nothing leaves your phone.",
             style = MaterialTheme.typography.bodySmall, color = k.textSecondary)
         Spacer(Modifier.height(10.dp))

@@ -110,7 +110,7 @@ class ScreenshotTest {
         p.remember(say("Nani's barsi ${d(75)}"))
         p.remember(say("our anniversary ${d(31)} 2014"))
         p.addPerson(com.riyo.app.domain.people.Person(name = "Priya"))
-        // Lio: one synthetic café payment with a quiet stretch around it, three hours ago.
+        // Lio: one synthetic café payment three hours ago (the screen periods seeded around it are not read by Lio since XF-02).
         app.container.settings.setLio(enabled = true)
         val pay = System.currentTimeMillis() - 3 * 3_600_000L
         app.container.repository.ingest(com.riyo.app.domain.model.RawNotification("lio1", "com.synthetic.bank", "Synthetic Bank", "Transaction alert", "Rs.350.00 paid to LANTERN COFFEE HOUSE via UPI.", postedAt = pay))

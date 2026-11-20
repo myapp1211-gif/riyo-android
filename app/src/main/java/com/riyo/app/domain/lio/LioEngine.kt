@@ -205,7 +205,7 @@ object MeaningModel {
         if (mems.isNotEmpty()) reasons += Reason("confirmed_before", 1, "You remembered a moment here before")
         val turnedDown = past.count { it.state == CandidateState.REJECTED || it.state == CandidateState.IGNORED }
         if (turnedDown > 0) reasons += Reason("declined_before", -2, "You passed on this place before")
-        // Novelty counts only where there is something to go on (a leisure place, or a quiet stretch or calendar event).
+        // Novelty counts only where there is something to go on (a leisure place or a calendar event; a quiet stretch only on candidates stored before XF-02).
         if ((cat.leisure || idle != null || cal != null) && mems.none { at - it.end < 90 * day } && past.none { at - it.start < 90 * day })
             reasons += Reason("new_place", 1, "It's new for you, or a first in a while")
         val routine = past.count { at - it.start <= 28 * day &&

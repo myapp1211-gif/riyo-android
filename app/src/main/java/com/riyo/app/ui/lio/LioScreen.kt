@@ -364,7 +364,7 @@ fun LioSettingsScreen(nav: Nav) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Possible moments", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                        Text("When a payment at a café, restaurant, cinema or park lines up with a quiet stretch on your phone, Lio asks one small question. " +
+                        Text("When you pay at a café, restaurant, cinema or park, Lio may later ask one small question. " +
                             "Only what you confirm is remembered. Health places and online shopping are never asked about, amounts are never shown.",
                             style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }

@@ -38,6 +38,24 @@ object Places {
     )
     private val business = listOf("pvt", "ltd", "llp", "enterprises", "& co", "traders", "services", "india", "corporation", "co.", "shop", "centre", "center", "point", "house", "world", "hub")
 
+    /**
+     * One list entry as a whole-word cue (LI-3): it matches only where it is not glued to a letter or digit on either side,
+     * so "chai" no longer matches inside "Chaitanya" nor "art" inside "Parth". A multi-word entry matches as the whole phrase.
+     * A single-word entry ending in a letter also matches with one trailing "s" ("stores", "medicals", "mcdonalds").
+     * The padding spaces in "vi ", "lab ", "tea " and "bar " were the old word end; they are trimmed, the word rule replaces them.
+     * An entry's punctuation stays part of the cue: "& co" needs the "&", "co." needs the ".", "nature's basket" the apostrophe.
+     */
+    private fun cue(entry: String): Regex {
+        val k = entry.trim()
+        val edge = """[\p{L}\p{N}]"""
+        val plural = ' ' !in k && k.last().isLetter()
+        return Regex((if (k.first().isLetterOrDigit()) "(?<!$edge)" else "") + Regex.escape(k) + (if (plural) "s?" else "") +
+            (if (k.last().isLetterOrDigit()) "(?!$edge)" else ""))
+    }
+    private val onlineCues = online.map(::cue)
+    private val tableCues = table.map { (cat, words) -> cat to words.map(::cue) }
+    private val businessCues = business.map(::cue)
+
     /** A stable, case-insensitive key for one merchant. */
     fun key(merchant: String): String = merchant.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
         .replace(Regex("\\b(pvt|private|ltd|limited|llp|india)\\b"), "").replace(Regex("\\s+"), " ").trim()
@@ -50,10 +68,10 @@ object Places {
 
     /** Category, or null for what is probably a person (UPI to a name): Lio 1.0 never guesses about people. */
     fun category(merchant: String): PlaceCategory? {
-        val m = " " + merchant.lowercase() + " "
-        if (online.any { m.contains(it) }) return PlaceCategory.ONLINE
-        table.firstOrNull { (_, words) -> words.any { m.contains(it) } }?.let { return it.first }
-        if (business.any { m.contains(it) } || merchant.any { it.isDigit() }) return PlaceCategory.OTHER
+        val m = merchant.lowercase()
+        if (onlineCues.any { it.containsMatchIn(m) }) return PlaceCategory.ONLINE
+        tableCues.firstOrNull { (_, cues) -> cues.any { it.containsMatchIn(m) } }?.let { return it.first }
+        if (businessCues.any { it.containsMatchIn(m) } || merchant.any { it.isDigit() }) return PlaceCategory.OTHER
         val words = merchant.trim().split(Regex("\\s+"))
         // One to three plain words and no business marker: most likely a person.
         return if (words.size in 1..3 && words.all { w -> w.all { it.isLetter() || it == '.' } }) null else PlaceCategory.OTHER

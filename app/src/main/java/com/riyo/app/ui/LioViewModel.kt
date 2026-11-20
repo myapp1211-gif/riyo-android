@@ -12,7 +12,6 @@ import com.riyo.app.domain.lio.RepeatIntent
 import com.riyo.app.domain.lio.Strength
 import com.riyo.app.domain.lio.ValueTag
 import com.riyo.app.domain.model.EventType
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -47,8 +46,9 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(LioUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioUi())
 
     init {
-        // Look for new possible moments now and every half hour while this screen is open (cheap; local only).
-        viewModelScope.launch { while (true) { runCatching { c.lio.scan() }; delay(30 * 60_000L) } }
+        // D1 (S6a): the half-hour look is Lio's own scheduler now (LioScanScheduler, started from MainActivity, only while Riyo
+        // is on screen). The Lio page still looks once when it opens, as it did before (cheap; local only).
+        viewModelScope.launch { runCatching { c.lio.scan() } }
     }
 
     fun enable(on: Boolean) = viewModelScope.launch { c.settings.setLio(enabled = on); if (on) c.lio.scan() }

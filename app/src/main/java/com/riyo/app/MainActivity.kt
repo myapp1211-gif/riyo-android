@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.riyo.app.ui.RiyoApp
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.launch
@@ -24,6 +25,11 @@ class MainActivity : ComponentActivity() {
         com.riyo.app.ui.LaunchRoute.offer(intent?.getStringExtra(com.riyo.app.ui.LaunchRoute.EXTRA))
         // Gate C: a birthday card image shared to Riyo (read once; not again after rotation).
         if (savedInstanceState == null) com.riyo.app.ui.IncomingCard.offer(intent)
+        // D1 (S6a): Lio looks for possible moments every 30 minutes, only while Riyo is on screen (this activity STARTED);
+        // it replaces the loop Home used to start. Not while storage can't be opened (Home isn't shown then either).
+        (application as RiyoApplication).container.let { c ->
+            if (c.storageProblem == null) com.riyo.app.data.repository.LioScanScheduler.attach(this, lifecycleScope) { c.lio.scan() }
+        }
         val settings = (application as RiyoApplication).container.settings.settings
         setContent {
             // Appearance: follow the phone unless the user chose light or dark in Settings.

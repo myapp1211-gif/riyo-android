@@ -1,6 +1,7 @@
 package com.riyo.app.data.repository
 
 import com.riyo.app.data.local.BehaviourDayEntity
+import com.riyo.app.data.local.CoverageTransitionEntity
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.local.UsageAppDayEntity
 import com.riyo.app.data.local.UsageDao
@@ -21,6 +22,8 @@ import com.riyo.app.domain.behaviour.ScreenPeriod
 import com.riyo.app.domain.behaviour.SessionBuilder
 import com.riyo.app.domain.behaviour.UsageSession
 import com.riyo.app.domain.engine.ThreadResolver
+import com.riyo.app.evidence.CoverageRules
+import com.riyo.app.evidence.Domain
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -32,13 +35,26 @@ import java.time.ZoneId
 interface UsageSource {
     /** Usage access granted (special access in Android settings). */
     fun hasAccess(): Boolean
+    /**
+     * Android's usage events in [from, to). An empty list means "Android answered and there was nothing". If the platform
+     * cannot answer at all (no usage service, no result, access refused) this throws [UsageSourceUnavailable]: a failed
+     * read must never look like a quiet period.
+     */
+    @Throws(UsageSourceUnavailable::class)
     fun events(from: Long, to: Long): List<RawUsageEvent>
     /** Packages that are not app use (home screen, System UI, Android). */
     fun excludedPackages(): Set<String> = SessionBuilder.SYSTEM_EXCLUDED
 }
 
-/** What a collection run found. */
-enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED }
+/** The platform could not supply usage events (which is not the same as "there were none"). Carries no usage data. */
+class UsageSourceUnavailable(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * What a collection run found. [FAILED]: the platform could not be read; nothing was written and the cursor did not move.
+ * [NO_ACCESS]: Usage access is off, or Riyo's own record of it still says off (access is back but not yet recorded); nothing
+ * was read or written and the cursor did not move.
+ */
+enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED, FAILED }
 
 /**
  * Phase 3A/3B measurement: Android usage events → app sessions → day summaries → daily behaviour
@@ -127,41 +143,80 @@ class BehaviourRepository(
         var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
         if (!hasAccess()) return CollectResult.NO_ACCESS
+        // GQ-21 a: what Android recorded while Usage access was off is never counted as measured. The only record of when it
+        // was off is Riyo Core's coverage_transitions (written by the evidence layer at the times it sampled the permission;
+        // only read here, never written), so these are the same stretches coverage reads as NOT_PERMITTED. If the newest row
+        // still says off while access is back, the switch-on has not been recorded yet: this run reads and writes nothing and
+        // leaves the cursor, so the next run (after the record catches up) does the work.
+        val revoked = revokedSpans(db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE)) ?: return CollectResult.NO_ACCESS
         val before = settings.measurementVersion
+        val now = clock()
+        lastRun = now
+        val zone = zone()
         // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
         // Android keeps them), so a corrected rule never leaves wrong numbers behind.
-        if (before < 2) {
-            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays(); dao.deleteAllBehaviourDays()
-            prefs.resetProgress()
-        } else if (before < 3 && settings.cursor != null) {
+        val rebuild = before < 2
+        val storedCursor = if (rebuild) null else settings.cursor
+        val from = storedCursor ?: (now - BACKFILL_MS)
+        // Android keeps its events for about a week. A cursor older than that ("a lost gap") may cover days Android can no
+        // longer return: they are NOT MEASURED (no row, no zeros), never "no activity". The read still starts at the cursor,
+        // so every event Android does still return is kept.
+        val lostGap = storedCursor != null && storedCursor < now - BACKFILL_MS
+        // Every platform read comes first: a read that fails (UsageSourceUnavailable) writes nothing and leaves the stored
+        // data, the cursor and any rebuild exactly as they were, so the span stays unmeasured and the next read recovers it.
+        val screensBack = if (before < 3 && storedCursor != null) {
             // v3 only adds screen-on periods: read them back as far as Android keeps its records, up to
             // where measurement had got; app sessions and stored days are left exactly as they were.
-            val until = settings.cursor
-            val back = SessionBuilder.build(source.events(clock() - BACKFILL_MS, until), windowEnd = until, excluded = source.excludedPackages())
-            dao.insertSessions(back.screens.filter { it.end <= until }.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) })
+            val back = try {
+                source.events(now - BACKFILL_MS, storedCursor)
+            } catch (e: UsageSourceUnavailable) {
+                return CollectResult.FAILED
+            }
+            SessionBuilder.build(back, windowEnd = storedCursor, excluded = source.excludedPackages()).screens.filter { it.end <= storedCursor }
+                .screensOutside(revoked)
+        } else null
+        val events = try {
+            source.events(from, now)
+        } catch (e: UsageSourceUnavailable) {
+            return CollectResult.FAILED
         }
+        val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
+        // After a lost gap, measurement is claimed again only from the earliest event Android actually returned in this read.
+        // If it returned nothing at all, nothing is measured yet: nothing is written (no session, day, rollup, screen back-fill
+        // or measurement-version change, so an upgrade still runs in full on a later read) and the cursor stays where it was.
+        val resumedAt = if (lostGap) build.firstEventAt else null
+        if (lostGap && resumedAt == null) {
+            prune(now, zone, settings.keepHistory, settings.perAppDetail)
+            return CollectResult.COLLECTED
+        }
+        if (rebuild) {
+            dao.deleteAllSessions(); dao.deleteAllDays(); dao.deleteAllAppDays(); dao.deleteAllBehaviourDays()
+            prefs.resetProgress()
+        }
+        screensBack?.let { back -> dao.insertSessions(back.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }) }
         if (before < MEASUREMENT_VERSION) {
             prefs.saveMeasurementVersion(MEASUREMENT_VERSION)
             settings = prefs.behaviour()
         }
-        val now = clock()
-        lastRun = now
-        val zone = zone()
         // The stored days may have been cut at another zone's midnights: re-cut every day whose sessions are all still
         // kept, so no hour is counted in two days and none is lost. Older days keep only their totals.
         val recut = cutZone != zone
-        val from = settings.cursor ?: (now - BACKFILL_MS)
-        val events = source.events(from, now)
-        val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
 
-        // Measurement begins at the earliest event Android actually returned, never earlier.
-        val firstMeasured = settings.firstMeasuredAt ?: build.firstEventAt
+        // Measurement begins at the earliest event Android actually returned, never earlier (GQ-21 a: and never while Usage
+        // access was recorded off, so an earliest event inside such a stretch moves to where access was recorded back).
+        val firstMeasured = settings.firstMeasuredAt ?: build.firstEventAt?.let { t -> revoked.fold(t) { acc, (a, b) -> if (acc >= a && acc < b) b else acc } }
+        // GQ-21 a: nothing inside a revoked stretch is kept: sessions and screen-on periods crossing its edges are cut at them,
+        // unlocks inside it are dropped. With no revoked stretch these are the lists the builder returned.
+        val closed = build.closed.sessionsOutside(revoked)
+        val open = build.open.sessionsOutside(revoked)
+        val unlocks = if (revoked.isEmpty()) build.unlocks else build.unlocks.filterNot { t -> revoked.any { t >= it.first && t < it.second } }
+        val screens = build.screens.screensOutside(revoked)
 
-        dao.deleteSessionsFrom(from)
+        dao.deleteSessionsFrom(resumedAt ?: from)                 // after a lost gap, never delete what Android no longer returns
         dao.insertSessions(
-            build.closed.map { UsageSessionEntity(packageName = it.packageName, start = it.start, end = it.end, kind = KIND_APP) } +
-                build.unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) } +
-                build.screens.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }
+            closed.map { UsageSessionEntity(packageName = it.packageName, start = it.start, end = it.end, kind = KIND_APP) } +
+                unlocks.map { UsageSessionEntity(packageName = "", start = it, end = it, kind = KIND_UNLOCK) } +
+                screens.map { UsageSessionEntity(packageName = "", start = it.start, end = it.end, kind = KIND_SCREEN) }
         )
         // Next time, start at the earliest app still open, so its whole session is read again once it ends.
         // Likewise for a screen that is still on.
@@ -176,8 +231,17 @@ class BehaviourRepository(
             var day = DailyAggregator.dayOf(minOf(from, cursor), zone)
             if (before in 2 until MEASUREMENT_VERSION) day = minOf(day, today.minusDays(SESSIONS_KEPT_DAYS - 1))
             if (recut) day = minOf(day, firstFullyKeptDay(now, zone))
+            // Where measurement is known to have run, as instants (so it holds whatever zone the stored days were cut in):
+            // each stored day row from where it was measured to how far it was measured (measuredFrom to updatedAt), and
+            // what this run read (from the cursor or, after a lost gap, from where Android's records resume). Never before
+            // measurement began, never past now. A stretch nobody measured (a lost gap) is in none of them, so no day,
+            // whatever its zone, can be claimed over it. GQ-21 a: a stretch with Usage access recorded off is cut out of them
+            // the same way, so a day wholly inside one gets no row and a day partly inside one is never complete.
+            val measured = measuredStretches(
+                dao.getDays().map { it.measuredFrom to it.updatedAt } + ((resumedAt ?: from) to now), floor = firstMeasured, ceiling = now,
+            ).flatMap { (s, e) -> outside(s, e, revoked) }
             while (!day.isAfter(today)) {
-                saveDay(day, zone, firstMeasured, now, build.open, settings, modes)
+                saveDay(day, zone, measured, open, settings, modes)
                 day = day.plusDays(1)
             }
         }
@@ -202,17 +266,69 @@ class BehaviourRepository(
         }
     }
 
-    private suspend fun saveDay(day: LocalDate, zone: ZoneId, firstMeasured: Long, now: Long, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?) {
+    /**
+     * The union of [stretches] (start to end instants), cut to [floor, ceiling]: sorted pieces that neither overlap nor touch.
+     */
+    private fun measuredStretches(stretches: List<Pair<Long, Long>>, floor: Long, ceiling: Long): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        for ((s, e) in stretches.map { maxOf(it.first, floor) to minOf(it.second, ceiling) }.filter { it.second > it.first }.sortedBy { it.first }) {
+            val last = out.lastOrNull()
+            if (last != null && s <= last.second) out[out.size - 1] = last.first to maxOf(last.second, e) else out += s to e
+        }
+        return out
+    }
+
+    /**
+     * GQ-21 a: the closed stretches with Usage access recorded off, from an "off" row to the next "on" row at the times they
+     * were sampled (as coverage reads them, CoverageRules.fio), sorted and apart. Null while the newest row still says off.
+     */
+    private fun revokedSpans(rows: List<CoverageTransitionEntity>): List<Pair<Long, Long>>? {
+        val out = ArrayList<Pair<Long, Long>>()
+        var offSince: Long? = null
+        for (t in rows.sortedBy { it.at }) {
+            val since = offSince
+            if (!t.permitted && since == null) offSince = t.at
+            else if (t.permitted && since != null) { if (t.at > since) out += since to t.at; offSince = null }
+        }
+        return if (offSince != null) null else out
+    }
+
+    /** [start, end) without the [spans]: the pieces outside them, in order (the whole stretch when none touches it). */
+    private fun outside(start: Long, end: Long, spans: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
+        var pieces = listOf(start to end)
+        for ((a, b) in spans) pieces = pieces.flatMap { (s, e) ->
+            if (b <= s || a >= e) listOf(s to e) else listOfNotNull((s to a).takeIf { a > s }, (b to e).takeIf { e > b })
+        }
+        return pieces
+    }
+
+    private fun List<UsageSession>.sessionsOutside(spans: List<Pair<Long, Long>>): List<UsageSession> =
+        if (spans.isEmpty()) this else flatMap { x -> outside(x.start, x.end, spans).map { (a, b) -> x.copy(start = a, end = b) } }
+
+    private fun List<ScreenPeriod>.screensOutside(spans: List<Pair<Long, Long>>): List<ScreenPeriod> =
+        if (spans.isEmpty()) this else flatMap { x -> outside(x.start, x.end, spans).map { (a, b) -> x.copy(start = a, end = b) } }
+
+    /**
+     * @param measured where measurement is known to have run (sorted pieces, see [measuredStretches]). The day is claimed only
+     * inside the latest piece that reaches into it: complete only if that piece covers it from midnight to midnight.
+     */
+    private suspend fun saveDay(
+        day: LocalDate, zone: ZoneId, measured: List<Pair<Long, Long>>, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?,
+    ) {
         val from = DailyAggregator.dayStart(day, zone)
         val to = DailyAggregator.dayStart(day.plusDays(1), zone)
+        // No known measurement reaches into this day (before measurement began, or in a lost gap): no row, never zeros.
+        val (measuredFrom, until) = measured.lastOrNull { it.first < to && it.second > from } ?: return
         val stored = dao.sessionsBetween(from, to)
         val sessions = stored.filter { it.kind == KIND_APP }.map { UsageSession(it.packageName, it.start, it.end) } +
             open.filter { it.end > from && it.start < to }                     // still in use: counted up to now
         val unlocks = stored.filter { it.kind == KIND_UNLOCK }.map { it.start }
-        val d = DailyAggregator.aggregate(sessions, unlocks, day, zone, firstMeasured, now)
+        val d = DailyAggregator.aggregate(sessions, unlocks, day, zone, measuredFrom, until)
         if (d.measuredFrom >= to) return                                          // before measurement began: no row, no zeros
         val key = day.toString()
-        dao.upsertDay(UsageDayEntity(key, d.screenTimeMs, d.sessions, d.unlocks, d.measuredFrom, d.complete, now))
+        // updatedAt = how far this day's piece of measurement runs (now, unless a lost gap follows it), so a later run can
+        // read the stored rows back as where measurement is known to have run.
+        dao.upsertDay(UsageDayEntity(key, d.screenTimeMs, d.sessions, d.unlocks, d.measuredFrom, d.complete, until))
         dao.deleteAppDays(key)
         if (s.perAppDetail) dao.upsertAppDays(d.apps.map { UsageAppDayEntity(key, it.packageName, it.foregroundMs, it.sessions) })
         saveRollup(day, zone, open, s, modes)

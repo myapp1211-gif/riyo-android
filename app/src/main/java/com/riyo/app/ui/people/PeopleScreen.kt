@@ -490,7 +490,9 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
     Text("YOUR RELATIONSHIP", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
     Text("Only what you write here. Riyo never guesses, scores or changes it.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     Spacer(Modifier.height(8.dp))
-    OutlinedTextField(label, { label = it.take(com.riyo.app.domain.rio.RelationshipLabels.MAX) }, Modifier.fillMaxWidth(), singleLine = true,
+    // N1 round 2 (L-1): the field keeps at most MAX UTF-16 units at a whole character (the shared cut, without NFC or trim
+    // while typing); the save still goes through RelationshipLabels.clean.
+    OutlinedTextField(label, { label = com.riyo.app.domain.people.PersonNames.cut(it, com.riyo.app.domain.rio.RelationshipLabels.MAX) }, Modifier.fillMaxWidth(), singleLine = true,
         label = { Text("Who they are to you") }, placeholder = { Text("Dad, Best Friend, Mentor…") })
     if (label.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         com.riyo.app.domain.rio.RelationshipLabels.presets.forEach { s -> RiyoChip(s, false, onClick = { label = s }) }

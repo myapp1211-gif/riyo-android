@@ -78,8 +78,10 @@ object LifeMoments {
         events.filter { MomentCalendar.valid(it.month, it.day) && it.name.isNotBlank() }
             .distinctBy { listOf(it.name.trim().lowercase(), it.kind, it.month, it.day) }
             .mapNotNull { e ->
-                val person = people.firstOrNull { it.name.equals(e.name.trim(), true) }
+                // N1 (owner answer C): NFC on both sides, still ignoring case.
+                val person = people.firstOrNull { PersonNames.same(it.name, e.name.trim()) }
                 if (person != null && moments.any { it.personId == person.id && it.kind == e.kind }) return@mapNotNull null
+                // N1 (owner answer D): the "Not now" key stays on the name as the phone gives it (no NFC), so earlier declines hold.
                 val key = "moment:" + key(salt, e.name.trim().lowercase(), e.kind.name)
                 if (key in declined) return@mapNotNull null
                 MomentCandidate(key, e.name.trim(), e.kind, e.month, e.day, e.year, person?.id)

@@ -1,5 +1,6 @@
 package com.riyo.app.domain.rio
 
+import com.riyo.app.domain.people.PersonNames
 import java.time.LocalDate
 
 /*
@@ -27,7 +28,8 @@ object RelationshipLabels {
     const val MAX = 40
     const val NOTE_MAX = 1_000
 
-    fun clean(text: String?): String? = text?.trim()?.take(MAX)?.ifBlank { null }
+    /** N1 (owner answer E): the label takes the shared name rule (NFC, trim, [MAX] at a whole character); blank is none. */
+    fun clean(text: String?): String? = text?.let { PersonNames.clean(it, MAX) }?.ifBlank { null }
     fun cleanNote(text: String?): String? = text?.trim()?.take(NOTE_MAX)?.ifBlank { null }
 }
 

@@ -17,6 +17,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyo.app.RiyoApplication
 import com.riyo.app.data.repository.PeopleRepository
+import com.riyo.app.domain.people.PersonNames
 import com.riyo.app.domain.profile.BirthdayCode
 import com.riyo.app.service.BirthdayCards
 import com.riyo.app.service.PilotLog
@@ -61,7 +62,7 @@ fun BirthdayCardInbox() {
         val u = uri ?: return@LaunchedEffect
         val shared = withContext(Dispatchers.IO) { BirthdayCards.read(context, u) }
         val own = shared != null && runCatching { container.profile.current() }.getOrNull()?.let {
-            it.birth != null && it.name.equals(shared.name, true) && it.birth.dayOfMonth == shared.day && it.birth.monthValue == shared.month
+            it.birth != null && PersonNames.same(it.name, shared.name) && it.birth.dayOfMonth == shared.day && it.birth.monthValue == shared.month
         } == true
         state = when { shared == null -> CardState.NotFound; own -> CardState.Own; else -> CardState.Found(shared) }
         PilotLog.event("birthday_card_read", if (shared == null) "none" else "found")

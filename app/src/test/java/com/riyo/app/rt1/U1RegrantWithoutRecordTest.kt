@@ -59,15 +59,18 @@ class U1RegrantWithoutRecordTest {
 
     /**
      * Usage access as Android answers it, one answer per check (the last answer repeats). With [failing], a read cannot be
-     * answered (as AndroidUsageSource fails an empty answer while access is off, F-2).
+     * answered (as AndroidUsageSource fails an empty answer while access is off, F-2). [duringRead] runs once inside the
+     * next read, so something else can happen while a collection is running (as the Usage-access watcher does).
      */
     private class FakeSource(val events: MutableList<RawUsageEvent> = mutableListOf()) : UsageSource {
         var access: MutableList<Boolean> = mutableListOf(true)
         var failing = false
+        var duringRead: (() -> Unit)? = null
         var queries = 0
         override fun hasAccess(): Boolean = if (access.size > 1) access.removeAt(0) else access.first()
         override fun events(from: Long, to: Long): List<RawUsageEvent> {
             queries++
+            duringRead?.let { duringRead = null; it() }
             if (failing) throw UsageSourceUnavailable("synthetic: usage access off, empty answer")
             return events.filter { it.ts in from until to }
         }
@@ -229,5 +232,47 @@ class U1RegrantWithoutRecordTest {
         assertEquals("only the 15 minutes before the switch-off: less, never more", 15 * 60_000L, d.screenTimeMs)
         assertEquals("measured only up to the recorded switch-off", at(10, 0), d.updatedAt)
         assertEquals(1, restarted.storedSessionCount())
+    }
+
+    // ------------------------------------------------------------------ U1 round 3, F-R2-1
+
+    @Test fun anOffAnswerToTheWatcherForgetsTheRememberedEndSoTheOffStretchIsNotCounted() = runBlocking {
+        offWithNoRecordedSwitchOn()
+        val record = transitions()
+        assertEquals(CollectResult.COLLECTED, repo.collect())                       // 12:00: the stretch closes here, for now
+
+        // 12:10: Usage access is switched off. The Usage-access watcher asks (through hasAccess) and gets "off"; the record
+        // already ends "off", so nothing writes a row, and no collection runs while access is off.
+        source.access = mutableListOf(false)
+        now = at(12, 10)
+        assertFalse(repo.hasAccess())
+        use("synthetic.app.three", at(12, 12), at(12, 22))                         // Android records it anyway
+
+        source.access = mutableListOf(true)                                        // back at 12:25; the "on" row is not written
+        now = at(12, 31)
+        assertEquals(CollectResult.COLLECTED, repo.collect())
+        assertEquals("the use while access was off is not counted", 15 * 60_000L, row().screenTimeMs)
+        assertTrue("no stored session reaches into 12:00 to 12:31",
+            db.usage().sessionsBetween(at(12, 0), at(12, 31)).none { it.start < at(12, 31) && it.end > at(12, 0) })
+        assertEquals("the record is only read, never written", record, transitions())
+    }
+
+    @Test fun anOffAnswerDuringACollectionKeepsThatCollectionFromRememberingItsEnd() = runBlocking {
+        offWithNoRecordedSwitchOn()
+        // 12:00: while this collection is reading, access is switched off, the watcher gets "off", and access is switched
+        // back on before the collection ends. The "on" row is never written.
+        source.duringRead = {
+            source.access = mutableListOf(false)
+            assertFalse(repo.hasAccess())
+            source.access = mutableListOf(true)
+        }
+        assertEquals(CollectResult.COLLECTED, repo.collect())
+        assertEquals("this collection itself counts only use before the switch-off", 15 * 60_000L, row().screenTimeMs)
+
+        use("synthetic.app.three", at(12, 5), at(12, 15))                          // recorded during that switch-off
+        now = at(12, 30)
+        assertEquals(CollectResult.COLLECTED, repo.collect())
+        assertEquals("the stale end was not kept: the off stretch is not counted", 15 * 60_000L, row().screenTimeMs)
+        assertEquals(1, repo.storedSessionCount())
     }
 }

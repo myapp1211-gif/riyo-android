@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicLong
 
 /** Where usage events come from (Android's UsageStatsManager on a phone, a fake in tests). */
 interface UsageSource {
@@ -86,8 +87,15 @@ class BehaviourRepository(
      * stored. Unknown after a restart, which then ends the stretch no earlier (see [regrantClosedAt]). U1 round 2 (F-A): set
      * only by a collection that ends COLLECTED, and forgotten whenever a collection finds Usage access off, so a later
      * switch-off that the record never got (it holds no second "off" row) is never taken as still switched back on.
+     * U1 round 3 (F-R2-1): also forgotten whenever [hasAccess] answers off, from any caller (the Usage-access watcher, the
+     * UI, SeenWatch), and kept by a collection only if no such answer came during it ([accessOffSeen]).
      */
     @Volatile private var regrantSeen: Pair<Long, Long>? = null
+    /**
+     * U1 round 3 (F-R2-1): how many times [hasAccess] has answered off in this process. In memory only, nothing is stored. A
+     * collection notes it before its first access check and keeps its re-grant end only if it has not moved since.
+     */
+    private val accessOffSeen = AtomicLong()
 
     companion object {
         const val DAY_MS = 24 * 60 * 60 * 1000L
@@ -127,7 +135,19 @@ class BehaviourRepository(
         }
     }
 
-    fun hasAccess(): Boolean = runCatching { source.hasAccess() }.getOrDefault(false)
+    /**
+     * Usage access, asked of Android directly (false if Android can't say). U1 round 3 (F-R2-1): an "off" answer, to any
+     * caller, ends any remembered re-grant: the counter moves first, then the end is cleared, so a collection that checks
+     * the counter after writing its end (see [keepRegrant]) never leaves an end standing after an "off" answer.
+     */
+    fun hasAccess(): Boolean {
+        val on = runCatching { source.hasAccess() }.getOrDefault(false)
+        if (!on) {
+            accessOffSeen.incrementAndGet()
+            regrantSeen = null
+        }
+        return on
+    }
 
     /**
      * An app (not the home screen or System UI) went to the background in [from, to): the moment a visit can have ended.
@@ -149,6 +169,7 @@ class BehaviourRepository(
     suspend fun collect(): CollectResult = lock.withLock {
         var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
+        val offMark = accessOffSeen.get()                          // F-R2-1: noted before this run's first access check
         if (!hasAccess()) {
             regrantSeen = null                                     // F-A: access found off, so any remembered re-grant is over
             return CollectResult.NO_ACCESS
@@ -206,7 +227,7 @@ class BehaviourRepository(
         val resumedAt = if (lostGap) build.firstEventAt else null
         if (lostGap && resumedAt == null) {
             prune(now, zone, settings.keepHistory, settings.perAppDetail)
-            regrantSeen = regrant                                   // F-A: this run ends COLLECTED
+            keepRegrant(regrant, offMark)                           // F-A, F-R2-1: this run ends COLLECTED
             return CollectResult.COLLECTED
         }
         if (rebuild) {
@@ -272,8 +293,19 @@ class BehaviourRepository(
         }
         cutZone = zone
         prune(now, zone, settings.keepHistory, settings.perAppDetail)
-        regrantSeen = regrant                                       // F-A: this run ends COLLECTED
+        keepRegrant(regrant, offMark)                               // F-A, F-R2-1: this run ends COLLECTED
         CollectResult.COLLECTED
+    }
+
+    /**
+     * F-A, F-R2-1: at the end of a COLLECTED run, remember [regrant] for later collections only if no [hasAccess] call (from
+     * this run or any other thread) answered off since [offMark]. The end is written first and the counter read after: an
+     * "off" answer moves the counter before it clears the end, so either this read sees the counter moved, or that clear
+     * comes after this write. Both ways no end is left standing after an "off" answer.
+     */
+    private fun keepRegrant(regrant: Pair<Long, Long>?, offMark: Long) {
+        regrantSeen = regrant
+        if (accessOffSeen.get() != offMark) regrantSeen = null
     }
 
     /** Rebuild the rollups of every day whose sessions are kept (e.g. after notification analysis is switched). */

@@ -111,6 +111,17 @@ class N1PersonNamesTest {
         assertNull(RelationshipLabels.clean(null))
     }
 
+    // ------------------------------------------------------------------ round 2 (L-1): the label field's cut while typing
+
+    @Test fun theFieldsCut_keepsWholeCharacters_withoutNfcOrTrim() {
+        val max = RelationshipLabels.MAX
+        assertEquals("never half a surrogate pair", a39, PersonNames.cut(a39 + grin, max))
+        assertEquals("never a letter without its sign", a39, PersonNames.cut(a39 + kaAa, max))
+        assertEquals("text within the limit is left exactly as typed (no NFC)", " $decomposedJose ", PersonNames.cut(" $decomposedJose ", max))
+        assertEquals("a space being typed at the end is kept", "Best ", PersonNames.cut("Best ", max))
+        assertEquals("the same as the earlier take(MAX) for plain text", "b".repeat(55).take(max), PersonNames.cut("b".repeat(55), max))
+    }
+
     // ------------------------------------------------------------------ the RIO label (answer E)
 
     @Test fun theRelationshipLabel_takesTheSameRule() {

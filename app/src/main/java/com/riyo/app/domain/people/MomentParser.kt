@@ -90,7 +90,7 @@ object MomentParser {
             val before = text.substring(0, idx)
             val after = text.substring(idx + hit.first.length)
             val ofWho = Regex("""^\s*(?:of|for)\s+(\p{L}[\p{L}\p{M} .'&-]*)""").find(after)?.groupValues?.get(1)
-            val who = (cleanWho(before) ?: ofWho?.let { cleanWho(it) })
+            val who = (cleanWho(before, dropParticles = true) ?: ofWho?.let { cleanWho(it, dropParticles = true) })
             when {
                 who == null -> {}
                 who.equals("our", true) || who.equals("my", true) -> title = "Our ${hit.second.label.lowercase()}"
@@ -98,7 +98,8 @@ object MomentParser {
             }
         } else if (dateOk) {
             // A date and some words: a moment of the user's own ("Trip to Goa 12 Dec").
-            title = cleanWho(text)?.takeIf { it.length >= 3 }
+            // N1 round 2 (owner, OQ-1): a title is the user's own words, so the [PARTICLES] stay in it, as before N1.
+            title = cleanWho(text, dropParticles = false)?.takeIf { it.length >= 3 }
         }
 
         return when {
@@ -121,9 +122,10 @@ object MomentParser {
      * kept mark; a mark after a space, punctuation, the start or a removed character (for example U+FE0F or U+20E3 left
      * over from an emoji) becomes a space, so the name never starts with a mark. The name is in NFC, so an accent typed as
      * one character and the same accent typed as a separate mark give the same name. Length 1 to 40 as before.
-     * N1-Q1: a word that is exactly one of [PARTICLES] is dropped; the comparison is on whole space-separated words only.
+     * N1-Q1: when [dropParticles] is true (the person paths only), a word that is exactly one of [PARTICLES] is dropped;
+     * the comparison is on whole space-separated words only. When false (a moment's own title), the result is as before N1.
      */
-    private fun cleanWho(s: String): String? {
+    private fun cleanWho(s: String, dropParticles: Boolean): String? {
         val u = Normalizer.normalize(s, Normalizer.Form.NFC).replace(filler, " ")
             .replace(Regex("""'s\b|\bs'"""), " ")
             .replace(Regex("""\b(ka|ki|ke|ko|my|the|a|an|of|for|tell|riyo|that)\b"""), " ")
@@ -150,7 +152,7 @@ object MomentParser {
         val t = kept.replace(Regex("""\s+"""), " ").trim().trim('-', '.', '&', ' ')
         if (t.isEmpty()) return if (Regex("""\bour\b""").containsMatchIn(s)) "our" else null
         if (t == "our") return "our"
-        return t.split(" ").filter { it.isNotBlank() && it !in PARTICLES }.joinToString(" ") { w -> if (w in SMALL) w else w.replaceFirstChar { it.uppercase() } }
+        return t.split(" ").filter { it.isNotBlank() && !(dropParticles && it in PARTICLES) }.joinToString(" ") { w -> if (w in SMALL) w else w.replaceFirstChar { it.uppercase() } }
             .let { Normalizer.normalize(it, Normalizer.Form.NFC) }
             .takeIf { it.length in 1..40 }
     }

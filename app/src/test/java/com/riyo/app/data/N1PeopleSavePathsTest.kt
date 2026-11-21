@@ -197,4 +197,12 @@ class N1PeopleSavePathsTest {
         val rule = src("domain/people/PersonNames.kt")
         listOf("dao", "Room", "DataStore", "settings").forEach { assertFalse("the rule stores nothing ($it)", rule.contains(it)) }
     }
+
+    @Test fun round2_theLabelFieldCutsWithTheSharedCut_andTheSaveStillCleans() {
+        val screen = src("ui/people/PeopleScreen.kt")
+        assertTrue("the field uses the shared cut", screen.contains("label = com.riyo.app.domain.people.PersonNames.cut(it, com.riyo.app.domain.rio.RelationshipLabels.MAX)"))
+        assertFalse("no raw take(MAX) on the label field", screen.contains("label = it.take(com.riyo.app.domain.rio.RelationshipLabels.MAX)"))
+        assertTrue("the stored label still goes through the rule",
+            src("data/repository/RelationshipRepository.kt").contains("it.copy(label = RelationshipLabels.clean(label))"))
+    }
 }

@@ -14,6 +14,7 @@ import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.people.PersonDeletion
+import com.riyo.app.domain.people.PersonNames
 import com.riyo.app.domain.people.PersonPrivacy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,15 +41,21 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
 
     suspend fun addPerson(p: Person, now: Long = System.currentTimeMillis()): Long =
         // Owner Q5 (OWNER-RIO-Q1-Q6-1029): the legacy Person.label is never written for a new person.
-        dao.insertPerson(p.copy(id = 0, label = null, name = p.name.trim().take(40), createdAt = now, updatedAt = now).toEntity())
+        // N1: the shared name rule (NFC, trim, 40 at a whole character) on every new person (Tell Riyo, Contacts, a card).
+        dao.insertPerson(p.copy(id = 0, label = null, name = PersonNames.clean(p.name), createdAt = now, updatedAt = now).toEntity())
 
     /**
      * Edits only what the user can edit. Identity state (uid, hidden, lifecycle, purge) is kept from the stored row, and a
      * sealed person is never touched, so a stale edit can't bring anyone back.
+     *
+     * N1 (owner answer B): an edit that leaves the name alone keeps the stored name byte for byte. "Unchanged" means the
+     * incoming name equals the stored name exactly once both are trimmed (no NFC and no case folding in that test). Only a
+     * name that actually changed goes through the shared name rule; a blank one still falls back to what was passed.
      */
     suspend fun updatePerson(p: Person, now: Long = System.currentTimeMillis()) = db.withTransaction {
         val stored = dao.person(p.id) ?: return@withTransaction
-        val e = p.copy(name = p.name.trim().take(40).ifBlank { p.name }, note = p.note?.trim()?.take(280)?.ifBlank { null }, updatedAt = now).toEntity()
+        val name = if (p.name.trim() == stored.name.trim()) stored.name else PersonNames.clean(p.name).ifBlank { p.name }
+        val e = p.copy(name = name, note = p.note?.trim()?.take(280)?.ifBlank { null }, updatedAt = now).toEntity()
         // Owner Q5: whatever legacy label is stored stays exactly as stored (still read); an edit never writes a new one.
         dao.updatePerson(e.copy(label = stored.label, uid = stored.uid, hidden = stored.hidden, lifecycle = stored.lifecycle, deletedAt = stored.deletedAt,
             purgeAt = stored.purgeAt, purgeAttempts = stored.purgeAttempts, createdAt = stored.createdAt))
@@ -89,7 +96,7 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
         db.withTransaction {
             var created = false
             val personId = parsed.person?.let { name ->
-                dao.people().firstOrNull { it.name.equals(name, true) }?.id
+                dao.people().firstOrNull { PersonNames.same(it.name, name) }?.id
                     ?: addPerson(Person(name = name), now).also { created = true }
             }
             val id = addMoment(LifeMoment(personId = personId, kind = parsed.kind, title = parsed.title, month = parsed.month, day = parsed.day,
@@ -116,8 +123,8 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
      */
     suspend fun rememberCard(s: com.riyo.app.domain.profile.BirthdayCode.Shared, now: Long = System.currentTimeMillis()): CardResult =
         db.withTransaction {
-            val name = s.name.trim().take(40)
-            val existing = dao.people().firstOrNull { it.name.equals(name, true) }
+            val name = PersonNames.clean(s.name)
+            val existing = dao.people().firstOrNull { PersonNames.same(it.name, name) }
             if (existing != null && dao.moments().any { it.personId == existing.id && it.kind == MomentKind.BIRTHDAY.name && it.day == s.day && it.month == s.month })
                 return@withTransaction CardResult.ALREADY_KNOWN
             val personId = existing?.id ?: addPerson(Person(name = name), now)

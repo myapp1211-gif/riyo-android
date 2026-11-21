@@ -40,6 +40,18 @@ object MomentParser {
     )
     val RECURRING = setOf(MomentKind.BIRTHDAY, MomentKind.ANNIVERSARY, MomentKind.WORK_ANNIVERSARY, MomentKind.REMEMBRANCE)
     private val SMALL = setOf("and", "&", "to", "at", "in", "with", "from")
+
+    /**
+     * N1-Q1 (owner direction): particles in other scripts, removed only when one stands alone as a whole word between
+     * spaces, never with a regex word boundary (in Java a word boundary can fire next to an Indic vowel sign, inside a
+     * word). Nothing is ever cut from inside a word in any script, so a name with an attached ending stays as typed.
+     * Devanagari (Hindi): the possessive and dative particles ka, ki, ke, ko and "my". Tamil: "my" and "belonging to".
+     * Arabic: none. The Latin list in [cleanWho] is unchanged.
+     */
+    private val PARTICLES = listOf(
+        "का", "की", "के", "को", "मेरा", "मेरी", "मेरे",     // Devanagari
+        "என்", "எனது", "என்னுடைய", "உடைய",                   // Tamil
+    ).map { Normalizer.normalize(it, Normalizer.Form.NFC) }.toSet()
     private val filler = Regex("""\b(remind me (?:about|of)|remember|every year|yearly|annually|each year|please|is on|falls on|is|on|it's|its|hai|tha|was)\b""")
 
     fun parse(input: String, today: LocalDate = LocalDate.now()): Result {
@@ -109,6 +121,7 @@ object MomentParser {
      * kept mark; a mark after a space, punctuation, the start or a removed character (for example U+FE0F or U+20E3 left
      * over from an emoji) becomes a space, so the name never starts with a mark. The name is in NFC, so an accent typed as
      * one character and the same accent typed as a separate mark give the same name. Length 1 to 40 as before.
+     * N1-Q1: a word that is exactly one of [PARTICLES] is dropped; the comparison is on whole space-separated words only.
      */
     private fun cleanWho(s: String): String? {
         val u = Normalizer.normalize(s, Normalizer.Form.NFC).replace(filler, " ")
@@ -137,7 +150,7 @@ object MomentParser {
         val t = kept.replace(Regex("""\s+"""), " ").trim().trim('-', '.', '&', ' ')
         if (t.isEmpty()) return if (Regex("""\bour\b""").containsMatchIn(s)) "our" else null
         if (t == "our") return "our"
-        return t.split(" ").filter { it.isNotBlank() }.joinToString(" ") { w -> if (w in SMALL) w else w.replaceFirstChar { it.uppercase() } }
+        return t.split(" ").filter { it.isNotBlank() && it !in PARTICLES }.joinToString(" ") { w -> if (w in SMALL) w else w.replaceFirstChar { it.uppercase() } }
             .let { Normalizer.normalize(it, Normalizer.Form.NFC) }
             .takeIf { it.length in 1..40 }
     }

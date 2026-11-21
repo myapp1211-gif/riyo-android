@@ -153,9 +153,9 @@ class S2bRegrantSpanTest {
         assertEquals(30 * 60_000L, end.screenTimeMs)
     }
 
-    // ------------------------------------------------------------------ 4. the open span
+    // ------------------------------------------------------------------ 4. the open span (U1-Q2: closed at the first collect)
 
-    @Test fun anOpenRevokedSpanWritesNothingAndLeavesTheCursor() = runBlocking {
+    @Test fun anOpenRevokedSpanWithAccessBackIsClosedAtTheFirstCollect() = runBlocking {
         val cursor = at(9, 0)
         val settings = BehaviourSettings(enabled = true, cursor = cursor, firstMeasuredAt = cursor, lastCollectedAt = cursor,
             measurementVersion = BehaviourRepository.MEASUREMENT_VERSION)
@@ -168,17 +168,18 @@ class S2bRegrantSpanTest {
         use("synthetic.app.one", at(9, 30), at(9, 45))
         use("synthetic.app.two", at(10, 30), at(10, 40))                          // inside the stretch
 
-        assertEquals(CollectResult.NO_ACCESS, repo.collect())
-        assertEquals("nothing saved, the cursor did not move", settings, prefs.s)
-        assertTrue("no day row", db.usage().getDays().isEmpty())
-        assertEquals("no session", 0, repo.storedSessionCount())
-        assertTrue("no rollup", repo.rollups().isEmpty())
-
-        // The record catches up; the next run (not held back by the open-span run) does the work, without the off stretch.
-        recorded(at(11, 0), permitted = true)
-        assertEquals(CollectResult.COLLECTED, repo.collectIfDue())
+        // U1-Q2 (S2b F-5): measurement does not wait for the record. Usage access is on (checked directly), so the off
+        // stretch is taken as closed at this first collection after the re-grant (12:00) and this run collects normally.
+        assertEquals(CollectResult.COLLECTED, repo.collect())
         assertEquals(now, prefs.s.cursor)
-        assertEquals(15 * 60_000L, rows().getValue(today.toString()).screenTimeMs)
-        assertEquals(1, repo.storedSessionCount())
+        val d = rows().getValue(today.toString())
+        assertEquals("only use before the switch-off is counted", 15 * 60_000L, d.screenTimeMs)
+        assertFalse(d.complete)
+        assertEquals("measured only up to the recorded switch-off", at(10, 0), d.updatedAt)
+        assertEquals("nothing from inside the off stretch is stored", 1, repo.storedSessionCount())
+        assertTrue("no stored session reaches into the off stretch",
+            db.usage().sessionsBetween(at(10, 0), at(12, 0)).none { it.start < at(12, 0) && it.end > at(10, 0) })
+        assertEquals("the record is only read, never written", 2, db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE).size)
+        assertEquals("the measurement version is unchanged", settings.measurementVersion, prefs.s.measurementVersion)
     }
 }

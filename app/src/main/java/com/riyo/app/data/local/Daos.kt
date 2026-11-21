@@ -486,6 +486,10 @@ interface UsageDao {
     @Query("DELETE FROM usage_days WHERE day < :before")
     suspend fun deleteDaysBefore(before: String)
 
+    /** Q-R2-1: one day's row, superseded by a re-cut at another zone's midnights (its time is counted in other days). */
+    @Query("DELETE FROM usage_days WHERE day = :day")
+    suspend fun deleteDay(day: String)
+
     @Query("DELETE FROM usage_app_days WHERE day < :before")
     suspend fun deleteAppDaysBefore(before: String)
 
@@ -506,6 +510,10 @@ interface UsageDao {
 
     @Query("DELETE FROM behaviour_days WHERE day < :before")
     suspend fun deleteBehaviourDaysBefore(before: String)
+
+    /** Q-R2-1: one day's rollup, with its superseded usage_days row (a day with no row has no rollup). */
+    @Query("DELETE FROM behaviour_days WHERE day = :day")
+    suspend fun deleteBehaviourDay(day: String)
 
     @Query("DELETE FROM behaviour_days")
     suspend fun deleteAllBehaviourDays()

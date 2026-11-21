@@ -230,7 +230,12 @@ class EvidenceRepository(
         return dio + fio
     }
 
-    /** Where Usage data was actually measured: each day from Phase 1's `measuredFrom` to its end (complete) or its last collection. */
+    /**
+     * Where Usage data was actually measured: each day from Phase 1's `measuredFrom` to its end or to how far it was measured
+     * (`updatedAt`), whichever comes first. U1-Q1 (R2-F1): a complete row too is read only up to its `updatedAt`. Cut in the
+     * same zone that changes nothing (a complete row was measured past its own midnight); read in another zone, where this
+     * day ends later, it claims less, never more.
+     */
     private suspend fun measuredRanges(now: Long): List<LongRange> {
         val z = zone()
         return dao.usageDayFacts().mapNotNull { d ->
@@ -238,7 +243,7 @@ class EvidenceRepository(
             val dayStart = day.atStartOfDay(z).toInstant().toEpochMilli()
             val dayEnd = day.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
             val from = maxOf(dayStart, d.measuredFrom)
-            val to = minOf(if (d.complete) dayEnd else minOf(dayEnd, d.updatedAt), now)
+            val to = minOf(dayEnd, d.updatedAt, now)
             if (to > from) from..to else null
         }
     }

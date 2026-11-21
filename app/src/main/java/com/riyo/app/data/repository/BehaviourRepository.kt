@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicLong
 
 /** Where usage events come from (Android's UsageStatsManager on a phone, a fake in tests). */
 interface UsageSource {
@@ -51,8 +52,7 @@ class UsageSourceUnavailable(message: String, cause: Throwable? = null) : Except
 
 /**
  * What a collection run found. [FAILED]: the platform could not be read; nothing was written and the cursor did not move.
- * [NO_ACCESS]: Usage access is off, or Riyo's own record of it still says off (access is back but not yet recorded); nothing
- * was read or written and the cursor did not move.
+ * [NO_ACCESS]: Usage access is off (checked directly with Android); nothing was read or written and the cursor did not move.
  */
 enum class CollectResult { COLLECTED, DISABLED, NO_ACCESS, SKIPPED, FAILED }
 
@@ -81,6 +81,21 @@ class BehaviourRepository(
      * gives the same days, and after a change (travel, or the zone setting) no hour is counted in two days.
      */
     @Volatile private var cutZone: ZoneId? = null
+    /**
+     * U1-Q2 (S2b F-5): an off stretch with no recorded switch-on, and where this process took it to end (the switch-off's
+     * recorded time to the first collection that found Usage access back). Kept in memory only, like [cutZone]: nothing is
+     * stored. Unknown after a restart, which then ends the stretch no earlier (see [regrantClosedAt]). U1 round 2 (F-A): set
+     * only by a collection that ends COLLECTED, and forgotten whenever a collection finds Usage access off, so a later
+     * switch-off that the record never got (it holds no second "off" row) is never taken as still switched back on.
+     * U1 round 3 (F-R2-1): also forgotten whenever [hasAccess] answers off, from any caller (the Usage-access watcher, the
+     * UI, SeenWatch), and kept by a collection only if no such answer came during it ([accessOffSeen]).
+     */
+    @Volatile private var regrantSeen: Pair<Long, Long>? = null
+    /**
+     * U1 round 3 (F-R2-1): how many times [hasAccess] has answered off in this process. In memory only, nothing is stored. A
+     * collection notes it before its first access check and keeps its re-grant end only if it has not moved since.
+     */
+    private val accessOffSeen = AtomicLong()
 
     companion object {
         const val DAY_MS = 24 * 60 * 60 * 1000L
@@ -120,7 +135,19 @@ class BehaviourRepository(
         }
     }
 
-    fun hasAccess(): Boolean = runCatching { source.hasAccess() }.getOrDefault(false)
+    /**
+     * Usage access, asked of Android directly (false if Android can't say). U1 round 3 (F-R2-1): an "off" answer, to any
+     * caller, ends any remembered re-grant: the counter moves first, then the end is cleared, so a collection that checks
+     * the counter after writing its end (see [keepRegrant]) never leaves an end standing after an "off" answer.
+     */
+    fun hasAccess(): Boolean {
+        val on = runCatching { source.hasAccess() }.getOrDefault(false)
+        if (!on) {
+            accessOffSeen.incrementAndGet()
+            regrantSeen = null
+        }
+        return on
+    }
 
     /**
      * An app (not the home screen or System UI) went to the background in [from, to): the moment a visit can have ended.
@@ -142,15 +169,26 @@ class BehaviourRepository(
     suspend fun collect(): CollectResult = lock.withLock {
         var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
-        if (!hasAccess()) return CollectResult.NO_ACCESS
-        // GQ-21 a: what Android recorded while Usage access was off is never counted as measured. The only record of when it
-        // was off is Riyo Core's coverage_transitions (written by the evidence layer at the times it sampled the permission;
-        // only read here, never written), so these are the same stretches coverage reads as NOT_PERMITTED. If the newest row
-        // still says off while access is back, the switch-on has not been recorded yet: this run reads and writes nothing and
-        // leaves the cursor, so the next run (after the record catches up) does the work.
-        val revoked = revokedSpans(db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE)) ?: return CollectResult.NO_ACCESS
+        val offMark = accessOffSeen.get()                          // F-R2-1: noted before this run's first access check
+        if (!hasAccess()) {
+            regrantSeen = null                                     // F-A: access found off, so any remembered re-grant is over
+            return CollectResult.NO_ACCESS
+        }
         val before = settings.measurementVersion
         val now = clock()
+        // GQ-21 a: what Android recorded while Usage access was off is never counted as measured. The only record of when it
+        // was off is Riyo Core's coverage_transitions (written by the evidence layer at the times it sampled the permission;
+        // only read here, never written), so these are the same stretches coverage reads as NOT_PERMITTED. U1-Q2 (S2b F-5):
+        // if the newest row still says off, the switch-on is not recorded yet. Measurement does not wait for the record:
+        // Usage access is checked directly, and if it is on, the off stretch is taken as closed at the first collection that
+        // found access back and this run collects normally (no time limit). If it is off, nothing is read or written.
+        // F-A: the end is remembered for later collections only once this run ends COLLECTED.
+        val (closedSpans, openSince) = revokedSpans(db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE))
+        val regrant: Pair<Long, Long>? = if (openSince == null) null else {
+            val end = regrantClosedAt(openSince, now) ?: return CollectResult.NO_ACCESS
+            if (end > openSince) openSince to end else null
+        }
+        val revoked = if (regrant == null) closedSpans else closedSpans + regrant
         lastRun = now
         val zone = zone()
         // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
@@ -170,6 +208,7 @@ class BehaviourRepository(
             val back = try {
                 source.events(now - BACKFILL_MS, storedCursor)
             } catch (e: UsageSourceUnavailable) {
+                if (!hasAccess()) regrantSeen = null               // F-A: the read failed with access found off (F-2)
                 return CollectResult.FAILED
             }
             SessionBuilder.build(back, windowEnd = storedCursor, excluded = source.excludedPackages()).screens.filter { it.end <= storedCursor }
@@ -178,6 +217,7 @@ class BehaviourRepository(
         val events = try {
             source.events(from, now)
         } catch (e: UsageSourceUnavailable) {
+            if (!hasAccess()) regrantSeen = null                   // F-A: the read failed with access found off (F-2)
             return CollectResult.FAILED
         }
         val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
@@ -187,6 +227,7 @@ class BehaviourRepository(
         val resumedAt = if (lostGap) build.firstEventAt else null
         if (lostGap && resumedAt == null) {
             prune(now, zone, settings.keepHistory, settings.perAppDetail)
+            keepRegrant(regrant, offMark)                           // F-A, F-R2-1: this run ends COLLECTED
             return CollectResult.COLLECTED
         }
         if (rebuild) {
@@ -237,17 +278,34 @@ class BehaviourRepository(
             // measurement began, never past now. A stretch nobody measured (a lost gap) is in none of them, so no day,
             // whatever its zone, can be claimed over it. GQ-21 a: a stretch with Usage access recorded off is cut out of them
             // the same way, so a day wholly inside one gets no row and a day partly inside one is never complete.
+            val storedDays = dao.getDays()
             val measured = measuredStretches(
-                dao.getDays().map { it.measuredFrom to it.updatedAt } + ((resumedAt ?: from) to now), floor = firstMeasured, ceiling = now,
+                storedDays.map { it.measuredFrom to it.updatedAt } + ((resumedAt ?: from) to now), floor = firstMeasured, ceiling = now,
             ).flatMap { (s, e) -> outside(s, e, revoked) }
+            // Q-R2-1: the rows as they were before this run (a day's row is written only by that day's own save below), and
+            // where this run's re-cut begins, so a row cut at another zone's midnights is never counted in two days.
+            val storedByDay = storedDays.associateBy { it.day }
+            val claimFrom = DailyAggregator.dayStart(day, zone)
             while (!day.isAfter(today)) {
-                saveDay(day, zone, measured, open, settings, modes)
+                saveDay(day, zone, measured, open, settings, modes, storedByDay[day.toString()], claimFrom)
                 day = day.plusDays(1)
             }
         }
         cutZone = zone
         prune(now, zone, settings.keepHistory, settings.perAppDetail)
+        keepRegrant(regrant, offMark)                               // F-A, F-R2-1: this run ends COLLECTED
         CollectResult.COLLECTED
+    }
+
+    /**
+     * F-A, F-R2-1: at the end of a COLLECTED run, remember [regrant] for later collections only if no [hasAccess] call (from
+     * this run or any other thread) answered off since [offMark]. The end is written first and the counter read after: an
+     * "off" answer moves the counter before it clears the end, so either this read sees the counter moved, or that clear
+     * comes after this write. Both ways no end is left standing after an "off" answer.
+     */
+    private fun keepRegrant(regrant: Pair<Long, Long>?, offMark: Long) {
+        regrantSeen = regrant
+        if (accessOffSeen.get() != offMark) regrantSeen = null
     }
 
     /** Rebuild the rollups of every day whose sessions are kept (e.g. after notification analysis is switched). */
@@ -280,9 +338,10 @@ class BehaviourRepository(
 
     /**
      * GQ-21 a: the closed stretches with Usage access recorded off, from an "off" row to the next "on" row at the times they
-     * were sampled (as coverage reads them, CoverageRules.fio), sorted and apart. Null while the newest row still says off.
+     * were sampled (as coverage reads them, CoverageRules.fio), sorted and apart; and, while the newest row still says off,
+     * when that open stretch began (else null).
      */
-    private fun revokedSpans(rows: List<CoverageTransitionEntity>): List<Pair<Long, Long>>? {
+    private fun revokedSpans(rows: List<CoverageTransitionEntity>): Pair<List<Pair<Long, Long>>, Long?> {
         val out = ArrayList<Pair<Long, Long>>()
         var offSince: Long? = null
         for (t in rows.sortedBy { it.at }) {
@@ -290,7 +349,56 @@ class BehaviourRepository(
             if (!t.permitted && since == null) offSince = t.at
             else if (t.permitted && since != null) { if (t.at > since) out += since to t.at; offSince = null }
         }
-        return if (offSince != null) null else out
+        return out to offSince
+    }
+
+    /**
+     * U1-Q2 (S2b F-5): where an off stretch that began at [offAt] and has no recorded switch-on ends; null while Usage access
+     * is off. It ends at the first collection that found access back and ended COLLECTED, and stays there for this process
+     * ([regrantSeen], which only a COLLECTED run sets), so every later collection measures after it without waiting for the
+     * evidence layer. Access is checked again here, after the record was read, so the "off" row was already written when
+     * access was found on: a switch-off recorded while this collection was starting can never be taken as switched back on.
+     * In a new process the first such collection is not known, so the stretch ends at this one: later, never earlier, so a
+     * restart claims less, never more. Once the switch-on is recorded, the record's time is used instead (a closed stretch).
+     */
+    private fun regrantClosedAt(offAt: Long, now: Long): Long? {
+        val seen = regrantSeen
+        if (seen != null && seen.first == offAt) return seen.second
+        if (!hasAccess()) {
+            regrantSeen = null                                     // F-A: access found off
+            return null
+        }
+        val end = maxOf(clock(), now)
+        return if (end <= offAt) offAt else end            // end <= offAt: nothing after the switch-off is read yet
+    }
+
+    /**
+     * Q-R2-1: [row] is stored under a day this run claims nothing for ([from] to [to] in this zone). It was cut at another
+     * zone's midnights, and its time is counted in this zone's other days, when what it says it measured ([measuredFrom] to
+     * [updatedAt]) lies wholly outside this day here, and partly inside a piece this run claims from the first day it
+     * re-cuts ([claimFrom]) on. A row cut at this zone's midnights always reaches into its own day, so it never matches;
+     * neither does a row whose time is only cut out by a revoked stretch or by where measurement began (it still reaches
+     * into its own day, and stays as it is).
+     */
+    private fun cutInAnotherZone(row: UsageDayEntity, from: Long, to: Long, measured: List<Pair<Long, Long>>, claimFrom: Long): Boolean =
+        (row.measuredFrom >= to || row.updatedAt <= from) &&
+            measured.any { (s, e) -> maxOf(s, row.measuredFrom, claimFrom) < minOf(e, row.updatedAt) }
+
+    /**
+     * Q-R2-1, U1 round 2 (F-B, OQ-1 keep): every minute [row] counts is backed by app use this same run re-saves. That use
+     * is the stored app sessions, plus this run's still-open ones, inside what the row says it measured ([measuredFrom] to
+     * [updatedAt]) and inside the pieces this run claims from [claimFrom] on (every day such a piece reaches is re-saved from
+     * them). Only then does removing the row lose nothing. Otherwise (for example an app still open at the last collection
+     * before a lost gap, which was never stored, or sessions pruned after 14 days) the row is kept, with a possible double
+     * count, because its minutes exist nowhere else.
+     */
+    private suspend fun backedByWhatThisRunSaves(row: UsageDayEntity, measured: List<Pair<Long, Long>>, claimFrom: Long, open: List<UsageSession>): Boolean {
+        val windows = measured.mapNotNull { (s, e) -> (maxOf(s, row.measuredFrom, claimFrom) to minOf(e, row.updatedAt)).takeIf { it.second > it.first } }
+        if (windows.isEmpty()) return false
+        val use = dao.sessionsBetween(windows.first().first, windows.last().second).filter { it.kind == KIND_APP }.map { it.start to it.end } +
+            open.map { it.start to it.end }
+        val backed = DailyAggregator.unionMs(windows.flatMap { (a, b) -> use.mapNotNull { (s, e) -> (maxOf(s, a) to minOf(e, b)).takeIf { it.second > it.first } } })
+        return backed >= row.screenTimeMs
     }
 
     /** [start, end) without the [spans]: the pieces outside them, in order (the whole stretch when none touches it). */
@@ -311,14 +419,33 @@ class BehaviourRepository(
     /**
      * @param measured where measurement is known to have run (sorted pieces, see [measuredStretches]). The day is claimed only
      * inside the latest piece that reaches into it: complete only if that piece covers it from midnight to midnight.
+     * @param storedRow the row stored under this day's date before this run, if any.
+     * @param claimFrom where this run's days begin (the first day it saves, at this zone's midnight).
      */
     private suspend fun saveDay(
         day: LocalDate, zone: ZoneId, measured: List<Pair<Long, Long>>, open: List<UsageSession>, s: BehaviourSettings, modes: ModeHistory?,
+        storedRow: UsageDayEntity?, claimFrom: Long,
     ) {
         val from = DailyAggregator.dayStart(day, zone)
         val to = DailyAggregator.dayStart(day.plusDays(1), zone)
-        // No known measurement reaches into this day (before measurement began, or in a lost gap): no row, never zeros.
-        val (measuredFrom, until) = measured.lastOrNull { it.first < to && it.second > from } ?: return
+        val piece = measured.lastOrNull { it.first < to && it.second > from }
+        if (piece == null) {
+            // No known measurement reaches into this day (before measurement began, in a lost gap, or with Usage access
+            // recorded off): no row, never zeros. Q-R2-1: a row left under this date by a cut at another zone's midnights
+            // (for example after an eastward move with a lost gap, the old zone's day whose time now lies in this zone's next
+            // day) holds minutes this run counts in another day; it goes, with its per-app rows and rollup, so no minute is
+            // counted in two days' totals. F-B (OQ-1 keep): only when all its minutes are backed by what this run re-saves;
+            // otherwise it stays, and a possible double count is accepted rather than losing measured minutes.
+            if (storedRow != null && cutInAnotherZone(storedRow, from, to, measured, claimFrom) &&
+                backedByWhatThisRunSaves(storedRow, measured, claimFrom, open)) {
+                val key = day.toString()
+                dao.deleteDay(key)
+                dao.deleteAppDays(key)
+                dao.deleteBehaviourDay(key)
+            }
+            return
+        }
+        val (measuredFrom, until) = piece
         val stored = dao.sessionsBetween(from, to)
         val sessions = stored.filter { it.kind == KIND_APP }.map { UsageSession(it.packageName, it.start, it.end) } +
             open.filter { it.end > from && it.start < to }                     // still in use: counted up to now

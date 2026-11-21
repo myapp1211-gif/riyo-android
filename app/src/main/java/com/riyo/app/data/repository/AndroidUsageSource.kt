@@ -58,6 +58,9 @@ class AndroidUsageSource(private val context: Context) : UsageSource {
             } ?: continue
             out += RawUsageEvent(e.timeStamp, e.packageName.orEmpty(), kind, e.className)
         }
+        // F-2: with Usage access gone, the platform may answer "nothing" instead of refusing. So access is checked a second
+        // time, after the read: "nothing" while access is off is a read that failed, never zero use or a quiet period.
+        if (out.isEmpty() && !hasAccess()) throw UsageSourceUnavailable("usage access off, empty answer")
         return out
     }
 

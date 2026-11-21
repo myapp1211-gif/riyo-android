@@ -83,7 +83,9 @@ class BehaviourRepository(
     /**
      * U1-Q2 (S2b F-5): an off stretch with no recorded switch-on, and where this process took it to end (the switch-off's
      * recorded time to the first collection that found Usage access back). Kept in memory only, like [cutZone]: nothing is
-     * stored. Unknown after a restart, which then ends the stretch no earlier (see [regrantClosedAt]).
+     * stored. Unknown after a restart, which then ends the stretch no earlier (see [regrantClosedAt]). U1 round 2 (F-A): set
+     * only by a collection that ends COLLECTED, and forgotten whenever a collection finds Usage access off, so a later
+     * switch-off that the record never got (it holds no second "off" row) is never taken as still switched back on.
      */
     @Volatile private var regrantSeen: Pair<Long, Long>? = null
 
@@ -147,7 +149,10 @@ class BehaviourRepository(
     suspend fun collect(): CollectResult = lock.withLock {
         var settings = prefs.behaviour()
         if (!settings.enabled) return CollectResult.DISABLED
-        if (!hasAccess()) return CollectResult.NO_ACCESS
+        if (!hasAccess()) {
+            regrantSeen = null                                     // F-A: access found off, so any remembered re-grant is over
+            return CollectResult.NO_ACCESS
+        }
         val before = settings.measurementVersion
         val now = clock()
         // GQ-21 a: what Android recorded while Usage access was off is never counted as measured. The only record of when it
@@ -156,11 +161,13 @@ class BehaviourRepository(
         // if the newest row still says off, the switch-on is not recorded yet. Measurement does not wait for the record:
         // Usage access is checked directly, and if it is on, the off stretch is taken as closed at the first collection that
         // found access back and this run collects normally (no time limit). If it is off, nothing is read or written.
+        // F-A: the end is remembered for later collections only once this run ends COLLECTED.
         val (closedSpans, openSince) = revokedSpans(db.evidence().transitions(Domain.FIO.name, CoverageRules.SOURCE_USAGE))
-        val revoked = if (openSince == null) closedSpans else {
+        val regrant: Pair<Long, Long>? = if (openSince == null) null else {
             val end = regrantClosedAt(openSince, now) ?: return CollectResult.NO_ACCESS
-            if (end > openSince) closedSpans + (openSince to end) else closedSpans
+            if (end > openSince) openSince to end else null
         }
+        val revoked = if (regrant == null) closedSpans else closedSpans + regrant
         lastRun = now
         val zone = zone()
         // Stored data built by older measurement rules is rebuilt from Android's records (as far back as
@@ -180,6 +187,7 @@ class BehaviourRepository(
             val back = try {
                 source.events(now - BACKFILL_MS, storedCursor)
             } catch (e: UsageSourceUnavailable) {
+                if (!hasAccess()) regrantSeen = null               // F-A: the read failed with access found off (F-2)
                 return CollectResult.FAILED
             }
             SessionBuilder.build(back, windowEnd = storedCursor, excluded = source.excludedPackages()).screens.filter { it.end <= storedCursor }
@@ -188,6 +196,7 @@ class BehaviourRepository(
         val events = try {
             source.events(from, now)
         } catch (e: UsageSourceUnavailable) {
+            if (!hasAccess()) regrantSeen = null                   // F-A: the read failed with access found off (F-2)
             return CollectResult.FAILED
         }
         val build = SessionBuilder.build(events, windowEnd = now, excluded = source.excludedPackages())
@@ -197,6 +206,7 @@ class BehaviourRepository(
         val resumedAt = if (lostGap) build.firstEventAt else null
         if (lostGap && resumedAt == null) {
             prune(now, zone, settings.keepHistory, settings.perAppDetail)
+            regrantSeen = regrant                                   // F-A: this run ends COLLECTED
             return CollectResult.COLLECTED
         }
         if (rebuild) {
@@ -262,6 +272,7 @@ class BehaviourRepository(
         }
         cutZone = zone
         prune(now, zone, settings.keepHistory, settings.perAppDetail)
+        regrantSeen = regrant                                       // F-A: this run ends COLLECTED
         CollectResult.COLLECTED
     }
 
@@ -311,21 +322,22 @@ class BehaviourRepository(
 
     /**
      * U1-Q2 (S2b F-5): where an off stretch that began at [offAt] and has no recorded switch-on ends; null while Usage access
-     * is off. It ends at the first collection that found access back, and stays there for this process ([regrantSeen]), so
-     * every later collection measures after it without waiting for the evidence layer. Access is checked again here, after
-     * the record was read, so the "off" row was already written when access was found on: a switch-off recorded while this
-     * collection was starting can never be taken as switched back on. In a new process the first such collection is not
-     * known, so the stretch ends at this one: later, never earlier, so a restart claims less, never more. Once the switch-on
-     * is recorded, the record's time is used instead (it is a closed stretch).
+     * is off. It ends at the first collection that found access back and ended COLLECTED, and stays there for this process
+     * ([regrantSeen], which only a COLLECTED run sets), so every later collection measures after it without waiting for the
+     * evidence layer. Access is checked again here, after the record was read, so the "off" row was already written when
+     * access was found on: a switch-off recorded while this collection was starting can never be taken as switched back on.
+     * In a new process the first such collection is not known, so the stretch ends at this one: later, never earlier, so a
+     * restart claims less, never more. Once the switch-on is recorded, the record's time is used instead (a closed stretch).
      */
     private fun regrantClosedAt(offAt: Long, now: Long): Long? {
         val seen = regrantSeen
         if (seen != null && seen.first == offAt) return seen.second
-        if (!hasAccess()) return null
+        if (!hasAccess()) {
+            regrantSeen = null                                     // F-A: access found off
+            return null
+        }
         val end = maxOf(clock(), now)
-        if (end <= offAt) return offAt                     // nothing after the switch-off is read yet: nothing to close
-        regrantSeen = offAt to end
-        return end
+        return if (end <= offAt) offAt else end            // end <= offAt: nothing after the switch-off is read yet
     }
 
     /**
@@ -339,6 +351,23 @@ class BehaviourRepository(
     private fun cutInAnotherZone(row: UsageDayEntity, from: Long, to: Long, measured: List<Pair<Long, Long>>, claimFrom: Long): Boolean =
         (row.measuredFrom >= to || row.updatedAt <= from) &&
             measured.any { (s, e) -> maxOf(s, row.measuredFrom, claimFrom) < minOf(e, row.updatedAt) }
+
+    /**
+     * Q-R2-1, U1 round 2 (F-B, OQ-1 keep): every minute [row] counts is backed by app use this same run re-saves. That use
+     * is the stored app sessions, plus this run's still-open ones, inside what the row says it measured ([measuredFrom] to
+     * [updatedAt]) and inside the pieces this run claims from [claimFrom] on (every day such a piece reaches is re-saved from
+     * them). Only then does removing the row lose nothing. Otherwise (for example an app still open at the last collection
+     * before a lost gap, which was never stored, or sessions pruned after 14 days) the row is kept, with a possible double
+     * count, because its minutes exist nowhere else.
+     */
+    private suspend fun backedByWhatThisRunSaves(row: UsageDayEntity, measured: List<Pair<Long, Long>>, claimFrom: Long, open: List<UsageSession>): Boolean {
+        val windows = measured.mapNotNull { (s, e) -> (maxOf(s, row.measuredFrom, claimFrom) to minOf(e, row.updatedAt)).takeIf { it.second > it.first } }
+        if (windows.isEmpty()) return false
+        val use = dao.sessionsBetween(windows.first().first, windows.last().second).filter { it.kind == KIND_APP }.map { it.start to it.end } +
+            open.map { it.start to it.end }
+        val backed = DailyAggregator.unionMs(windows.flatMap { (a, b) -> use.mapNotNull { (s, e) -> (maxOf(s, a) to minOf(e, b)).takeIf { it.second > it.first } } })
+        return backed >= row.screenTimeMs
+    }
 
     /** [start, end) without the [spans]: the pieces outside them, in order (the whole stretch when none touches it). */
     private fun outside(start: Long, end: Long, spans: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
@@ -373,8 +402,10 @@ class BehaviourRepository(
             // recorded off): no row, never zeros. Q-R2-1: a row left under this date by a cut at another zone's midnights
             // (for example after an eastward move with a lost gap, the old zone's day whose time now lies in this zone's next
             // day) holds minutes this run counts in another day; it goes, with its per-app rows and rollup, so no minute is
-            // counted in two days' totals.
-            if (storedRow != null && cutInAnotherZone(storedRow, from, to, measured, claimFrom)) {
+            // counted in two days' totals. F-B (OQ-1 keep): only when all its minutes are backed by what this run re-saves;
+            // otherwise it stays, and a possible double count is accepted rather than losing measured minutes.
+            if (storedRow != null && cutInAnotherZone(storedRow, from, to, measured, claimFrom) &&
+                backedByWhatThisRunSaves(storedRow, measured, claimFrom, open)) {
                 val key = day.toString()
                 dao.deleteDay(key)
                 dao.deleteAppDays(key)

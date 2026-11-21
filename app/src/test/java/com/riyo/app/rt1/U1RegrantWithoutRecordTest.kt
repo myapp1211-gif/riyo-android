@@ -10,6 +10,7 @@ import com.riyo.app.data.prefs.BehaviourSettings
 import com.riyo.app.data.repository.BehaviourRepository
 import com.riyo.app.data.repository.CollectResult
 import com.riyo.app.data.repository.UsageSource
+import com.riyo.app.data.repository.UsageSourceUnavailable
 import com.riyo.app.domain.behaviour.RawUsageEvent
 import com.riyo.app.domain.behaviour.UsageKind
 import com.riyo.app.evidence.CoverageRules
@@ -56,12 +57,20 @@ class U1RegrantWithoutRecordTest {
         override suspend fun saveMeasurementVersion(v: Int) { s = s.copy(measurementVersion = v) }
     }
 
-    /** Usage access as Android answers it, one answer per check (the last answer repeats). */
+    /**
+     * Usage access as Android answers it, one answer per check (the last answer repeats). With [failing], a read cannot be
+     * answered (as AndroidUsageSource fails an empty answer while access is off, F-2).
+     */
     private class FakeSource(val events: MutableList<RawUsageEvent> = mutableListOf()) : UsageSource {
         var access: MutableList<Boolean> = mutableListOf(true)
+        var failing = false
         var queries = 0
         override fun hasAccess(): Boolean = if (access.size > 1) access.removeAt(0) else access.first()
-        override fun events(from: Long, to: Long): List<RawUsageEvent> { queries++; return events.filter { it.ts in from until to } }
+        override fun events(from: Long, to: Long): List<RawUsageEvent> {
+            queries++
+            if (failing) throw UsageSourceUnavailable("synthetic: usage access off, empty answer")
+            return events.filter { it.ts in from until to }
+        }
     }
 
     private val source = FakeSource()
@@ -164,5 +173,61 @@ class U1RegrantWithoutRecordTest {
         // The recorded stretch (10:00 to 12:30) is what coverage reads as NOT_PERMITTED: rows follow it, claiming less.
         assertEquals("15 minutes before the switch-off, 10 after the recorded switch-on", 25 * 60_000L, row().screenTimeMs)
         assertEquals(at(12, 30), row().measuredFrom)
+    }
+
+    // ------------------------------------------------------------------ U1 round 2, F-A and F-E
+
+    @Test fun accessFoundOffAgainForgetsTheRememberedEndSoTheSecondOffStretchIsNotCounted() = runBlocking {
+        offWithNoRecordedSwitchOn()
+        val record = transitions()
+        assertEquals(CollectResult.COLLECTED, repo.collect())                       // 12:00: the stretch closes here, for now
+
+        source.access = mutableListOf(false)                                       // off again at 12:20; the record gets no new row
+        now = at(12, 30)
+        assertEquals(CollectResult.NO_ACCESS, repo.collect())
+        use("synthetic.app.three", at(12, 40), at(12, 50))                         // Android records it anyway
+
+        source.access = mutableListOf(true)                                        // back at 12:55
+        now = at(13, 0)
+        assertEquals(CollectResult.COLLECTED, repo.collect())
+        assertEquals("the use while access was off again is not counted", 15 * 60_000L, row().screenTimeMs)
+        assertTrue("no stored session reaches into 12:00 to 13:00",
+            db.usage().sessionsBetween(at(12, 0), at(13, 0)).none { it.start < at(13, 0) && it.end > at(12, 0) })
+        assertEquals("the record is only read, never written", record, transitions())
+    }
+
+    @Test fun aReadFailingWithAccessFoundOffForgetsTheRememberedEnd() = runBlocking {
+        offWithNoRecordedSwitchOn()
+        assertEquals(CollectResult.COLLECTED, repo.collect())                       // 12:00: the stretch closes here, for now
+
+        // 12:30: access reads on at the start, then goes off: Android answers nothing and the read fails (F-2).
+        source.access = mutableListOf(true, false)
+        source.failing = true
+        now = at(12, 30)
+        assertEquals(CollectResult.FAILED, repo.collect())
+        use("synthetic.app.three", at(12, 40), at(12, 50))                         // recorded while access was off
+
+        source.access = mutableListOf(true)
+        source.failing = false
+        now = at(13, 0)
+        assertEquals(CollectResult.COLLECTED, repo.collect())
+        assertEquals("the use while access was off again is not counted", 15 * 60_000L, row().screenTimeMs)
+        assertEquals(1, repo.storedSessionCount())
+    }
+
+    @Test fun aNewProcessEndsTheOffStretchAtItsOwnFirstCollectionAndClaimsLess() = runBlocking {
+        // D-1 (OQ-2 accepted): the remembered end is in memory only. A new process, with the switch-on still unrecorded,
+        // ends the stretch at its own first collection, so what the old process measured after 12:00 is no longer claimed.
+        offWithNoRecordedSwitchOn()
+        assertEquals(CollectResult.COLLECTED, repo.collect())                       // 12:00, in the first process
+
+        now = at(13, 0)
+        use("synthetic.app.three", at(12, 20), at(12, 40))                         // in the same process this would count
+        val restarted = BehaviourRepository(db, prefs, source, zone = { zone }, clock = { now })
+        assertEquals(CollectResult.COLLECTED, restarted.collect())
+        val d = row()
+        assertEquals("only the 15 minutes before the switch-off: less, never more", 15 * 60_000L, d.screenTimeMs)
+        assertEquals("measured only up to the recorded switch-off", at(10, 0), d.updatedAt)
+        assertEquals(1, restarted.storedSessionCount())
     }
 }

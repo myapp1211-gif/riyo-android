@@ -152,4 +152,49 @@ class U1RecutDoubleCountTest {
         assertEquals(CollectResult.COLLECTED, process(prefs).collect())
         assertEquals("the old row is neither rewritten nor removed", old, rows()[day(3).toString()])
     }
+
+    // ------------------------------------------------------------------ U1 round 2, F-B (OQ-1 keep): unbacked minutes stay
+
+    @Test fun aSupersededRowWhoseMinutesCameFromAnAppStillOpenBeforeALostGapIsKept() = runBlocking {
+        // Kolkata, last collection at D-10 01:00 K with an app open since 00:30 K: the D-10 row counts those 30 minutes up to
+        // the collection, but an open app is never stored, and after the lost gap Android no longer returns it.
+        val lastCollect = at(day(10), 1, 0, kolkata)
+        db.usage().upsertDay(UsageDayEntity(day(11).toString(), 30 * 60_000L, 1, 0, measuredFrom = at(day(11), 0, 0, kolkata), complete = true, updatedAt = lastCollect))
+        val unbacked = UsageDayEntity(day(10).toString(), 30 * 60_000L, 1, 0, measuredFrom = at(day(10), 0, 0, kolkata), complete = false, updatedAt = lastCollect)
+        db.usage().upsertDay(unbacked)
+        db.usage().insertSessions(listOf(UsageSessionEntity(packageName = "synthetic.app.one", start = at(day(11), 10, 0, utc),
+            end = at(day(11), 10, 30, utc), kind = BehaviourRepository.KIND_APP)))
+        val prefs = FakePrefs(BehaviourSettings(enabled = true, cursor = at(day(10), 0, 30, kolkata), firstMeasuredAt = at(day(20), 0, 0, kolkata),
+            lastCollectedAt = lastCollect, measurementVersion = BehaviourRepository.MEASUREMENT_VERSION))
+        use("synthetic.app.two", at(day(6), 9, 0, utc), at(day(6), 9, 30, utc))   // Android's records resume here
+        use("synthetic.app.two", at(today, 9, 0, utc), at(today, 9, 30, utc))
+
+        zone = utc                                                                 // the phone moved west
+        assertEquals(CollectResult.COLLECTED, process(prefs).collect())
+
+        assertEquals("UTC D-11 counts only the stored session", 30 * 60_000L, totals()[day(11).toString()])
+        assertEquals("the D-10 row's minutes exist nowhere else: it is kept as it was", unbacked, rows()[day(10).toString()])
+    }
+
+    @Test fun aSupersededRowWhoseSessionsWerePrunedDuringAGapOverFourteenDaysIsKept() = runBlocking {
+        // Kolkata, measured until D-20 01:00 K, then more than 14 days with no collection: Retention pruned that day's
+        // sessions (the day row itself is kept 180 days).
+        val lastCollect = at(day(20), 1, 0, kolkata)
+        val pruned = UsageDayEntity(day(20).toString(), 30 * 60_000L, 1, 0, measuredFrom = at(day(20), 0, 0, kolkata), complete = false, updatedAt = lastCollect)
+        db.usage().upsertDay(pruned)
+        db.usage().insertSessions(listOf(UsageSessionEntity(packageName = "synthetic.app.one", start = at(day(20), 0, 10, kolkata),
+            end = at(day(20), 0, 40, kolkata), kind = BehaviourRepository.KIND_APP)))
+        BehaviourRepository.pruneByTime(db.usage(), now, utc, keepHistory = true, perApp = true)    // the rule Retention.run applies
+        assertEquals("precondition: the day's sessions are pruned", 0, db.usage().sessionCount())
+        assertEquals("precondition: the day row is kept", pruned, rows()[day(20).toString()])
+        val prefs = FakePrefs(BehaviourSettings(enabled = true, cursor = lastCollect, firstMeasuredAt = at(day(30), 0, 0, kolkata),
+            lastCollectedAt = lastCollect, measurementVersion = BehaviourRepository.MEASUREMENT_VERSION))
+        use("synthetic.app.two", at(day(6), 9, 0, utc), at(day(6), 9, 30, utc))   // Android's records resume here
+        use("synthetic.app.two", at(today, 9, 0, utc), at(today, 9, 30, utc))
+
+        zone = utc                                                                 // the phone moved west
+        assertEquals(CollectResult.COLLECTED, process(prefs).collect())
+
+        assertEquals("the D-20 row's minutes exist nowhere else: it is kept as it was", pruned, rows()[day(20).toString()])
+    }
 }

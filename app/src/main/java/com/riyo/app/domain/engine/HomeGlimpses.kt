@@ -52,7 +52,7 @@ object HomeGlimpses {
                 "notifications · ${signal.surfaced} surfaced · $areas ${if (areas == 1) "area" else "areas"}", short = "$areas ${if (areas == 1) "area" else "areas"} active")
         }
         if (screenTimeMs != null && screenTimeMs > 0) out += Glimpse(GlimpseKind.SRIO, duration(screenTimeMs),
-            "on your phone" + (unlocks?.takeIf { it > 0 }?.let { " · $it unlocks" } ?: ""), short = unlocks?.takeIf { it > 0 }?.let { "$it checks" } ?: "on your phone")
+            "on your phone" + (unlocks?.takeIf { it > 0 }?.let { " · $it unlocks" } ?: ""), short = unlocks?.takeIf { it > 0 }?.let { "$it unlocks" } ?: "on your phone")
         if (lioThisWeek > 0) out += Glimpse(GlimpseKind.LIO, "$lioThisWeek", if (lioThisWeek == 1) "moment remembered this week" else "moments remembered this week", short = if (lioThisWeek == 1) "moment this week" else "moments this week")
         lifeMood?.let { (mood, confidence) -> out += Glimpse(GlimpseKind.TRIO, mood, "how today is shaping · Inferred · $confidence", short = confidence.lowercase()) }
         return HomeGlimpsesView(out, observation(habits, now, zone), habits)

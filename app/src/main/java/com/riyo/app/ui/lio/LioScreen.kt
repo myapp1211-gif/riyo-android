@@ -149,7 +149,7 @@ fun LioScreen(nav: Nav) {
                         onWhy = { why = cand })
                 }
             } else if (ui.enabled) item(key = "none") {
-                Text("Nothing to ask about right now. Lio looks again whenever Riyo opens.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                Text("Nothing to ask about right now. Lio looks again every 30 minutes while Riyo is on screen.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
             if (ui.memories.isNotEmpty()) item(key = "moments") { MomentConstellation(ui.memories) { m -> open = m.id } }
             // Honest empty state (2B-lite): nothing recorded is not "nothing happened".

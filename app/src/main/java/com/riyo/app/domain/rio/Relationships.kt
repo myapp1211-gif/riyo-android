@@ -23,8 +23,9 @@ enum class SuggestionSetting { ON, PAUSED, OFF, UNSET }
 
 /** A3: presets are suggestions only; any free text is allowed, and Riyo never assigns one. */
 object RelationshipLabels {
+    // FD-4 (adopted): no "Important Person" preset, no replacement. A label already saved stays as the user typed it.
     val presets = listOf("Mom", "Dad", "Sister", "Brother", "Best Friend", "Close Friend", "Friend", "Partner", "Mentor", "Colleague",
-        "Neighbor", "Important Person")
+        "Neighbor")
     const val MAX = 40
     const val NOTE_MAX = 1_000
 

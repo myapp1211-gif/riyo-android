@@ -67,7 +67,7 @@ data class LifeMoment(
     val title: String? = null,
     val month: Int,
     val day: Int,
-    /** Only when actually known. Durations ("12 years") are shown only then. */
+    /** Only when actually known. Kept stored; never shown as a duration (OD-10 a) nor, for a birthday, at all (R-10 a). */
     val year: Int? = null,
     val recurring: Boolean = true,
     val source: MemorySource = MemorySource.USER,
@@ -108,14 +108,6 @@ object MomentCalendar {
     }
 
     fun daysUntil(m: LifeMoment, today: LocalDate): Long? = next(m, today)?.let { ChronoUnit.DAYS.between(today, it) }
-
-    /** "12 years" on an anniversary: only when the year is known and the kind counts years. */
-    fun yearsOn(m: LifeMoment, on: LocalDate): Int? {
-        val y = m.year ?: return null
-        if (!m.recurring) return null
-        val n = on.year - y
-        return n.takeIf { it > 0 }
-    }
 
     fun valid(month: Int, day: Int): Boolean = month in 1..12 && day in 1..MonthDay.of(month, 1).month.maxLength()
 

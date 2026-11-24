@@ -24,7 +24,7 @@ data class MomentCandidate(
 
 enum class MomentTone { CELEBRATE, MARK, REMEMBER, PLAN }
 
-/** A moment as a surface shows it. Every field is shoulder-safe; ages are never here. */
+/** A moment as a surface shows it. Every field is shoulder-safe; ages and durations ("12 years") are never here (R-10 a, OD-10 a). */
 data class MomentView(
     val moment: LifeMoment,
     val person: Person?,
@@ -36,8 +36,6 @@ data class MomentView(
     val what: String,
     val whenText: String,
     val prompt: String,
-    /** "12 years": only for anniversaries with a known year, and never for a discreet person. */
-    val years: String?,
     val tone: MomentTone,
     /** The person asked to stay discreet on shared surfaces (Home, alerts). */
     val discreet: Boolean = false,
@@ -171,8 +169,7 @@ object LifeMoments {
             MomentTone.REMEMBER -> "A quiet moment, if you'd like one."
             MomentTone.PLAN -> "Want to plan for it?"
         }
-        val years = if (m.kind.counts && !hidden) MomentCalendar.yearsOn(m, date)?.let { n -> "$n ${if (n == 1) "year" else "years"} ${whenText(days, date).lowercase().takeIf { days <= 1 } ?: "on ${date.format(dateFmt)}"}" } else null
-        return MomentView(m, person, date, days, kicker, title, what, whenText(days, date), prompt, years, tone, hidden)
+        return MomentView(m, person, date, days, kicker, title, what, whenText(days, date), prompt, tone, hidden)
     }
 
     /** "A birthday today", "An anniversary tomorrow", "A birthday": what kind of day, never whose. */

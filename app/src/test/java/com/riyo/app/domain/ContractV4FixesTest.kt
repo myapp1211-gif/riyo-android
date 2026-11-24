@@ -38,7 +38,7 @@ class ContractV4FixesTest {
         val shown = LifeMoments.forHome(listOf(mom), listOf(ann), today, at(10))!!
         assertTrue("off: the name may show", (shown.title + shown.what + shown.prompt).contains("Lakshmi"))
         val hidden = LifeMoments.forHome(listOf(mom), listOf(ann), today, at(10), hideNames = true)!!
-        val all = listOfNotNull(hidden.title, hidden.what, hidden.prompt, hidden.kicker, hidden.years).joinToString(" | ")
+        val all = listOfNotNull(hidden.title, hidden.what, hidden.prompt, hidden.kicker).joinToString(" | ")
         assertFalse(all, all.contains("Lakshmi") || all.contains("Mom"))
         assertEquals("Anniversary", hidden.title)
         assertTrue("treated as discreet everywhere it is used", hidden.discreet)

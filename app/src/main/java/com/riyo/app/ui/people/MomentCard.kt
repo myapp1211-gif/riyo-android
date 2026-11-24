@@ -170,7 +170,6 @@ fun LifeMomentCard(v: MomentView, onCall: () -> Unit, onMessage: () -> Unit, onP
             Text(v.title, style = MaterialTheme.typography.headlineMedium, color = ink, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() })
             Text("${v.what} · ${v.whenText}", style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.85f), textAlign = TextAlign.Center)
-            v.years?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center) }
             Spacer(Modifier.height(10.dp))
             Text(v.prompt, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))

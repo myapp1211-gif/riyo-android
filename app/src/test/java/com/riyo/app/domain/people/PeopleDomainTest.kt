@@ -38,12 +38,6 @@ class PeopleDomainTest {
         assertEquals(LocalDate.of(2026, 10, 20), MomentCalendar.next(trip.copy(month = 10, day = 20), today))
     }
 
-    @Test fun yearsOnlyWhenTheYearIsKnown() {
-        val ann = LifeMoment(kind = MomentKind.ANNIVERSARY, month = 10, day = 1, year = 2014)
-        assertEquals(12, MomentCalendar.yearsOn(ann, today))
-        assertNull(MomentCalendar.yearsOn(ann.copy(year = null), today))
-    }
-
     @Test fun theUsersOwnCalendarDayDecidesToday() {
         // 23:30 in Kolkata is still 1 Oct; what surfaces follows the local date passed in.
         val view = LifeMoments.forHome(listOf(mom), listOf(bday(today)), today, at(today, 23, 30))
@@ -158,20 +152,22 @@ class PeopleDomainTest {
         val wife = Person(id = 4, name = "Anita", label = "Wife", privacy = PersonPrivacy.DISCREET)
         val ann = LifeMoment(id = 30, personId = 4, kind = MomentKind.ANNIVERSARY, month = 10, day = 2, year = 2014)
         val v = LifeMoments.forHome(listOf(wife), listOf(ann), today, at(today, 10))!!
-        assertEquals("An anniversary tomorrow", v.title); assertNull(v.years)
+        assertEquals("An anniversary tomorrow", v.title)
         val all = listOfNotNull(v.kicker, v.title, v.what, v.prompt, LifeMoments.alert(v).title, LifeMoments.alert(v).text).joinToString(" | ")
         listOf("Anita", "Wife", "Partner", "Someone", "someone", "A person", "A friend").forEach { assertFalse(all, all.contains(it)) }
         val bday = LifeMoment(id = 31, personId = 4, kind = MomentKind.BIRTHDAY, month = 10, day = 1)
         assertEquals("A birthday today", LifeMoments.forHome(listOf(wife), listOf(bday), today, at(today, 10))!!.title)
-        // Opened on purpose (People), the name and the years are there.
+        // Opened on purpose (People), the name is there; no duration is shown anywhere (OD-10 a).
         val full = LifeMoments.upcoming(listOf(wife), listOf(ann), today).single()
-        assertEquals("Anita", full.title); assertEquals("12 years tomorrow", full.years)
+        assertEquals("Anita", full.title)
+        val fullShown = listOf(full.kicker, full.title, full.what, full.whenText, full.prompt).joinToString(" ")
+        assertFalse(fullShown, fullShown.contains("year"))
     }
 
     @Test fun homeNeverCarriesAnAgeOrANote() {
         val p = mom.copy(note = "secret note")
         val v = LifeMoments.forHome(listOf(p), listOf(bday(today, year = 1960)), today, at(today, 10))!!
-        val shown = listOf(v.kicker, v.title, v.what, v.whenText, v.prompt, v.years ?: "").joinToString(" ")
+        val shown = listOf(v.kicker, v.title, v.what, v.whenText, v.prompt).joinToString(" ")
         assertFalse(shown.contains("66")); assertFalse(shown.contains("secret"))
     }
 
@@ -204,7 +200,7 @@ class PeopleDomainTest {
         val people = listOf(mom, Person(id = 2, name = "Rahul"), Person(id = 3, name = "Nani"))
         val ms = MomentKind.entries.mapIndexed { i, k -> LifeMoment(id = 100L + i, personId = (i % 4).toLong().takeIf { it in 1..3 }, kind = k, title = "Day", month = 10, day = 1 + (i % 3), year = 2000) }
         LifeMoments.upcoming(people, ms, today).forEach { v ->
-            listOf(v.kicker, v.title, v.what, v.whenText, v.prompt, v.years, LifeMoments.alert(v).title, LifeMoments.alert(v).text).filterNotNull()
+            listOf(v.kicker, v.title, v.what, v.whenText, v.prompt, LifeMoments.alert(v).title, LifeMoments.alert(v).text)
                 .forEach { assertTrue(it, HealthLanguagePolicy.allowed(it)) }
         }
     }

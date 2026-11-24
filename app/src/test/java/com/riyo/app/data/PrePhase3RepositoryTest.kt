@@ -100,19 +100,41 @@ class PrePhase3RepositoryTest {
         f.ingest("com.whatsapp", "WhatsApp", "Sales Team", "Secret-Quokka-proposal", sender = "Ravi")
         val json = f.repo.exportSetup(setOf("FOCUS|SOCIAL|LET_THROUGH")).toJson()
         assertFalse(json.contains("Secret-Quokka"))
+        // App fixes Q-7 7b: the conversation rule (it has a sender) is not written to the file.
+        assertFalse(json.contains("Sales Team"))
 
         val fresh = RepoFixture()
         try {
             val backup = SetupBackup.fromJson(json)!!
             assertEquals(setOf("FOCUS|SOCIAL|LET_THROUGH"), backup.modeSettings)
-            assertEquals(2, fresh.repo.importSetup(backup))
+            assertEquals(1, fresh.repo.importSetup(backup))
             assertEquals(0, fresh.repo.importSetup(backup))                       // nothing twice
             assertEquals(listOf("Deals"), fresh.repo.observeCustomSpaces().first().map { it.name })
-            assertEquals(setOf(RuleScope.CONVERSATION, RuleScope.APP), fresh.rules().toDomainRules().map { it.scope }.toSet())
+            assertEquals(setOf(RuleScope.APP), fresh.rules().toDomainRules().map { it.scope }.toSet())
         } finally {
             fresh.close()
         }
         assertNull(SetupBackup.fromJson("{\"format\":\"something-else\"}"))
+    }
+
+    // App fixes Q-7 7b: no rule with a sender (person or conversation) is written to the plain setup file.
+    @Test fun setupFileHasNoSenderField() = runBlocking {
+        f.repo.addRule(RuleScope.SENDER, RuleAction.PRIORITIZE, "Ravi", packageName = "com.whatsapp", sender = "Ravi")
+        f.repo.addRule(RuleScope.CONVERSATION, RuleAction.PRIORITIZE, "Family (WhatsApp)", packageName = "com.whatsapp", sender = "Family")
+        f.repo.addRule(RuleScope.APP, RuleAction.PRIORITIZE, "Bank", packageName = "com.bank")
+        val json = f.repo.exportSetup(emptySet()).toJson()
+        assertFalse(json.contains("\"sender\""))
+        listOf("Ravi", "Family").forEach { assertFalse(it, json.contains(it)) }
+        assertEquals(listOf("APP"), SetupBackup.fromJson(json)!!.rules.map { it.scope })
+    }
+
+    // App fixes Q-7b-i a: Restore still reads senders from an older file that has them.
+    @Test fun restoreStillReadsSendersFromAnOlderFile() = runBlocking {
+        val older = """{"format":"riyo-setup","version":1,"rules":[{"scope":"CONVERSATION","action":"PRIORITIZE","packageName":"com.whatsapp","sender":"Old Group","label":"Old Group (WhatsApp)","createdAt":1,"origin":"USER"}],"spaces":[],"modeSettings":[]}"""
+        val backup = SetupBackup.fromJson(older)!!
+        assertEquals("Old Group", backup.rules.single().sender)
+        assertEquals(1, f.repo.importSetup(backup))
+        assertEquals(listOf("Old Group"), f.rules().map { it.sender })
     }
 
     @Test fun dontCollectIsNeverImportedSilently() = runBlocking {

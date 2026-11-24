@@ -8,7 +8,10 @@ package com.riyo.app.data.local
  *
  * "What data is allowed to leave the device?" Today: **none**. Every entry is [Location.LOCAL_ONLY] and [mayLeaveDevice] is
  * false. Riyo has no network (no INTERNET permission); the only ways anything leaves are files the user shares themselves
- * through Android's share sheet (the pilot report, the birthday card). A future contract, not a field, changes this.
+ * through Android's share sheet (the pilot report, the birthday card) and the setup backup the user saves through the
+ * system file picker (Settings, "Back up": `riyo-setup.json`, plain JSON, not encrypted; rules about apps, categories and
+ * Spaces, custom Spaces and mode adjustments; no rule with a sender, no notification content). A future contract, not a
+ * field, changes this.
  */
 object DataInventory {
     /** The owner ADR of 2026-10-07: Dio, Fio, Lio, Mio, RIO, Tio, with Riyo Core above them. */

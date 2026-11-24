@@ -37,6 +37,12 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 
+/**
+ * App fixes Q-7 7a and 7b: the setup card says the file is not encrypted and that people and chat rules (rules with a
+ * sender) are not in it. One combined note, accurate under 7b.
+ */
+internal const val SETUP_FILE_NOTE = "The file is not encrypted. People and chat rules are not included."   // PROPOSED wording, owner approval pending
+
 @Composable
 fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = null) {
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -378,6 +384,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                         "The file contains no notifications or messages.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(SETUP_FILE_NOTE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { exportLauncher.launch("riyo-setup.json") }) { Text("Back up") }

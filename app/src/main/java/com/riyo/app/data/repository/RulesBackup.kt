@@ -6,9 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Your setup as a local file you choose where to save: rules (apps, people, conversations, Spaces),
- * custom Spaces and mode adjustments. **No notification content** and no learning counts: only what
- * you told Riyo. Nothing leaves the phone unless you move the file yourself.
+ * Your setup as a local file you choose where to save: rules about apps, categories and Spaces, custom Spaces and mode
+ * adjustments. **No notification content** and no learning counts: only what you told Riyo. The file is plain JSON (not
+ * encrypted), so it carries no sender: person and conversation rules (any rule with a sender) are not written to it
+ * (app fixes Q-7 7b). Restore still reads senders from older files that have them (Q-7b-i a). Nothing leaves the phone
+ * unless you move the file yourself.
  */
 data class SetupBackup(
     val rules: List<RuleEntity>,
@@ -19,9 +21,9 @@ data class SetupBackup(
         put("format", FORMAT)
         put("version", VERSION)
         put("rules", JSONArray().apply {
-            rules.forEach { r ->
+            rules.filter { exportable(it) }.forEach { r ->
                 put(JSONObject().apply {
-                    put("scope", r.scope); put("action", r.action); putOpt("packageName", r.packageName); putOpt("sender", r.sender)
+                    put("scope", r.scope); put("action", r.action); putOpt("packageName", r.packageName)
                     putOpt("category", r.category); put("label", r.label); put("createdAt", r.createdAt); putOpt("targetSpace", r.targetSpace)
                     put("origin", r.origin)
                 })
@@ -42,7 +44,11 @@ data class SetupBackup(
         const val FORMAT = "riyo-setup"
         const val VERSION = 1
 
-        /** Null when the file isn't a Riyo setup file. */
+        /** Q-7 7b: a rule about a person or a conversation (it has a sender) is never written to the file. */
+        private val SENDER_SCOPES = setOf("SENDER", "CONVERSATION")
+        fun exportable(r: RuleEntity): Boolean = r.sender == null && r.scope !in SENDER_SCOPES
+
+        /** Null when the file isn't a Riyo setup file. Older files may carry senders; they are still read (Q-7b-i a). */
         fun fromJson(json: String): SetupBackup? = runCatching {
             val o = JSONObject(json)
             if (o.optString("format") != FORMAT) return null

@@ -203,7 +203,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { confirm = "people" }, modifier = Modifier.fillMaxWidth()) {
                         Icon(RiyoIcons.Delete, null, Modifier.padding(end = 8.dp))
-                        Text("Clear people and moments (${peopleCounts.first} / ${peopleCounts.second})")
+                        // OD-07 a, Q-10a a (wording P-10b, owner-approved by name 25 Nov): the count moves into the confirmation.
+                        Text("Clear people and moments")
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -217,7 +218,8 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
     if (confirm == "people") AlertDialog(
         onDismissRequest = { confirm = null },
         title = { Text("Clear people and moments?") },
-        text = { Text("Every person and moment you told Riyo about is deleted from this phone. Your contacts themselves are not touched.") },
+        // Wording P-10c, owner-approved by name 25 Nov: the only count, in the delete confirmation.
+        text = { Text("This deletes ${peopleCounts.first} people and ${peopleCounts.second} moments from this phone. Your contacts themselves are not touched.") },
         confirmButton = { TextButton(onClick = { confirm = null; vm.clearPeople() }) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
     )

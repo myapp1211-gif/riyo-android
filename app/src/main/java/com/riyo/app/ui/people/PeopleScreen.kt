@@ -176,7 +176,7 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
             // RIO Rituals AN-2: absent unless something you chose to remember comes round in the next 7 days (and it is on).
             if (comingUpList(ui).isNotEmpty()) item(key = "coming-up") { ComingUp(ui) { open = it.id } }
             // What Riyo found: to confirm with one tap, never saved on its own.
-            if (!ui.contactsPermitted || ui.found.isNotEmpty()) item(key = "found-header") { RiyoSectionHeader("Riyo found", count = ui.found.size.takeIf { it > 0 }) }
+            if (!ui.contactsPermitted || ui.found.isNotEmpty()) item(key = "found-header") { RiyoSectionHeader("Riyo found") }   // OD-07 a: no counts on Rio screens
             if (!ui.contactsPermitted) item(key = "contacts-invite") {
                 FoundSurface {
                     Text("Birthdays you already saved", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
@@ -195,7 +195,7 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
             // Everyone: alphabetical by name only. Hidden people live in Settings → People & privacy.
             val everyone = ui.visible
             if (everyone.isNotEmpty()) {
-                item(key = "everyone") { RiyoSectionHeader("Everyone", count = everyone.size) }
+                item(key = "everyone") { RiyoSectionHeader("Everyone") }   // OD-07 a: no counts on Rio screens
                 item(key = "everyone-list") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         everyone.forEach { p -> PersonPill(p) { open = p.id } }
@@ -222,7 +222,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
 
 /**
  * The year ahead as a ring (the Life Tree's growth-ring language): today at the top, the months
- * going round, each remembered moment a bead of its own light. The next one is named in the middle.
+ * going round, each remembered moment a bead of its own light. The next one is named in the middle. Its spoken text carries
+ * no count (OD-07 a; wording P-10a, owner-approved by name 25 Nov).
  */
 @Composable
 fun YearOfMoments(upcoming: List<MomentView>, modifier: Modifier, onTap: (MomentView) -> Unit) {
@@ -230,7 +231,7 @@ fun YearOfMoments(upcoming: List<MomentView>, modifier: Modifier, onTap: (Moment
     val measurer = rememberTextMeasurer()
     val beads = remember { java.util.concurrent.atomic.AtomicReference<List<Pair<MomentView, Offset>>>(emptyList()) }
     val next = upcoming.firstOrNull()
-    Canvas(modifier.semantics { contentDescription = "The year ahead: ${upcoming.size} moments. Next: ${next?.let { "${it.title}, ${it.what}, ${it.whenText}" } ?: "none"}" }
+    Canvas(modifier.semantics { contentDescription = "The year ahead. Next: ${next?.let { "${it.title}, ${it.what}, ${it.whenText}" } ?: "none"}" }
         .pointerInput(upcoming) {
             detectTapGestures { pos -> beads.get().minByOrNull { (_, o) -> hypot(o.x - pos.x, o.y - pos.y) }?.takeIf { hypot(it.second.x - pos.x, it.second.y - pos.y) < 28.dp.toPx() }?.let { onTap(it.first) } }
         }) {

@@ -410,7 +410,8 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
                     Box(Modifier.size(9.dp).clip(CircleShape).background(momentAccent(v?.tone ?: com.riyo.app.domain.people.MomentTone.PLAN)))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(m.kind.label + (MomentCalendar.ageOn(m, v?.date ?: ui.today)?.let { " · turns $it" } ?: "") + (v?.years?.let { " · $it" } ?: ""),
+                        // R-10 a: no age is shown, for anyone (the stored birth year is kept).
+                        Text(m.kind.label + (v?.years?.let { " · $it" } ?: ""),
                             style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                         Text(dateText(m) + (v?.let { " · ${it.whenText.lowercase()}" } ?: " · passed"), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }

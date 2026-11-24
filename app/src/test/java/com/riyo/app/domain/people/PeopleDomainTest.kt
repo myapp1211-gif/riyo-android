@@ -42,8 +42,6 @@ class PeopleDomainTest {
         val ann = LifeMoment(kind = MomentKind.ANNIVERSARY, month = 10, day = 1, year = 2014)
         assertEquals(12, MomentCalendar.yearsOn(ann, today))
         assertNull(MomentCalendar.yearsOn(ann.copy(year = null), today))
-        assertEquals(36, MomentCalendar.ageOn(bday(today, year = 1990), today))
-        assertNull(MomentCalendar.ageOn(bday(today), today))
     }
 
     @Test fun theUsersOwnCalendarDayDecidesToday() {

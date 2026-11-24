@@ -117,10 +117,6 @@ object MomentCalendar {
         return n.takeIf { it > 0 }
     }
 
-    /** Age on a birthday, for the person's own sheet only (never Home). */
-    fun ageOn(m: LifeMoment, on: LocalDate): Int? =
-        if (m.kind == MomentKind.BIRTHDAY) m.year?.let { on.year - it }?.takeIf { it in 1..129 } else null
-
     fun valid(month: Int, day: Int): Boolean = month in 1..12 && day in 1..MonthDay.of(month, 1).month.maxLength()
 
     private fun dateIn(year: Int, month: Int, day: Int): LocalDate =

@@ -138,6 +138,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Notification, c.terracotta, "Notifications", "Straight to Riyo, clearing the shade, calm summary, Flow Guard") { nav.to(Routes.settings(SettingsSection.NOTIFICATIONS)) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Spaces, c.teal, "Spaces & app rules", "Each app's area, attention and collection") { nav.to(Routes.APPS) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Srio, c.aqua, "Behaviour", "Fio's measurement, experiments, history, privacy") { nav.to(Routes.BEHAVIOUR) }
+                // Q-6 6b (wording P-6, owner-approved by name 25 Nov): named after the screen it opens; Rio is a bottom-bar tab, not a Settings row.
+                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.coral, "Your attention profile", "What you've told Riyo about people, chats and apps") { nav.to(Routes.PROFILE) }
             }
         }
         item { com.riyo.app.ui.design.RiyoSectionHeader("Real life") }
@@ -145,7 +147,6 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.sun, "Your profile", "Name, date of birth, email, birthday reminders") { nav.to(Routes.ME) }
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Lio, c.olive, "Lio", "What Lio may use, its questions, forgetting moments") { nav.to(Routes.LIO_SETTINGS) }
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Personal, c.coral, "Moments & people", "The people and moments that matter to you") { nav.to(Routes.PROFILE) }
             }
         }
         item { com.riyo.app.ui.design.RiyoSectionHeader("Life") }

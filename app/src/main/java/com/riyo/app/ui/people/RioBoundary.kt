@@ -1,5 +1,7 @@
 package com.riyo.app.ui.people
 
+import com.riyo.app.domain.people.LifeMoment
+import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.RelationshipIntention
 import com.riyo.app.domain.rio.Ritual
@@ -29,6 +31,16 @@ internal object RioBoundary {
         rituals = rituals.mapNotNull { r -> r.personUids.filterTo(HashSet()) { it in activeUids }.takeIf { it.isNotEmpty() }?.let { r.copy(personUids = it) } },
         suppressions = suppressions.filter { it.personUid in activeUids },
     )
+
+    /**
+     * FD-1 c (CC-3, OD-06 a): the remembered days the Rio tab's year ring and upcoming rows may show. A hidden person's days
+     * are left out here, at the tab's one read point; days linked to no one and days of people who are not hidden stay.
+     * Home, the day-of alert and the hidden person's own sheet read their days elsewhere and keep them.
+     */
+    fun rioTabMoments(people: List<Person>, moments: List<LifeMoment>): List<LifeMoment> {
+        val shown = people.filterNot { it.hidden }.mapTo(HashSet()) { it.id }
+        return moments.filter { m -> m.personId == null || m.personId in shown }
+    }
 
     /** Which people have at least one Moment linked to them. No Moment text, id or count crosses this boundary. */
     fun peopleWithMoments(links: Map<Long, Set<String>>, activeUids: Set<String>): Set<String> =

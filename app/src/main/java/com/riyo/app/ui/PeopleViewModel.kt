@@ -29,7 +29,10 @@ data class PeopleUi(
     /** Every ACTIVE person (hidden included: Person Detail and Settings need them); lists use [visible]. */
     val people: List<Person> = emptyList(),
     val moments: List<LifeMoment> = emptyList(),
-    /** Every remembered moment ahead (a year), with full names: this screen is opened on purpose. */
+    /**
+     * Every remembered moment ahead (a year), with full names: this screen is opened on purpose. Hidden people's days are
+     * left out (FD-1 c); they stay on Home, in the day-of alert and on that person's own sheet (which reads [moments]).
+     */
     val upcoming: List<MomentView> = emptyList(),
     val found: List<MomentCandidate> = emptyList(),
     val contactsPermitted: Boolean = false,
@@ -82,7 +85,7 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
         val read = RioBoundary.forActivePeople(active, rio.context, rio.intentions, rio.rituals, rio.suppressions)
         PeopleUi(
             loaded = true, people = people, moments = moments,
-            upcoming = LifeMoments.upcoming(people, moments, today),
+            upcoming = LifeMoments.upcoming(people, RioBoundary.rioTabMoments(people, moments), today),
             found = if (s.isEmpty()) emptyList() else LifeMoments.candidates(events, people, moments, prefs.noticedDeclined, s, today),
             contactsPermitted = ok, today = today, context = read.context, intentions = read.intentions, peopleWithMoments = RioBoundary.peopleWithMoments(rio.momentLinks, active),
             rituals = read.rituals, comingUpOn = prefs.ritualsComingUp,

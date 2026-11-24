@@ -105,6 +105,25 @@ class RioPeopleViewModelUiTest {
         job.cancel()
     }
 
+    /** App fixes 25 Nov, item 4 (FD-1 c): a hidden person's remembered day leaves the Rio tab's upcoming list, not their sheet. */
+    @Test fun viewModel_hiddenPeoplesDaysLeaveTheRioTabUpcoming_butStayInMoments() {
+        val s = seed()
+        val soon = java.time.LocalDate.now().plusDays(10)
+        runBlocking {
+            val c = app.container
+            c.people.addMoment(com.riyo.app.domain.people.LifeMoment(personId = s.hid.id, kind = com.riyo.app.domain.people.MomentKind.BIRTHDAY, month = soon.monthValue, day = soon.dayOfMonth))
+            c.people.addMoment(com.riyo.app.domain.people.LifeMoment(personId = s.amma.id, kind = com.riyo.app.domain.people.MomentKind.BIRTHDAY, month = soon.monthValue, day = soon.dayOfMonth))
+        }
+        val vm = PeopleViewModel(app.container)
+        val job = CoroutineScope(Dispatchers.Default).launch { vm.ui.collect { } }
+        compose.waitUntil(20_000) { vm.ui.value.loaded && vm.ui.value.moments.size == 2 && vm.ui.value.upcoming.isNotEmpty() }
+        val ui = vm.ui.value
+        assertTrue("the hidden person's day is still theirs", ui.moments.any { it.personId == s.hid.id })
+        assertFalse("the hidden person's day is not on the Rio tab", ui.upcoming.any { it.moment.personId == s.hid.id || it.title.contains("Quietone") })
+        assertTrue("a visible person's day is", ui.upcoming.any { it.moment.personId == s.amma.id && it.title == "Amma" })
+        job.cancel()
+    }
+
     @Test fun personDetail_showsNoMomentTitleOrText_andTheDeleteToggleStillWorks() {
         val s = seed()
         compose.setContent { RiyoTheme(dark = false) { PeopleScreen(Nav(rememberNavController()), asTab = false, openPerson = s.amma.id) } }

@@ -101,9 +101,23 @@ import kotlin.math.sin
 
 private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 
+/**
+ * R-10 a, OD-08 a (wording P-2, owner-approved by name 25 Nov): a birthday shows day and month only ("14 November · every
+ * year"); its year stays stored but is never shown (Q-2a a). Anniversaries and other days keep their year (Q-2b a).
+ */
 fun dateText(m: LifeMoment): String {
-    val d = runCatching { LocalDate.of(m.year ?: 2000, m.month, m.day).format(dayMonth) }.getOrDefault("${m.day}/${m.month}")
-    return d + (m.year?.let { " $it" } ?: "") + if (m.recurring) " · every year" else ""
+    val year = shownYear(m.kind, m.year)
+    val d = runCatching { LocalDate.of(year ?: 2000, m.month, m.day).format(dayMonth) }.getOrDefault("${m.day}/${m.month}")
+    return d + (year?.let { " $it" } ?: "") + if (m.recurring) " · every year" else ""
+}
+
+/** The year a date line may print: never a birthday's (R-10 a); every other kind keeps it. */
+private fun shownYear(kind: MomentKind, year: Int?): Int? = year?.takeIf { kind != MomentKind.BIRTHDAY }
+
+/** The "Riyo found" date line (P-2): "14 November · from your Contacts"; an anniversary keeps its year. */
+internal fun foundDateText(cand: MomentCandidate): String {
+    val date = runCatching { LocalDate.of(2000, cand.month, cand.day).format(dayMonth) }.getOrDefault("")
+    return "$date${shownYear(cand.kind, cand.year)?.let { " $it" } ?: ""} · from your Contacts"
 }
 
 /** One calm light for everyone: no circles, no ranks, no halo (RIO contract v2.0; ruling C7). */
@@ -292,10 +306,9 @@ private fun FoundSurface(content: @Composable () -> Unit) {
 @Composable
 private fun FoundMoment(cand: MomentCandidate, onRemember: () -> Unit, onNotNow: () -> Unit) {
     val c = RiyoTheme.colors
-    val date = runCatching { LocalDate.of(2000, cand.month, cand.day).format(dayMonth) }.getOrDefault("")
     FoundSurface {
         Text("Riyo found ${if (cand.kind == MomentKind.BIRTHDAY) "a birthday" else "an anniversary"} for ${cand.name}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        Text("$date${cand.year?.let { " $it" } ?: ""} · from your Contacts", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        Text(foundDateText(cand), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         Spacer(Modifier.height(8.dp))
         Text("Remember this every year?", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -173,10 +173,13 @@ class ReleaseHardeningScanTest {
         "android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR",
         "android.permission.POST_NOTIFICATIONS", "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
+        // Core Amendment D (app lock), owner's build line of 25 Nov 2026.
+        "android.permission.USE_BIOMETRIC",
     )
     // TODO(wave 2): ACTIVITY_RECOGNITION, ACCESS_COARSE_LOCATION, health.READ_SLEEP / READ_STEPS / READ_EXERCISE leave; then currentPermissions == v1Target.
     private val v1Target = setOf(
         "android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS",
+        "android.permission.USE_BIOMETRIC",
     )
 
     @Test fun manifestPermissions_areExactlyTheCurrentSet_noNewOne_andNoInternet() {

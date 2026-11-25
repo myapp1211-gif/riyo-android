@@ -216,9 +216,12 @@ class HumanContextTest {
         // label tables; every other marker (the label type, the setters) still applies to it.
         // M1: IdentityTriggers names the table to keep its global-ID column; it never reads a label.
         val namesTablesOnly = setOf("data/local/DataInventory.kt", "data/local/IdentityTriggers.kt")
+        // Core Amendment D (app lock): the phone's own prompt is given Riyo's fixed title (BiometricPrompt.Builder.setTitle); no user words.
+        val systemPromptTitle = setOf("service/SystemPhoneCredential.kt")
         val offenders = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.mapNotNull { f ->
             val rel = f.relativeTo(root).invariantSeparatorsPath
-            val applicable = if (rel in namesTablesOnly) markers.filter { it.pattern != "user_labels|moment_labels" } else markers
+            val applicable = if (rel in namesTablesOnly) markers.filter { it.pattern != "user_labels|moment_labels" }
+                else if (rel in systemPromptTitle) markers.filter { !it.pattern.contains("setTitle") } else markers
             if (rel in allowed) null else applicable.firstOrNull { it.containsMatchIn(f.readText()) }?.let { "$rel (${it.pattern})" }
         }.toList()
         assertEquals(emptyList<String>(), offenders)

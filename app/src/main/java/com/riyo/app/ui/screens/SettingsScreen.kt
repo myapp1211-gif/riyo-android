@@ -168,6 +168,8 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                 com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Safety, c.teal, "Permissions & access", "What Riyo can use, and its status, in one place") { nav.to(Routes.ACCESS) }
             }
         }
+        // Core Amendment D (app lock): "Lock Riyo", the screenshot switch and the limits text (all wording PROPOSED, AppLockWords).
+        item { com.riyo.app.ui.lock.AppLockSettingsCard() }
         item { com.riyo.app.ui.design.RiyoSectionHeader("System") }
         item {
             RiyoCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(com.riyo.app.ui.theme.RiyoSpacing.xs)) {

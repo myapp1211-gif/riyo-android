@@ -136,6 +136,13 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
         android.util.Log.w("Riyo", "Background task failed", e)
     })
 
+    /**
+     * Core Amendment D (app lock), Riyo Core. One per process: a restart of the phone or of Riyo's process always starts locked.
+     * It reads only its two switches and never touches the database or any key (clause (6)).
+     */
+    val appLock = com.riyo.app.service.AppLockController(settings.lockPrefs, { settings.setAppLock(it) }, { settings.setScreenshotBlock(it) },
+        appScope, android.os.SystemClock::elapsedRealtime)
+
     /** A22: attaches a stored payment to the owner's record. Not a listener and not a startup step: it runs only when a row is stored, and only if the owner has any record. */
     val mioRecurringIngest by lazy {
         com.riyo.app.data.repository.MioRecurringIngest(mioRecurring, { from, to -> repository.rowsBetween(from, to) }, { java.time.LocalDate.now() })
@@ -200,6 +207,7 @@ open class RiyoApplication : Application() {
         com.riyo.app.service.PilotUsage.init(this)
         com.riyo.app.service.LivenessLog.init(this)
         container = AppContainer(this, openStorage(), openSettingsStore())
+        com.riyo.app.service.AppLockScreens.watchScreenOff(this, container.appLock)
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }
         runCatching { com.riyo.app.service.RiyoChannels.retireOld(this) }
@@ -287,6 +295,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.60.4"
-    const val VERSION_CODE = 116
+    const val VERSION = "0.61.0"
+    const val VERSION_CODE = 117
 }

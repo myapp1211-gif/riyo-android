@@ -54,6 +54,21 @@ class RecentsProtectionTest {
         assertTrue(secure(a))
     }
 
+    /** Core Amendment D clause (9) and Q-D3: the window follows the switches; a refused thumbnail call protects more. */
+    @Test fun appLock_update_setsAndClearsTheFlag_andHidesThePicture() {
+        val a = activity(); val hidden = mutableListOf<Boolean>()
+        RecentsProtection.update(a, RecentsProtection.Protection(secureFlag = true, hideThumbnail = true), sdk = 34) { _, h -> hidden += h }
+        assertTrue(secure(a)); assertEquals(listOf(true), hidden)
+        RecentsProtection.update(a, RecentsProtection.Protection(secureFlag = false, hideThumbnail = false), sdk = 34) { _, h -> hidden += h }
+        assertFalse(secure(a)); assertEquals(listOf(true, false), hidden)
+        RecentsProtection.update(a, RecentsProtection.Protection(secureFlag = false, hideThumbnail = true), sdk = 34) { _, _ -> error("refused") }
+        assertTrue("refused: protect more", secure(a))
+        RecentsProtection.update(a, RecentsProtection.Protection(secureFlag = true, hideThumbnail = false), sdk = 31) { _, _ -> error("not called below 33") }
+        assertTrue(secure(a))
+        RecentsProtection.update(a, RecentsProtection.Protection(secureFlag = false, hideThumbnail = false), sdk = 31) { _, _ -> error("not called below 33") }
+        assertFalse(secure(a))
+    }
+
     @Test fun theRealActivityCallsIt_andTheTestAppIsDebuggable() {
         val src = java.io.File("src/main/java/com/riyo/app/MainActivity.kt").takeIf { it.exists() } ?: java.io.File("app/src/main/java/com/riyo/app/MainActivity.kt")
         assertTrue(src.readText().contains("RecentsProtection.apply(this)"))

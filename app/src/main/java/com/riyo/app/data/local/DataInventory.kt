@@ -222,7 +222,9 @@ object DataInventory {
                 "behaviour_quiet_window", "behaviour_focus_window", "behaviour_home_insights", "riyo_only_apps", "relay_all", "relay_missed_calls",
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
                 "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
-                "contacts_only", "contacts_only_until", "contacts_only_starred")),
+                "contacts_only", "contacts_only_until", "contacts_only_starred",
+                // Core Amendment D (app lock): two switches, off by default; no secret is stored.
+                "app_lock_enabled", "screenshot_block")),
         // owner-approved wording 24 Oct: the two-flags clause (A19-12(a) erratum, OWNER-A19-HELD-POINTS-1024).
         // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,

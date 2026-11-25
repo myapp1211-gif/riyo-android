@@ -13,8 +13,8 @@ android {
         applicationId = "com.riyo.app"
         minSdk = 26          // needed for onNotificationRemoved(reason) and ApplicationInfo.category
         targetSdk = 35
-        versionCode = 116
-        versionName = "0.60.4"
+        versionCode = 117
+        versionName = "0.61.0"
         // On-device storage tests start a bare Application, never the app's own storage (see StorageTestRunner).
         testInstrumentationRunner = "com.riyo.app.StorageTestRunner"
     }
@@ -86,6 +86,8 @@ val releasePermissionAllowList = listOf(
     "android.permission.health.READ_SLEEP",
     "android.permission.health.READ_STEPS",
     "android.permission.health.READ_EXERCISE",
+    // Core Amendment D (app lock), owner's build line of 25 Nov 2026: the phone's own fingerprint or face prompt.
+    "android.permission.USE_BIOMETRIC",
     "\$APP_ID.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 )
 

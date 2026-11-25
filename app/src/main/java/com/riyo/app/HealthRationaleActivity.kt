@@ -16,6 +16,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.riyo.app.ui.theme.RiyoTheme
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /**
  * Health Connect asks every app to explain how it uses health data (shown from Health Connect's own
@@ -24,8 +26,15 @@ import com.riyo.app.ui.theme.RiyoTheme
 class HealthRationaleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Core Amendment D, Q-D1 gate: this page is behind the app lock too, and the screenshot switch covers it (clause (9)).
+        // Hardening D-8 never applied here and still does not (hardeningD8 = false).
+        val lock = (application as RiyoApplication).container.appLock
+        val lockUi = com.riyo.app.ui.lock.AppLockUi(lock, lock.credentialFor(this))
+        lifecycleScope.launch {
+            lock.view.collect { v -> RecentsProtection.update(this@HealthRationaleActivity, RecentsProtection.protectionFor(v, hardeningD8 = false)) }
+        }
         setContent {
-            RiyoTheme {
+            RiyoTheme { com.riyo.app.ui.lock.AppLockGate(lockUi) {
                 val c = RiyoTheme.colors
                 Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
                     Text("How Riyo uses Health Connect", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
@@ -38,7 +47,10 @@ class HealthRationaleActivity : ComponentActivity() {
                     ).forEach { Text(it, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp)) }
                     TextButton(onClick = { finish() }, modifier = Modifier.padding(top = 16.dp)) { Text("Close") }
                 }
-            }
+            } }
         }
     }
+
+    override fun onStart() { (application as RiyoApplication).container.appLock.screenStarted(); super.onStart() }
+    override fun onStop() { com.riyo.app.service.AppLockScreens.stopped(this); super.onStop() }
 }

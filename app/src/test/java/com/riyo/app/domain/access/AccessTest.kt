@@ -61,7 +61,8 @@ class AccessTest {
         val asked = AccessKind.entries.mapNotNull { it.permission }.toSet()
         val health = declared.filter { it.startsWith("android.permission.health.") }.toSet()
         assertEquals("Health Connect: exactly what Riyo reads, nothing more", com.riyo.app.data.repository.HealthType.entries.map { it.permission }.toSet(), health)
-        assertEquals(declared - "android.permission.PACKAGE_USAGE_STATS" - health, asked)
+        // USE_BIOMETRIC (Core Amendment D, app lock) is granted at install and never asked for, so it has no Riyo access entry.
+        assertEquals(declared - "android.permission.PACKAGE_USAGE_STATS" - "android.permission.USE_BIOMETRIC" - health, asked)
         assertFalse("no heart rate or other health data", declared.any { it.contains("HEART") || it.contains("WRITE_") })
         assertFalse("no internet, ever", declared.any { it.endsWith("INTERNET") })
         assertFalse("no precise location", declared.any { it.endsWith("FINE_LOCATION") || it.endsWith("BACKGROUND_LOCATION") })

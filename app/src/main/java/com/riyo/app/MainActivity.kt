@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
             if (c.storageProblem == null) com.riyo.app.data.repository.LioScanScheduler.attach(this, lifecycleScope) { c.lio.scan() }
         }
         val settings = (application as RiyoApplication).container.settings.settings
+        // Core Amendment D (app lock, W-2 item 1): one gate around both screens below, so every way into Riyo is checked once.
+        val lock = (application as RiyoApplication).container.appLock
+        val lockUi = com.riyo.app.ui.lock.AppLockUi(lock, lock.credentialFor(this))
+        // Clause (9) and Q-D3: the screenshot switch, and the Recents picture while the lock is on, follow the stored switches.
+        lifecycleScope.launch { lock.view.collect { v -> RecentsProtection.update(this@MainActivity, RecentsProtection.protectionFor(v)) } }
         setContent {
             // Appearance: follow the phone unless the user chose light or dark in Settings.
             val mode by settings.collectAsState(initial = null)
@@ -40,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             val problem = (application as RiyoApplication).container.storageProblem
-            RiyoTheme(dark = dark) { if (problem != null) StorageErrorScreen(problem) { restart() } else RiyoApp() }
+            RiyoTheme(dark = dark) { com.riyo.app.ui.lock.AppLockGate(lockUi) { if (problem != null) StorageErrorScreen(problem) { restart() } else RiyoApp() } }
         }
     }
 
@@ -58,13 +63,18 @@ class MainActivity : ComponentActivity() {
 
     // Pilot: opens and minutes in Riyo (counts only).
     override fun onStart() {
+        (application as RiyoApplication).container.appLock.screenStarted()   // Core Amendment D clause (4): back after 1 minute = locked
         super.onStart(); com.riyo.app.service.AppForeground.visible = true; com.riyo.app.service.PilotUsage.started()
         // Gate 3, Riyo Core: people deleted 7+ days ago are removed when Riyo comes to the foreground (no background job).
         (application as RiyoApplication).container.let { c -> c.appScope.launch { runCatching { c.personPurge.run() } } }
     }
     // Home re-reads the clock when it comes back (after an OEM freeze it would show the lock-time clock for seconds).
     override fun onResume() { super.onResume(); com.riyo.app.ui.UiClock.refresh() }
-    override fun onStop() { com.riyo.app.service.PilotUsage.stopped(); com.riyo.app.service.AppForeground.visible = false; super.onStop() }
+    override fun onStop() {
+        com.riyo.app.service.PilotUsage.stopped(); com.riyo.app.service.AppForeground.visible = false
+        com.riyo.app.service.AppLockScreens.stopped(this)
+        super.onStop()
+    }
 }
 
 /**

@@ -46,4 +46,44 @@ object RecentsProtection {
     private fun hideThumbnailApi33(activity: Activity) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(false)
     }
+
+    /** What one Riyo window carries: `FLAG_SECURE` (no screenshot, no screen recording, no Recents picture) and/or a hidden Recents picture. */
+    data class Protection(val secureFlag: Boolean, val hideThumbnail: Boolean)
+
+    /**
+     * Core Amendment D (app lock), added to D-8 without changing it:
+     *  - clause (9), D4 a and D-Q5 yes: the screenshot switch (default off) puts `FLAG_SECURE` on every Riyo screen, on every
+     *    API level, whether or not the app lock is on, and in debug builds too (Q-D2 yes);
+     *  - Q-D3 yes: while the app lock is on, the Recents picture is hidden in every build: on API 33+ with
+     *    `setRecentsScreenshotEnabled(false)` (screenshots keep working, as D-8 option C), on API 26-32 with `FLAG_SECURE`, the
+     *    only tool there (this also blocks screenshots there while the lock is on, which release builds already do under D-8);
+     *  - with the switch off and the lock off, exactly [modeFor] (D-8 option C unchanged). [hardeningD8] false: a window D-8
+     *    never covered (the Health Connect page) gets only the lock's rules.
+     */
+    fun protectionFor(sdk: Int, debuggable: Boolean, screenshotBlock: Boolean, lockOn: Boolean, hardeningD8: Boolean = true): Protection {
+        val base = if (hardeningD8) modeFor(sdk, debuggable) else Mode.NONE
+        val modern = sdk >= Build.VERSION_CODES.TIRAMISU
+        return Protection(
+            secureFlag = screenshotBlock || base == Mode.SECURE_FLAG || (lockOn && !modern),
+            hideThumbnail = modern && (base == Mode.HIDE_RECENTS_THUMBNAIL || lockOn),
+        )
+    }
+
+    /** The same for the app's own window, from the lock's current view. Unknown switches (still loading, unreadable) count as the lock on. */
+    fun protectionFor(view: com.riyo.app.service.LockView, hardeningD8: Boolean = true, sdk: Int = Build.VERSION.SDK_INT,
+                      debuggable: Boolean = com.riyo.app.service.AppLockScreens.debuggable): Protection =
+        protectionFor(sdk, debuggable, screenshotBlock = view.prefs?.screenshotBlock == true, lockOn = view.prefs?.lockOn ?: true, hardeningD8 = hardeningD8)
+
+    /** Puts [p] on [activity]'s window (called whenever the switches change). If hiding the picture is refused, protect more. */
+    fun update(activity: Activity, p: Protection, sdk: Int = Build.VERSION.SDK_INT, setThumbnailHidden: (Activity, Boolean) -> Unit = ::setThumbnailHiddenApi33): Protection {
+        var secure = p.secureFlag
+        if (sdk >= Build.VERSION_CODES.TIRAMISU) runCatching { setThumbnailHidden(activity, p.hideThumbnail) }.onFailure { if (p.hideThumbnail) secure = true }
+        if (secure) activity.window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        return p.copy(secureFlag = secure)
+    }
+
+    private fun setThumbnailHiddenApi33(activity: Activity, hidden: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(!hidden)
+    }
 }

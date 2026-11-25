@@ -74,7 +74,8 @@ class ZoneTripwireTest {
         // The baseline at main 23de306 (0.57.8). A Zone stage that adds anything fails here.
         val baseline = setOf("android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS",
             "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS",
-            "android.permission.health.READ_EXERCISE")
+            "android.permission.health.READ_EXERCISE",
+            "android.permission.USE_BIOMETRIC")   // Core Amendment D (app lock), owner's build line of 25 Nov 2026; not a Zone stage
         assertEquals(baseline, perms)
         assertFalse(m.contains("android.permission.INTERNET"))
         assertFalse("zone is not a manifest component", m.contains("zone", ignoreCase = true) && m.contains("domain.zone"))

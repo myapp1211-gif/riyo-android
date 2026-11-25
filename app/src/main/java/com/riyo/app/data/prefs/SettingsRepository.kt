@@ -358,6 +358,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val pilotName = stringPreferencesKey("pilot_name")
         val lifeSeed = longPreferencesKey("life_seed")
         val lastStepCount = longPreferencesKey("life_last_step_count")
+        /** Core Amendment D (app lock): two plain switches, no secret (clause (3)); off by default; Erase everything removes them. */
+        val appLock = booleanPreferencesKey("app_lock_enabled")
+        val screenshotBlock = booleanPreferencesKey("screenshot_block")
     }
 
     /** Decoded sealed values by stored string: an unchanged value never reaches the Keystore twice. */
@@ -456,6 +459,17 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
 
     override suspend fun current(): RiyoSettings = settings.first()
+
+    /**
+     * Core Amendment D: the app lock's two switches, read on their own (no sealed value, so nothing but the file itself can
+     * stop them from reading). A read error reaches the collector, which shows "try again", never unlocked (Q-D5).
+     */
+    val lockPrefs: Flow<com.riyo.app.domain.lock.LockPrefs> = store.data.map { p ->
+        com.riyo.app.domain.lock.LockPrefs(lockOn = p[Keys.appLock] ?: false, screenshotBlock = p[Keys.screenshotBlock] ?: false)
+    }
+    /** false = the write failed on disk and nothing changed. */
+    suspend fun setAppLock(on: Boolean): Boolean = write { it[Keys.appLock] = on } != null
+    suspend fun setScreenshotBlock(on: Boolean): Boolean = write { it[Keys.screenshotBlock] = on } != null
 
     /**
      * Owner decision OWNER-DIOV2-FOLLOWUPS-1029: "Hide names on Home" is ON by default for NEW installs only. A fresh

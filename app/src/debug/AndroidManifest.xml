@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug builds only: merged over src/main/AndroidManifest.xml for the debug build type.
+
+    App lock security review 25 Nov 2026, H-1: debugImplementation("androidx.compose.ui:ui-tooling") merges Compose's
+    androidx.compose.ui.tooling.PreviewActivity into the debug APK, exported and with no permission. Any other app on the
+    phone could start it and have it draw any Riyo screen with live data, outside MainActivity. It is removed here.
+    (Android Studio's on-device preview stops working for debug builds; previews inside the IDE are unaffected.)
+
+    L-5: debugImplementation("androidx.compose.ui:ui-test-manifest") declares an empty androidx.activity.ComponentActivity,
+    exported. It stays declared (Robolectric's createComposeRule() starts it inside the test process) but is not exported.
+
+    ExportedActivitiesGuardTest reads the merged manifest and fails unless the exported activities are exactly
+    MainActivity, HealthRationaleActivity and the ViewPermissionUsageActivity alias.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <activity
+            android:name="androidx.compose.ui.tooling.PreviewActivity"
+            tools:node="remove" />
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="false"
+            tools:replace="android:exported" />
+    </application>
+</manifest>

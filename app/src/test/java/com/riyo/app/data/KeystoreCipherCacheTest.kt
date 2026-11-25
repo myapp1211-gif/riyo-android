@@ -57,13 +57,61 @@ class KeystoreCipherCacheTest {
         c.open(sealed); assertEquals(2, loads.get())
     }
 
-    @Test fun aKeyLostForGood_stillThrows_noPlaintextFallback_andIsRetriedNextCall() {
+    // C5 (salt and key fix S3): renamed from aKeyLostForGood_stillThrows_noPlaintextFallback_andIsRetriedNextCall, which modelled
+    // UnrecoverableKeyException as "lost for good"; Android also throws it for a busy or restarting Keystore at key load. A failed
+    // load is now retried once after a pause, so the loads are 4 over two calls (was 2). Still: it throws, nothing is returned,
+    // nothing is cached from a failed load and every call tries again.
+    @Test fun aLoadFailure_isRetriedOnceAfterAPause_thenThrows_noPlaintext() {
         val loads = AtomicInteger()
-        val c = KeystoreCipher("a") { loads.incrementAndGet(); throw java.security.UnrecoverableKeyException("lost") }
+        val pauses = mutableListOf<Long>()
+        val c = KeystoreCipher("a", pause = { pauses += it }) { loads.incrementAndGet(); throw java.security.UnrecoverableKeyException("lost") }
         repeat(2) {
             try { c.seal(msg); fail("must not return anything") } catch (e: java.security.UnrecoverableKeyException) { }
         }
-        assertEquals("nothing cached from a failed load: every call tries again", 2, loads.get())
+        assertEquals("nothing cached from a failed load: every call tries again, once more after a pause", 4, loads.get())
+        assertEquals("one pause per call", 2, pauses.size)
+    }
+
+    // ------------------------------------------------------------ salt and key fix: S2 (never made on a read), S3 (retry after a pause)
+    // Plain JUnit: Build.VERSION.SDK_INT reads 0 here, so the below-API-31 branch of KeyFailures runs.
+
+    @Test fun c1_aMissingKey_isReported_neverCreatedOnARead() {
+        val creates = AtomicInteger()
+        val c = KeystoreCipher("a", createKey = { creates.incrementAndGet(); key(9) }, pause = { }) { null }
+        try { c.seal(msg); fail("no key, nothing sealed") } catch (e: com.riyo.app.data.local.KeyAliasMissing) { assertEquals("a", e.alias) }
+        try { c.open(ByteArray(40)); fail("no key, nothing opened") } catch (e: com.riyo.app.data.local.KeyAliasMissing) { }
+        assertEquals("a read never makes a key", 0, creates.get())
+    }
+
+    @Test fun c2_ensureKey_createsOnlyWhenAbsent_neverReplaces() {
+        val creates = AtomicInteger()
+        val present = KeystoreCipher("a", createKey = { creates.incrementAndGet(); key(9) }) { key(1) }
+        assertEquals(false, present.ensureKey()); assertEquals(0, creates.get()); assertEquals(0L, present.generation)
+        var stored: SecretKey? = null
+        val absent = KeystoreCipher("a", createKey = { creates.incrementAndGet(); key(2).also { stored = it } }) { stored }
+        assertEquals(true, absent.ensureKey()); assertEquals(1, creates.get()); assertEquals(1L, absent.generation)
+        assertEquals("a second call finds it", false, absent.ensureKey()); assertEquals(1, creates.get())
+        assertArrayEquals("and it is the key used", msg, KeystoreCipher("a") { key(2) }.open(absent.seal(msg)))
+    }
+
+    @Test fun c3_aFailure_isRetriedOnce_afterAPause() {
+        val loads = AtomicInteger()
+        val pauses = mutableListOf<Long>()
+        val c = KeystoreCipher("a", pause = { pauses += it }) { if (loads.incrementAndGet() == 1) unusableKey() else key(1) }
+        val sealed = KeystoreCipher("a") { key(1) }.seal(msg)
+        assertArrayEquals(msg, c.open(sealed))
+        assertEquals("one reload after the failure", 2, loads.get())
+        assertEquals("after one pause", 1, pauses.size)
+        assertTrue("50-150 ms: ${pauses[0]}", pauses[0] in 50L..150L)
+    }
+
+    @Test fun c4_aBadTag_noPause_noRetry() {
+        val loads = AtomicInteger()
+        val pauses = mutableListOf<Long>()
+        val c = KeystoreCipher("a", pause = { pauses += it }) { loads.incrementAndGet(); key(1) }
+        val sealed = c.seal(msg); sealed[sealed.size - 1] = (sealed.last().toInt() xor 1).toByte()
+        try { c.open(sealed); fail() } catch (e: AEADBadTagException) { }
+        assertEquals(1, loads.get()); assertTrue("no pause", pauses.isEmpty())
     }
 
     @Test fun aKeyReplacedAfterInvalidation_cannotOpenOldData_andSaysSo() {

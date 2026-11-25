@@ -247,13 +247,18 @@ object DataInventory {
         Entry(Kind.FILE, "files/riyo_id_salt", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "IdHash salt (G-01), sealed by the Keystore",
             code = listOf("Secrets.kt:SALT_FILE", "EraseEverything.kt:SALT_FILE")),
         Entry(Kind.SHARED_PREFERENCES, "shared_prefs/riyo_storage", Owner.CORE, A, Sensitivity.CONTENT_FREE, untilErase, false,
-            "Storage health flags (data lost at, conversion stuck since, salt reset at)",
-            code = listOf("DatabaseStorage.kt:PREFS", "Secrets.kt:DatabaseStorage.PREFS", "EraseEverything.kt:DatabaseStorage.PREFS")),
+            "Storage health flags (data lost at, conversion stuck since, salt reset at/count, Keystore key made at/count, database key file discarded at/count" +
+                ", encrypted database in use since, unencrypted copy left at/count" +   // X4: PROPOSED wording, owner approval pending
+                ")",
+            // Secrets.kt now records through DatabaseStorage.note (salt and key fix S2), so its own reference went with its prefs call.
+            code = listOf("DatabaseStorage.kt:PREFS", "EraseEverything.kt:DatabaseStorage.PREFS")),
         Entry(Kind.SHARED_PREFERENCES, "shared_prefs/riyo_erase", Owner.CORE, A, Sensitivity.CONTENT_FREE,
             Retention(RetentionRule.REPLACED_IN_PLACE, note = "until acknowledged"), false, "The last Erase result: ok, what remains, when",
             code = listOf("EraseEverything.kt:(PREFS")),
         Entry(Kind.FILE, "files/pilot/health.log", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(30, "rolling, at most 400 lines"), false,
-            "Riyo's content-free health log (kind + short detail, never content; also the duration and counts of the shade recount: numbers only; and the tag relay_expiry_timeout, no payload; and relay_represent_ms: milliseconds and counts only, for a slow or cut-short relay refresh); written by every build; leaves the phone only inside a pilot report in a debug build", // owner-approved wording 25 Oct
+            "Riyo's content-free health log (kind + short detail, never content; also the duration and counts of the shade recount: numbers only; and the tag relay_expiry_timeout, no payload; and relay_represent_ms: milliseconds and counts only, for a slow or cut-short relay refresh" + // owner-approved wording 25 Oct
+                "; and storage_open_ms: milliseconds only, for a start-up storage open of 2 seconds or more" +   // X3 step 1: PROPOSED wording, owner approval pending
+                "); written by every build; leaves the phone only inside a pilot report in a debug build", // owner-approved wording 25 Oct
             code = listOf("PilotLog.kt:\"pilot/health.log\"", "EraseEverything.kt:filesDir, \"pilot\"")),
         Entry(Kind.FILE, "files/pilot/liveness.log", Owner.CORE, A, Sensitivity.CONTENT_FREE, Retention(RetentionRule.REPLACED_IN_PLACE, note = "last 200 lines"), false,
             "When and why Riyo recorded not seeing (reason, minutes, process age) and the previous process exit code; no package or content",

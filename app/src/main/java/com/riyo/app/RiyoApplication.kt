@@ -22,6 +22,19 @@ import kotlinx.coroutines.flow.first
 /** How the database was opened (Contract v4 Decision 7). [problem] non-null = Riyo stops in an explicit error state. */
 class StorageOpen(val database: RiyoDatabase, val problem: StorageProblem?)
 
+/**
+ * X3 + Y3 step 1: the health line for a start-up storage open of [SLOW_STORAGE_OPEN_MS] or more, or null. Milliseconds only:
+ * [saltMs] the salt (one Keystore round trip), [openMs] the database key, probe and version read, [roomMs] Room's open and migrations.
+ */
+internal fun storageOpenLine(totalMs: Long, saltMs: Long, openMs: Long, roomMs: Long): String? =
+    if (totalMs < SLOW_STORAGE_OPEN_MS) null else "total_ms=$totalMs salt_ms=$saltMs open_ms=$openMs room_ms=$roomMs"
+internal const val SLOW_STORAGE_OPEN_MS = 2_000L
+
+/** Y3: runs [block] and hands its duration in milliseconds to [out]. */
+private inline fun <T> timed(out: (Long) -> Unit, block: () -> T): T {
+    val t = android.os.SystemClock.elapsedRealtime(); return block().also { out(android.os.SystemClock.elapsedRealtime() - t) }
+}
+
 /** Why storage can't be used, and the truthful sentence for it (Contract v4 Decision 7). */
 /**
  * Why Riyo isn't running. [shortfallBytes]: free space still needed (INSUFFICIENT_STORAGE). [stuckSince]: SD-1, when
@@ -144,21 +157,25 @@ open class RiyoApplication : Application() {
      * no Keystore and no SQLCipher).
      */
     protected open fun openStorage(): StorageOpen {
+        val started = android.os.SystemClock.elapsedRealtime()
         val salt = runCatching { com.riyo.app.data.local.IdHash.loadOrCreate(this) }.getOrNull()
+        val saltMs = android.os.SystemClock.elapsedRealtime() - started
+        var openMs = 0L; var roomMs = 0L
         val problem: StorageProblem?
         val storage = DatabaseStorage(this)
         val db = if (salt == null) {
             // The salt is sealed by the Keystore too: unavailable now, never treated as lost.
-            problem = if (storage.hasPlaintext()) {
+            // X4b + Y4: a stale unencrypted copy beside an encrypted database already in use doesn't mean "not encrypted" (no SD-1 clock).
+            problem = if (storage.plaintextWaiting()) {
                 storage.noteStuck()
                 StorageProblem(com.riyo.app.data.local.StorageFailure.CONVERSION_PENDING, "Riyo's encryption key isn't available yet, so your data hasn't been encrypted.",
                     stuckSince = storage.stuckSince)
             } else StorageProblem(com.riyo.app.data.local.StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo's encryption key is unavailable right now. Nothing was deleted.")
             null
-        } else when (val r = storage.open()) {
+        } else when (val r = timed({ openMs = it }) { storage.open() }) {                 // Y3: database key + probe + version
             // DP-2 (D-S2): open Room NOW so a failed upgrade is a visible MIGRATION_FAILED state (original file kept, capture off),
             // not a later crash. NOTE: this puts the migration cost on the start-up path; it was not measured (no device run).
-            is DatabaseStorage.Opened.Ready -> when (val o = com.riyo.app.data.local.guardedFirstOpen { RiyoDatabase.create(this, r.passphrase).also { it.openHelper.writableDatabase } }) {
+            is DatabaseStorage.Opened.Ready -> when (val o = timed({ roomMs = it }) { com.riyo.app.data.local.guardedFirstOpen { RiyoDatabase.create(this, r.passphrase).also { it.openHelper.writableDatabase } } }) {   // Y3: Room open + migrations
                 is com.riyo.app.data.local.FirstOpen.Opened -> { problem = null; o.value }
                 is com.riyo.app.data.local.FirstOpen.Failed -> {
                     android.util.Log.w("RiyoApp", "The database could not be opened after the update; nothing was deleted", o.cause)
@@ -168,6 +185,8 @@ open class RiyoApplication : Application() {
             is DatabaseStorage.Opened.Failed -> { problem = StorageProblem(r.kind, r.reason, r.shortfallBytes, storage.stuckSince); null }
         }
         salt?.let { com.riyo.app.data.local.IdHash.install(it) }
+        // X3: this runs on the main thread. A slow open leaves one numbers-only health line (no content, no names, no keys).
+        storageOpenLine(android.os.SystemClock.elapsedRealtime() - started, saltMs, openMs, roomMs)?.let { com.riyo.app.service.PilotLog.event("storage_open_ms", it) }
         return StorageOpen(db ?: androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), problem)
     }
 

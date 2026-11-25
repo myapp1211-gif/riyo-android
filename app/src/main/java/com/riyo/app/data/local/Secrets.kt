@@ -19,6 +19,8 @@ interface SecretCipher {
     fun open(sealed: ByteArray): ByteArray
     /** Changes whenever the cipher's key handle was dropped (key lost or invalidated), so anything memoised from it must be forgotten. */
     val generation: Long get() = 0L
+    /** S2: makes sure a key exists, creating one ONLY if none does (never replaces one). True = created now. Memory ciphers: false. */
+    fun ensureKey(): Boolean = false
 }
 
 /**
@@ -26,13 +28,22 @@ interface SecretCipher {
  *
  * The key handle is cached after the first load: reloading AndroidKeyStore, getKey and a fresh Cipher.init on every call
  * saturated the keystore daemon (ANR storm, 24 Oct). The handle is a reference to a key that never leaves the secure hardware,
- * and no key material is ever read or logged. The cache is dropped (and the call retried once against a fresh load) the moment
- * the key is reported invalid, lost or unusable, so every storage-error state behaves exactly as before: a failure still throws
- * to the caller, nothing is ever returned or stored in plaintext. A tampered/foreign ciphertext (AEADBadTagException) is not a
- * key problem and leaves the cache alone.
+ * and no key material is ever read or logged. The cache is dropped (and the call retried once against a fresh load, after the
+ * pause Android asks for) the moment the key is reported invalid, lost or unusable, so every storage-error state behaves exactly
+ * as before: a failure still throws to the caller, nothing is ever returned or stored in plaintext. A tampered/foreign ciphertext
+ * (AEADBadTagException) is not a key problem and leaves the cache alone.
+ *
+ * S2 (salt and key fix): a read never makes a key. A missing key throws [KeyAliasMissing]; only [ensureKey], called where Riyo
+ * writes a new secret (first run, or after a definite loss), makes one, and never over an existing one.
  */
-class KeystoreCipher internal constructor(alias: String, private val loadKey: () -> SecretKey) : SecretCipher {
-    constructor(alias: String) : this(alias, { loadOrCreateKey(alias) })
+class KeystoreCipher internal constructor(
+    private val alias: String,
+    private val createKey: () -> SecretKey = { createNew(alias) },
+    private val pause: (Long) -> Unit = { Thread.sleep(it) },
+    /** The key under [alias], or null if there is none. Never creates one. */
+    private val loadKey: () -> SecretKey?,
+) : SecretCipher {
+    constructor(alias: String) : this(alias, loadKey = { loadExisting(alias) })
 
     @Volatile private var cached: SecretKey? = null
     @Volatile private var gen = 0L
@@ -44,7 +55,17 @@ class KeystoreCipher internal constructor(alias: String, private val loadKey: ()
         cached?.let { return it }
         synchronized(loadLock) {
             cached?.let { return it }
-            return loadKey().also { cached = it }
+            // S2: a missing key is reported, never silently re-made under the same alias.
+            return (loadKey() ?: throw KeyAliasMissing(alias)).also { cached = it }
+        }
+    }
+
+    override fun ensureKey(): Boolean {
+        synchronized(loadLock) {
+            if (cached != null) return false
+            loadKey()?.let { cached = it; return false }
+            cached = createKey(); gen++
+            return true
         }
     }
 
@@ -52,15 +73,21 @@ class KeystoreCipher internal constructor(alias: String, private val loadKey: ()
         synchronized(loadLock) { if (cached === stale) { cached = null; gen++ } }
     }
 
-    /** Runs [op] with the cached key; on a key/provider failure (never a bad tag), drops the key and tries once more with a fresh load. */
+    /**
+     * Runs [op] with the cached key. On a key/provider failure (never a bad tag) the key is dropped and, after the pause Android
+     * asks for, tried once more with a fresh load (S3). No retry for a definite failure or when Android asks for seconds.
+     */
     private fun <T> withKey(op: (SecretKey) -> T): T {
-        val k = key()
+        val k = try { key() } catch (e: Exception) { retryAfterPause(e); return op(key()) }     // S3: a failed load is retried once too
         try { return op(k) }
         catch (e: javax.crypto.AEADBadTagException) { throw e }
-        catch (e: java.security.GeneralSecurityException) { drop(k); return op(key()) }
-        catch (e: java.security.ProviderException) { drop(k); return op(key()) }
-        catch (e: IllegalStateException) { drop(k); return op(key()) }
+        catch (e: java.security.GeneralSecurityException) { drop(k); retryAfterPause(e); return op(key()) }
+        catch (e: java.security.ProviderException) { drop(k); retryAfterPause(e); return op(key()) }
+        catch (e: IllegalStateException) { drop(k); retryAfterPause(e); return op(key()) }
     }
+
+    /** S3: rethrows [e] when no retry is due; otherwise waits Android's hint (at most 200 ms, once per call). */
+    private fun retryAfterPause(e: Exception) { val ms = KeyFailures.retryDelayMs(e) ?: throw e; if (ms > 0) pause(ms) }
 
     override fun seal(plain: ByteArray): ByteArray = withKey { k ->
         val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, k)
@@ -72,14 +99,14 @@ class KeystoreCipher internal constructor(alias: String, private val loadKey: ()
     }
 
     private companion object {
-        fun loadOrCreateKey(alias: String): SecretKey {
-            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        fun loadExisting(alias: String): SecretKey? =
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias, null) as? SecretKey
+
+        fun createNew(alias: String): SecretKey =
+            KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
                 init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
             }.generateKey()
-        }
     }
 }
 
@@ -173,55 +200,77 @@ internal class SealedMemo(private val max: Int = 32) {
  * content store only as a device-local salted hash ("h:" + 16 bytes of HMAC-SHA256). The salt never leaves the phone.
  */
 object IdHash {
-    @Volatile private var salt: ByteArray = ByteArray(32) { (it * 31 + 11).toByte() }      // replaced at app start
+    /** The phone's own salt; null until [install], and for the whole process when storage couldn't be opened. */
+    @Volatile private var salt: ByteArray? = null
+    /**
+     * X1: never a built-in constant. A constant is in every copy of the app and the same on every phone, so a hash made with it
+     * can be reversed for a name or number by trying candidates, and matched across phones. Until [install]: a random salt for
+     * this process only, never written down, so nothing hashed with it is guessable or linkable, or can match anything later.
+     */
+    private val processOnly: ByteArray by lazy { ByteArray(32).also { SecureRandom().nextBytes(it) } }
 
     fun install(salt: ByteArray) { this.salt = salt.copyOf() }
 
+    /** X1: true once the phone's own salt is installed. A hash that will be STORED is made only then. */
+    val installed: Boolean get() = salt != null
+
     fun of(raw: String): String {
-        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(salt, "HmacSHA256")) }
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(salt ?: processOnly, "HmacSHA256")) }
         return "h:" + mac.doFinal(raw.toByteArray(Charsets.UTF_8)).copyOf(16).joinToString("") { "%02x".format(it) }
     }
+
+    /** Tests only: back to "no salt installed". */
+    internal fun uninstallForTests() { salt = null }
 
     fun isHashed(value: String) = value.startsWith("h:")
 
     private sealed class Salt { class Ok(val bytes: ByteArray) : Salt(); object Unavailable : Salt(); object Lost : Salt() }
 
-    /** Reads the sealed salt through the Keystore. Damaged or unsealable for good = Lost; anything transient = Unavailable. */
+    /** Reads the sealed salt through the Keystore. Damaged, or a DEFINITE key failure ([KeyFailures]) = Lost; anything else = Unavailable. */
     private fun read(f: File): Salt {
         val stored = try { f.readText() } catch (t: Throwable) { return Salt.Unavailable }
         val sealed = runCatching { java.util.Base64.getDecoder().decode(stored.removePrefix("e1:")) }.getOrNull()
         if (!stored.startsWith("e1:") || sealed == null || sealed.size < 29) return Salt.Lost
         val plain = try {
             String(SecretBox.cipher.open(sealed), Charsets.UTF_8)
-        } catch (e: javax.crypto.AEADBadTagException) { return Salt.Lost }
-        catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) { return Salt.Lost }
-        catch (e: java.security.UnrecoverableKeyException) { return Salt.Lost }
-        catch (t: Throwable) { return Salt.Unavailable }
+        } catch (t: Throwable) {
+            // S1: UnrecoverableKeyException is also Android's type for a busy or restarting Keystore at key load: not loss.
+            return if (KeyFailures.classify(t) == KeyFailure.DEFINITE) Salt.Lost else Salt.Unavailable
+        }
         val bytes = runCatching { java.util.Base64.getDecoder().decode(plain) }.getOrNull()
         return if (bytes != null && bytes.size == 32) Salt.Ok(bytes) else Salt.Lost
     }
 
     /**
      * The salt for this phone: random, kept sealed by [SecretBox] in app-private storage, written durably and read back.
-     * Null = unavailable right now (never overwritten). A salt that can never be opened again is replaced, which orphans
-     * the stored hashes (no content is lost); that replacement is recorded ([SALT_RESET]), never silent.
+     * Null = unavailable right now (never overwritten). A salt that can never be opened again (damaged, or a DEFINITE key
+     * failure) is replaced, which orphans the stored hashes (no content is lost); that replacement is recorded ([SALT_RESET],
+     * with a count) once the new salt is on disk, never silent. A Keystore key made here is recorded too.
      */
     fun loadOrCreate(context: Context): ByteArray? {
         val f = File(context.filesDir, SALT_FILE)
         DurableFiles.discardLeftover(f)
-        if (f.exists()) when (val s = read(f)) {
+        val replacing = f.exists() && when (val s = read(f)) {
             is Salt.Ok -> return s.bytes
-            is Salt.Unavailable -> return null
-            is Salt.Lost -> context.getSharedPreferences(DatabaseStorage.PREFS, Context.MODE_PRIVATE).edit().putLong(SALT_RESET, System.currentTimeMillis()).commit()
+            is Salt.Unavailable -> { android.util.Log.w("RiyoStorage", "The ID salt can't be opened right now (not lost); nothing replaced"); return null }
+            is Salt.Lost -> true
         }
+        // S2: the only place the settings key is ever made: first run, or a definite loss with the key gone too.
+        val keyMade = runCatching { SecretBox.cipher.ensureKey() }.getOrElse { return null }
+        if (keyMade) DatabaseStorage.note(context, PREFS_KEY_MADE)            // a key made is recorded even if the steps below fail
         val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val sealed = SecretBox.seal(java.util.Base64.getEncoder().encodeToString(fresh)) ?: return null
         runCatching { DurableFiles.write(f, sealed.toByteArray(Charsets.UTF_8)) }.getOrElse { return null }
+        // Recorded once it is on disk (before: written even when the replacement then failed). Name, time and count only.
+        if (replacing) DatabaseStorage.note(context, SALT_RESET_EVENT)                // keeps the existing key salt_reset_at
         return (read(f) as? Salt.Ok)?.bytes?.takeIf { it.contentEquals(fresh) }
     }
 
     /** When the salt had to be replaced (hashes orphaned), or 0. */
     const val SALT_RESET = "salt_reset_at"
+    /** S2: the event behind [SALT_RESET] (`salt_reset_at`, `salt_reset_count`) and the settings key's creation (`prefs_key_made_at/_count`). */
+    private const val SALT_RESET_EVENT = "salt_reset"
+    private const val PREFS_KEY_MADE = "prefs_key_made"
 
     const val SALT_FILE = "riyo_id_salt"
 }

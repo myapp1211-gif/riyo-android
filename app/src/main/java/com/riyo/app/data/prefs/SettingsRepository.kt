@@ -862,23 +862,49 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     internal suspend fun setRelayOnSinceForTests(at: Long?) = write { if (at == null) it.remove(Keys.relayOnAt) else it[Keys.relayOnAt] = at }
     suspend fun migrateToV4() = write { p ->
         p.remove(Keys.relayAllRetired)                     // Decision 1: relay is per app, never "every app"
-        p[Keys.userName]?.let { seal(p, Keys.eUserName, it); p.remove(Keys.userName) }
-        p[Keys.pilotName]?.let { seal(p, Keys.ePilotName, it); p.remove(Keys.pilotName) }
-        p[Keys.lifeLat]?.let { seal(p, Keys.eLifeLat, it); p.remove(Keys.lifeLat) }
-        p[Keys.lifeLon]?.let { seal(p, Keys.eLifeLon, it); p.remove(Keys.lifeLon) }
+        // Y1: an old plaintext value goes only in the same edit that stores its sealed copy. If it can't be sealed, it stays exactly as
+        // the older version left it and the next start tries again. Never removed on a failed seal (before: seal() removed the target
+        // and the plaintext was removed anyway).
+        moveValue(p, Keys.userName, Keys.eUserName)
+        moveValue(p, Keys.pilotName, Keys.ePilotName)
+        moveValue(p, Keys.lifeLat, Keys.eLifeLat)
+        moveValue(p, Keys.lifeLon, Keys.eLifeLon)
         // A1: each sealed list below is moved on its own. One that can't be opened or sealed is left as stored with its old key, and
         // the move is tried again at the next start; the rest of the migration is still saved.
         fun part(move: () -> Unit) = try { move() } catch (e: SealedUnavailable) { skipped(e, partial = true) }
-        p[Keys.suggestionMemory]?.let { part { setForEdit(p, Keys.eMemory); sealSet(p, Keys.eMemory, it); p.remove(Keys.suggestionMemory) } }
+        // Y1: the old memory is merged into a sealed one already there (counts add up), never written over it.
+        p[Keys.suggestionMemory]?.let { old -> part { sealSet(p, Keys.eMemory, mergeMemory(setForEdit(p, Keys.eMemory), old)); p.remove(Keys.suggestionMemory) } }
         val day = today()
-        p[Keys.noticedDeclined]?.let { old ->
+        // X1: sender keys are hashed only with the phone's own salt. Without it (a start in the storage-error state) the old keys
+        // stay exactly as the older version left them, and the next start that has the salt moves them. Never another salt.
+        if (IdHash.installed) p[Keys.noticedDeclined]?.let { old ->
             val hashed = old.map { k -> if (k.startsWith("p:s:")) "p:" + IdHash.of(k.removePrefix("p:")) else k }
             part { sealSet(p, Keys.eDeclined, setForEdit(p, Keys.eDeclined) + hashed.map { "$it@$day" }); p.remove(Keys.noticedDeclined) }
         }
-        p[Keys.forgottenLearning]?.let { old ->
+        if (IdHash.installed) p[Keys.forgottenLearning]?.let { old ->
             part { sealSet(p, Keys.eForgotten, setForEdit(p, Keys.eForgotten) + old.map { (if (IdHash.isHashed(it)) it else IdHash.of(it)) + "@$day" }); p.remove(Keys.forgottenLearning) }
         }
     }
+
+    /** Y1: one old plaintext value to its sealed key. A sealed value already there was set after a deferred move (by you): it wins. */
+    private fun moveValue(p: androidx.datastore.preferences.core.MutablePreferences, from: Preferences.Key<String>, to: Preferences.Key<String>) {
+        val old = p[from] ?: return
+        if (p[to] == null) p[to] = SecretBox.seal(old) ?: return deferred(from)
+        p.remove(from)
+    }
+
+    /** Y1: two suggestion memories as one: counts add up; a hidden suggestion stays hidden until the later time. */
+    private fun mergeMemory(have: Set<String>, old: Set<String>): Set<String> {
+        if (have.isEmpty()) return old                                                         // the normal case: moved as it was
+        val a = memory(have); val b = memory(old)
+        fun sum(x: Map<com.riyo.app.domain.behaviour.ExperimentType, Int>, y: Map<com.riyo.app.domain.behaviour.ExperimentType, Int>) =
+            (x.keys + y.keys).associateWith { (x[it] ?: 0) + (y[it] ?: 0) }
+        return encodeMemory(com.riyo.app.domain.behaviour.SuggestionMemory(sum(a.accepted, b.accepted), sum(a.declined, b.declined), sum(a.useful, b.useful),
+            sum(a.notUseful, b.notUseful), (a.hidden.keys + b.hidden.keys).associateWith { maxOf(a.hidden[it] ?: 0L, b.hidden[it] ?: 0L) }))
+    }
+
+    /** Y1: content-free, the key name only. */
+    private fun deferred(key: Preferences.Key<*>) { android.util.Log.w("Riyo", "settings migration deferred: ${key.name} kept until it can be sealed") }
 
     private fun window(s: String?): Pair<Int, Int>? = s?.split('-')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
 

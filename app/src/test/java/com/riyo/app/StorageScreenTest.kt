@@ -81,4 +81,12 @@ class StorageScreenTest {
                 .any { m -> !b.substring(maxOf(0, m.range.first - 8), m.range.first).contains("Nothing") })
         }
     }
+
+    /** Y4-5 (Y1_Y5_CHECK_2026-11-25 section 5.4): the state a stale older copy now gets never offers the 7-day erase. */
+    @Test fun y4_5_encryptedUnavailable_afterEightDays_offersNoErase() {
+        val s = screen(StorageFailure.ENCRYPTED_UNAVAILABLE, stuckDays = 8)
+        assertEquals("Riyo can't open its encrypted storage right now", s.title)
+        assertNull("no destructive action", s.destructive); assertNull(s.confirm)
+        assertEquals("Try again", s.retry)
+    }
 }

@@ -90,6 +90,32 @@ class StoragePrivacyTest {
         assertFalse(disk.contains("73311")); assertFalse(disk.contains("Riyaz")); assertFalse(disk.contains("com.game"))
     }
 
+    /** X1 (KEY_SIDE_FINDINGS_X1_X4_2026-11-25 section 2.6): old sender keys are hashed only with the phone's own salt, never another. */
+    @Test fun migrateToV4_withoutThePhonesSalt_leavesOldSenderKeysAsTheyWere_thenMovesThemWithTheSalt() = runBlocking {
+        val declined = setOf("p:s:com.whatsapp:+91 73311 32223", "digest")
+        store.edit {
+            it[stringSetPreferencesKey("noticed_declined")] = declined
+            it[stringSetPreferencesKey("forgotten_learning")] = setOf("daily:com.game")
+        }
+        IdHash.uninstallForTests()                                                   // a start in the storage-error state
+        try {
+            settings.migrateToV4()
+            val p = store.data.first()
+            assertEquals("left exactly as the older version wrote them", declined, p[stringSetPreferencesKey("noticed_declined")])
+            assertEquals(setOf("daily:com.game"), p[stringSetPreferencesKey("forgotten_learning")])
+            assertNull("nothing hashed with another salt", p[stringPreferencesKey("e_noticed_declined")])
+            assertNull(p[stringPreferencesKey("e_forgotten_learning")])
+        } finally { IdHash.install(ByteArray(32) { 3 }) }                             // the salt TestRiyoApplication installs
+        settings.migrateToV4()                                                       // the next start, with the salt
+        val s = settings.current()
+        assertTrue("digest" in s.noticedDeclined)
+        assertTrue("p:" + IdHash.of("s:com.whatsapp:+91 73311 32223") in s.noticedDeclined)
+        assertTrue(IdHash.of("daily:com.game") in s.forgottenLearning)
+        assertNull(store.data.first()[stringSetPreferencesKey("noticed_declined")])
+        val disk = raw()
+        assertFalse(disk.contains("73311")); assertFalse(disk.contains("com.game"))
+    }
+
     /** "Same bill?" answers hold card digits in their pair key: only the hash is stored, sealed; reset learning forgets them. */
     @Test fun billAnswers_storedHashedAndSealed_forgottenOnReset() = runBlocking {
         val pair = "CARD_DUE|com.phonepe.app|idfc|4321|credit card payment~CARD_DUE|net.one97.paytm|idfc|4321|credit card payment"

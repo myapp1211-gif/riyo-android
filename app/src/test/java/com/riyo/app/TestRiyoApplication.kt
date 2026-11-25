@@ -20,11 +20,38 @@ open class TestRiyoApplication : RiyoApplication() {
     override fun openStorage(): StorageOpen {
         IdHash.install(ByteArray(32) { 3 })
         // In memory: the app never holds riyo.db open, so storage tests can create and delete it freely.
-        return StorageOpen(androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java).build(), null)
+        // Its background queries run on TestDbIo, so a test can wait for them before Robolectric resets SQLite.
+        return StorageOpen(androidx.room.Room.inMemoryDatabaseBuilder(this, RiyoDatabase::class.java)
+            .setQueryExecutor(TestDbIo.executor).build(), null)
     }
 
     /** Settings in memory, fresh for every test's application (see [InMemoryPreferencesStore] for why not the DataStore file). */
     override fun openSettingsStore() = InMemoryPreferencesStore()
+}
+
+/**
+ * The test application database's background work, counted. A query still running when Robolectric resets SQLite fails
+ * with "Illegal connection pointer", and kotlinx-coroutines-test then blames the next test (CentreScreensTest, 25 Nov 2026).
+ * [awaitIdle] waits for work already started; it never cancels or drops any.
+ */
+object TestDbIo {
+    private val running = java.util.concurrent.atomic.AtomicInteger()
+    // Room's own default pool, the one used before, only counted (reflection: it is not on the test compile classpath). A new pool of
+    // its own was tried first and made other Compose tests fail the same way (ChannelGuideTest, DioLookUiTest, HomeTabWithDialTest).
+    private val roomDefault = Class.forName("androidx.arch.core.executor.ArchTaskExecutor").getMethod("getIOThreadExecutor").invoke(null) as java.util.concurrent.Executor
+    val executor = java.util.concurrent.Executor { r ->
+        running.incrementAndGet()
+        roomDefault.execute { try { r.run() } finally { running.decrementAndGet() } }
+    }
+    fun awaitIdle(timeoutMs: Long = 10_000) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (running.get() > 0 && System.currentTimeMillis() < end) Thread.sleep(5)
+    }
+}
+
+/** Outer rule: after the inner (Compose) rule has closed the activity and cancelled its view models, wait for their reads. */
+class AwaitTestDbIdle : org.junit.rules.ExternalResource() {
+    override fun after() = TestDbIo.awaitIdle()
 }
 
 /**

@@ -107,14 +107,23 @@ class MioRecurringStoreTest {
         val sug = mio.suggestions(events, emptyList(), today).subscriptions.single()
         assertTrue(mio.confirmSuggestion(sug, null, today) is RecurringWrite.Ok)
         val blob = allTables().flatMap { dump(it).flatten() }.filterNotNull().joinToString("|")
-        listOf("7777", "SENTINEL_REF", "sentinelbank", "com.sentinel", "SENTINEL_EVENT").forEach { assertFalse(it, blob.contains(it)) }
+        // The last-4 counts only as digits of its own: row ids are random UUIDs (hex), and about 1 run in 1,100 one contains "7777".
+        assertFalse("7777", Regex("(?<![0-9A-Fa-f])7777(?![0-9A-Fa-f])").containsMatchIn(blob))
+        listOf("SENTINEL_REF", "sentinelbank", "com.sentinel", "SENTINEL_EVENT").forEach { assertFalse(it, blob.contains(it)) }
         assertTrue(blob.contains("Streamflix"))               // the name the owner saw and kept
     }
 
     @Test fun daysAreDatesOnlyAndAmountsArePositiveIntegers() {
         keepMonthly()
-        val r = dump("mio_recurring").single(); val day = Regex("""\d{4}-\d{2}-\d{2}""")
-        assertTrue(r.filterNotNull().filter { it.startsWith("20") }.all { day.matches(it) })
+        val day = Regex("""\d{4}-\d{2}-\d{2}""")
+        // Every day column, by name (the record id is a random UUID; about 1 in 256 of them starts with "20").
+        val dayColumns = columns("mio_recurring").filter { it.endsWith("Day") }.sorted()
+        assertEquals(listOf("askedForCycleDay", "autopayConfirmedDay", "createdDay", "lastAutopayNoticeDay", "lifecycleDay", "updatedDay"), dayColumns)
+        val days = db.openHelper.readableDatabase.query("SELECT ${dayColumns.joinToString { "`$it`" }} FROM `mio_recurring`").use { c ->
+            assertEquals(1, c.count); c.moveToFirst(); dayColumns.indices.map { if (c.isNull(it)) null else c.getString(it) }
+        }
+        days.filterNotNull().forEach { assertTrue(it, day.matches(it)) }
+        assertEquals("2026-11-01", days[dayColumns.indexOf("createdDay")])
         dump("mio_recurring_payments").forEach { assertTrue(day.matches(it[2]!!)); assertTrue(it[3]!!.toLong() in 1..10_000_000) }
     }
 

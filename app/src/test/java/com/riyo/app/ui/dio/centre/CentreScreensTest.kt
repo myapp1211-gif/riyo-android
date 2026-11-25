@@ -32,6 +32,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.compose.material3.Text
+import com.riyo.app.AwaitTestDbIdle
 import com.riyo.app.domain.engine.BlindPeriod
 import com.riyo.app.domain.engine.CentreApp
 import com.riyo.app.domain.engine.CentreCategoryEntry
@@ -50,6 +51,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -62,7 +64,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
 class CentreScreensTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = createAndroidComposeRule<ComponentActivity>()
+    // The Suggestions test uses the real view models: their reads must finish before Robolectric resets SQLite.
+    @get:Rule val order: RuleChain = RuleChain.outerRule(AwaitTestDbIdle()).around(compose)
 
     // ------------------------------------------------------------------ samples
 

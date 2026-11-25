@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 /**
  * The phone's own credential, through the system prompt only (Core Amendment D clause (3), D2 a, FD-76). Riyo stores no
  * secret of its own: no PIN, no pattern, no verifier. Behind an interface so the rules can be tested without a phone.
- * Results go to [AppLockController.onAuthResult] (not to a per-call callback), so a result still arrives after the
+ * Results go to [AppLockController.onAskResult] (not to a per-call callback), so a result still arrives after the
  * screen is recreated.
  */
 interface PhoneCredential {
@@ -29,8 +29,8 @@ interface PhoneCredential {
     /** true / false: the fingerprint or face can / cannot be used now; null: this Android version cannot tell before asking. */
     fun biometricsUsable(): Boolean?
     /**
-     * Shows the phone's own prompt. Exactly one [AppLockController.onAuthResult] or [AppLockController.onAskResult] follows,
-     * unless the process ends or the screen that showed it goes away without an answer (see [screenGone]).
+     * Shows the phone's own prompt. Exactly one [AppLockController.onAskResult] follows, unless the process ends or the
+     * screen that showed it goes away without an answer (see [screenGone]).
      */
     fun authenticate(purpose: LockPurpose)
     /**
@@ -71,9 +71,13 @@ class AppLockController(
      * M-1: the controller is the only record of why the phone's prompt is open. [inFlightAsk] names this one ask (a random id,
      * nothing secret) so an answer is matched to the ask it belongs to, never to a later one; [inFlightBy] is the screen's
      * prompt that showed it.
+     *
+     * R-1 (app lock fix re-check, 25 Nov 2026): [inFlightBy] is held weakly. This controller lives as long as the process, so it
+     * must not keep a gone screen (and its activity) in memory until the next ask. A prompt nothing else holds can never answer,
+     * so one that has been collected counts as gone ([abandoned]); Riyo stays locked meanwhile.
      */
     private var inFlightAsk: String? = null
-    private var inFlightBy: PhoneCredential? = null
+    private var inFlightBy: java.lang.ref.WeakReference<PhoneCredential>? = null
     private var startedScreens = 0
     private var loadJob: Job? = null
     /** The lock screen asks once by itself each time the lock comes on; after that only the Unlock button asks. */
@@ -124,8 +128,15 @@ class AppLockController(
     @Synchronized fun shouldAskByItself(): Boolean =
         (_view.value.state == LockState.LOCKED && !askedThisTime && (inFlight == null || abandoned())).also { if (it) askedThisTime = true }
 
-    /** M-1: the prompt in flight belongs to a screen that has gone, so its answer can never come. It stays locked; a new ask may replace it. */
-    private fun abandoned(): Boolean = inFlight != null && runCatching { inFlightBy?.screenGone() }.getOrNull() == true
+    /**
+     * M-1: the prompt in flight belongs to a screen that has gone, so its answer can never come. It stays locked; a new ask may replace it.
+     * R-1: a prompt that has been collected (nothing else held it) has gone too.
+     */
+    private fun abandoned(): Boolean {
+        if (inFlight == null) return false
+        val by = inFlightBy?.get() ?: return true
+        return runCatching { by.screenGone() }.getOrNull() == true
+    }
 
     /** Unlock button (and the lock screen's first ask). Unreadable switches are read again; nothing is opened without the prompt. */
     fun unlock(credential: PhoneCredential) {
@@ -144,12 +155,13 @@ class AppLockController(
             return
         }
         val usable = runCatching { credential.biometricsUsable() }.getOrNull()
-        synchronized(this) {
+        val ask = synchronized(this) {
             if (inFlight != null && !abandoned()) return
-            inFlight = purpose; inFlightAsk = java.util.UUID.randomUUID().toString(); inFlightBy = credential
+            java.util.UUID.randomUUID().toString().also { inFlight = purpose; inFlightAsk = it; inFlightBy = java.lang.ref.WeakReference(credential) }
         }
         update { note = if (usable == false) LockNote.BIOMETRIC_UNAVAILABLE else null }
-        runCatching { credential.authenticate(purpose) }.onFailure { onAuthResult(purpose, AuthResult.Unavailable) }
+        // R-3: a prompt that could not be shown answers its own ask by id, never whatever is in flight for the same purpose.
+        runCatching { credential.authenticate(purpose) }.onFailure { onAskResult(ask, AuthResult.Unavailable) }
     }
 
     /** The ask now in flight for [purpose] (null: none), so the screen's prompt can name it in its answer. */
@@ -159,10 +171,15 @@ class AppLockController(
      * M-1: a rebuilt screen (rotation, dark mode, font or split-screen change) took over the phone's credential screen that its
      * earlier self opened for [ask]; the answer will come to [by]. An ask that is no longer in flight is not taken over.
      */
-    @Synchronized fun adopt(ask: String, by: PhoneCredential) { if (inFlight != null && ask == inFlightAsk) inFlightBy = by }
+    @Synchronized fun adopt(ask: String, by: PhoneCredential) { if (inFlight != null && ask == inFlightAsk) inFlightBy = java.lang.ref.WeakReference(by) }
 
-    /** The phone's prompt answered. A result nobody asked for is ignored. Riyo counts none of them and deletes nothing (clause (7)). */
-    fun onAuthResult(purpose: LockPurpose, result: AuthResult) = resolve(result) { inFlight == purpose }
+    /**
+     * The phone's prompt answered. A result nobody asked for is ignored. Riyo counts none of them and deletes nothing (clause (7)).
+     * R-3 (app lock fix re-check, 25 Nov 2026): tests only. It resolves whatever is in flight for [purpose] without the ask-id
+     * match, so no production code may answer through it; every production answer names its ask ([onAskResult]).
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun onAuthResult(purpose: LockPurpose, result: AuthResult) = resolve(result) { inFlight == purpose }
 
     /**
      * M-1: the phone's prompt answered the ask [ask]. It is resolved against what the controller has in flight (not against a

@@ -122,7 +122,17 @@ data class RiyoSettings(
     val contactsOnlyGuideSeen: Boolean = false,
     /** The timer choice last used (the Quick Settings tile switches on with it; sealed with the list). */
     val contactsOnlyLastChoice: com.riyo.app.domain.engine.TimerChoice = com.riyo.app.domain.engine.TimerChoice.DEFAULT,
+    /**
+     * A1: sealed lists present on disk that couldn't be opened at the last read or edit (key names only, never content; see
+     * [SealedLists]). Nothing in them was removed or overwritten. Shown as one line in Data & privacy (A1 Q1 a).
+     */
+    val sealedUnavailable: Set<String> = emptySet(),
+    /** A1 Q2: the ones among [sealedUnavailable] that can never be opened with this phone's key (kept as stored until you start them fresh). */
+    val sealedUnreadable: Set<String> = emptySet(),
 ) {
+    /** A1 Q1 b: the "Not now" list can't be read right now, so offers that depend on it are held (a declined one never comes back). */
+    val notNowUnreadable: Boolean get() = SealedLists.NOT_NOW in sealedUnavailable
+
     /**
      * A14 rev 4 §2.1: after the switch-on Riyo moves every collected app's notifications ("Don't collect" apps are never
      * collected, so never reach here); before it, none. There is no per-app switch; Pull mode and its exceptions are moot.
@@ -189,6 +199,18 @@ fun interface SettingsSource {
 
 enum class AllowedAdd { ADDED, MERGED, LIMIT_REACHED }
 
+/**
+ * A1: the sealed lists Riyo never removes or overwrites on its own diagnosis. Their key names are the only thing ever recorded or
+ * logged about one that can't be opened.
+ */
+object SealedLists {
+    const val NOT_NOW = "e_noticed_declined"
+    const val FORGOTTEN = "e_forgotten_learning"
+    const val BILL_LINKS = "e_bill_links"
+    const val ALLOWED = "e_allowed_contacts"
+    const val MEMORY = "e_suggestion_memory"
+}
+
 /** @param store injectable so tests can use a temporary file; the app uses the single on-device store. */
 class SettingsRepository(context: Context, private val store: DataStore<Preferences> = context.riyoDataStore) : SettingsSource, BehaviourPrefs {
     /**
@@ -197,10 +219,54 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
      * propagates. Nothing about the value is logged.
      */
     private suspend fun write(block: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit): Preferences? = try {
-        store.edit(block).also { memo.retain(SEALED_KEYS.map { k -> it[k] }) }
+        store.edit(block).also { memo.retain(SEALED_KEYS.map { k -> it[k] }); flushUnsaved(it) }
     } catch (e: java.io.IOException) {
         android.util.Log.w("Riyo", "settings write failed: ${e.javaClass.simpleName}")
         null
+    } catch (e: SealedUnavailable) {
+        // A1: the whole edit is abandoned and DataStore leaves the file as it was. Never delete or overwrite on Riyo's own diagnosis.
+        skipped(e, partial = false)
+        null
+    }
+
+    /** A1: thrown inside an edit; carries the key name only (never content). */
+    private class SealedUnavailable(val keyName: String, val forGood: Boolean, val sealing: Boolean = false) : Exception()
+
+    /** A1: entries given while their set couldn't be opened or sealed ("value@day"). Memory only; merged into reads; written by the next edit that opens the set. */
+    private val unsaved = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    /** A1: key names of sealed lists present but not opened at the last read or edit, and those that can never be opened with this key. */
+    private val unopenable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val unreadable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * A1 Q4: changes to one sealed value (the Contacts-only list, the suggestion memory) made while it couldn't be opened or sealed,
+     * in order. Memory only; applied to reads; written by the next edit of that value that can open it.
+     */
+    private class PendingChanges<T> {
+        private val ops = java.util.concurrent.atomic.AtomicReference<List<(T) -> T>>(emptyList())
+        fun add(op: (T) -> T) { ops.updateAndGet { it + op } }
+        fun take(): List<(T) -> T> = ops.getAndSet(emptyList())
+        fun putBack(taken: List<(T) -> T>) { if (taken.isNotEmpty()) ops.updateAndGet { taken + it } }
+        fun applyTo(v: T): T = ops.get().fold(v) { acc, op -> op(acc) }
+        fun clear() = ops.set(emptyList())
+        val size: Int get() = ops.get().size
+    }
+    private val pendingAllowed = PendingChanges<com.riyo.app.domain.engine.ContactsOnlyStored>()
+    private val pendingMemory = PendingChanges<com.riyo.app.domain.behaviour.SuggestionMemory>()
+
+    /** A1: records the key name and logs it without any content. [partial] = the rest of the edit was saved; only this value was left as stored. */
+    private fun skipped(e: SealedUnavailable, partial: Boolean) {
+        unopenable += e.keyName
+        if (e.forGood) unreadable += e.keyName
+        val why = when { e.sealing -> "couldn't be saved right now"; e.forGood -> "can't be opened with this key"; else -> "is unavailable right now" }
+        android.util.Log.w("Riyo", "settings ${if (partial) "value kept as stored" else "edit skipped"}: ${e.keyName} $why; nothing in it was changed")
+    }
+
+    /** Tests only: how many answers wait in memory for this key name (A1). */
+    internal fun unsavedCountForTests(name: String): Int = when (name) {
+        SealedLists.ALLOWED -> pendingAllowed.size
+        SealedLists.MEMORY -> pendingMemory.size
+        else -> unsaved[name].orEmpty().size
     }
 
     private object Keys {
@@ -209,12 +275,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val ePilotName = stringPreferencesKey("e_pilot_name")
         val eLifeLat = stringPreferencesKey("e_life_lat")
         val eLifeLon = stringPreferencesKey("e_life_lon")
-        val eDeclined = stringPreferencesKey("e_noticed_declined")
-        val eForgotten = stringPreferencesKey("e_forgotten_learning")
-        val eMemory = stringPreferencesKey("e_suggestion_memory")
-        val eBillLinks = stringPreferencesKey("e_bill_links")
+        val eDeclined = stringPreferencesKey(SealedLists.NOT_NOW)
+        val eForgotten = stringPreferencesKey(SealedLists.FORGOTTEN)
+        val eMemory = stringPreferencesKey(SealedLists.MEMORY)
+        val eBillLinks = stringPreferencesKey(SealedLists.BILL_LINKS)
         /** A19: the allowed list (contact key + name per person) and two small flags, one SecretBox-sealed value. */
-        val eAllowedContacts = stringPreferencesKey("e_allowed_contacts")
+        val eAllowedContacts = stringPreferencesKey(SealedLists.ALLOWED)
         val contactsOnly = booleanPreferencesKey("contacts_only")
         val contactsOnlyUntil = longPreferencesKey("contacts_only_until")
         val contactsOnlyStarred = booleanPreferencesKey("contacts_only_starred")
@@ -306,7 +372,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
 
     val settings: Flow<RiyoSettings> = store.data.map { p ->
-        val allowedStored = storedAllowed(p)
+        // A1: every sealed list is read first, so the explicit state below reflects this read.
+        val allowedStored = valueForRead(p, Keys.eAllowedContacts, pendingAllowed, com.riyo.app.domain.engine.AllowedListCodec::decode)
+        val declined = setForRead(p, Keys.eDeclined)
+        val bills = setForRead(p, Keys.eBillLinks)
+        val forgotten = setForRead(p, Keys.eForgotten)
+        val memoryRead = valueForRead(p, Keys.eMemory, pendingMemory, ::decodeMemory)
         RiyoSettings(
             onboardingDone = p[Keys.onboardingDone] ?: false,
             userName = memo.open(p[Keys.eUserName]) ?: "",
@@ -325,15 +396,15 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             lastSeenAt = p[Keys.lastSeenAt] ?: 0L,
             dioLastLookedAt = p[Keys.dioLastLookedAt] ?: 0L,
             observingSince = p[Keys.observingSince] ?: 0L,
-            noticedDeclined = values(sealedSet(p[Keys.eDeclined])),
-            billLinks = values(sealedSet(p[Keys.eBillLinks])).filter { '=' in it }
+            noticedDeclined = values(declined),
+            billLinks = values(bills).filter { '=' in it }
                 .associate { it.substringBeforeLast('=') to (it.substringAfterLast('=') == "1") },
             riyoOnlyApps = p[Keys.riyoOnlyApps] ?: emptySet(),
             relayOnSince = p[Keys.relayOnAt],
             relayMissedCalls = p[Keys.relayMissedCalls] ?: false,
             pullMode = p[Keys.pullMode] ?: false,
             pullExceptions = p[Keys.pullExceptions] ?: emptySet(),
-            forgottenLearning = values(sealedSet(p[Keys.eForgotten])),
+            forgottenLearning = values(forgotten),
             captureLocked = p[Keys.captureLocked] ?: false,
             learningResetAt = p[Keys.learningResetAt] ?: 0L,
             hideNames = p[Keys.hideNames] ?: isFreshInstall(p),
@@ -377,8 +448,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
                 quietWindow = window(p[Keys.quietWindow]),
                 focusWindow = window(p[Keys.focusWindow]),
                 homeInsights = p[Keys.homeInsights] ?: false,
-                memory = memory(sealedSet(p[Keys.eMemory])),
+                memory = memoryRead,
             ),
+            sealedUnavailable = unopenable.toSet(),
+            sealedUnreadable = unreadable.toSet(),
         )
     }
 
@@ -522,11 +595,14 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
      */
     suspend fun linkBills(pairKey: String, same: Boolean) = write { p ->
         val h = if (IdHash.isHashed(pairKey)) pairKey else IdHash.of(pairKey)
-        sealSet(p, Keys.eBillLinks, sealedSet(p[Keys.eBillLinks]).filterNot { it.substringBeforeLast('@').substringBeforeLast('=') == h }.toSet())
-        touch(p, Keys.eBillLinks, "$h=${if (same) 1 else 0}")
+        touch(p, Keys.eBillLinks, "$h=${if (same) 1 else 0}") { it.substringBeforeLast('@').substringBeforeLast('=') == h }
     }
-    /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). */
-    suspend fun clearNoticed(prefix: String) = write { sealSet(it, Keys.eDeclined, sealedSet(it[Keys.eDeclined]).filterNot { e -> e.startsWith(prefix) }.toSet()) }
+    /** Forget remembered "not now" answers that start with [prefix] (e.g. Lio's muted places). A1: a list that can't be opened is left as stored. */
+    suspend fun clearNoticed(prefix: String) = write { p ->
+        unsaved.computeIfPresent(Keys.eDeclined.name) { _, s -> s.filterNot { it.startsWith(prefix) }.toSet().ifEmpty { null } }
+        val before = setForEdit(p, Keys.eDeclined)
+        putSetForEdit(p, Keys.eDeclined, merged(Keys.eDeclined, before, unsaved[Keys.eDeclined.name].orEmpty()).filterNot { e -> e.startsWith(prefix) }.toSet(), before)
+    }
 
     suspend fun setBehaviourEnabled(v: Boolean) = write { it[Keys.behaviourEnabled] = v }
     suspend fun setBehaviourPerApp(v: Boolean) = write { it[Keys.behaviourPerApp] = v }
@@ -543,10 +619,11 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setHomeInsights(v: Boolean) = write { it[Keys.homeInsights] = v }
 
     /** Changes what Riyo learned from your answers (and only from your answers). */
+    /** A1 Q4: a memory that can't be opened is left as stored; the change waits in memory and is saved when it opens. */
     suspend fun updateMemory(change: (com.riyo.app.domain.behaviour.SuggestionMemory) -> com.riyo.app.domain.behaviour.SuggestionMemory) =
-        write { sealSet(it, Keys.eMemory, encodeMemory(change(memory(sealedSet(it[Keys.eMemory]))))) }
+        write { editValue(it, Keys.eMemory, pendingMemory, ::decodeMemory, ::encodeMemoryText, change) }
 
-    suspend fun resetMemory() = write { it.remove(Keys.eMemory) }
+    suspend fun resetMemory() = write { pendingMemory.clear(); forget(Keys.eMemory.name); it.remove(Keys.eMemory) }
 
     // ------------------------------------------------------------------ Contract v4: sealed values, hashed keys
 
@@ -554,63 +631,207 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         // Never written in plaintext: if it can't be sealed, it isn't stored.
         SecretBox.seal(value)?.let { p[key] = it } ?: p.remove(key)
     }
-    private fun sealedSet(stored: String?): Set<String> = memo.open(stored)?.split('\n')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    /** A1: a set that can't be sealed abandons the edit; what is stored is never removed for it. Empty = removed. */
     private fun sealSet(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, set: Set<String>) {
-        if (set.isEmpty()) p.remove(key) else seal(p, key, set.joinToString("\n"))
+        if (set.isEmpty()) p.remove(key)
+        else p[key] = SecretBox.seal(set.joinToString("\n")) ?: throw SealedUnavailable(key.name, forGood = false, sealing = true)
     }
+    private fun lines(open: String): Set<String> = open.split('\n').filter { it.isNotEmpty() }.toSet()
+
+    private fun readable(name: String) { unopenable -= name; unreadable -= name }
+    private fun forget(vararg names: String) { names.forEach { readable(it) } }
+    private fun notOpened(name: String, forGood: Boolean) {
+        if (unopenable.add(name)) android.util.Log.w("Riyo", "settings value not opened: $name ${if (forGood) "can't be opened with this key" else "is unavailable right now"}; kept as stored")
+        if (forGood) unreadable += name
+    }
+
+    /** A1, reads: present but not openable is recorded (never silently "none"); in-memory unsaved entries are included (newer win). */
+    private fun setForRead(p: Preferences, key: Preferences.Key<String>): Set<String> {
+        val stored = when (val r = memo.openResult(p[key])) {
+            is SecretBox.Opened.Ok -> lines(r.value).also { readable(key.name) }
+            SecretBox.Opened.Absent -> emptySet<String>().also { readable(key.name) }
+            else -> emptySet<String>().also { notOpened(key.name, r is SecretBox.Opened.Unreadable) }
+        }
+        return merged(key, stored, unsaved[key.name].orEmpty())
+    }
+
+    /** A1, edits: absent = empty; present but not openable = abandon the whole edit. */
+    private fun setForEdit(p: Preferences, key: Preferences.Key<String>): Set<String> =
+        when (val r = memo.openResult(p[key])) {
+            is SecretBox.Opened.Ok -> lines(r.value)
+            SecretBox.Opened.Absent -> emptySet()
+            SecretBox.Opened.Unavailable -> throw SealedUnavailable(key.name, forGood = false)
+            SecretBox.Opened.Unreadable -> throw SealedUnavailable(key.name, forGood = true)
+        }
+
+    /** A1: writes only a changed set; a set that can't be sealed abandons the edit instead of removing what is stored. */
+    private fun putSetForEdit(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, set: Set<String>, before: Set<String>) {
+        if (set == before) return
+        sealSet(p, key, set)
+    }
+
+    /** What makes two entries of [key] the same answer (the later one replaces the earlier): the value, or for "Same bill?" the pair. */
+    private fun sameAnswer(key: Preferences.Key<String>): (String) -> String {
+        val bills = key == Keys.eBillLinks
+        return { e -> if (bills) e.substringBeforeLast('@').substringBeforeLast('=') else e.substringBeforeLast('@') }
+    }
+
+    /** [stored] with [newer] entries added; a newer entry replaces a stored one for the same answer. */
+    private fun merged(key: Preferences.Key<String>, stored: Set<String>, newer: Set<String>): Set<String> {
+        if (newer.isEmpty()) return stored
+        val id = sameAnswer(key)
+        val ids = newer.map(id).toSet()
+        return stored.filterNot { id(it) in ids }.toSet() + newer
+    }
+
+    /** After a committed edit: unsaved entries that are now on disk are forgotten from memory. */
+    private fun flushUnsaved(p: Preferences) {
+        for (name in unsaved.keys) {
+            val ok = memo.openResult(p[stringPreferencesKey(name)]) as? SecretBox.Opened.Ok ?: continue
+            val have = lines(ok.value)
+            unsaved.computeIfPresent(name) { _, s -> s.filterNot { it in have }.toSet().ifEmpty { null } }
+        }
+    }
+
+    /** A1 Q4, reads: as [setForRead] for one sealed value; changes waiting in memory are applied. */
+    private fun <T> valueForRead(p: Preferences, key: Preferences.Key<String>, pending: PendingChanges<T>, decode: (String?) -> T): T {
+        val opened = when (val r = memo.openResult(p[key])) {
+            is SecretBox.Opened.Ok -> r.value.also { readable(key.name) }
+            SecretBox.Opened.Absent -> null.also { readable(key.name) }
+            else -> null.also { notOpened(key.name, r is SecretBox.Opened.Unreadable) }
+        }
+        return pending.applyTo(decode(opened))
+    }
+
+    /**
+     * A1 Q4, edits of one sealed value: present but not openable, or not sealable, = kept as stored, [change] waits in memory (as
+     * [pendingAs] when given) and the whole edit is abandoned. Changes waiting from before are applied first. Unchanged = not re-sealed.
+     */
+    private fun <T> editValue(
+        p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, pending: PendingChanges<T>,
+        decode: (String?) -> T, encode: (T) -> String, change: (T) -> T, pendingAs: (T) -> T = change,
+    ) {
+        val opened = when (val r = memo.openResult(p[key])) {
+            is SecretBox.Opened.Ok -> r.value
+            SecretBox.Opened.Absent -> null
+            else -> { pending.add(pendingAs); throw SealedUnavailable(key.name, forGood = r is SecretBox.Opened.Unreadable) }
+        }
+        val before = decode(opened)
+        val taken = pending.take()
+        val after = change(taken.fold(before) { v, op -> op(v) })
+        if (after == before) return
+        val enc = encode(after)
+        if (enc.isEmpty()) { p.remove(key); return }
+        p[key] = SecretBox.seal(enc) ?: run { pending.putBack(taken + pendingAs); throw SealedUnavailable(key.name, forGood = false, sealing = true) }
+    }
+
     private fun today(): Long = java.time.LocalDate.now().toEpochDay()
     /** "value@epochDay": live entries only (untouched for more than [KEY_TTL_DAYS] days expire). */
     private fun values(entries: Set<String>): Set<String> = entries.filter { live(it) }.map { it.substringBeforeLast('@') }.toSet()
     private fun live(entry: String): Boolean = entry.substringAfterLast('@', "").toLongOrNull()?.let { today() - it <= KEY_TTL_DAYS } ?: true
-    private fun touch(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, value: String) {
-        val rest = sealedSet(p[key]).filter { live(it) && it.substringBeforeLast('@') != value }
-        sealSet(p, key, (rest + "$value@${today()}").toSet())
+
+    /**
+     * Touches [value] today in the set; [replaces] = the stored entries this one supersedes (by default the same value).
+     * A1: a set that can't be opened or sealed is left as stored; the entry is kept in memory (so a "Not now" holds and an alert
+     * isn't repeated) and written by the next edit that can open the set.
+     */
+    private fun touch(p: androidx.datastore.preferences.core.MutablePreferences, key: Preferences.Key<String>, value: String,
+                      replaces: (String) -> Boolean = { it.substringBeforeLast('@') == value }) {
+        val entry = "$value@${today()}"
+        try {
+            val before = setForEdit(p, key)
+            val rest = merged(key, before, unsaved[key.name].orEmpty()).filter { live(it) && !replaces(it) }
+            putSetForEdit(p, key, (rest + entry).toSet(), before)
+            // Unsaved answers this one supersedes are dropped (they are no longer the latest).
+            unsaved.computeIfPresent(key.name) { _, s -> s.filterNot(replaces).toSet().ifEmpty { null } }
+        } catch (e: SealedUnavailable) {
+            unsaved.merge(key.name, setOf(entry)) { a, b -> a.filterNot(replaces).toSet() + b }
+            throw e
+        }
     }
 
-    /** Retention (Decision 5): drop declined / forgotten keys untouched for 180 days. */
-    suspend fun pruneLearningKeys() = write { p ->
-        sealSet(p, Keys.eDeclined, sealedSet(p[Keys.eDeclined]).filter { live(it) }.toSet())
-        sealSet(p, Keys.eForgotten, sealedSet(p[Keys.eForgotten]).filter { live(it) }.toSet())
-        sealSet(p, Keys.eBillLinks, sealedSet(p[Keys.eBillLinks]).filter { live(it) }.toSet())
+    /** Retention (Decision 5): drop declined / forgotten keys untouched for 180 days. A1: each set on its own; one that can't be opened is left exactly as stored (and the others are still pruned). */
+    suspend fun pruneLearningKeys() {
+        for (key in listOf(Keys.eDeclined, Keys.eForgotten, Keys.eBillLinks)) write { p ->
+            val before = setForEdit(p, key)
+            putSetForEdit(p, key, merged(key, before, unsaved[key.name].orEmpty()).filter { live(it) }.toSet(), before)
+        }
     }
 
     /** Reset learning (Decision 6, D only): declined and forgotten keys go, and older evidence stops teaching. */
     suspend fun resetLearningKeys(now: Long = System.currentTimeMillis()) = write { p ->
+        // A1: answers waiting in memory go too, or an erased one would come back from memory.
+        listOf(Keys.eDeclined, Keys.eForgotten, Keys.eBillLinks).forEach { unsaved.remove(it.name) }; pendingMemory.clear()
+        forget(Keys.eDeclined.name, Keys.eForgotten.name, Keys.eMemory.name, Keys.eBillLinks.name)
         p.remove(Keys.eDeclined); p.remove(Keys.eForgotten); p.remove(Keys.eMemory); p.remove(Keys.eBillLinks); p[Keys.learningResetAt] = now
+    }
+
+    /**
+     * A1 Q2 a: you chose, behind a confirmation, to start fresh the sealed lists named in [confirmed] (key names) that can never be
+     * opened with this phone's key. Only a confirmed list that still can't be opened for good is replaced; answers kept in memory
+     * since are saved into the fresh list. A list that opens, or is only unavailable right now, is left alone. If a fresh list can't
+     * be sealed nothing is changed. Returns the key names started fresh (empty when none or when nothing could be saved).
+     */
+    suspend fun startUnreadableListsFresh(confirmed: Set<String>): Set<String> {
+        val done = mutableSetOf<String>()
+        fun gone(p: Preferences, key: Preferences.Key<String>) = key.name in confirmed && memo.openResult(p[key]) is SecretBox.Opened.Unreadable
+        val ok = write { p ->
+            done.clear()
+            for (key in listOf(Keys.eDeclined, Keys.eForgotten, Keys.eBillLinks)) if (gone(p, key)) {
+                sealSet(p, key, unsaved[key.name].orEmpty().filter { live(it) }.toSet()); done += key.name
+            }
+            if (gone(p, Keys.eAllowedContacts)) {
+                p.remove(Keys.eAllowedContacts); done += Keys.eAllowedContacts.name
+                editValue(p, Keys.eAllowedContacts, pendingAllowed, com.riyo.app.domain.engine.AllowedListCodec::decode, com.riyo.app.domain.engine.AllowedListCodec::encode, { it })
+            }
+            if (gone(p, Keys.eMemory)) {
+                p.remove(Keys.eMemory); done += Keys.eMemory.name
+                editValue(p, Keys.eMemory, pendingMemory, ::decodeMemory, ::encodeMemoryText, { it })
+            }
+        } != null
+        if (!ok) return emptySet()
+        done.forEach { forget(it) }
+        if (done.isNotEmpty()) android.util.Log.w("Riyo", "settings lists started fresh at your request: ${done.sorted().joinToString(",")}")
+        return done.toSet()
     }
 
     // ------------------------------------------------------------------ A19 Contacts only
 
-    private fun storedAllowed(p: Preferences): com.riyo.app.domain.engine.ContactsOnlyStored =
-        com.riyo.app.domain.engine.AllowedListCodec.decode(memo.open(p[Keys.eAllowedContacts]))
-
-    /** Writes the sealed value; empty and default = removed. Never plaintext: if it can't be sealed it isn't stored. */
-    private fun putAllowed(p: androidx.datastore.preferences.core.MutablePreferences, v: com.riyo.app.domain.engine.ContactsOnlyStored) {
-        val enc = com.riyo.app.domain.engine.AllowedListCodec.encode(v)
-        if (enc.isEmpty()) p.remove(Keys.eAllowedContacts) else seal(p, Keys.eAllowedContacts, enc)
-    }
+    /**
+     * The sealed list; empty and default = removed. Never plaintext. A1 Q4: a list that can't be opened or sealed is left as stored,
+     * the change waits in memory (applied to reads) and is saved by the next change that can open it.
+     */
+    private fun editAllowed(
+        p: androidx.datastore.preferences.core.MutablePreferences,
+        pendingAs: ((com.riyo.app.domain.engine.ContactsOnlyStored) -> com.riyo.app.domain.engine.ContactsOnlyStored)? = null,
+        change: (com.riyo.app.domain.engine.ContactsOnlyStored) -> com.riyo.app.domain.engine.ContactsOnlyStored,
+    ) = editValue(p, Keys.eAllowedContacts, pendingAllowed, com.riyo.app.domain.engine.AllowedListCodec::decode,
+        com.riyo.app.domain.engine.AllowedListCodec::encode, change, pendingAs ?: change)
 
     /** Switch the mode on/off. [untilAt] is wall-clock ms (0 = until turned off). [choice] records the last-used timer choice. */
     suspend fun setContactsOnly(on: Boolean, untilAt: Long = 0L, choice: com.riyo.app.domain.engine.TimerChoice? = null) = write { p ->
         p[Keys.contactsOnly] = on; p[Keys.contactsOnlyUntil] = if (on) untilAt else 0L
-        if (choice != null) putAllowed(p, storedAllowed(p).copy(last = choice))
+        // A1 Q4: the switch is a plain value and is always saved; when the sealed list can't be opened only the timer choice waits.
+        if (choice != null) try { editAllowed(p) { it.copy(last = choice) } } catch (e: SealedUnavailable) { skipped(e, partial = true) }
     }
     suspend fun setContactsOnlyStarred(on: Boolean) = write { it[Keys.contactsOnlyStarred] = on }
-    suspend fun markContactsOnlyGuideSeen() = write { p -> putAllowed(p, storedAllowed(p).copy(guideSeen = true)) }
+    suspend fun markContactsOnlyGuideSeen() = write { p -> editAllowed(p) { it.copy(guideSeen = true) } }
 
     /** Adds a person (or refreshes the name of one already on the list: duplicates by key merge). At most 50. */
     suspend fun addAllowedContact(key: String, name: String): AllowedAdd {
         var result = AllowedAdd.ADDED
+        val person = com.riyo.app.domain.engine.AllowedPerson(key, name)
         write { p ->
-            val cur = storedAllowed(p)
-            result = when { cur.people.any { it.key == key } -> AllowedAdd.MERGED; !cur.canAdd(key) -> AllowedAdd.LIMIT_REACHED; else -> AllowedAdd.ADDED }
-            if (result != AllowedAdd.LIMIT_REACHED) putAllowed(p, cur.with(com.riyo.app.domain.engine.AllowedPerson(key, name)))
+            editAllowed(p, pendingAs = { cur -> if (cur.canAdd(key)) cur.with(person) else cur }) { cur ->
+                result = when { cur.people.any { it.key == key } -> AllowedAdd.MERGED; !cur.canAdd(key) -> AllowedAdd.LIMIT_REACHED; else -> AllowedAdd.ADDED }
+                if (result != AllowedAdd.LIMIT_REACHED) cur.with(person) else cur
+            }
         }
         return result
     }
-    suspend fun removeAllowedContact(key: String) = write { p -> storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.filterNot { x -> x.key == key })) } }
+    suspend fun removeAllowedContact(key: String) = write { p -> editAllowed(p) { it.copy(people = it.people.filterNot { x -> x.key == key }) } }
     /** Permission revoked (A19-12(c)): the keys STAY, the name snapshots are cleared, and matching fails closed until re-resolved. */
-    suspend fun clearAllowedNames() = write { p -> storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.map { x -> x.copy(name = "") })) } }
+    suspend fun clearAllowedNames() = write { p -> editAllowed(p) { it.copy(people = it.people.map { x -> x.copy(name = "") }) } }
     /** Refreshes the display-name snapshots from what the phone's Contacts say now (key -> name). Unknown keys are left alone. */
     suspend fun updateAllowedNames(names: Map<String, String>) {
         // Nothing to write when no stored name would change (the 15-minute refresh calls this every time).
@@ -619,14 +840,18 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         writeAllowedNames(names)
     }
     private suspend fun writeAllowedNames(names: Map<String, String>) = write { p ->
-        storedAllowed(p).let { putAllowed(p, it.copy(people = it.people.map { x -> names[x.key]?.let { n -> x.copy(name = n) } ?: x })) }
+        editAllowed(p) { it.copy(people = it.people.map { x -> names[x.key]?.let { n -> x.copy(name = n) } ?: x }) }
     }
 
     suspend fun setCaptureLocked(locked: Boolean) = write { it[Keys.captureLocked] = locked }
     suspend fun setHideNames(on: Boolean) = write { it[Keys.hideNames] = on }
 
     /** Erase everything (Decision 6): every key goes; only the capture lock is written back. */
-    suspend fun eraseAll() = write { it.clear(); it[Keys.captureLocked] = true }
+    suspend fun eraseAll() = write {
+        // A1: nothing waits in memory after an erase either.
+        unsaved.clear(); pendingAllowed.clear(); pendingMemory.clear(); unopenable.clear(); unreadable.clear()
+        it.clear(); it[Keys.captureLocked] = true
+    }
     suspend fun keyCount(): Int = store.data.first().asMap().size
 
     /**
@@ -641,16 +866,17 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         p[Keys.pilotName]?.let { seal(p, Keys.ePilotName, it); p.remove(Keys.pilotName) }
         p[Keys.lifeLat]?.let { seal(p, Keys.eLifeLat, it); p.remove(Keys.lifeLat) }
         p[Keys.lifeLon]?.let { seal(p, Keys.eLifeLon, it); p.remove(Keys.lifeLon) }
-        p[Keys.suggestionMemory]?.let { sealSet(p, Keys.eMemory, it); p.remove(Keys.suggestionMemory) }
+        // A1: each sealed list below is moved on its own. One that can't be opened or sealed is left as stored with its old key, and
+        // the move is tried again at the next start; the rest of the migration is still saved.
+        fun part(move: () -> Unit) = try { move() } catch (e: SealedUnavailable) { skipped(e, partial = true) }
+        p[Keys.suggestionMemory]?.let { part { setForEdit(p, Keys.eMemory); sealSet(p, Keys.eMemory, it); p.remove(Keys.suggestionMemory) } }
         val day = today()
         p[Keys.noticedDeclined]?.let { old ->
             val hashed = old.map { k -> if (k.startsWith("p:s:")) "p:" + IdHash.of(k.removePrefix("p:")) else k }
-            sealSet(p, Keys.eDeclined, sealedSet(p[Keys.eDeclined]) + hashed.map { "$it@$day" })
-            p.remove(Keys.noticedDeclined)
+            part { sealSet(p, Keys.eDeclined, setForEdit(p, Keys.eDeclined) + hashed.map { "$it@$day" }); p.remove(Keys.noticedDeclined) }
         }
         p[Keys.forgottenLearning]?.let { old ->
-            sealSet(p, Keys.eForgotten, sealedSet(p[Keys.eForgotten]) + old.map { (if (IdHash.isHashed(it)) it else IdHash.of(it)) + "@$day" })
-            p.remove(Keys.forgottenLearning)
+            part { sealSet(p, Keys.eForgotten, setForEdit(p, Keys.eForgotten) + old.map { (if (IdHash.isHashed(it)) it else IdHash.of(it)) + "@$day" }); p.remove(Keys.forgottenLearning) }
         }
     }
 
@@ -673,6 +899,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         m.accepted.map { "A|${it.key.name}|${it.value}" }.toSet() + m.declined.map { "D|${it.key.name}|${it.value}" } +
             m.useful.map { "U|${it.key.name}|${it.value}" } + m.notUseful.map { "N|${it.key.name}|${it.value}" } +
             m.hidden.filterValues { it > System.currentTimeMillis() }.map { "H|${it.key}|${it.value}" }
+
+    /** The suggestion memory's sealed text (one entry per line), both ways. */
+    private fun decodeMemory(open: String?): com.riyo.app.domain.behaviour.SuggestionMemory = memory(open?.let(::lines))
+    private fun encodeMemoryText(m: com.riyo.app.domain.behaviour.SuggestionMemory): String = encodeMemory(m).joinToString("\n")
 
     /** Set (or with null, clear) what an app is for. */
     suspend fun setAppCategory(pkg: String, category: String?) = write { p ->

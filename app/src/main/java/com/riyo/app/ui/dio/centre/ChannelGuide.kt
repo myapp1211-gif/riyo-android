@@ -50,8 +50,10 @@ internal fun rememberChannelGuides(prefs: RiyoSettings?): List<ChannelGuide> {
     val source = ChannelGuideSeams.source
     val version by source.changes.collectAsState()
     val declined = prefs?.noticedDeclined.orEmpty()
-    return remember(version, declined, prefs == null) {
-        if (prefs == null) emptyList() else NoisyChannelGuide.qualifying(source.counts(ChannelGuideSeams.clock()), declined)
+    // A1 Q1 b: held while the "Not now" list (which holds "shown once") can't be read.
+    val held = prefs?.notNowUnreadable == true
+    return remember(version, declined, prefs == null, held) {
+        if (prefs == null || held) emptyList() else NoisyChannelGuide.qualifying(source.counts(ChannelGuideSeams.clock()), declined)
     }
 }
 

@@ -48,6 +48,11 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
     val hiddenPeople by vm.hiddenPeople.collectAsStateWithLifecycle()
     val removal by vm.removal.collectAsStateWithLifecycle()
     val s = settings ?: return
+    // A1 Q1 a / Q2 a: which sealed lists can't be read (key names only), from a fresh read whenever this page shows or settings change.
+    var resumes by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumes++; onPauseOrDispose { } }
+    var sealed by remember { mutableStateOf(s.sealedUnavailable to s.sealedUnreadable) }
+    androidx.compose.runtime.LaunchedEffect(s, resumes) { sealed = vm.sealedState() }
 
     RiyoScaffold(title = "Privacy Center", onBack = nav::back) {
         item {
@@ -153,6 +158,17 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // A1 Q1 a: a saved list that can't be read is said here, never shown as empty in silence. Q2 a: one that can never be opened
+        // with this phone's key stays as stored unless you start it fresh, behind a confirmation.
+        if (sealed.first.isNotEmpty()) item {
+            RiyoCard {
+                Text(SEALED_UNAVAILABLE_LINE, style = MaterialTheme.typography.bodyMedium)
+                if (sealed.second.isNotEmpty()) {
+                    Text(SEALED_UNREADABLE_LINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { confirm = "fresh" }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(START_FRESH_ACTION) }
+                }
+            }
+        }
         item { NavRow("Per-app controls", "Exclude apps entirely, or prioritize and mute them") { nav.to(Routes.APPS) } }
         item {
             NavRow(
@@ -224,6 +240,13 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
     )
 
+    if (confirm == "fresh") AlertDialog(
+        onDismissRequest = { confirm = null },
+        title = { Text(START_FRESH_TITLE) },
+        text = { Text(startFreshConfirmText(sealed.second)) },
+        confirmButton = { TextButton(onClick = { confirm = null; vm.startUnreadableListsFresh(sealed.second) }) { Text(START_FRESH_CONFIRM, color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+    )
 
     confirm?.takeIf { it == "history" || it == "everything" }?.let { which ->
         AlertDialog(
@@ -279,6 +302,26 @@ fun NavRow(title: String, body: String, onClick: () -> Unit) {
 internal fun clearPeopleConfirmText(people: Int, moments: Int): String =
     "This deletes ${if (people == 1) "1 person" else "$people people"} and ${if (moments == 1) "1 moment" else "$moments moments"} from this phone. " +
         "Your contacts themselves are not touched."
+
+// A1 Q1 a and Q2 a (owner line 25 Nov 2026): new wording, not shipped until the owner approves it by name.
+internal const val SEALED_UNAVAILABLE_LINE = "Some of your saved answers can't be read right now. Nothing was deleted."   // PROPOSED wording, owner approval pending
+internal const val SEALED_UNREADABLE_LINE = "Some of them can't be opened with this phone's key. Riyo keeps them as they are unless you start them fresh."   // PROPOSED wording, owner approval pending
+internal const val START_FRESH_ACTION = "Start these lists fresh"   // PROPOSED wording, owner approval pending
+internal const val START_FRESH_TITLE = "Start these lists fresh?"   // PROPOSED wording, owner approval pending
+internal const val START_FRESH_CONFIRM = "Start fresh"   // PROPOSED wording, owner approval pending
+/** What each sealed list is, in the confirmation (by key name; never its content). */
+internal val SEALED_LIST_LABELS = mapOf(
+    com.riyo.app.data.prefs.SealedLists.NOT_NOW to "your “Not now” answers",   // PROPOSED wording, owner approval pending
+    com.riyo.app.data.prefs.SealedLists.FORGOTTEN to "patterns you told Riyo to forget",   // PROPOSED wording, owner approval pending
+    com.riyo.app.data.prefs.SealedLists.BILL_LINKS to "your “Same bill?” answers",   // PROPOSED wording, owner approval pending
+    com.riyo.app.data.prefs.SealedLists.ALLOWED to "your Contacts only list",   // PROPOSED wording, owner approval pending
+    com.riyo.app.data.prefs.SealedLists.MEMORY to "what Riyo learned from your answers to suggestions",   // PROPOSED wording, owner approval pending
+)
+
+/** The confirmation's text, naming the lists that would start fresh. */
+internal fun startFreshConfirmText(names: Set<String>): String =
+    "Riyo can't open these with this phone's key: ${names.sorted().mapNotNull { SEALED_LIST_LABELS[it] }.joinToString(", ")}. " +   // PROPOSED wording, owner approval pending
+        "Starting fresh removes them from this phone and Riyo begins new ones. Answers you gave since are kept. This can't be undone."   // PROPOSED wording, owner approval pending
 
 /** Restart Riyo so a storage change (encryption on/off) is applied before the database opens. */
 private fun restartRiyo(context: android.content.Context) {

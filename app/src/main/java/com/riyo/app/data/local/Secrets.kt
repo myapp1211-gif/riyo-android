@@ -113,6 +113,29 @@ object SecretBox {
         if (stored == null || !stored.startsWith(PREFIX)) return null
         return runCatching { String(cipher.open(java.util.Base64.getDecoder().decode(stored.removePrefix(PREFIX))), Charsets.UTF_8) }.getOrNull()
     }
+
+    /** A1: why a stored value did or didn't open. Never logged with the stored or opened text. */
+    sealed class Opened {
+        class Ok(val value: String) : Opened()
+        /** Nothing is stored. */
+        object Absent : Opened()
+        /** The Keystore failed this time (busy, daemon, provider; UnrecoverableKeyException is also the framework's transient type). Intact. */
+        object Unavailable : Opened()
+        /** Can never be opened with the current key (bad tag, invalidated, not a sealed value). Kept as stored (A1 Q2). */
+        object Unreadable : Opened()
+    }
+
+    /** As [open], with the reason. The same throwables are caught as in [open]; only the classification is new. */
+    fun openResult(stored: String?): Opened {
+        if (stored == null) return Opened.Absent
+        if (!stored.startsWith(PREFIX)) return Opened.Unreadable
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(stored.removePrefix(PREFIX)) }.getOrNull()
+        if (bytes == null || bytes.size < 12 + 16) return Opened.Unreadable
+        return try { Opened.Ok(String(cipher.open(bytes), Charsets.UTF_8)) }
+        catch (e: javax.crypto.AEADBadTagException) { Opened.Unreadable }
+        catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) { Opened.Unreadable }
+        catch (t: Throwable) { Opened.Unavailable }
+    }
 }
 
 /**
@@ -125,17 +148,20 @@ internal class SealedMemo(private val max: Int = 32) {
     private var cipherRef: SecretCipher? = null
     private var gen = 0L
 
-    @Synchronized fun open(stored: String?): String? {
-        if (stored == null) return null
+    @Synchronized fun open(stored: String?): String? = (openResult(stored) as? SecretBox.Opened.Ok)?.value
+
+    /** As [open], with the reason. Only an Ok is remembered (unchanged rule: an unreadable value is retried, never frozen). */
+    @Synchronized fun openResult(stored: String?): SecretBox.Opened {
+        if (stored == null) return SecretBox.Opened.Absent
         val c = SecretBox.cipher
         if (c !== cipherRef || c.generation != gen) { map.clear(); cipherRef = c; gen = c.generation }
-        map[stored]?.let { return it }
-        val v = SecretBox.open(stored) ?: return null
-        if (c.generation == gen) {
-            map[stored] = v
+        map[stored]?.let { return SecretBox.Opened.Ok(it) }
+        val r = SecretBox.openResult(stored)
+        if (r is SecretBox.Opened.Ok && c.generation == gen) {
+            map[stored] = r.value
             while (map.size > max) { val it = map.keys.iterator(); it.next(); it.remove() }
         }
-        return v
+        return r
     }
 
     /** Keeps only entries whose stored string is still [live]; a changed, removed or erased value is forgotten. */

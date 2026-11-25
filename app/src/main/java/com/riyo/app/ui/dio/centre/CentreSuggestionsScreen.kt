@@ -40,11 +40,12 @@ import kotlinx.coroutines.launch
 
 /** The switch and the declined-keys rules behind three of the cards (verbatim from the old screen). */
 internal object SuggestionRules {
-    fun shadeOffer(prefs: RiyoSettings?): Boolean = prefs?.autoClearNoise == false && "shade_offer" !in prefs.noticedDeclined
+    // A1 Q1 b: each is held while the "Not now" list can't be read (RiyoSettings.notNowUnreadable), so a declined one never comes back.
+    fun shadeOffer(prefs: RiyoSettings?): Boolean = prefs?.autoClearNoise == false && !prefs.notNowUnreadable && "shade_offer" !in prefs.noticedDeclined
     /** A14 §2.9: the one-time relay notice. Until it is acknowledged nothing is relayed by default. */
-    fun relayNotice(prefs: RiyoSettings?): Boolean = prefs?.let { it.relayOnSince == null && "relay_notice" !in it.noticedDeclined } == true
+    fun relayNotice(prefs: RiyoSettings?): Boolean = prefs?.let { it.relayOnSince == null && !it.notNowUnreadable && "relay_notice" !in it.noticedDeclined } == true
     /** A14 §2.10: once, after the switch-on, a user-initiated one-tap guide to Riyo's own alert-channel page. */
-    fun dndGuide(prefs: RiyoSettings?): Boolean = prefs?.let { it.relayOnSince != null && "relay_dnd_guide" !in it.noticedDeclined } == true
+    fun dndGuide(prefs: RiyoSettings?): Boolean = prefs?.let { it.relayOnSince != null && !it.notNowUnreadable && "relay_dnd_guide" !in it.noticedDeclined } == true
 }
 
 /** How many suggestions are waiting (the same sum the old screen showed beside "Suggestions"). */

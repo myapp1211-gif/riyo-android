@@ -210,6 +210,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             lastSeenAt = prefs.lastSeenAt, rules = s.rules, declined = prefs.noticedDeclined, zone = zone,
             snoozed = com.riyo.app.domain.engine.AttentionInputs.activeSnoozes(s.reminders, s.now),
             billLinks = com.riyo.app.domain.engine.AttentionInputs.billLinks(prefs)).let { u ->
+                // A1 Q1 b: while the "Not now" list can't be read, "Riyo noticed" and the summary offer are held (a declined one must not come back).
+                if (prefs.notNowUnreadable) return@let u.copy(noticed = null, digestOffer = null)
                 // Offer the calm summary once Riyo has a few days of history, one card at a time, until answered.
                 val settled = all.any { s.now - it.postedAt > 2 * 86_400_000L }
                 if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u
@@ -269,7 +271,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The relay is on but nobody is a priority yet: Riyo offers the list once (it never picks for you). */
     val priorityOffer: StateFlow<Boolean> = combine(c.settings.settings, c.repository.observeRules()) { s, rules ->
-        s.relayActive && "priority_offer" !in s.noticedDeclined &&
+        s.relayActive && !s.notNowUnreadable && "priority_offer" !in s.noticedDeclined &&
             rules.none { it.action == RuleAction.PRIORITIZE && (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) }
     }.catch { emit(false) }.stateIn(viewModelScope, WhileSubscribed, false)
 
@@ -333,7 +335,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** How many suggestions wait in the Riyo Centre (offers and "Riyo noticed"): they never appear in Home's flow. */
     val suggestionCount: StateFlow<Int> = combine(priorityOffer, riyoOnlyOffer, c.settings.settings, ui) { p, r, s, u ->
-        listOf(p, r != null, !s.autoClearNoise && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null, u.billQuestion != null).count { it }
+        listOf(p, r != null, !s.autoClearNoise && !s.notNowUnreadable && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null, u.billQuestion != null).count { it }
     }.catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
 
     /** Home's signal line: received, surfaced and kept quietly in the last 24 hours (the same window as Spio). */
@@ -1049,6 +1051,10 @@ class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<RiyoSettings?> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val storedCount: StateFlow<Int> = c.repository.observeStoredCount().stateIn(viewModelScope, WhileSubscribed, 0)
+    /** A1 Q1 a: the sealed lists that can't be read now, and (Q2) those that never can with this key: key names only, from a fresh read. */
+    suspend fun sealedState(): Pair<Set<String>, Set<String>> = c.settings.current().let { it.sealedUnavailable to it.sealedUnreadable }
+    /** A1 Q2 a: after the confirmation, start fresh the lists that can never be opened with this phone's key. */
+    fun startUnreadableListsFresh(confirmed: Set<String>) = viewModelScope.launch { c.settings.startUnreadableListsFresh(confirmed) }
 
     fun completeOnboarding(name: String) = viewModelScope.launch {
         if (name.isNotBlank()) c.settings.setUserName(name)

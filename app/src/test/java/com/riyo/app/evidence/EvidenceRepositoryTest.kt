@@ -46,7 +46,7 @@ class EvidenceRepositoryTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private val HOUR = 3_600_000L
     private val DAY = 24 * HOUR
-    private val now = System.currentTimeMillis()
+    private var now = System.currentTimeMillis()
     private var retention = 7
     private var dioOn = true
     private var fioOn = true
@@ -144,6 +144,10 @@ class EvidenceRepositoryTest {
     }
 
     @Test fun replayIsIdempotent_andAChangedSourceSupersedes() = runBlocking {
+        // A fixed clock, not the real one: k1 (90 min ago) and k2 (89 min ago) must fall in the same local hour, because
+        // notification summaries are grouped by local-hour window. With the real clock, a run in minute 29 of a local hour
+        // split them and failed (25 Nov 2026, 22:29:46 IST). At 22:45 IST, k1 is 21:15 and k2 21:16: one finished local hour.
+        now = LocalDate.of(2026, 11, 25).atTime(22, 45).atZone(zone).toInstant().toEpochMilli()
         val repo = notifications()
         repo.ingest(raw("k1", 90))
         val l = layer()

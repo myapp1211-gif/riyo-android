@@ -217,13 +217,21 @@ class HumanContextTest {
         // M1: IdentityTriggers names the table to keep its global-ID column; it never reads a label.
         val namesTablesOnly = setOf("data/local/DataInventory.kt", "data/local/IdentityTriggers.kt")
         // Core Amendment D (app lock): the phone's own prompt is given Riyo's fixed title (BiometricPrompt.Builder.setTitle); no user words.
-        val systemPromptTitle = setOf("service/SystemPhoneCredential.kt")
+        // Only that one call is waived (L-3, security review of 25 Nov 2026): it must appear exactly once, and every marker,
+        // setTitle( included, still applies to the rest of the file.
+        val systemPromptTitle = mapOf("service/SystemPhoneCredential.kt" to "BiometricPrompt.Builder(activity).setTitle(title)")
         val offenders = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.mapNotNull { f ->
             val rel = f.relativeTo(root).invariantSeparatorsPath
-            val applicable = if (rel in namesTablesOnly) markers.filter { it.pattern != "user_labels|moment_labels" }
-                else if (rel in systemPromptTitle) markers.filter { !it.pattern.contains("setTitle") } else markers
-            if (rel in allowed) null else applicable.firstOrNull { it.containsMatchIn(f.readText()) }?.let { "$rel (${it.pattern})" }
+            val applicable = if (rel in namesTablesOnly) markers.filter { it.pattern != "user_labels|moment_labels" } else markers
+            val text = f.readText().let { t ->
+                systemPromptTitle[rel]?.let { call ->
+                    assertEquals("$rel: the one waived prompt-title call", 1, t.split(call).size - 1)
+                    t.replace(call, "")
+                } ?: t
+            }
+            if (rel in allowed) null else applicable.firstOrNull { it.containsMatchIn(text) }?.let { "$rel (${it.pattern})" }
         }.toList()
+        systemPromptTitle.keys.forEach { assertTrue("the waived file exists: $it", root.resolve(it).isFile) }
         assertEquals(emptyList<String>(), offenders)
         val engine = root.resolve("domain/lio/LioEngine.kt").readText()
         assertFalse("Lio's engine never reads your words", Regex("""\.notes\b|\.title\b|\.labels\b""").containsMatchIn(engine))

@@ -117,6 +117,10 @@ class EvidenceRepositoryTest {
     }
 
     @Test fun aSecondWriteToAQueuedUnit_neverFailsThePhase1Write() = runBlocking {
+        // A fixed clock, not the real one: k1 (90 min ago) and k2 (89 min ago) must fall in the same UTC hour, because the
+        // outbox unit of a notification is its UTC hour. With the real clock, a run in UTC minute 29 (IST minute 59) put them
+        // in two units, so 3 were pending, not 2. At 22:45 IST (17:15 UTC), k1 is 15:45 UTC and k2 15:46 UTC: one UTC hour.
+        now = LocalDate.of(2026, 11, 25).atTime(22, 45).atZone(zone).toInstant().toEpochMilli()
         val repo = notifications()
         repo.ingest(raw("k1", 90)); repo.ingest(raw("k2", 89))                   // same hour unit, still queued
         db.usage().insertSessions(listOf(UsageSessionEntity(packageName = "", start = now - HOUR, end = now - HOUR, kind = "UNLOCK")))

@@ -219,7 +219,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         onDismissRequest = { confirm = null },
         title = { Text("Clear people and moments?") },
         // Wording P-10c, owner-approved by name 25 Nov: the only count, in the delete confirmation.
-        text = { Text("This deletes ${peopleCounts.first} people and ${peopleCounts.second} moments from this phone. Your contacts themselves are not touched.") },
+        text = { Text(clearPeopleConfirmText(peopleCounts.first, peopleCounts.second)) },
         confirmButton = { TextButton(onClick = { confirm = null; vm.clearPeople() }) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
     )
@@ -271,6 +271,14 @@ fun NavRow(title: String, body: String, onClick: () -> Unit) {
         }
     }
 }
+
+/**
+ * Wording P-10c (owner-approved by name 25 Nov), with the singular approved by name 25 Nov: a count of one reads
+ * "1 person" / "1 moment"; every other number (0 included) keeps "people" / "moments".
+ */
+internal fun clearPeopleConfirmText(people: Int, moments: Int): String =
+    "This deletes ${if (people == 1) "1 person" else "$people people"} and ${if (moments == 1) "1 moment" else "$moments moments"} from this phone. " +
+        "Your contacts themselves are not touched."
 
 /** Restart Riyo so a storage change (encryption on/off) is applied before the database opens. */
 private fun restartRiyo(context: android.content.Context) {

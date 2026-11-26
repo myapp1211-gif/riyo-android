@@ -46,7 +46,7 @@ internal suspend fun summary(context: Context): GlanceSummary {
                 accessGranted = com.riyo.app.service.NotificationAccess.isGranted(context),
                 connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
                 disconnectedSince = RiyoNotificationListener.disconnectedSince)
-            val gap = com.riyo.app.domain.engine.Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
+            val gap = com.riyo.app.domain.engine.Visibility.holdBack(c.visibility.holdBackPeriods(now - 2 * 86_400_000L), now)
             com.riyo.app.domain.engine.GlanceHealth.of(state, gap, null)
         }
     val today = java.time.LocalDate.now()

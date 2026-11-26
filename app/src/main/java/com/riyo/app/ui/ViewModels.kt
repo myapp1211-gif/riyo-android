@@ -329,7 +329,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
      * A18: the unobserved interval that holds back every calm claim (open, or 10 minutes or more and ended within 24 h), or
      * null. Never shown: only the calm words depend on it.
      */
-    val holdBack: StateFlow<com.riyo.app.domain.engine.BlindPeriod?> = combine(c.visibility.observePeriods(System.currentTimeMillis() - 2 * DAY), minuteTicker) { periods, now ->
+    val holdBack: StateFlow<com.riyo.app.domain.engine.BlindPeriod?> = combine(c.visibility.observeHoldBackPeriods(System.currentTimeMillis() - 2 * DAY), minuteTicker) { periods, now ->
         com.riyo.app.domain.engine.Visibility.holdBack(periods, now)
     }.storageRead(c, "HomeViewModel.holdBack").faultIsExplicit(c, "HomeViewModel.holdBack").stateIn(viewModelScope, WhileSubscribed, null)
 

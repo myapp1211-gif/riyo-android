@@ -153,6 +153,14 @@ class VisibilityRepository(
     fun observePeriods(since: Long): Flow<List<BlindPeriod>> = dao.observePeriodsSince(since).map { rows -> rows.map { it.toDomain() } }
     suspend fun periods(since: Long): List<BlindPeriod> = dao.periodsSince(since).map { it.toDomain() }
 
+    /**
+     * MD-1 (owner, 26 Nov 2026): what Home, the widget and the shade give [Visibility.holdBack]: the periods started since [since]
+     * plus those still open or ended since [since], so a gap that began earlier (a long storage pause) still holds back the calm
+     * claim. Every other reader keeps [periods] / [observePeriods] (by start).
+     */
+    fun observeHoldBackPeriods(since: Long): Flow<List<BlindPeriod>> = dao.observeHoldBackPeriodsSince(since).map { rows -> rows.map { it.toDomain() } }
+    suspend fun holdBackPeriods(since: Long): List<BlindPeriod> = dao.holdBackPeriodsSince(since).map { it.toDomain() }
+
     /** Diagnostics retention: 30 days rolling (Decision 5). */
     suspend fun prune(now: Long = System.currentTimeMillis()) = dao.deletePeriodsBefore(now - 30 * 86_400_000L)
 

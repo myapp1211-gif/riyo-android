@@ -1059,6 +1059,13 @@ interface VisibilityDao {
     @Query("SELECT * FROM blind_periods WHERE start >= :since ORDER BY start DESC")
     fun observePeriodsSince(since: Long): kotlinx.coroutines.flow.Flow<List<BlindPeriodEntity>>
 
+    /** MD-1 (owner, 26 Nov 2026): the hold-back's periods for Home, the widget and the shade: started, still open, or ended since [since]. */
+    @Query("SELECT * FROM blind_periods WHERE start >= :since OR `end` IS NULL OR `end` >= :since ORDER BY start DESC")
+    suspend fun holdBackPeriodsSince(since: Long): List<BlindPeriodEntity>
+
+    @Query("SELECT * FROM blind_periods WHERE start >= :since OR `end` IS NULL OR `end` >= :since ORDER BY start DESC")
+    fun observeHoldBackPeriodsSince(since: Long): kotlinx.coroutines.flow.Flow<List<BlindPeriodEntity>>
+
     @Query("SELECT * FROM blind_periods WHERE id = :id")
     suspend fun period(id: Long): BlindPeriodEntity?
 

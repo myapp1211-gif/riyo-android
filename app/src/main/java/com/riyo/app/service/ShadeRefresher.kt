@@ -129,7 +129,7 @@ object ShadeRefresher {
             accessGranted = NotificationAccess.isGranted(context), connected = RiyoNotificationListener.connected,
             lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
             disconnectedSince = RiyoNotificationListener.disconnectedSince)
-        return Visibility.fullyObservedNow(state, listOfNotNull(Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)), now)
+        return Visibility.fullyObservedNow(state, listOfNotNull(Visibility.holdBack(c.visibility.holdBackPeriods(now - 2 * 86_400_000L), now)), now)
     }
 
     /** S6: the storage state's view for a read failure. Only the Contacts only line is added, as the mode reads (it says "can't work" now). */
@@ -153,7 +153,7 @@ object ShadeRefresher {
             accessGranted = NotificationAccess.isGranted(context), connected = RiyoNotificationListener.connected,
             lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
             disconnectedSince = RiyoNotificationListener.disconnectedSince)
-        val holdBack = Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)
+        val holdBack = Visibility.holdBack(c.visibility.holdBackPeriods(now - 2 * 86_400_000L), now)
         val storage = c.storageProblem?.let { com.riyo.app.storageWords(it.kind) }
         // A19: keep the allowed set fresh (off the main thread, outside the relay lock, at most every 15 minutes) and notice a revoked
         // contacts permission; only while the mode is on. Then the mode state is part of the stamp and of the basis.

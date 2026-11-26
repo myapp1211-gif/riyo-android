@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.freeze.screens.detail
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
@@ -33,7 +34,7 @@ class SituationDetailViewModel(private val c: AppContainer, val situationId: Str
     ) { s, lastLooked, periods, vis ->
         val world = DioWorldModel.of(s, s.now, s.zone, lastLooked, DioObservation(vis, periods))
         SituationDetailMapper.state(situationId, world, s, s.paused)
-    }.flowOn(Dispatchers.Default)
+    }.storageRead(c, "SituationDetailViewModel.state").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SituationDetailState.Loading)
 
     /** NotificationDetailViewModel.setHandled(true) → c.repository.markHandled(id) (ui/ViewModels.kt:881-883). */

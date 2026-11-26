@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.explore
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -193,10 +194,11 @@ object DioExploreModel {
 /** The dashboard's ViewModel: one [dioSourceFlow] collection plus the stored unobserved intervals, mapped off the main thread. */
 class DioExploreViewModel(c: AppContainer) : ViewModel() {
     val period = MutableStateFlow(SpioPeriod.TODAY)
-    private val periods = c.visibility.observePeriods(System.currentTimeMillis() - 8 * DAY).catch { emit(emptyList()) }
+    // Never "no gaps" on a failed storage read (that would read as fully watched): the explicit state; any other failure as before.
+    private val periods = c.visibility.observePeriods(System.currentTimeMillis() - 8 * DAY).storageRead(c, "DioExploreViewModel.periods").catch { emit(emptyList()) }
 
     val state: StateFlow<DioExplore> = combine(dioSourceFlow(c), period, periods) { s, p, ps -> DioExploreModel.of(s, p, ps) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "DioExploreViewModel.state").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioExplore())
 
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioExploreViewModel(it) } }

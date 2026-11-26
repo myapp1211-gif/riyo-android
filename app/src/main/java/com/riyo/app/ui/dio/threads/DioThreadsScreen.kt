@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.threads
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,7 +86,7 @@ data class DioThreadsState(val loaded: Boolean = false, val model: DioThreadsMod
 class DioThreadsViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<DioThreadsState> = dioSourceFlow(c).map { s ->
         DioThreadsState(true, DioThreads.of(s.all, s.now, s.zone, s.inputs, s.placeOf()), s.paused, s.now)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioThreadsState())
+    }.storageRead(c, "DioThreadsViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioThreadsState())
 
     companion object { val Factory = dioViewModelFactory { DioThreadsViewModel(it) } }
 }

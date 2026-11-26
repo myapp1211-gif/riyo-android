@@ -67,6 +67,12 @@ class RelayPoster(
     private val calmStillTrue: (suspend (basis: String?) -> Boolean)? = null,
     /** Content-free health log (kind, numbers). The app writes to the pilot health.log; tests pass a recorder. */
     private val healthLog: (kind: String, detail: String) -> Unit = { k, d -> PilotLog.event(k, d) },
+    /**
+     * S3 and S6 (owner, 26 Nov 2026): true while a storage read has failed in this process. The relay then pauses: no copy is
+     * posted, refreshed or re-presented, no row is read or marked for it and no original is taken away; the one summary only
+     * shows the storage words (the shade view). The app passes its storage-read state; tests default to false.
+     */
+    private val readsFailed: () -> Boolean = { false },
 ) {
     @Volatile private var reconciled = !awaitsStartupReconciliation
 
@@ -140,6 +146,7 @@ class RelayPoster(
                         /** A19-6: an ALERT for someone the user chose in Contacts only is not counted against the hourly limit. */
                         countsTowardHourly: Boolean = true, commit: suspend () -> Boolean = { true }): Boolean = lock.withLock {
         if (kind == RelayKind.KEEP_ON_PHONE) return false
+        if (readsFailed()) { kept("storage_unreadable"); return false }                // S3: the relay is paused; the original stays
         if (kind == RelayKind.ALREADY_RELAYED) return runCatching { alreadyRelayedLocked(n, commit) }.getOrDefault(false).also { if (!it) kept("already_relayed_not_confirmed") }
         if (!canNotify()) { kept("cannot_notify"); return false }
         val pull = runCatching { repository.pullMode() }.getOrDefault(false)
@@ -214,13 +221,13 @@ class RelayPoster(
     }
 
     /** Something was seen or handled: the relays for [pkgs] show only what still waits. */
-    fun refreshLater(pkgs: Set<String>) { scope.launch { pkgs.forEach { p -> runCatching { lock.withLock { refreshLocked(p) } } } } }
+    fun refreshLater(pkgs: Set<String>) { scope.launch { if (readsFailed()) return@launch; pkgs.forEach { p -> runCatching { lock.withLock { refreshLocked(p) } } } } }
 
     /** Pull mode switched: every relayed app is presented again the new way (dashboard, or one line per app). */
     fun refreshAll() { scope.launch { runCatching { represent() } } }
 
     /** Pull mode: recount the dashboard only (expired, seen elsewhere, "All seen"); alerts are left as they are. */
-    internal suspend fun refreshDashboard() { if (repository.pullMode()) lock.withLock { refreshDashboardLocked(); rescheduleExpiry() } }
+    internal suspend fun refreshDashboard() { if (repository.pullMode()) lock.withLock { refreshDashboardLocked(); if (!readsFailed()) rescheduleExpiry() } }
 
     /**
      * Every copy and the summary shown again from what still waits. Also what the expiry alarm runs
@@ -228,6 +235,7 @@ class RelayPoster(
      * updated with onlyAlertOnce; the summary is silent).
      */
     internal suspend fun represent() {
+        if (readsFailed()) return                                                     // S3: the relay is paused while storage can't be read
         val t0 = System.nanoTime()
         val rows0 = repository.relayRowsDecoded.get()
         val st = RepresentStats()
@@ -340,7 +348,8 @@ class RelayPoster(
         val alertsShowing = active.filter { it.tag?.startsWith(ALERT_PREFIX) == true }
         val alertedByPkg = alertsShowing.groupBy({ it.notification.extras.getString(EXTRA_PKG) }, { it.notification.extras.getString(EXTRA_SOURCE) })
         val ids = ArrayList<Long>()
-        val apps = (repository.relayPostedPackages() + pending.map { it.packageName }).distinct().mapNotNull { p ->
+        // S3 + S6: while a storage read has failed, nothing is read or marked for the relay; the summary carries no item and shows the shade view.
+        val apps = if (readsFailed()) emptyList<com.riyo.app.domain.engine.DashboardApp>() else (repository.relayPostedPackages() + pending.map { it.packageName }).distinct().mapNotNull { p ->
             val alerted = alertedByPkg[p].orEmpty().toSet()
             val rest = waitingLocked(p, pending, active).filter { RelayBundle.source(it) !in alerted }
             if (rest.isEmpty()) return@mapNotNull null
@@ -376,8 +385,12 @@ class RelayPoster(
     private val coalescer = ShadeCoalescer(scope, { System.currentTimeMillis() }) {
         val v = shadeProvider?.invoke() ?: return@ShadeCoalescer       // last known good stays when nothing can be computed
         shade = v
-        if (runCatching { repository.pullMode() }.getOrDefault(false)) lock.withLock { refreshDashboardLocked(recompute = false) }
+        // S6: after a storage read failed, a summary already showing takes the storage words even when the settings can't say whether Pull mode is on.
+        if (runCatching { repository.pullMode() }.getOrDefault(false) || (readsFailed() && dashboardShowing())) lock.withLock { refreshDashboardLocked(recompute = false) }
     }
+
+    /** The one summary is in the shade now (asked only after a read failure; never a stored value). */
+    private fun dashboardShowing(): Boolean = runCatching { nm?.activeNotifications?.any { it.tag == DASHBOARD_TAG } == true }.getOrDefault(false)
 
     /** Ask for a recompute of the shade view (coalesced; safe to call from anywhere, any number of times). */
     fun requestShade(urgent: Boolean = false) { if (shadeProvider != null) coalescer.request(urgent) }
@@ -627,7 +640,7 @@ class RelayExpiryReceiver : BroadcastReceiver() {
         val c = (context.applicationContext as RiyoApplication).container
         // appScope is a never-cancelled SupervisorJob (not reachable today). Were it cancelled before this coroutine started,
         // neither the work nor its finally would run and finish() would not be called; the system's own broadcast limit would then apply.
-        runBounded(c.appScope, TIMEOUT_MS, work = { if (c.storageProblem == null) c.relay.represent(); succeeded() },
+        runBounded(c.appScope, TIMEOUT_MS, work = { if (c.storageUsable()) c.relay.represent(); succeeded() },      // S3: not while storage can't be read
             onTimeout = { timedOut(arm = { at -> runCatching { RelayExpiryClock.schedule(context, at) } }, log = { k -> PilotLog.event(k) }) },
             finish = { pending.finish() })
     }

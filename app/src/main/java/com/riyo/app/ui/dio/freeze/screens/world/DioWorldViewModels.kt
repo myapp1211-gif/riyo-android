@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.freeze.screens.world
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
@@ -52,7 +53,7 @@ internal fun dioWorldUiFlow(c: AppContainer, visibility: Flow<VisibilityState?>,
             world = DioWorldModel.of(s, s.now, s.zone, ll, DioObservation(vis, periods)),
             now = s.now, zone = s.zone, visibility = vis, paused = s.paused, retentionDays = s.prefs.retentionDays,
         )
-    }.flowOn(Dispatchers.Default)
+    }.storageRead(c, "dioWorldUiFlow").flowOn(Dispatchers.Default)     // the Dio tab (dial), world home, away, area world: held() only ever gets this
 }
 
 abstract class DioWorldScreenViewModel : ViewModel() {

@@ -52,7 +52,7 @@ class ContactsOnlyViewModel(private val c: AppContainer) : ViewModel() {
         val state = if (s.contactsOnly.isOn(now)) (h?.takeIf { it != ContactsOnlyState.Off } ?: ContactsOnlyState.On(s.contactsOnly.untilAt)) else ContactsOnlyState.Off
         ContactsOnlyCardModel(state, ZoneId.systemDefault(), s.contactsOnly.includeStarred, s.allowedContacts.size, TimerChoice.DEFAULT,
             guideVisible = s.contactsOnly.isOn(now) && !s.contactsOnlyGuideSeen, refusal = r, permissionGranted = permission())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.storageRead(c, "ContactsOnlyViewModel.card").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val picker: StateFlow<PickerModel?> = combine(c.settings.settings, c.repository.observeRules(), query, results, notice) { s, rules, q, found, note ->
         fun muted(name: String) = rules.any { it.action == RuleAction.MUTE && it.scope == RuleScope.SENDER && it.sender.equals(name, ignoreCase = true) }
@@ -67,7 +67,7 @@ class ContactsOnlyViewModel(private val c: AppContainer) : ViewModel() {
             PickerRow(r.key, r.name, PersonStatus.NOT_ALLOWED, muted(r.name), found.count { AllowedContacts.norm(it.name) == AllowedContacts.norm(r.name) })
         }
         PickerModel(s.hideNames, permission(), s.allowedContacts.size, q, chosen, rows, note)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.storageRead(c, "ContactsOnlyViewModel.picker").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun switchOn(choice: TimerChoice) = viewModelScope.launch { refusal.value = controller.switchOn(choice); refresh() }
     fun switchOff() = viewModelScope.launch { controller.switchOff(); refusal.value = null; refresh() }

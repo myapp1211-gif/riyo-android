@@ -26,11 +26,12 @@ class MirrorViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
     /** Learned: templates switched off by "Not true". */
-    val switchedOff: StateFlow<List<MirrorTemplate>> = c.mirror.observeSwitchedOff().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val switchedOff: StateFlow<List<MirrorTemplate>> = c.mirror.observeSwitchedOff().storageRead(c, "MirrorViewModel.switchedOff").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun load(monday: LocalDate? = null) = viewModelScope.launch {
         if (c.storageProblem != null) { _ui.value = Ui(loading = false); return@launch }
-        val opened = runCatching { c.mirror.open(monday) }.getOrNull()
+        // A storage failure is the explicit state, never "Your first week appears after it ends"; any other failure as before (null).
+        val opened = runCatching { c.reads.read("MirrorViewModel.load", { return@launch }) { c.mirror.open(monday) } }.getOrNull()
         val moments = (opened as? MirrorRepository.Opened.Week)?.view?.week?.let { w ->
             runCatching { c.lio.observeMemories().first() }.getOrDefault(emptyList()).filter { it.start >= w.start && it.start < w.end }.sortedBy { it.start }
         }.orEmpty()

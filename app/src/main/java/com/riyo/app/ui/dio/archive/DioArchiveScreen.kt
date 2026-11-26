@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.archive
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,7 +81,7 @@ data class DioArchiveState(val loaded: Boolean = false, val model: DioArchiveMod
 class DioArchiveViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<DioArchiveState> = combine(dioSourceFlow(c), c.ledger.observeEvents(DioArchive.LEDGER_DAYS)) { s, ledger ->
         DioArchiveState(true, DioArchive.of(s.all, ledger, s.now, s.zone, s.prefs.retentionDays, s.placeOf()), s.paused, s.now)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioArchiveState())
+    }.storageRead(c, "DioArchiveViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioArchiveState())
 
     companion object { val Factory = dioViewModelFactory { DioArchiveViewModel(it) } }
 }

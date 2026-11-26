@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.area
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -34,7 +35,7 @@ object DioAreaRoutes {
 class DioAreaViewModel(c: AppContainer, private val areaId: String) : ViewModel() {
     val period = MutableStateFlow(SpioPeriod.TODAY)
     val page: StateFlow<DioAreaPage> = combine(dioSourceFlow(c), period) { s, p -> DioAreaModel.of(s, areaId, p) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "DioAreaViewModel.page").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAreaPage())
 
     companion object { fun factory(id: String): ViewModelProvider.Factory = dioViewModelFactory { DioAreaViewModel(it, id) } }
@@ -43,7 +44,7 @@ class DioAreaViewModel(c: AppContainer, private val areaId: String) : ViewModel(
 class DioAreaKeptViewModel(c: AppContainer, private val areaId: String, start: SpioPeriod) : ViewModel() {
     val period = MutableStateFlow(start)
     val kept: StateFlow<DioAreaKept> = combine(dioSourceFlow(c), period) { s, p -> DioAreaModel.kept(s, areaId, p) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "DioAreaKeptViewModel.kept").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAreaKept(period = start))
 
     companion object {
@@ -53,7 +54,7 @@ class DioAreaKeptViewModel(c: AppContainer, private val areaId: String, start: S
 
 class DioAreaItemViewModel(c: AppContainer, private val areaId: String, private val key: String) : ViewModel() {
     val item: StateFlow<DioAreaItem> = dioSourceFlow(c).map { s -> DioAreaModel.item(s, areaId, key) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "DioAreaItemViewModel.item").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAreaItem())
 
     companion object {

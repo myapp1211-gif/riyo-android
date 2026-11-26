@@ -88,9 +88,12 @@ class TrioViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Recompute (background) and redraw. Cheap when nothing changed: past days and states are cached. */
-    fun refresh() = viewModelScope.launch {
+    // A storage failure is the explicit storage-read state (it replaces every screen); anything else is thrown as before.
+    fun refresh() = viewModelScope.launch { c.reads.read("TrioViewModel.refresh", { Unit }) { refreshNow() } }
+
+    private suspend fun refreshNow() {
         val demo = _ui.value.demo
-        if (demo != null) { showDemo(demo); return@launch }
+        if (demo != null) { showDemo(demo); return }
         val s = c.settings.current()
         val access = c.behaviour.hasAccess()
         val reading = withContext(Dispatchers.Default) {

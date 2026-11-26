@@ -57,6 +57,16 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val storage = DatabaseStorage(context)
     val database: RiyoDatabase = opened.database
     val storageProblem: StorageProblem? = opened.problem
+    /**
+     * Contract v4 Decision 7, after the open (owner's answers S1-S6, 26 Nov 2026): the first screen read that failed in this process.
+     * An explicit state shown in place of every screen; nothing is deleted and nothing opens unencrypted. Try again = a fresh process.
+     */
+    val reads = com.riyo.app.data.local.StorageReads()
+    /**
+     * S3 (owner, 26 Nov 2026): notification capture and the relay run only while storage opened AND no read of it has failed in this
+     * process, as they already stop when storage can't be opened. A read failure pauses both until Try again starts a fresh process.
+     */
+    fun storageUsable(): Boolean = storageProblem == null && reads.problem.value == null
     val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
@@ -68,7 +78,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val allowed = com.riyo.app.data.repository.AllowedContacts(contactsSource,
         onPermissionLost = { appScope.launch { runCatching { settings.clearAllowedNames() } } },
         onNames = { names -> appScope.launch { runCatching { settings.updateAllowedNames(names) } } })
-    val repository = NotificationRepository(database, settings, contacts = contacts, captureAllowed = { storageProblem == null }, allowed = allowed,
+    val repository = NotificationRepository(database, settings, contacts = contacts, captureAllowed = { storageUsable() }, allowed = allowed,
         shade = { keys -> com.riyo.app.service.RiyoNotificationListener.tidy(keys) },
         relayRefresh = { pkgs -> relay.refreshLater(pkgs) })
     /** Riyo relay: Riyo's own notifications for what it moved out of the shade (docs/RIYO_RELAY_ALGORITHM.md). */
@@ -89,7 +99,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val relay: com.riyo.app.service.RelayPoster by lazy { com.riyo.app.service.RelayPoster(context.applicationContext, repository, appScope, awaitsStartupReconciliation = true,
         expiryAlarm = { at -> com.riyo.app.service.RelayExpiryClock.schedule(context.applicationContext, at) },
         shadeProvider = { com.riyo.app.service.ShadeRefresher.compute(context.applicationContext) },
-        calmStillTrue = { basis -> com.riyo.app.service.ShadeRefresher.calmStillTrue(context.applicationContext, basis) }) }
+        calmStillTrue = { basis -> com.riyo.app.service.ShadeRefresher.calmStillTrue(context.applicationContext, basis) },
+        readsFailed = { reads.problem.value != null }) }
     /** Phase 3A: Behaviour measurement (Android usage records → sessions → days), local only. */
     val behaviour = BehaviourRepository(database, settings, AndroidUsageSource(context))
     /** App names and declared categories (for Srio). */
@@ -237,6 +248,12 @@ open class RiyoApplication : Application() {
                 runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
             }
         }
+        // S6 (owner, 26 Nov 2026): when a screen read fails, the widget and the shade summary say so at once (the tiles when next shown).
+        container.appScope.launch {
+            container.reads.problem.first { it != null }
+            runCatching { container.relay.requestShade(urgent = true) }
+            runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
+        }
         // Phase 2A: Android reports a Usage access switch at the moment it happens (while Riyo runs); coverage follows it.
         if (container.storageProblem == null) runCatching {
             getSystemService(android.app.AppOpsManager::class.java)?.startWatchingMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, packageName) { _, _ ->
@@ -295,6 +312,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.61.0"
-    const val VERSION_CODE = 117
+    const val VERSION = "0.61.1"
+    const val VERSION_CODE = 118
 }

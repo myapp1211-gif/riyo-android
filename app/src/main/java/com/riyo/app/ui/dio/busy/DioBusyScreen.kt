@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.busy
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,7 +80,7 @@ class DioBusyViewModel(c: AppContainer) : ViewModel() {
     val period = MutableStateFlow(SpioPeriod.TODAY)
     val state: StateFlow<DioBusy> = combine(dioSourceFlow(c), period) { s, p ->
         DioBusy(true, p, DioBusyApps.of(s, p, s.now, s.zone), s.paused, s.prefs.retentionDays, s.now)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioBusy())
+    }.storageRead(c, "DioBusyViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioBusy())
 
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioBusyViewModel(it) } }
 }

@@ -145,7 +145,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         selected, access, ticker, evidence,
     ) { st, sel, hasAccess, now, ev -> Input(st.s, st.days, st.rollups, sel, hasAccess, now, ev, st.experiments, st.goals) }
         .mapLatest { build(it) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "SrioViewModel.state").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SrioState())
 
     private suspend fun build(i: Input): SrioState {
@@ -287,8 +287,9 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     fun setGoalStatus(id: Long, s: com.riyo.app.domain.behaviour.GoalStatus) = viewModelScope.launch { c.change.setGoalStatus(id, s) }
 
     /** A baseline preview for the create sheet (what "your usual" is before starting). */
+    // A storage failure is the explicit state; the null is never seen as "no baseline" (the storage-read screen replaces every screen).
     suspend fun baselineFor(metric: com.riyo.app.domain.behaviour.MetricSpec): com.riyo.app.domain.behaviour.MetricBaseline? =
-        com.riyo.app.domain.behaviour.ExperimentMath.baseline(metric, c.change.days(), LocalDate.now())
+        c.reads.read("SrioViewModel.baselineFor", { null }) { com.riyo.app.domain.behaviour.ExperimentMath.baseline(metric, c.change.days(), LocalDate.now()) }
 
     private fun evidence(notes: List<RiyoNotification>): Map<String, AppEvidence> = SrioBuilder.evidence(notes.map { n ->
         val type = n.event?.type
@@ -306,7 +307,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
     // ---- Phase 5D: Flow Guard (on?, held today) ----
     val flowGuard: StateFlow<Pair<Boolean, Int>> = c.settings.settings.map { s ->
         s.flowGuard to (if (s.flowHeldDay == LocalDate.now().toString()) s.flowHeldCount else 0)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false to 0)
+    }.storageRead(c, "SrioViewModel.flowGuard").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false to 0)
     fun setFlowGuard(on: Boolean) = viewModelScope.launch { c.settings.setFlowGuard(on) }
 
     // ---- Phase 5C: life minutes and tomorrow's forecast ----
@@ -320,7 +321,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         rules.filter { it.scope == com.riyo.app.domain.model.RuleScope.APP &&
             (it.action == com.riyo.app.domain.model.RuleAction.QUIET || it.action == com.riyo.app.domain.model.RuleAction.MUTE) }
             .mapNotNull { it.packageName }.toSet()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    }.storageRead(c, "SrioViewModel.quietApps").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun protectApp(pkg: String, label: String) = viewModelScope.launch {
         c.repository.addRule(com.riyo.app.domain.model.RuleScope.APP, com.riyo.app.domain.model.RuleAction.QUIET, label = label, packageName = pkg,
@@ -336,7 +337,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
         "week:${d.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR)}-${d.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
     }
     val weekAnswered: StateFlow<Boolean> = c.settings.settings.map { weekKey() in it.noticedDeclined }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        .storageRead(c, "SrioViewModel.weekAnswered").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     fun answerWeek() = viewModelScope.launch { c.settings.declineNoticed(weekKey()) }
 
     fun select(day: LocalDate?) { selected.value = day }
@@ -365,7 +366,7 @@ class SrioViewModel(private val c: AppContainer) : ViewModel() {
 /** Settings → Behaviour & privacy. */
 class BehaviourSettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<BehaviourSettings> = c.settings.settings.map { it.behaviour }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BehaviourSettings())
+        .storageRead(c, "BehaviourSettingsViewModel.settings").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BehaviourSettings())
     val access = MutableStateFlow(c.behaviour.hasAccess())
 
     fun refreshAccess() { access.value = c.behaviour.hasAccess() }
@@ -407,7 +408,7 @@ class ThreadViewModel(private val c: AppContainer, handle: androidx.lifecycle.Sa
         State(true, items, items.filter {
             com.riyo.app.domain.engine.AttentionLifecycle.effectiveState(it, now) == com.riyo.app.domain.model.AttentionState.OPEN
         })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())
+    }.storageRead(c, "ThreadViewModel.state").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())
 
     // Opening the thread in Riyo is seeing it: with "Clear what you've seen" on, its copies leave the shade.
     init { viewModelScope.launch { runCatching { c.repository.seenInRiyo(state.first { it.loaded }.items.map { it.id }) } } }

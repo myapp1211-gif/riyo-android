@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.riyo.app.ui.RiyoApp
+import com.riyo.app.ui.storageRead
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.launch
 
@@ -30,7 +31,8 @@ class MainActivity : ComponentActivity() {
         (application as RiyoApplication).container.let { c ->
             if (c.storageProblem == null) com.riyo.app.data.repository.LioScanScheduler.attach(this, lifecycleScope) { c.lio.scan() }
         }
-        val settings = (application as RiyoApplication).container.settings.settings
+        // A settings file that can't be read is the storage-read state (S1), never a crash; the theme then follows the phone.
+        val settings = (application as RiyoApplication).container.let { c -> c.settings.settings.storageRead(c, "MainActivity.theme") }
         // Core Amendment D (app lock, W-2 item 1): one gate around both screens below, so every way into Riyo is checked once.
         val lock = (application as RiyoApplication).container.appLock
         val lockUi = com.riyo.app.ui.lock.AppLockUi(lock, lock.credentialFor(this))
@@ -44,7 +46,11 @@ class MainActivity : ComponentActivity() {
                 "DARK" -> true
                 else -> isSystemInDarkTheme()
             }
-            val problem = (application as RiyoApplication).container.storageProblem
+            // One storage screen at a time, inside the one gate: storage that can't be opened (SD-1 to SD-7) first, else a read
+            // that failed after the open (S1: W-1, W-4, W-5, Try again only). Either replaces every Riyo screen.
+            val container = (application as RiyoApplication).container
+            val readProblem by container.reads.problem.collectAsState()
+            val problem: StorageScreen? = container.storageProblem?.let { storageScreen(it) } ?: readProblem?.let { storageReadScreen(it) }
             RiyoTheme(dark = dark) { com.riyo.app.ui.lock.AppLockGate(lockUi) { if (problem != null) StorageErrorScreen(problem) { restart() } else RiyoApp() } }
         }
     }
@@ -78,14 +84,14 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Contract v4, Decision 7: Riyo couldn't open its encrypted storage, so it does not run. It never falls back to keeping
- * your data unencrypted, and nothing is captured until this is resolved.
+ * Contract v4, Decision 7: Riyo couldn't open its encrypted storage, or (S1) couldn't read it after it opened, so it does not
+ * run. It never falls back to keeping your data unencrypted, and nothing is captured until this is resolved. [s] is the one
+ * storage state's words ([storageScreen] or [storageReadScreen]); only a [StorageScreen.confirm] offers a destructive choice.
  */
 @androidx.compose.runtime.Composable
-private fun StorageErrorScreen(problem: StorageProblem, onRetry: () -> Unit) {
+private fun StorageErrorScreen(s: StorageScreen, onRetry: () -> Unit) {
     val c = com.riyo.app.ui.theme.RiyoTheme.colors
     val context = androidx.compose.ui.platform.LocalContext.current
-    val s = storageScreen(problem)
     val confirming = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(
         androidx.compose.ui.Modifier.fillMaxSize().background(c.background).padding(24.dp),
@@ -173,3 +179,23 @@ private const val MB = 1024L * 1024L
 /** The headline for a storage state (out-of-app surfaces). */
 internal fun storageWords(kind: com.riyo.app.data.local.StorageFailure): Pair<String, String> =
     storageScreen(StorageProblem(kind, "")).let { it.title to it.body }
+
+/**
+ * S1 and S2 (owner, 26 Nov 2026): a read failed after Riyo's storage opened. Wording approved by name: W-1 (title), W-4 (body, for
+ * EVERY cause; W-2 and W-3 are not used) and W-5 (the last sentence), with the existing approved button "Try again". It says that
+ * nothing was deleted, offers Try again only (S5: no erase or export choice) and makes no claim about reading notifications.
+ */
+internal fun storageReadScreen(@Suppress("UNUSED_PARAMETER") p: com.riyo.app.data.local.StorageReadProblem): StorageScreen {
+    val title = "Riyo couldn't read its saved data"                                                                          // W-1, approved by name
+    val body = "Riyo couldn't read what it keeps on this phone just now. Nothing was deleted. Tap Try again. If it keeps happening, restart your phone."   // W-4, approved by name
+    val hides = "Riyo won't show its screens until it can read them again, so nothing looks empty or calm by mistake."          // W-5, approved by name
+    return StorageScreen(title, "$body $hides")
+}
+
+/**
+ * S6 (owner, 26 Nov 2026): the headline and line the widget and the shade summary show for a read failure. The words are W-1 and
+ * W-4 + W-5 (approved by name for the storage-read screen); their placement on these out-of-app surfaces is PROPOSED wording,
+ * owner approval pending.
+ */
+internal fun storageReadWords(): Pair<String, String> =
+    storageReadScreen(com.riyo.app.data.local.StorageReadProblem(com.riyo.app.data.local.StorageReadFailure.UNREADABLE, "", 0L)).let { it.title to it.body }

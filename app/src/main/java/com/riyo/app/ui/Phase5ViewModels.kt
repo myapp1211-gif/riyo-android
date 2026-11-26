@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 /** Phase 5B: the worth-it ledger (last 7 days per source) and its one-tap choices. */
 class WorthItViewModel(private val c: AppContainer) : ViewModel() {
     val rows: StateFlow<List<WorthRow>?> = combine(c.ledger.observeSourceDays(7), c.repository.observeRules()) { days, rules -> WorthIt.of(days, rules) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "WorthItViewModel.rows").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -62,7 +62,7 @@ fun lifeMinutesFlow(c: AppContainer, zone: java.time.ZoneId = java.time.ZoneId.s
             }.getOrNull())
             kotlinx.coroutines.delay(5 * 60_000L)
         }
-    }.flowOn(Dispatchers.Default)
+    }.storageRead(c, "lifeMinutesFlow").flowOn(Dispatchers.Default)   // screens only (Home, Srio); kept fused
 
 /** Phase 5C: tomorrow's attention forecast from Riyo's own notifications and tomorrow's known moments. */
 fun forecastFlow(c: AppContainer, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): kotlinx.coroutines.flow.Flow<com.riyo.app.domain.behaviour.Forecast?> =
@@ -71,7 +71,7 @@ fun forecastFlow(c: AppContainer, zone: java.time.ZoneId = java.time.ZoneId.syst
         val tomorrow = java.time.LocalDate.now(zone).plusDays(1)
         val known = com.riyo.app.domain.engine.HomeMoments.dayMarks(all, now, zone, max = 6, day = tomorrow).map { it.hour to "${it.time} ${it.label.lowercase()}" }
         com.riyo.app.domain.behaviour.AttentionForecast.tomorrow(all, known, now, zone)
-    }.flowOn(Dispatchers.Default)
+    }.storageRead(c, "forecastFlow").flowOn(Dispatchers.Default)   // screens only (Home, Srio); kept fused
 
 /** "3h 40m away from your phone today". */
 fun lifeLine(l: com.riyo.app.domain.behaviour.LifeMinutes): String =
@@ -83,5 +83,5 @@ class LedgerViewModel(private val c: AppContainer) : ViewModel() {
     val month = kotlinx.coroutines.flow.MutableStateFlow(java.time.YearMonth.now())
     val life: StateFlow<com.riyo.app.domain.engine.LifeMonth?> = combine(c.ledger.observeEvents(400), month) { events, m ->
         com.riyo.app.domain.engine.LifeLedger.month(events, m)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.storageRead(c, "LedgerViewModel.life").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

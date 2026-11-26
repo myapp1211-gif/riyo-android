@@ -66,10 +66,10 @@ class YourProfileViewModel(private val c: AppContainer) : ViewModel() {
     val gate: StateFlow<ProfileGate> =
         (if (c.storageProblem != null) flowOf<ProfileGate>(ProfileGate.Present(null))
         else c.profile.observe().map { p -> ProfileGate.Present(p) })
-            .catch { emit(ProfileGate.Present(null)) }
+            .storageRead(c, "YourProfileViewModel.gate").catch { emit(ProfileGate.Present(null)) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, ProfileGate.Loading)
 
-    val reminders: StateFlow<Boolean> = c.settings.settings.map { it.birthdayReminders }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val reminders: StateFlow<Boolean> = c.settings.settings.map { it.birthdayReminders }.storageRead(c, "YourProfileViewModel.reminders").stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     fun save(name: String, birth: LocalDate?, done: (Boolean) -> Unit) = viewModelScope.launch {
         done(runCatching { c.profile.save(name, birth) }.getOrDefault(false))

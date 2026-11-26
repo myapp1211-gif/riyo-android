@@ -34,6 +34,9 @@ import java.time.ZoneId
 /** What the widget and the calm summary say. Internal for the Home / widget parity test. */
 internal suspend fun summary(context: Context): GlanceSummary {
     val c = (context.applicationContext as RiyoApplication).container
+    // S6 (owner, 26 Nov 2026): after a storage read failed, the widget and the calm summary say so and read nothing more from
+    // storage: no count, no "All clear". W-1 with the existing line (true: capture is paused, S3); PROPOSED on this surface.
+    if (c.storageProblem == null && c.reads.problem.value != null) return readFailureGlance()
     val prefs = c.settings.current()
     val now = System.currentTimeMillis()
     // Invariant 1 (A18): say "All clear" only when Riyo is fully observed now (observing, storage healthy, no open or 24 h hold-back gap).
@@ -58,6 +61,10 @@ internal suspend fun summary(context: Context): GlanceSummary {
     val moved = snap.glance.needYou == 0 && health.allClear && HomeSnapshot.changedSince(context, snap)
     return snap.glance.copy(health = calmGuard(health, snap.glance.needYou, moved), birthdaysTomorrow = birthdays)
 }
+
+/** S6: what the widget says after a storage read failed (no count is read, so none is shown; never "All clear"). PROPOSED placement. */
+internal fun readFailureGlance(): GlanceSummary =
+    GlanceSummary(0, 0, 0, 0, 0, com.riyo.app.domain.engine.GlanceHealth(false, com.riyo.app.storageReadWords().first, "Riyo isn't reading notifications right now."))
 
 /** A calm health from a stale snapshot becomes the no-claim words; a count view and a blind-now action are never touched. */
 internal fun calmGuard(health: GlanceHealth, needYou: Int, inputsChanged: Boolean): GlanceHealth =

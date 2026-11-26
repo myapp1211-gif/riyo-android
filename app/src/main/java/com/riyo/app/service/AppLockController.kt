@@ -156,8 +156,14 @@ class AppLockController(
         }
         val usable = runCatching { credential.biometricsUsable() }.getOrNull()
         val ask = synchronized(this) {
-            if (inFlight != null && !abandoned()) return
-            java.util.UUID.randomUUID().toString().also { inFlight = purpose; inFlightAsk = it; inFlightBy = java.lang.ref.WeakReference(credential) }
+            if (inFlight != null && !abandoned()) null
+            else java.util.UUID.randomUUID().toString().also { inFlight = purpose; inFlightAsk = it; inFlightBy = java.lang.ref.WeakReference(credential) }
+        }
+        if (ask == null) {
+            // R-2 a (owner, 26 Nov 2026): the phone's prompt is already open for another Riyo screen. Unlock is refused, never silently
+            // (clause (8)): the lock screen says so. Nothing opens; the prompt already open is left as it is.
+            if (purpose == LockPurpose.UNLOCK) update { note = LockNote.ASKING_ELSEWHERE }
+            return
         }
         update { note = if (usable == false) LockNote.BIOMETRIC_UNAVAILABLE else null }
         // R-3: a prompt that could not be shown answers its own ask by id, never whatever is in flight for the same purpose.

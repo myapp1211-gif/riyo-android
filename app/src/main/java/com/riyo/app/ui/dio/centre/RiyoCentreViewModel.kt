@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.centre
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
@@ -66,7 +67,7 @@ class RiyoCentreViewModel(private val c: AppContainer) : ViewModel() {
         UiClock.ticks(),
     ) { all, retention, hidePaused, now ->
         CentreState(loaded = true, data = CentreModel.of(all, now, retention), now = now, hideNames = hidePaused.first, paused = hidePaused.second)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, CentreState())
+    }.storageRead(c, "RiyoCentreViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, CentreState())
 
     val query = MutableStateFlow("")
 

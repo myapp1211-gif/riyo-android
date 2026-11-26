@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.freeze.screens.record
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -61,7 +62,7 @@ fun dioRecordWorldFlow(c: AppContainer, visibility: Flow<VisibilityState?>): Flo
         val lastLooked = com.riyo.app.ui.dio.freeze.screens.world.DioWorldAnchor.effective(stored)
         val world = DioWorldModel.of(s, s.now, s.zone, lastLooked, DioObservation(state, ps))
         DioRecordWorld(true, world, lastLooked, s.now, s.zone, s.prefs.retentionDays, s.paused, state, if (ps == null) null else world.coverageGaps)
-    }.flowOn(Dispatchers.Default)
+    }.storageRead(c, "dioRecordWorldFlow").flowOn(Dispatchers.Default)   // the three record screens; kept fused
 }
 
 /** Base for the three record ViewModels: the screen pushes the visibility state in; the world comes out. */

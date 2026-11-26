@@ -165,7 +165,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val activeExperiment: StateFlow<com.riyo.app.domain.behaviour.Experiment?> =
         combine(c.settings.settings, c.change.observeExperiments()) { s, e ->
             if (!s.behaviour.homeInsights) null else e.firstOrNull { it.status == com.riyo.app.domain.behaviour.ExperimentStatus.ACTIVE }
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+        }.storageRead(c, "HomeViewModel.activeExperiment").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     private val extras = combine(c.repository.observeReminders(), c.repository.observeRules(), c.repository.observeLearningRows()) { r, rules, rows ->
         Triple(r, rules, rows.count { it.key.isNotEmpty() && !it.key.startsWith("conv:") })
@@ -189,7 +189,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             lastCapturedAt = all.filter { !it.isDemo }.maxOfOrNull { it.postedAt },
             showProfilePrompt = !prefs.profilePromptDone && people >= 3 && AttentionProfile.of(rules, 0).isEmpty,
         )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, HomeState())
+    }.storageRead(c, "HomeViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, HomeState())
 
     /**
      * Home V3: the typed Attention Command Center state, from the same snapshot (planner, threads, lifecycle)
@@ -217,7 +217,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 if (prefs.digestEnabled || "digest" in prefs.noticedDeclined || u.noticed != null || !settled) u
                 else u.copy(digestOffer = com.riyo.app.domain.engine.DigestTimes.infer(rollups), digestBasisDays = com.riyo.app.domain.engine.DigestTimes.inferredDays(rollups))
             }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, HomeUiState())
+    }.storageRead(c, "HomeViewModel.ui").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, HomeUiState())
 
     /**
      * Life 4A: the one Life Moment Home shows (today, tomorrow, or within a few days), already
@@ -226,7 +226,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val lifeMoment: StateFlow<com.riyo.app.domain.people.MomentView?> = combine(c.people.observePeople(), c.people.observeMoments(), minuteTicker,
         c.settings.settings.map { it.hideNames }) { p, m, now, hide ->
         com.riyo.app.domain.people.LifeMoments.forHome(p, m, java.time.LocalDate.now(), now, hideNames = hide)
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.lifeMoment").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Habits change slowly: recomputed at most every 30 minutes (usage records, never content). */
     private var habitCache: Pair<Long, List<Pair<com.riyo.app.domain.behaviour.Habit, String>>>? = null
@@ -263,17 +263,17 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 ?.let { it.mood.label to it.confidence.label },
             habits = habits(now, prefs.forgottenLearning, usageOn))
         v
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.glimpses").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 
     /** How many things Riyo moved out of the shade are still unseen (the bell on Home). */
     val inRiyo: StateFlow<Int> = combine(c.repository.observeAll(), minuteTicker) { all, now -> all.count { com.riyo.app.domain.engine.NotificationCentre.waitingInRiyo(it, now) } }
-        .flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.inRiyo").faultIsExplicit(c, "HomeViewModel.inRiyo").stateIn(viewModelScope, WhileSubscribed, 0)
 
     /** The relay is on but nobody is a priority yet: Riyo offers the list once (it never picks for you). */
     val priorityOffer: StateFlow<Boolean> = combine(c.settings.settings, c.repository.observeRules()) { s, rules ->
         s.relayActive && !s.notNowUnreadable && "priority_offer" !in s.noticedDeclined &&
             rules.none { it.action == RuleAction.PRIORITIZE && (it.scope == RuleScope.SENDER || it.scope == RuleScope.CONVERSATION) }
-    }.catch { emit(false) }.stateIn(viewModelScope, WhileSubscribed, false)
+    }.storageRead(c, "HomeViewModel.priorityOffer").catch { emit(false) }.stateIn(viewModelScope, WhileSubscribed, false)
 
     /** Call / Message / Plan: this occurrence was acted on, so it leaves Home (undo brings it back). */
     fun momentHandled(v: com.riyo.app.domain.people.MomentView) = viewModelScope.launch { c.people.markHandled(v.moment.id, v.date.toString()) }
@@ -331,22 +331,22 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
      */
     val holdBack: StateFlow<com.riyo.app.domain.engine.BlindPeriod?> = combine(c.visibility.observePeriods(System.currentTimeMillis() - 2 * DAY), minuteTicker) { periods, now ->
         com.riyo.app.domain.engine.Visibility.holdBack(periods, now)
-    }.catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "HomeViewModel.holdBack").faultIsExplicit(c, "HomeViewModel.holdBack").stateIn(viewModelScope, WhileSubscribed, null)
 
     /** How many suggestions wait in the Riyo Centre (offers and "Riyo noticed"): they never appear in Home's flow. */
     val suggestionCount: StateFlow<Int> = combine(priorityOffer, riyoOnlyOffer, c.settings.settings, ui) { p, r, s, u ->
         listOf(p, r != null, !s.autoClearNoise && !s.notNowUnreadable && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null, u.billQuestion != null).count { it }
-    }.catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
+    }.storageRead(c, "HomeViewModel.suggestionCount").faultIsExplicit(c, "HomeViewModel.suggestionCount").stateIn(viewModelScope, WhileSubscribed, 0)
 
     /** Home's signal line: received, surfaced and kept quietly in the last 24 hours (the same window as Spio). */
     val signal: StateFlow<com.riyo.app.domain.engine.SignalCounts?> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker) { all, catalog, now ->
         com.riyo.app.domain.engine.NotificationSignal.of(all, now - DAY, now) { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) }
             .takeIf { it.received > 0 }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.signal").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Source identity for flow objects that only carry an item id (asks, people waiting): the package is authoritative. */
     val packages: StateFlow<Map<Long, String>> = c.repository.observeAll().map { all -> all.associate { it.id to it.packageName } }
-        .flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.packages").catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
 
     /**
      * Riyo-only apps: catch up on Android's usage records and mark what you already saw in the app.
@@ -460,7 +460,7 @@ class SpioViewModel(private val c: AppContainer) : ViewModel() {
             attentionCount = live.count { AttentionPlanner.isOpen(it, now) },
             filteredCount = live.count { !it.needsAttention && it.level.isFiltered },
         )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+    }.storageRead(c, "SpioViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 }
 
 // ============================================================== History
@@ -474,7 +474,7 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 
     val state: StateFlow<State> = combine(c.repository.observeAll(), c.settings.settings, query, filter, minuteTicker) { all, prefs, q, f, now ->
         State(History.select(all, f, q, now), prefs.retentionDays, now)
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+    }.storageRead(c, "HistoryViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 }
 
 // ============================================================== Custom Spaces (managed from the Spaces tab)
@@ -492,28 +492,28 @@ fun spaceNameProblem(check: SpaceNameCheck): String? = when (check) {
 
 class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
     /** Completeness (F2): failed attempts to save a notification today (attempts, not notifications). */
-    val failedSaveAttempts: StateFlow<Int> = c.settings.observeFailedSaveAttempts().catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
+    val failedSaveAttempts: StateFlow<Int> = c.settings.observeFailedSaveAttempts().storageRead(c, "DiagnosticsViewModel.failedSaveAttempts").catch { emit(0) }.stateIn(viewModelScope, WhileSubscribed, 0)
 
     /** Lio: candidates by state and memories, counts only. */
-    val lio: StateFlow<Map<String, Int>> = kotlinx.coroutines.flow.flow { emit(c.lio.counts()) }.catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
+    val lio: StateFlow<Map<String, Int>> = kotlinx.coroutines.flow.flow { emit(c.lio.counts()) }.storageRead(c, "DiagnosticsViewModel.lio").catch { emit(emptyMap()) }.stateIn(viewModelScope, WhileSubscribed, emptyMap())
 
     /** Phase 2A: the evidence layer as counts, coverage durations per day and link states (PHASE2A_PLAN §9 "Explain"). */
     val evidence: StateFlow<com.riyo.app.data.repository.EvidenceRepository.Diagnostics?> =
-        kotlinx.coroutines.flow.flow { emit(if (c.storageProblem == null) c.evidence.diagnostics() else null) }.catch { emit(null) }
+        kotlinx.coroutines.flow.flow { emit(if (c.storageProblem == null) c.evidence.diagnostics() else null) }.storageRead(c, "DiagnosticsViewModel.evidence").catch { emit(null) }
             .stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Life 4A: people and moments as counts only. */
     val people: StateFlow<List<Pair<String, Int>>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> com.riyo.app.domain.people.LifeMoments.diagnostics(p, m) }
-        .stateIn(viewModelScope, WhileSubscribed, emptyList())
+        .storageRead(c, "DiagnosticsViewModel.people").stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     /** Phase 3C: goals and experiments as numbers only. */
     val change: StateFlow<Pair<List<com.riyo.app.domain.behaviour.Experiment>, List<com.riyo.app.domain.behaviour.Goal>>> =
-        combine(c.change.observeExperiments(), c.change.observeGoals()) { e, g -> e to g }.stateIn(viewModelScope, WhileSubscribed, emptyList<com.riyo.app.domain.behaviour.Experiment>() to emptyList())
+        combine(c.change.observeExperiments(), c.change.observeGoals()) { e, g -> e to g }.storageRead(c, "DiagnosticsViewModel.change").stateIn(viewModelScope, WhileSubscribed, emptyList<com.riyo.app.domain.behaviour.Experiment>() to emptyList())
 
     /** Phase 3B: the latest measured day, as counts (null when Behaviour is off or nothing is measured yet). */
     val behaviour: StateFlow<Pair<com.riyo.app.domain.behaviour.DayUsage, com.riyo.app.domain.behaviour.DayRollup?>?> =
         combine(c.behaviour.observeDays(1), c.behaviour.observeRollups(1)) { d, r -> d.firstOrNull()?.let { it to r.firstOrNull()?.takeIf { x -> x.day == it.day } } }
-            .stateIn(viewModelScope, WhileSubscribed, null)
+            .storageRead(c, "DiagnosticsViewModel.behaviour").stateIn(viewModelScope, WhileSubscribed, null)
 
     val report: StateFlow<ValidationReport?> =
         combine(
@@ -525,7 +525,7 @@ class DiagnosticsViewModel(c: AppContainer) : ViewModel() {
             // Home's inputs, so NOW / TODAY / LATER here are the counts Home plans.
             ValidationMetrics.compute(all, stats, now, mode = prefs.mode, learning = learning,
                 inputs = com.riyo.app.domain.engine.AttentionInputs.of(all, now, prefs, reminders, rules))
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+        }.storageRead(c, "DiagnosticsViewModel.report").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 }
 
 // ============================================================== Attention & modes (Settings)
@@ -535,7 +535,7 @@ class ModesViewModel(private val c: AppContainer) : ViewModel() {
     data class State(val current: ModeContext = ModeContext.NORMAL, val catalog: SpaceCatalog = SpaceCatalog.EMPTY)
 
     val state: StateFlow<State> = combine(c.settings.settings, catalogOf(c)) { prefs, catalog -> State(prefs.mode, catalog) }
-        .stateIn(viewModelScope, WhileSubscribed, State())
+        .storageRead(c, "ModesViewModel.state").stateIn(viewModelScope, WhileSubscribed, State())
 
     fun setTreatment(mode: AttentionMode, spaceId: String, treatment: SpaceTreatment) = viewModelScope.launch {
         c.settings.setSpaceTreatment(mode, spaceId, treatment)
@@ -580,7 +580,7 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
                 AppChoice(pkg, list.first().appName, s.attention, s.spaceId, s.collect)
             }
         State(AttentionProfile.of(rules, suggestions.size), people, apps)
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+    }.storageRead(c, "ProfileViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 
     fun togglePerson(p: PersonChoice) = viewModelScope.launch {
         c.repository.setAttentionFor(RuleScope.SENDER, p.packageName, p.appName, p.name, if (p.prioritized) null else RuleAction.PRIORITIZE)
@@ -637,14 +637,14 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
             VirtualCategory.ALL -> "Everything"
             else -> catalog.label(key)
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, if (SpaceIds.isCustom(key)) "" else (category?.label ?: ""))
+    }.storageRead(c, "SpaceDetailViewModel.title").stateIn(viewModelScope, SharingStarted.Eagerly, if (SpaceIds.isCustom(key)) "" else (category?.label ?: ""))
 
-    val customSpace: StateFlow<CustomSpace?> = catalogOf(c).map { it.custom(key) }.stateIn(viewModelScope, WhileSubscribed, null)
+    val customSpace: StateFlow<CustomSpace?> = catalogOf(c).map { it.custom(key) }.storageRead(c, "SpaceDetailViewModel.customSpace").stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Position among custom Spaces, for enabling Move earlier / later. */
     val customPosition: StateFlow<Pair<Int, Int>?> = catalogOf(c).map { cat ->
         cat.custom.indexOfFirst { it.id == key }.takeIf { it >= 0 }?.let { it to cat.custom.size }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "SpaceDetailViewModel.customPosition").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     // ---- managing a custom Space from its own screen (default Spaces can't be changed) ----
     val editProblem = MutableStateFlow<String?>(null)
@@ -684,7 +684,7 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         val summaries = Dashboard.summarizeSpaces(all.filter { now - it.postedAt <= 24 * 3_600_000L }, now, catalog = catalog)
         com.riyo.app.domain.engine.SpaceLenses.build(summaries, all, rules, now, declined = prefs.noticedDeclined, isActive = catalog::isActive,
             inputs = spaceInputs(prefs, reminders, rules)).firstOrNull { it.id == key }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "SpaceDetailViewModel.lens").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     fun setVolume(v: com.riyo.app.domain.engine.SpaceVolume) = viewModelScope.launch { setSpaceVolume(c, key, title.value, v) }
     fun declineQuiet() = viewModelScope.launch { c.settings.declineNoticed("space:$key") }
@@ -702,7 +702,7 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
             attention = groups.filter { it.open > 0 },
             activity = groups.filter { it.open == 0 },
         )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "SpaceDetailViewModel.overview").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     val items: StateFlow<List<RiyoNotification>?> =
         combine(c.repository.observeAll(), query, filter) { all, q, f ->
@@ -719,18 +719,18 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
                 }
                 .filter { q.isBlank() || listOf(it.title, it.text, it.appName, it.sender.orEmpty()).any { s -> s.contains(q, ignoreCase = true) } }
                 .toList()
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+        }.storageRead(c, "SpaceDetailViewModel.items").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     /** A filter chip without a search: the matching notifications as THREADS again, never a flat message list. */
     val filteredThreads: StateFlow<List<SpaceThread>?> =
         combine(c.repository.observeAll(), items, query) { all, list, q ->
             if (list == null || q.isNotBlank()) null
             else SpaceThreads.group(list, AttentionPlanner.openIds(all, System.currentTimeMillis()), EventThreads.link(all))
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+        }.storageRead(c, "SpaceDetailViewModel.filteredThreads").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     val categoryMuted: StateFlow<Boolean> = c.repository.observeRules().map { rules ->
         isSpace && rules.any { it.scope == RuleScope.CATEGORY && it.spaceKey == key && it.action == RuleAction.MUTE }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, false)
+    }.storageRead(c, "SpaceDetailViewModel.categoryMuted").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, false)
 
     /** Items that live in this Space (effective Space), or the virtual list's items. */
     private fun inScope(n: RiyoNotification) = when (key) {
@@ -756,7 +756,7 @@ class SpaceDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         c.repository.moveToSpace(id, targetId, always = scope != MoveScope.THIS_ONLY, forSender = scope == MoveScope.SENDER)
     }
 
-    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).storageRead(c, "SpaceDetailViewModel.catalog").stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
     fun muteApp(n: RiyoNotification) = viewModelScope.launch {
         c.repository.addRule(RuleScope.APP, RuleAction.MUTE, label = n.appName, packageName = n.packageName)
@@ -789,11 +789,13 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     init { viewModelScope.launch { runCatching { c.repository.seenInRiyo(listOf(id)) } } }
 
     /** Invariant 8: the user's own choices behind a learned ranking, or null. */
-    val learningEvidence: StateFlow<String?> = kotlinx.coroutines.flow.flow { emit(runCatching { c.repository.learningEvidence(id) }.getOrNull()) }
+    val learningEvidence: StateFlow<String?> = kotlinx.coroutines.flow.flow { emit(c.repository.learningEvidence(id)) }
+        // A storage failure is the explicit state, never a missing "why"; any other failure keeps today's null (was runCatching).
+        .storageRead(c, "NotificationDetailViewModel.learningEvidence").catch { emit(null) }
         .stateIn(viewModelScope, WhileSubscribed, null)
 
     val notification: StateFlow<RiyoNotification?> =
-        c.repository.observeNotification(id).stateIn(viewModelScope, WhileSubscribed, null)
+        c.repository.observeNotification(id).storageRead(c, "NotificationDetailViewModel.notification").stateIn(viewModelScope, WhileSubscribed, null)
 
     val rules: StateFlow<RuleState> = combine(notification, c.repository.observeRules()) { n, rules ->
         if (n == null) return@combine RuleState()
@@ -817,7 +819,7 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
             conversationPrioritized = conversationRule(n, rules, RuleAction.PRIORITIZE),
             conversationMuted = conversationRule(n, rules, RuleAction.MUTE),
         )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, RuleState())
+    }.storageRead(c, "NotificationDetailViewModel.rules").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, RuleState())
 
     private fun conversationRule(n: RiyoNotification, rules: List<Rule>, action: RuleAction): Boolean {
         val conv = n.conversation?.takeIf { it.isGroup } ?: return false
@@ -835,7 +837,7 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
     /** The real-world event this notification belongs to, when it has more than one update. */
     val thread: StateFlow<EventThread?> = combine(notification, c.repository.observeAll()) { n, all ->
         n?.let { EventThreads.link(all)[it.id] }?.takeIf { it.updates > 1 }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "NotificationDetailViewModel.thread").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     /** "Why was / wasn't this shown?": the decision chain and which rule won (developer Details). */
     val trace: StateFlow<DecisionTrace?> = combine(notification, c.repository.observeAll(), c.repository.observeRules(), c.settings.settings,
@@ -847,10 +849,10 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
             DecisionTracer.trace(it, items, rules, now, mode = prefs.mode,
                 inputs = com.riyo.app.domain.engine.AttentionInputs.of(items, now, prefs, reminders, rules))
         }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "NotificationDetailViewModel.trace").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Your reminder or snooze on this item, if any. */
-    val reminder: StateFlow<Reminder?> = c.repository.observeReminders().map { it[id] }.stateIn(viewModelScope, WhileSubscribed, null)
+    val reminder: StateFlow<Reminder?> = c.repository.observeReminders().map { it[id] }.storageRead(c, "NotificationDetailViewModel.reminder").stateIn(viewModelScope, WhileSubscribed, null)
 
     fun remind(at: Long, kind: ReminderKind, onDone: (Boolean) -> Unit) = viewModelScope.launch { onDone(c.repository.setReminder(id, at, kind)) }
     fun cancelReminder() = viewModelScope.launch { c.repository.cancelReminder(id) }
@@ -869,7 +871,7 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
                     (!s.isConversation && n.sender.equals(s.name, true))
                 )
         }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "NotificationDetailViewModel.prioritySuggestion").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     fun acceptPrioritySuggestion(s: PrioritySuggestion) = viewModelScope.launch { c.repository.acceptPrioritySuggestion(s) }
     fun declinePrioritySuggestion(s: PrioritySuggestion) = viewModelScope.launch { c.repository.declinePrioritySuggestion(s) }
@@ -895,14 +897,14 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
         c.repository.moveToSpace(id, targetId, always = scope != MoveScope.THIS_ONLY, forSender = scope == MoveScope.SENDER)
     }
 
-    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).storageRead(c, "NotificationDetailViewModel.catalog").stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
     /** The Space rule that applies to this item (sender rule first, then app rule), if any. */
     val spaceRule: StateFlow<Rule?> = combine(notification, c.repository.observeRules()) { n, rules ->
         if (n == null) null
         else rules.filter { it.action == RuleAction.MOVE_TO_SPACE && it.matchesSource(n.packageName, n.sender) }
             .maxWithOrNull(compareBy<Rule> { it.specificity }.thenBy { it.createdAt })
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "NotificationDetailViewModel.spaceRule").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     fun clearSpaceRule() = viewModelScope.launch {
         notification.value?.let { c.repository.clearSpaceRule(it.packageName, null) }
@@ -916,7 +918,7 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
             // Only the app-level rule competes with an app-level suggestion.
             SpaceLearning.suggestFor(corrections, rule?.takeIf { it.scope == RuleScope.APP }, cat)
         }
-        .stateIn(viewModelScope, WhileSubscribed, null)
+        .storageRead(c, "NotificationDetailViewModel.spaceSuggestion").stateIn(viewModelScope, WhileSubscribed, null)
 
     fun acceptSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.acceptSpaceSuggestion(s.packageName, s.appName, s.toSpaceId) }
     fun declineSuggestion(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpaceId) }
@@ -955,33 +957,33 @@ class NotificationDetailViewModel(private val c: AppContainer, handle: SavedStat
 // ============================================================== Learning & rules
 
 class LearningViewModel(private val c: AppContainer) : ViewModel() {
-    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).storageRead(c, "LearningViewModel.catalog").stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
     val learned: StateFlow<List<LearnedPreference>> = c.repository.observeLearned()
         .map { list -> list.filter { it.adjustment != 0 || it.snapshot.useful + it.snapshot.notUseful > 0 }.sortedByDescending { kotlin.math.abs(it.adjustment) } }
-        .stateIn(viewModelScope, WhileSubscribed, emptyList())
+        .storageRead(c, "LearningViewModel.learned").stateIn(viewModelScope, WhileSubscribed, emptyList())
 
-    val rules: StateFlow<List<Rule>> = c.repository.observeRules().stateIn(viewModelScope, WhileSubscribed, emptyList())
+    val rules: StateFlow<List<Rule>> = c.repository.observeRules().storageRead(c, "LearningViewModel.rules").stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     /** "Your rules": what the user told Riyo, each as a plain sentence (privacy rules live in App rules). */
     val ruleLines: StateFlow<List<Pair<Rule, RuleLine>>> = combine(c.repository.observeRules(), catalogOf(c)) { rules, catalog ->
         rules.filter { it.action != RuleAction.EXCLUDE }.map { it to RuleText.describe(it, catalog) }.sortedBy { it.second.group.ordinal }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, emptyList())
+    }.storageRead(c, "LearningViewModel.ruleLines").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     /** "Learned patterns" from Move to Space, before (or without) any rule. */
     val movePatterns: StateFlow<List<String>> = combine(c.repository.observeAllCorrections(), catalogOf(c)) { corrections, catalog ->
         SpaceLearning.patterns(corrections, catalog)
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, emptyList())
+    }.storageRead(c, "LearningViewModel.movePatterns").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     /** "Suggestions": only these can turn a pattern into a rule, and only with Always do this. */
     val suggestions: StateFlow<List<SpaceSuggestion>> =
         combine(c.repository.observeAllCorrections(), c.repository.observeRules(), catalogOf(c)) { corrections, rules, catalog ->
             SpaceLearning.suggestionsForAll(corrections, rules, catalog)
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, emptyList())
+        }.storageRead(c, "LearningViewModel.suggestions").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     /** "Treat Sales Team as important?" for people and conversations the user keeps acting on. */
     val prioritySuggestions: StateFlow<List<PrioritySuggestion>> =
-        c.repository.observePrioritySuggestions().stateIn(viewModelScope, WhileSubscribed, emptyList())
+        c.repository.observePrioritySuggestions().storageRead(c, "LearningViewModel.prioritySuggestions").stateIn(viewModelScope, WhileSubscribed, emptyList())
 
     fun acceptPriority(s: PrioritySuggestion) = viewModelScope.launch { c.repository.acceptPrioritySuggestion(s) }
     fun declinePriority(s: PrioritySuggestion) = viewModelScope.launch { c.repository.declinePrioritySuggestion(s) }
@@ -990,7 +992,7 @@ class LearningViewModel(private val c: AppContainer) : ViewModel() {
     fun decline(s: SpaceSuggestion) = viewModelScope.launch { c.repository.declineSpaceSuggestion(s.packageName, s.toSpaceId) }
 
     /** Recent changes to your rules, newest first, each with Undo. */
-    val ruleChanges: StateFlow<List<RuleChange>> = c.repository.observeRuleChanges().stateIn(viewModelScope, WhileSubscribed, emptyList())
+    val ruleChanges: StateFlow<List<RuleChange>> = c.repository.observeRuleChanges().storageRead(c, "LearningViewModel.ruleChanges").stateIn(viewModelScope, WhileSubscribed, emptyList())
     fun undo(change: RuleChange) = viewModelScope.launch { c.repository.undoRuleChange(change.id) }
 
     fun removeRule(id: Long) = viewModelScope.launch { c.repository.removeRule(id) }
@@ -1010,7 +1012,7 @@ data class AppRow(
 )
 
 class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
-    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
+    val catalog: StateFlow<SpaceCatalog> = catalogOf(c).storageRead(c, "AppRulesViewModel.catalog").stateIn(viewModelScope, WhileSubscribed, SpaceCatalog.EMPTY)
 
     /** Search box text (app name or package). Declared before [apps], which reads it. */
     val query = MutableStateFlow("")
@@ -1032,7 +1034,7 @@ class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
         }.sortedWith(compareByDescending<AppRow> { it.state.hasRule || it.state.personalRules.isNotEmpty() }.thenByDescending { it.count })
     }.combine(query) { list, q ->
         list?.filter { q.isBlank() || it.appName.contains(q.trim(), ignoreCase = true) || it.packageName.contains(q.trim(), ignoreCase = true) }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
+    }.storageRead(c, "AppRulesViewModel.apps").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, null)
 
     /** Remove one person's or conversation's own setting; the app default applies to them again. */
     fun removePersonalRule(rule: Rule) = viewModelScope.launch { c.repository.removeRule(rule.id) }
@@ -1049,8 +1051,8 @@ class AppRulesViewModel(private val c: AppContainer) : ViewModel() {
 // ============================================================== Settings & privacy
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
-    val settings: StateFlow<RiyoSettings?> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val storedCount: StateFlow<Int> = c.repository.observeStoredCount().stateIn(viewModelScope, WhileSubscribed, 0)
+    val settings: StateFlow<RiyoSettings?> = c.settings.settings.storageRead(c, "SettingsViewModel.settings").stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val storedCount: StateFlow<Int> = c.repository.observeStoredCount().storageRead(c, "SettingsViewModel.storedCount").stateIn(viewModelScope, WhileSubscribed, 0)
     /** A1 Q1 a: the sealed lists that can't be read now, and (Q2) those that never can with this key: key names only, from a fresh read. */
     suspend fun sealedState(): Pair<Set<String>, Set<String>> = c.settings.current().let { it.sealedUnavailable to it.sealedUnreadable }
     /** A1 Q2 a: after the confirmation, start fresh the lists that can never be opened with this phone's key. */
@@ -1083,7 +1085,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setAutoClearNoise(v: Boolean) = viewModelScope.launch { c.settings.setAutoClearNoise(v) }
     /** Every app that notified you this week, for "Straight to Riyo" (busiest first). */
     val notifyingApps = MutableStateFlow<List<Triple<String, String, Int>>>(emptyList())
-    fun loadApps() = viewModelScope.launch { notifyingApps.value = runCatching { c.repository.notifyingApps(c.apps.ownPackage) }.getOrDefault(emptyList()) }
+    // A storage failure is the explicit state (never "no apps"); any other failure keeps today's empty list.
+    fun loadApps() = viewModelScope.launch {
+        notifyingApps.value = runCatching { c.reads.read("SettingsViewModel.loadApps", { return@launch }) { c.repository.notifyingApps(c.apps.ownPackage) } }.getOrDefault(emptyList())
+    }
     init { loadApps() }
     fun setRiyoOnly(pkg: String, on: Boolean) = viewModelScope.launch {
         c.settings.setRiyoOnly(pkg, on)
@@ -1109,7 +1114,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun relayCanNotify(): Boolean = c.relay.canNotify()
     /** §8 Priority people and chats. */
     val priorityCandidates = MutableStateFlow<List<com.riyo.app.data.repository.PriorityCandidate>?>(null)
-    fun loadPriority() = viewModelScope.launch { priorityCandidates.value = runCatching { c.repository.priorityCandidates() }.getOrDefault(emptyList()) }
+    // A storage failure is the explicit state (never "no people or chats"); any other failure keeps today's empty list.
+    fun loadPriority() = viewModelScope.launch {
+        priorityCandidates.value = runCatching { c.reads.read("SettingsViewModel.loadPriority", { return@launch }) { c.repository.priorityCandidates() } }.getOrDefault(emptyList())
+    }
     fun setPriority(p: com.riyo.app.data.repository.PriorityCandidate, on: Boolean) = viewModelScope.launch {
         c.repository.setPriority(p, on)
         priorityCandidates.value = priorityCandidates.value?.map { if (it == p) it.copy(priority = on) else it }
@@ -1159,12 +1167,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun clearPeople() = viewModelScope.launch { c.people.clearAll() }
     /** Gate 3, Riyo Core: hidden people (to show again), and people being removed (counts only: sealed people are unreadable). */
     val hiddenPeople: StateFlow<List<com.riyo.app.domain.people.Person>> = c.people.observePeople().map { com.riyo.app.domain.people.PeopleList.hidden(it) }
-        .stateIn(viewModelScope, WhileSubscribed, emptyList())
-    val removal: StateFlow<Pair<Int, Int>> = c.people.observeRemoval().stateIn(viewModelScope, WhileSubscribed, 0 to 0)
+        .storageRead(c, "SettingsViewModel.hiddenPeople").stateIn(viewModelScope, WhileSubscribed, emptyList())
+    val removal: StateFlow<Pair<Int, Int>> = c.people.observeRemoval().storageRead(c, "SettingsViewModel.removal").stateIn(viewModelScope, WhileSubscribed, 0 to 0)
     fun unhide(p: com.riyo.app.domain.people.Person) = viewModelScope.launch { c.people.setHidden(p.id, false) }
     fun retryRemoval() = viewModelScope.launch { c.personPurge.run() }
     val peopleCounts: StateFlow<Pair<Int, Int>> = combine(c.people.observePeople(), c.people.observeMoments()) { p, m -> p.size to m.size }
-        .stateIn(viewModelScope, WhileSubscribed, 0 to 0)
+        .storageRead(c, "SettingsViewModel.peopleCounts").stateIn(viewModelScope, WhileSubscribed, 0 to 0)
 
     fun setUseContacts(v: Boolean) = viewModelScope.launch {
         c.settings.setUseContacts(v)
@@ -1223,7 +1231,7 @@ class SignalViewModel(private val c: AppContainer) : ViewModel() {
         val byDay = stats.associate { it.day to (it.captured + it.grouped) }
         val days = (29 downTo 0).map { k -> today.minusDays(k.toLong()).let { d -> com.riyo.app.domain.engine.SignalDay(d, byDay[d.format(dayKeyFmt)] ?: 0) } }
         State(true, per, counts, days, prefs.retentionDays, com.riyo.app.domain.engine.NotificationSignal.compareLine(days))
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+    }.storageRead(c, "SignalViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 }
 
 /**
@@ -1260,7 +1268,7 @@ class LearnedViewModel(private val c: AppContainer) : ViewModel() {
                     PersonRow(r.packageName, r.appName, r.key, name, group, "Inferred · ${com.riyo.app.domain.engine.ClaimWords.strength(s.posted)} · $line")   // Invariant 8 #5
                 }
             State(true, usageOn, habits, people)
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+        }.storageRead(c, "LearnedViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 
     fun forgetHabit(key: String) = viewModelScope.launch { c.settings.forgetLearning(key) }
     fun forgetPerson(pkg: String, key: String) = viewModelScope.launch { c.repository.forgetBehavior(pkg, key); reload.value++ }
@@ -1271,13 +1279,13 @@ class CentreViewModel(private val c: AppContainer) : ViewModel() {
     /** Decision 9: gaps of 30 min or more in the last 30 days, logged in the Centre (interval only). */
     val gaps: StateFlow<List<com.riyo.app.domain.engine.BlindPeriod>> = c.visibility.observePeriods(System.currentTimeMillis() - 30 * DAY)
         .map { ps -> ps.filter { it.end != null && com.riyo.app.domain.engine.Visibility.level(it.duration(it.end)) == com.riyo.app.domain.engine.GapLevel.NOTICE_AND_NOTIFY } }
-        .catch { emit(emptyList()) }.stateIn(viewModelScope, WhileSubscribed, emptyList())
+        .storageRead(c, "CentreViewModel.gaps").catch { emit(emptyList()) }.stateIn(viewModelScope, WhileSubscribed, emptyList())
     val query = MutableStateFlow("")
     data class State(val loaded: Boolean = false, val view: com.riyo.app.domain.engine.CentreView? = null, val results: List<RiyoNotification> = emptyList(), val now: Long = 0)
 
     val state: StateFlow<State> = combine(c.repository.observeAll(), query, minuteTicker) { all, q, now ->
         State(true, com.riyo.app.domain.engine.NotificationCentre.of(all, now), com.riyo.app.domain.engine.NotificationCentre.search(all, q, now), now)
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
+    }.storageRead(c, "CentreViewModel.state").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, WhileSubscribed, State())
 
     /** Opened from the centre: like tapping Riyo's notification (the chat opens; it leaves the centre). */
     fun opened(n: RiyoNotification) = viewModelScope.launch { c.repository.reactedToRelay(n.packageName, listOf(n.id), com.riyo.app.domain.model.ShadeReaction.OPENED) }

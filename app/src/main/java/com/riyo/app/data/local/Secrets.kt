@@ -175,18 +175,27 @@ internal class SealedMemo(private val max: Int = 32) {
     private var cipherRef: SecretCipher? = null
     private var gen = 0L
 
-    @Synchronized fun open(stored: String?): String? = (openResult(stored) as? SecretBox.Opened.Ok)?.value
+    fun open(stored: String?): String? = (openResult(stored) as? SecretBox.Opened.Ok)?.value
 
-    /** As [open], with the reason. Only an Ok is remembered (unchanged rule: an unreadable value is retried, never frozen). */
-    @Synchronized fun openResult(stored: String?): SecretBox.Opened {
+    /**
+     * As [open], with the reason. Only an Ok is remembered (unchanged rule: an unreadable value is retried, never frozen).
+     * Y2-a (Y1_Y5_CHECK_2026-11-25): the lock guards the map only, never a Keystore call, so a reader (the screen's thread among
+     * them) never waits behind another thread's slow open. Two threads may open the same new value once each; both get the same text.
+     */
+    fun openResult(stored: String?): SecretBox.Opened {
         if (stored == null) return SecretBox.Opened.Absent
         val c = SecretBox.cipher
-        if (c !== cipherRef || c.generation != gen) { map.clear(); cipherRef = c; gen = c.generation }
-        map[stored]?.let { return SecretBox.Opened.Ok(it) }
-        val r = SecretBox.openResult(stored)
-        if (r is SecretBox.Opened.Ok && c.generation == gen) {
-            map[stored] = r.value
-            while (map.size > max) { val it = map.keys.iterator(); it.next(); it.remove() }
+        val g = c.generation
+        synchronized(this) {
+            if (c !== cipherRef || g != gen) { map.clear(); cipherRef = c; gen = g }
+            map[stored]?.let { return SecretBox.Opened.Ok(it) }
+        }
+        val r = SecretBox.openResult(stored)                                            // outside the lock
+        if (r is SecretBox.Opened.Ok) synchronized(this) {
+            if (cipherRef === c && gen == g && c.generation == g) {                     // unchanged rule: only if the key handle held
+                map[stored] = r.value
+                while (map.size > max) { val it = map.keys.iterator(); it.next(); it.remove() }
+            }
         }
         return r
     }

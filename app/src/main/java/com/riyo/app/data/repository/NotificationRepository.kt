@@ -197,8 +197,9 @@ class NotificationRepository(
     }
 
     private suspend fun ingestLocked(raw: RawNotification, live: Boolean): IngestResult? {
-        val prefs = settings.current()
+        // Asked first: while storage can't be opened or read (S3), nothing is read for capture either.
         if (!captureAllowed()) return null
+        val prefs = settings.current()
         val rules = ruleDao.getAll().toDomainRules()
         // Privacy gate first: nothing is written unless the policy says STORE.
         when (IngestPolicy.decide(raw.packageName, prefs.processingEnabled && !prefs.captureLocked, rules)) {

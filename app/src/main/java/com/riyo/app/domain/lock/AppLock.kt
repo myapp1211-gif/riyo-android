@@ -45,6 +45,11 @@ enum class LockNote {
     TRY_AGAIN,
     /** The phone's screen lock was removed while the lock is on: it stays locked; set a screen lock again (the recovery path). */
     SCREEN_LOCK_REMOVED,
+    /**
+     * R-2 a (owner, 26 Nov 2026): Unlock was refused because the phone's prompt is already open for another Riyo screen (for example
+     * one waiting in the background). It stays locked; the note goes when that prompt answers or a new ask starts.
+     */
+    ASKING_ELSEWHERE,
 }
 
 /** Why the phone's own prompt is shown. */

@@ -91,10 +91,10 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
             rituals = read.rituals, comingUpOn = prefs.ritualsComingUp,
             suggestionsOn = prefs.relationshipSuggestions, suppressions = read.suppressions, hideNames = prefs.hideNames,
         )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
+    }.storageRead(c, "PeopleViewModel.ui").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 
     init {
-        viewModelScope.launch { salt.value = c.people.salt() }
+        viewModelScope.launch { salt.value = c.reads.read("PeopleViewModel.salt", { return@launch }) { c.people.salt() } }
         refreshContacts()
     }
 

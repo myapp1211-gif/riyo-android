@@ -99,7 +99,7 @@ object ShadeRefresher {
             lastAliveAt = RiyoNotificationListener.lastAliveAt, now = now, reconciling = RiyoNotificationListener.reconciling.value,
             disconnectedSince = RiyoNotificationListener.disconnectedSince)
         val health = com.riyo.app.domain.engine.ContactsOnly.Health(relayOn = prefs.relayActive, notificationAccess = NotificationAccess.isGranted(context),
-            watching = vis.observing, canNotify = c.relay.canNotify(), storageOk = c.storageProblem == null)
+            watching = vis.observing, canNotify = c.relay.canNotify(), storageOk = c.storageUsable())   // S6: a read failure too
         return com.riyo.app.domain.engine.ContactsOnly.state(cfg, now, health)
     }
 
@@ -122,7 +122,7 @@ object ShadeRefresher {
     /** Fully observed NOW, read fresh from the live state (the calm claim is never served from a cache). */
     suspend fun fullyObservedNow(context: Context): Boolean {
         val c = (context.applicationContext as RiyoApplication).container
-        if (c.storageProblem != null) return false
+        if (!c.storageUsable()) return false                          // S6: never calm while storage can't be opened or read
         val prefs = c.settings.current()
         val now = System.currentTimeMillis()
         val state = Visibility.state(paused = !prefs.processingEnabled || prefs.captureLocked,
@@ -132,10 +132,20 @@ object ShadeRefresher {
         return Visibility.fullyObservedNow(state, listOfNotNull(Visibility.holdBack(c.visibility.periods(now - 2 * 86_400_000L), now)), now)
     }
 
+    /** S6: the storage state's view for a read failure. Only the Contacts only line is added, as the mode reads (it says "can't work" now). */
+    private suspend fun readFailureView(context: Context): ShadeView {
+        val mode = runCatching { modeNow(context) }.getOrDefault(com.riyo.app.domain.engine.ContactsOnlyState.Off)
+        return ShadeSummary.of(emptyList(), VisibilityState.UNKNOWN, null, com.riyo.app.storageReadWords(), PrivacyPresentationPolicy.hideNames,
+            System.currentTimeMillis(), mode, java.time.ZoneId.systemDefault())
+    }
+
     /** Reads (the same reads the widget does) and builds the view; skips everything but a few aggregates when nothing changed. Called by the coalescer, outside the relay lock. */
     suspend fun compute(context: Context): ShadeView {
         val t0 = System.nanoTime()
         val c = (context.applicationContext as RiyoApplication).container
+        // S6 (owner, 26 Nov 2026): after a storage read failed, the summary says so (W-1 and W-4 + W-5, PROPOSED on this surface),
+        // reading nothing more from storage: never counts, calm or "nothing" from storage Riyo can't read.
+        if (c.storageProblem == null && c.reads.problem.value != null) return readFailureView(context)
         val prefs = c.settings.current()
         val now = System.currentTimeMillis()
         PrivacyPresentationPolicy.hideNames = prefs.hideNames       // Decision 10, before any card is built (as Home does)

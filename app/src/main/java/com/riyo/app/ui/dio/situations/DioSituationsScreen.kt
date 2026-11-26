@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.situations
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -97,7 +98,7 @@ data class DioSituationsState(
 class DioSituationsViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<DioSituationsState> = dioSourceFlow(c).map { s ->
         DioSituationsState(true, DioSituations.of(s.all, s.now, s.zone, s.inputs, s.placeOf()), s.paused, s.now)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioSituationsState())
+    }.storageRead(c, "DioSituationsViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioSituationsState())
 
     companion object { val Factory = dioViewModelFactory { DioSituationsViewModel(it) } }
 }
@@ -192,7 +193,7 @@ data class DioSituationDetailState(val loaded: Boolean = false, val situation: D
 class DioSituationDetailViewModel(c: AppContainer, key: String) : ViewModel() {
     val state: StateFlow<DioSituationDetailState> = dioSourceFlow(c).map { s ->
         DioSituationDetailState(true, DioSituations.find(key, s.all, s.now, s.zone, s.inputs, s.placeOf()), s.now)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioSituationDetailState())
+    }.storageRead(c, "DioSituationDetailViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioSituationDetailState())
 }
 
 /**

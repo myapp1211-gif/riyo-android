@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
@@ -171,7 +172,7 @@ object DioWorldModel {
 class DioWorldViewModel(c: AppContainer) : ViewModel() {
     val period = MutableStateFlow(SpioPeriod.TODAY)
     val world: StateFlow<DioWorld> = combine(dioSourceFlow(c), period) { s, p -> DioWorldModel.of(s, p) }
-        .flowOn(Dispatchers.Default)
+        .storageRead(c, "DioWorldViewModel.world").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioWorld())
 
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioWorldViewModel(it) } }

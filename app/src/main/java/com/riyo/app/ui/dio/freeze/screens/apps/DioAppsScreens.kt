@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.freeze.screens.apps
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -139,7 +140,7 @@ class DioAppsViewModel(c: AppContainer) : ViewModel() {
     val busyPeriod = MutableStateFlow(SpioPeriod.TODAY)
     val state: StateFlow<DioAppsState> = combine(dioAppsWorld(c, visibility), busyPeriod) { (s, w), p ->
         DioAppsState(true, DioAppsModel.of(s, w), DioAppsModel.busy(s, p), p, recentGap(w.coverageGaps, s.now), s.paused, s.now, s.zone, w.coverageGaps, w.observingSince)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppsState())
+    }.storageRead(c, "DioAppsViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppsState())
 
     companion object { val Factory: ViewModelProvider.Factory = dioViewModelFactory { DioAppsViewModel(it) } }
 }
@@ -280,7 +281,7 @@ class DioAppDetailViewModel(c: AppContainer, private val pkg: String) : ViewMode
             label = DioAppsModel.labelOf(apps),
             gaps = w.coverageGaps, paused = s.paused, now = s.now, zone = s.zone,
         )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppDetailState())
+    }.storageRead(c, "DioAppDetailViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioAppDetailState())
 
     companion object { fun factory(pkg: String): ViewModelProvider.Factory = dioViewModelFactory { DioAppDetailViewModel(it, pkg) } }
 }

@@ -1,5 +1,6 @@
 package com.riyo.app.ui.mio.recurring
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
@@ -38,7 +39,7 @@ class RecurringViewModel(private val c: AppContainer) : ViewModel() {
     private val config = RecurringConfig.INITIAL
     private val zone = java.time.ZoneId.systemDefault()
 
-    val records: StateFlow<List<RecurringRecord>> = c.mioRecurring.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val records: StateFlow<List<RecurringRecord>> = c.mioRecurring.observeAll().storageRead(c, "RecurringViewModel.records").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _show = MutableStateFlow(ShowAmounts.DEFAULT)
     val show: StateFlow<ShowAmounts> = _show

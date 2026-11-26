@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.dial.detail
 
+import com.riyo.app.ui.storageRead
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
@@ -40,7 +41,7 @@ class DialSituationViewModel(private val c: AppContainer, val situationId: Strin
     ) { s, stored, periods, vis ->
         val world = DioWorldModel.of(s, s.now, s.zone, DioWorldAnchor.effective(stored), DioObservation(vis, periods))
         DialSituationUi(SituationDetailMapper.state(situationId, world, s, s.paused), DialModel.project(world, s.now, s.zone))
-    }.flowOn(Dispatchers.Default)
+    }.storageRead(c, "DialSituationViewModel.ui").flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DialSituationUi())
 
     fun handled(id: Long) = viewModelScope.launch { c.repository.markHandled(id) }

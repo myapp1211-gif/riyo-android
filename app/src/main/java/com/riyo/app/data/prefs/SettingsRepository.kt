@@ -20,6 +20,7 @@ import com.riyo.app.domain.model.ModeSettings
 import com.riyo.app.domain.model.SpaceTreatment
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 private val Context.riyoDataStore: DataStore<Preferences> by preferencesDataStore(name = "riyo_settings")
@@ -456,7 +457,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             sealedUnavailable = unopenable.toSet(),
             sealedUnreadable = unreadable.toSet(),
         )
-    }
+    }.flowOn(kotlinx.coroutines.Dispatchers.IO)        // Y2-b: sealed values are opened (Keystore) off the collector's thread, never the screen's
 
     override suspend fun current(): RiyoSettings = settings.first()
 

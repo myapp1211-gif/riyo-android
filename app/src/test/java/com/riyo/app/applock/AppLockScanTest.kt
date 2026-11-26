@@ -138,10 +138,10 @@ class AppLockScanTest {
         AppLockWords.ALL.forEach { w ->
             listOf("secure", "safe", "only you", "protected", "private").forEach { bad -> assertFalse("\"$w\" says $bad", w.contains(bad, ignoreCase = true)) }
         }
-        assertEquals("every string is in ALL", 16, AppLockWords.ALL.size)
+        assertEquals("every string is in ALL", 17, AppLockWords.ALL.size)
         val words = code("ui/lock/AppLockWords.kt")
         words.lines().filter { it.contains("const val") }.forEach { assertTrue("marked PROPOSED: $it", it.contains("PROPOSED wording, owner approval pending")) }
-        assertEquals(16, words.lines().count { it.contains("const val") })
+        assertEquals(17, words.lines().count { it.contains("const val") })
     }
 
     // ---- clause (11): what keeps running is untouched, and the screen says so

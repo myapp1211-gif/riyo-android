@@ -43,7 +43,7 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
             offer = !s.lioEnabled && "lio_offer" !in s.noticedDeclined &&
                 all.any { !it.isDemo && it.event?.type == EventType.DEBIT && it.event.counterparty != null && now - it.postedAt < 14 * 86_400_000L },
             labels = labels)
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { emit(LioUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioUi())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "LioViewModel.ui").catch { emit(LioUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioUi())
 
     init {
         // D1 (S6a): the half-hour look is Lio's own scheduler now (LioScanScheduler, started from MainActivity, only while Riyo
@@ -95,7 +95,7 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     data class MomentPeople(val choosable: List<com.riyo.app.domain.people.Person> = emptyList(), val links: Map<Long, Set<String>> = emptyMap())
     val momentPeople: StateFlow<MomentPeople> = combine(c.people.observePeople(), c.lio.observePeopleLinks()) { p, l ->
         MomentPeople(com.riyo.app.domain.people.PeopleList.visible(p), l)
-    }.catch { emit(MomentPeople()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MomentPeople())
+    }.storageRead(c, "LioViewModel.momentPeople").catch { emit(MomentPeople()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MomentPeople())
     fun linkPerson(memoryId: Long, uid: String, on: Boolean) = viewModelScope.launch { if (on) c.lio.linkPerson(memoryId, uid) else c.lio.unlinkPerson(memoryId, uid) }
 
     // 2B-lite: all optional (B6); your text is stored and shown in Lio, never analysed (B7).

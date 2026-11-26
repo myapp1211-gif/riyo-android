@@ -1,5 +1,6 @@
 package com.riyo.app.ui.dio.changes
 
+import com.riyo.app.ui.storageRead
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,7 +85,7 @@ class DioChangesViewModel(c: AppContainer) : ViewModel() {
     val state: StateFlow<DioChangesState> = combine(dioSourceFlow(c), period) { s, p ->
         val changes = DioChanges.of(s.all, s.now, s.zone, p.days, s.inputs, s.placeOf())
         DioChangesState(true, p, DioChanges.byDay(changes, s.now, s.zone), s.paused, s.now)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioChangesState())
+    }.storageRead(c, "DioChangesViewModel.state").flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DioChangesState())
 
     companion object { val Factory = dioViewModelFactory { DioChangesViewModel(it) } }
 }

@@ -27,7 +27,7 @@ class ContactsOnlyController(private val c: AppContainer, private val healthOf: 
     suspend fun health(): ContactsOnly.Health = healthOf?.invoke() ?: run {
         val prefs = c.settings.current()
         ContactsOnly.Health(relayOn = prefs.relayActive, notificationAccess = NotificationAccess.isGranted(c.appContext),
-            watching = RiyoNotificationListener.connected == true, canNotify = c.relay.canNotify(), storageOk = c.storageProblem == null)
+            watching = RiyoNotificationListener.connected == true, canNotify = c.relay.canNotify(), storageOk = c.storageUsable())   // S6: a read failure too
     }
 
     /** The state to show now (a reading of the stored setting, the clock and the live health; never proof). */

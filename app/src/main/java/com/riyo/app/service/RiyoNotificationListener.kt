@@ -59,7 +59,7 @@ class RiyoNotificationListener : NotificationListenerService() {
             // A permission change Android did not report while Riyo was asleep is still found within one heartbeat.
             if (container.storageProblem == null) runCatching { container.evidence.checkPermissions(); container.evidence.processDue() }
             // PM-12: the Pull mode dashboard drops what expired or was seen elsewhere (it re-posts only when a count changes).
-            if (container.storageProblem == null) runCatching { container.relay.refreshDashboard() }
+            if (container.storageUsable()) runCatching { container.relay.refreshDashboard() }      // S3: not while storage can't be read
             kotlinx.coroutines.delay(com.riyo.app.domain.engine.Visibility.HEARTBEAT_MS)
         }
     }
@@ -475,7 +475,7 @@ class RiyoNotificationListener : NotificationListenerService() {
             accessGranted = NotificationAccess.isGranted(this), connected = connected, lastAliveAt = lastAliveAt,
             now = System.currentTimeMillis(), reconciling = reconciling.value, disconnectedSince = disconnectedSince)
         return com.riyo.app.domain.engine.RelayHealth.Input(listenerConnected = connected == true, visibility = visibility,
-            storageHealthy = container.storageProblem == null, ingestHeld = ingestHold.holding,
+            storageHealthy = container.storageUsable(), ingestHeld = ingestHold.holding,      // S3: a failed storage read holds relays too
             rowReadBack = rowReadBack, canNotify = canNotify)
     }
 

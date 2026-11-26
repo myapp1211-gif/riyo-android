@@ -1069,6 +1069,10 @@ interface VisibilityDao {
     @Query("SELECT * FROM blind_periods WHERE id = :id")
     suspend fun period(id: Long): BlindPeriodEntity?
 
-    @Query("DELETE FROM blind_periods WHERE start < :before")
+    /**
+     * The 30-day clean-up (Decision 5). MD-2 (owner, 26 Nov 2026): a gap still open (end IS NULL) is kept, and a closed one is
+     * deleted by when it ENDED (end < [before]), not by when it began, so a long gap is kept until 30 days after it ended.
+     */
+    @Query("DELETE FROM blind_periods WHERE `end` IS NOT NULL AND `end` < :before")
     suspend fun deletePeriodsBefore(before: Long)
 }

@@ -90,8 +90,8 @@ fun DioExploreScreen(nav: Nav) {
     val e by vm.state.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
     val coverage = rememberDioCoverage(paused = e.paused, now = e.now.takeIf { it > 0 } ?: System.currentTimeMillis())
-    // A18: calm wording only when fully observed now (no open or 24 h hold-back gap).
-    val observing = coverage == VisibilityState.OBSERVING && e.gaps.none { it.end == null || e.now - it.end <= Visibility.NOTICE_LIFETIME_MS }
+    // A18: calm wording only when fully observed now (no open or 24 h hold-back gap). L-A: Home's 10-minute rule (DioExploreModel.calmAllowed).
+    val observing = DioExploreModel.calmAllowed(coverage, e)
     var showAll by rememberSaveable { mutableStateOf(false) }
     val c = DioTheme.colors
     val zone = ZoneId.systemDefault()

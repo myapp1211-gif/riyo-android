@@ -17,6 +17,7 @@ import com.riyo.app.domain.engine.SpaceLenses
 import com.riyo.app.domain.engine.SpioMap
 import com.riyo.app.domain.engine.SpioPeriod
 import com.riyo.app.domain.engine.Visibility
+import com.riyo.app.domain.engine.VisibilityState
 import com.riyo.app.domain.engine.dio.explore.DioExploreRhythm
 import com.riyo.app.domain.engine.dio.explore.DioRhythm
 import com.riyo.app.ui.dio.DioMoving
@@ -35,8 +36,8 @@ import kotlinx.coroutines.flow.stateIn
 /*
  * DIO PROTOTYPE — the dashboard inside DIO ("Explore your digital world"), read-model. Dashboard stream
  * (docs/prototype/FILES.md, OWNER-DIO-PROTOTYPE-1015). READ-ONLY: one collection of [dioSourceFlow] (one read of the
- * stored notifications) plus the content-free unobserved intervals (`visibility.observePeriods`, the same source the
- * Notification centre lists). Every number comes from an existing pure engine (NotificationSignal, Dashboard /
+ * stored notifications) plus the content-free unobserved intervals (`visibility.observeHoldBackPeriods`, the selection Home's
+ * hold-back reads: started, still open or ended in the window; MD-2/L-A, owner, 26 Nov 2026). Every number comes from an existing pure engine (NotificationSignal, Dashboard /
  * SpaceLenses / SpioMap, LiveEvents, ComingUp). Nothing here is written, logged, stored or invented.
  *
  * Deliberately NOT used: the area lens headline (`SpaceLens.lens`), which can carry W-16 "Busier/Quieter" and W-17
@@ -73,6 +74,8 @@ data class DioExplore(
     val areas: List<DioExploreArea> = emptyList(),
     /** Recovered unobserved intervals of 30 min or more that touch the period, newest first (the Centre's rule). */
     val gaps: List<BlindPeriod> = emptyList(),
+    /** L-A (owner, 26 Nov 2026): the gap that holds back the calm line, by Home's rule ([Visibility.holdBack]: open always; closed of 10 min or more for 24 h), or null. */
+    val holdBack: BlindPeriod? = null,
     /** How long Riyo keeps notifications (days), for honest scope lines. */
     val retentionDays: Int = 7,
 ) {
@@ -106,9 +109,17 @@ object DioExploreModel {
 
         return DioExplore(
             loaded = true, period = period, now = s.now, paused = s.paused, signal = signal, rhythm = rhythm,
-            inProgress = inProgress, areas = areas, gaps = gaps(periods, from, s.now), retentionDays = s.prefs.retentionDays,
+            inProgress = inProgress, areas = areas, gaps = gaps(periods, from, s.now), holdBack = Visibility.holdBack(periods, s.now),
+            retentionDays = s.prefs.retentionDays,
         )
     }
+
+    /**
+     * L-A (owner, 26 Nov 2026): whether the screen may use its calm wording ("No live updates in Riyo right now."). Home's rule
+     * ([Visibility.allClear] over [DioExplore.holdBack]): observing now, and no open gap and no closed gap of 10 minutes or more
+     * that ended in the last 24 hours.
+     */
+    fun calmAllowed(coverage: VisibilityState, e: DioExplore): Boolean = Visibility.allClear(coverage, e.holdBack)
 
     /**
      * Everything in progress now, uncapped. Same rules as the landing (LiveEvents: settled/stale/"Not important" left
@@ -195,7 +206,8 @@ object DioExploreModel {
 class DioExploreViewModel(c: AppContainer) : ViewModel() {
     val period = MutableStateFlow(SpioPeriod.TODAY)
     // Never "no gaps" on a failed storage read (that would read as fully watched): the explicit state; any other failure as before.
-    private val periods = c.visibility.observePeriods(System.currentTimeMillis() - 8 * DAY).storageRead(c, "DioExploreViewModel.periods").catch { emit(emptyList()) }
+    // L-A (owner, 26 Nov 2026): Home's hold-back selection, so a gap that began before the window and is still open or ended in it counts.
+    private val periods = c.visibility.observeHoldBackPeriods(System.currentTimeMillis() - 8 * DAY).storageRead(c, "DioExploreViewModel.periods").catch { emit(emptyList()) }
 
     val state: StateFlow<DioExplore> = combine(dioSourceFlow(c), period, periods) { s, p, ps -> DioExploreModel.of(s, p, ps) }
         .storageRead(c, "DioExploreViewModel.state").flowOn(Dispatchers.Default)

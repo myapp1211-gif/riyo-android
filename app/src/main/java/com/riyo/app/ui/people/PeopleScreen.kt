@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -402,7 +403,8 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             Text(p.initial, style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2433))
         }
         Text(p.name, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-        ctx?.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textMuted) }
+        // Signed B, labels part: the labels in the order added (B2 b), only on this person's own page (clause (3)).
+        RioLabelWords.header(ctx?.labels.orEmpty())?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textMuted) }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MomentPill("Call", c.teal, c.textPrimary, onCall); MomentPill("Message", c.teal, c.textPrimary, onMessage)
@@ -494,25 +496,20 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
     )
 }
 
-/** RIO: label, Season, context note and suggestions. Every value is yours; "Remove relationship context" clears them all. */
+/** RIO: labels, Season, context note and suggestions. Every value is yours; "Remove relationship context" clears them all. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.RelationshipContext?, vm: PeopleViewModel, today: LocalDate, ui: PeopleUi,
                                 onRemoveFailed: () -> Unit) {
     val c = RiyoTheme.colors
-    var label by rememberSaveable(p.id, ctx?.label) { mutableStateOf(ctx?.label ?: "") }
     var note by rememberSaveable(p.id, ctx?.contextNote) { mutableStateOf(ctx?.contextNote ?: "") }
     Text("YOUR RELATIONSHIP", style = MaterialTheme.typography.labelSmall, color = c.textMuted, letterSpacing = 1.6.sp)
     Text("Only what you write here. Riyo never guesses, scores or changes it.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     Spacer(Modifier.height(8.dp))
-    // N1 round 2 (L-1): the field keeps at most MAX UTF-16 units at a whole character (the shared cut, without NFC or trim
-    // while typing); the save still goes through RelationshipLabels.clean.
-    OutlinedTextField(label, { label = com.riyo.app.domain.people.PersonNames.cut(it, com.riyo.app.domain.rio.RelationshipLabels.MAX) }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Who they are to you") }, placeholder = { Text("Dad, Best Friend, Mentor…") })
-    if (label.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        com.riyo.app.domain.rio.RelationshipLabels.presets.forEach { s -> RiyoChip(s, false, onClick = { label = s }) }
-    }
-    if (label.trim() != (ctx?.label ?: "")) RiyoTertiaryButton("Save", { vm.setRelationshipLabel(p, label) })
+    RelationshipLabelsEditor(p.id, ctx?.labels.orEmpty(),
+        onAdd = { vm.addRelationshipLabel(p, it) },
+        onEdit = { i, text -> vm.editRelationshipLabel(p, i, text) },
+        onRemove = { i, text -> vm.removeRelationshipLabel(p, i, text) })
     Spacer(Modifier.height(10.dp))
     Text("Season", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
     Text("Where things are right now, in your words. A quiet or distant season is not a problem.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
@@ -522,8 +519,7 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
         }
     }
     Spacer(Modifier.height(10.dp))
-    OutlinedTextField(note, { note = it.take(com.riyo.app.domain.rio.RelationshipLabels.NOTE_MAX) }, Modifier.fillMaxWidth(), minLines = 2,
-        label = { Text("Context") }, placeholder = { Text("Something only you need to remember") })
+    RelationshipContextNoteField(note) { note = it }
     if (note.trim() != (ctx?.contextNote ?: "")) RiyoTertiaryButton("Save", { vm.setContextNote(p, note) })
     Spacer(Modifier.height(10.dp))
     Text("Suggestions", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -551,6 +547,69 @@ private fun RelationshipSection(p: Person, ctx: com.riyo.app.domain.rio.Relation
     // P3-G1: your "Not from this" choices for this person, each undoable; never a "Not now" (P3-D68).
     NotFromThisList(com.riyo.app.domain.rio.RelationshipSuggestions.notFromThis(p, ui.intentions, ui.suppressions)) { vm.undoNotFromThis(p, it) }
     if (ctx != null) RiyoTertiaryButton("Remove relationship context", { vm.removeContext(p) { done -> if (!done) onRemoveFailed() } })
+}
+
+/** The Context note field. Q-B1 (owner, "Yes, the note too"): it also asks the keyboard not to learn; RioLabelWords.KEYBOARD says so. */
+@Composable
+internal fun RelationshipContextNoteField(note: String, onNote: (String) -> Unit) {
+    NoKeyboardLearning {
+        OutlinedTextField(note, { onNote(it.take(com.riyo.app.domain.rio.RelationshipLabels.NOTE_MAX)) }, Modifier.fillMaxWidth().testTag(CONTEXT_NOTE_FIELD_TAG), minLines = 2,
+            label = { Text("Context") }, placeholder = { Text("Something only you need to remember") })
+    }
+}
+
+/** Test tags (no words): each label field by position, the add field and the Context note field. */
+internal fun labelFieldTag(position: Int) = "rio-label-$position"
+internal const val ADD_LABEL_FIELD_TAG = "rio-label-add"
+internal const val CONTEXT_NOTE_FIELD_TAG = "rio-context-note"
+
+/**
+ * Signed RIO Amendment B, labels part, on today's person page (owner Q-B3): up to 3 labels in the order the user added them
+ * (B1, B2 b), each editable in place (owner MQ-4) and removable on its own (B (6)); one add field while fewer than 3 exist, with
+ * the presets as suggestions only while it is blank, never pre-selected (clause (1)). Every field asks the keyboard not to learn
+ * and the screen says so directly under the label fields (clause (7); owner MQ-5). A refused action (a label the person already
+ * has, owner MQ-3) changes nothing and says nothing; the typed text stays in its field.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun RelationshipLabelsEditor(personId: Long, labels: List<String>, onAdd: (String) -> Unit, onEdit: (Int, String) -> Unit,
+                                      onRemove: (Int, String) -> Unit) {
+    val c = RiyoTheme.colors
+    NoKeyboardLearning {
+        Column(Modifier.fillMaxWidth()) {
+            labels.forEachIndexed { i, stored ->
+                RelationshipLabelField(personId, i, stored, "Who they are to you", labelFieldTag(i), presets = false,
+                    onSave = { onEdit(i, it) }, onRemove = { onRemove(i, stored) })
+            }
+            if (labels.size < com.riyo.app.domain.rio.RelationshipLabels.MAX_LABELS) {
+                RelationshipLabelField(personId, labels.size, null, if (labels.isEmpty()) "Who they are to you" else RioLabelWords.ADD_ANOTHER,
+                    ADD_LABEL_FIELD_TAG, presets = true, onSave = onAdd, onRemove = null)
+            }
+        }
+    }
+    Text(RioLabelWords.KEYBOARD, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    Text(RioLabelWords.CAP, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+}
+
+/**
+ * One label field. [stored] null = the add field (it starts empty and empties again once the label is saved). N1 round 2
+ * (L-1): the field keeps at most MAX UTF-16 units at a whole character (the shared cut, without NFC or trim while typing); the
+ * save still goes through RelationshipLabels.clean.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RelationshipLabelField(personId: Long, position: Int, stored: String?, fieldLabel: String, tag: String, presets: Boolean,
+                                   onSave: (String) -> Unit, onRemove: (() -> Unit)?) {
+    var label by rememberSaveable(personId, position, stored) { mutableStateOf(stored ?: "") }
+    OutlinedTextField(label, { label = com.riyo.app.domain.people.PersonNames.cut(it, com.riyo.app.domain.rio.RelationshipLabels.MAX) }, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
+        label = { Text(fieldLabel) }, placeholder = { Text("Dad, Best Friend, Mentor…") })
+    if (presets && label.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.riyo.app.domain.rio.RelationshipLabels.presets.forEach { s -> RiyoChip(s, false, onClick = { label = s }) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (label.trim() != (stored ?: "") && (stored != null || label.isNotBlank())) RiyoTertiaryButton("Save", { onSave(label) })
+        if (onRemove != null) RiyoTertiaryButton(RioLabelWords.REMOVE, onRemove)
+    }
 }
 
 /**

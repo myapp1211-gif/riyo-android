@@ -147,7 +147,19 @@ class A20SourceScanTest {
         // A20 adds no schema. Version numbers are assigned at merge time (Mio A22 round B holds v30 provisionally), so the intent is
         // pinned on the A20 files themselves: none declares an entity, a DAO, a database or a migration, and no version beyond the
         // single provisional one exists.
-        assertFalse("an unexpected v31 schema appeared", schemas.any { it.endsWith("/31.json") })
+        // Restated at equal strength in the B labels build (owner's typed MQ-1 line, 26 Nov 2026, "because v31 adds a migration"):
+        // v31 is B labels' own schema, so no version beyond it exists, and 31.json is 30.json plus only B labels' two columns.
+        assertFalse("an unexpected v32 schema appeared", schemas.any { it.endsWith("/32.json") })
+        val schemaDir = File(appRoot, "schemas/com.riyo.app.data.local.RiyoDatabase")
+        fun createSql(n: Int) = Regex("\"tableName\": \"([^\"]+)\",\\s*\"createSql\": \"([^\"]*)\"")
+            .findAll(File(schemaDir, "$n.json").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val v30 = createSql(30); val v31 = createSql(31)
+        assertTrue("sanity: tables read", v30.size > 40 && "relationship_context" in v30)
+        assertEquals("v31 adds no table", v30.keys, v31.keys)
+        assertEquals("v31 changes no other table", v30 - "relationship_context", v31 - "relationship_context")
+        assertEquals("v31 is only B labels' two columns",
+            v30.getValue("relationship_context").replace("`updatedAt` INTEGER NOT NULL, PRIMARY KEY", "`updatedAt` INTEGER NOT NULL, `label2` TEXT, `label3` TEXT, PRIMARY KEY"),
+            v31.getValue("relationship_context"))
         val a20Files = listOf(
             "domain/engine/EventLabel.kt", "domain/engine/Privacy.kt", "ui/screens/NotificationDetailScreen.kt",
             "ui/screens/ThreadScreen.kt", "domain/engine/Explainer.kt", "domain/engine/EventPhrase.kt",

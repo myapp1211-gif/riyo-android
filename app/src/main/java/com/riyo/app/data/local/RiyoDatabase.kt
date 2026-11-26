@@ -10,15 +10,20 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * The Room version. PROVISIONAL on this branch: Room versions follow MERGE ORDER (owner decision via Master, 23 Oct): whichever
  * branch merges first takes the next number and the others renumber mechanically. RENUMBER PROCEDURE, all in one commit:
- * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO] (the migration is built from these two
- * constants, never from literals); (3) rename the exported schema `app/schemas/.../<n>.json` to the new number; (4) re-run every
- * migration test (they read the constants) and the schema and table-set tests; (5) check the schema diff against the previous
- * version is only this branch's own tables. No other file names a version number.
+ * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO] and [RIO_LABELS_FROM] / [RIO_LABELS_TO]
+ * (each migration is built from its two constants, never from literals); (3) rename the exported schema `app/schemas/.../<n>.json`
+ * to the new number; (4) re-run every migration test (they read the constants) and the schema and table-set tests; (5) check the
+ * schema diff against the previous version is only this branch's own tables. No other main file names a version number. (Five
+ * test lines pin numbers on purpose, restated in the B labels build under the owner's lines: RioQ2Q5Test, MioRecurringMigrationTest
+ * twice, AppLockScanTest and A20SourceScanTest.)
  */
-const val RIYO_DB_VERSION = 30
-/** The migration that adds the A22 tables: from the version `main` had when this branch started, to [RIYO_DB_VERSION]. */
+const val RIYO_DB_VERSION = 31
+/** The migration that adds the A22 tables: from the version `main` had when that branch started, to the version after it. */
 const val MIO_RECURRING_FROM = 29
-const val MIO_RECURRING_TO = RIYO_DB_VERSION
+const val MIO_RECURRING_TO = 30
+/** Signed RIO Amendment B, labels part (DB v31): the step after the A22 tables, to [RIYO_DB_VERSION]. */
+const val RIO_LABELS_FROM = MIO_RECURRING_TO
+const val RIO_LABELS_TO = RIYO_DB_VERSION
 
 /**
  * All notification data lives in this single on-device SQLite file (app-private storage,
@@ -613,6 +618,18 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
         /**
+         * Signed RIO Amendment B, labels part (B1 3; storage S1 by the owner's G1-Q2): two nullable columns for personal labels 2
+         * and 3. Additive only: no row is read, converted or deleted; the existing `label` stays label 1 word for word; Core's
+         * legacy `people.label` is untouched (G1-Q6). Built from [RIO_LABELS_FROM] / [RIO_LABELS_TO]. Declared here, before the
+         * A22 migration, only so the A22 migration's own source region stays as it was; it runs after it (see [ALL_MIGRATIONS]).
+         */
+        val MIGRATION_RIO_LABELS = object : Migration(RIO_LABELS_FROM, RIO_LABELS_TO) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `relationship_context` ADD COLUMN `label2` TEXT")
+                db.execSQL("ALTER TABLE `relationship_context` ADD COLUMN `label3` TEXT")
+            }
+        }
+        /**
          * A22 R1: three new tables for the subscription and AutoPay records the owner keeps. Nothing existing changes, no existing
          * row is touched, the three tables start empty. Built from [MIO_RECURRING_FROM] / [MIO_RECURRING_TO].
          */
@@ -631,7 +648,7 @@ abstract class RiyoDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `mio_recurring_dismissed` (`keyHash` TEXT NOT NULL, `dismissedDay` TEXT NOT NULL, PRIMARY KEY(`keyHash`))")
             }
         }
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING)
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING, MIGRATION_RIO_LABELS)
 
         const val NAME = "riyo.db"
 

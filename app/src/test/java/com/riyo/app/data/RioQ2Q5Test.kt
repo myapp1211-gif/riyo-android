@@ -126,7 +126,10 @@ class RioQ2Q5Test {
         RitualTriggers.install(db.openHelper.writableDatabase)
         assertEquals("NONE", db.relationships().anchor(id)!!.rhythm)
         assertEquals("YEARLY", db.relationships().anchor(keep)!!.rhythm)
-        assertEquals("no schema version change", 30, RIYO_DB_VERSION)
+        // Restated at equal strength in the B labels build (owner L2484 item 5, L2485 item 6): Q2 still changes no schema;
+        // the only step after v30 is the B labels migration.
+        assertEquals("no schema version change", 31, RIYO_DB_VERSION)
+        assertEquals("the one later step is B labels", listOf(RiyoDatabase.MIGRATION_RIO_LABELS), RiyoDatabase.ALL_MIGRATIONS.filter { it.startVersion >= 30 })
     }
 
     // ------------------------------------------------------------------ Q3

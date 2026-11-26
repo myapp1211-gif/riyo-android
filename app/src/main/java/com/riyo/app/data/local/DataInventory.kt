@@ -154,8 +154,9 @@ object DataInventory {
         table("people", Owner.CORE, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Core People Directory: identity, hidden state, lifecycle (deleted people are sealed, then purged after 7 days). The People directory itself holds no contact ID or " +
                 "notification sender (removed in DB v23); the separate user-chosen Contacts-only list is its own settings row. Gate 7A (DB v27): no relationship type, important or confidence; privacy and source are Core; the legacy note moves to RIO only by \"Use as context\""),
+        // owner-approved wording 26 Nov 2026 (B labels phase 0 dialog, W-6): signed RIO Amendment B, labels part; DB v31 adds label2, label3.
         table("relationship_context", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
-            "RIO: your label, Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person"),
+            "RIO: your labels (up to 3, in the order you added them), Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person"),
         // Gate 4
         table("moment_people", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Lio: who a Moment involved, chosen by you (never inferred); never in evidence, Tio or the Mirror"),

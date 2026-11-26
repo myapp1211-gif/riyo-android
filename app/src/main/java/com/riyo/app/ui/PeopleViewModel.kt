@@ -142,7 +142,11 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
 
     // ---------------------------------------------------------------- RIO: relationship context (user actions only)
 
-    fun setRelationshipLabel(p: Person, label: String?) = rio(p) { c.relationships.setRelationshipLabel(it, label) }
+    // Signed RIO Amendment B, labels part: up to 3 labels in the order added. A refused action (a fourth label, a label they
+    // already have) changes nothing and says nothing (owner MQ-3, "refused quietly").
+    fun addRelationshipLabel(p: Person, text: String) = rio(p) { c.relationships.addRelationshipLabel(it, text) }
+    fun editRelationshipLabel(p: Person, position: Int, text: String) = rio(p) { c.relationships.editRelationshipLabel(it, position, text) }
+    fun removeRelationshipLabel(p: Person, position: Int, text: String) = rio(p) { c.relationships.removeRelationshipLabel(it, position, text) }
     fun setContextNote(p: Person, note: String?) = rio(p) { c.relationships.setNote(it, note) }
     fun setSeason(p: Person, season: Season?) = rio(p) { c.relationships.setSeason(it, season) }
     fun setSuggestions(p: Person, setting: SuggestionSetting, until: LocalDate? = null) = rio(p) { c.relationships.setSuggestions(it, setting, until) }

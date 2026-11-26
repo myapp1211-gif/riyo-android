@@ -35,8 +35,30 @@ class RelationshipRepository(private val db: RiyoDatabase) {
 
     suspend fun get(uid: String): RelationshipContext? = dao.get(uid)?.toDomain()
 
+    /** Label 1 (today's one label). Labels 2 and 3 are kept; a blank value removes label 1 and the others move up. */
     suspend fun setRelationshipLabel(uid: String, label: String?, now: Long = System.currentTimeMillis()) =
         edit(uid, now) { it.copy(label = RelationshipLabels.clean(label)) }
+
+    // ---------------------------------------------------------------- Signed RIO Amendment B, labels part (B1 3, B2 b)
+    // Up to 3 labels, in the order the user added them, each the user's own text under the name rule; never analysed,
+    // never ordered or counted for anything (clauses (1) and (4)). Each returns false, with nothing changed, when the action
+    // does not apply: blank text, a fourth label, a label the person already has (owner MQ-3, refused quietly), or a label
+    // that is no longer at that position.
+    //
+    // CARRIED, STATED (owner's G1-Q4 "Carry it, stated"; N3 b): like every write through edit(), these do not check that the
+    // person is still ACTIVE. A late write for a sealed or purged person reaches the row, the known gap of L1918 (2), whose
+    // fix needs its own owner line (RG-6 a; RD-6 a, FD-13). RioBLabelsStoreTest pins this gap on purpose (owner MQ-6).
+
+    suspend fun addRelationshipLabel(uid: String, text: String?, now: Long = System.currentTimeMillis()): Boolean =
+        tryEdit(uid, now) { c -> RelationshipLabels.added(c.labels, text)?.let { c.withLabels(it) } }
+
+    /** Owner MQ-4: the edited label keeps its place. A blank edit removes it. */
+    suspend fun editRelationshipLabel(uid: String, position: Int, text: String?, now: Long = System.currentTimeMillis()): Boolean =
+        tryEdit(uid, now) { c -> RelationshipLabels.edited(c.labels, position, text)?.let { c.withLabels(it) } }
+
+    /** B (6): the user deletes any one label. Only if [position] still holds [text]; the others keep their order. */
+    suspend fun removeRelationshipLabel(uid: String, position: Int, text: String, now: Long = System.currentTimeMillis()): Boolean =
+        tryEdit(uid, now) { c -> RelationshipLabels.removed(c.labels, position, text)?.let { c.withLabels(it) } }
 
     suspend fun setNote(uid: String, note: String?, now: Long = System.currentTimeMillis()) =
         edit(uid, now) { it.copy(contextNote = RelationshipLabels.cleanNote(note)) }
@@ -49,7 +71,7 @@ class RelationshipRepository(private val db: RiyoDatabase) {
         edit(uid, now) { it.copy(suggestions = setting, pausedUntil = pausedUntil.takeIf { setting == SuggestionSetting.PAUSED }) }
 
     /**
-     * "Remove relationship context" (A9): label, Season, note, suggestions and the Intentions about only this person go at
+     * "Remove relationship context" (A9; signed B (5)): every label, Season, note, suggestions and the Intentions about only this person go at
      * once; shared Intentions just lose them. The person, their dates and Moments stay. Returns false, with nothing changed, when
      * there was nothing to remove, the person is not ACTIVE, or the removal failed (rolled back): never a silent no-op.
      */
@@ -221,18 +243,31 @@ class RelationshipRepository(private val db: RiyoDatabase) {
         const val ARCHIVED = "ARCHIVED"
     }
 
-    private suspend fun edit(uid: String, now: Long, change: (RelationshipContext) -> RelationshipContext) = db.withTransaction {
+    private suspend fun edit(uid: String, now: Long, change: (RelationshipContext) -> RelationshipContext) {
+        tryEdit(uid, now, change)
+    }
+
+    /**
+     * One read-modify-write in a transaction. [change] returning null changes nothing (false). The labels are kept in the
+     * order added and stored without a gap; their text is never re-cleaned or rewritten here. A change that would give the
+     * person the same label twice is refused (owner MQ-3), which also covers label 1 set through [setRelationshipLabel].
+     */
+    private suspend fun tryEdit(uid: String, now: Long, change: (RelationshipContext) -> RelationshipContext?): Boolean = db.withTransaction {
         require(uid.isNotBlank())
-        val next = change(dao.get(uid)?.toDomain() ?: RelationshipContext(uid)).copy(updatedAt = now)
+        val before = dao.get(uid)?.toDomain() ?: RelationshipContext(uid)
+        val changed = change(before) ?: return@withTransaction false
+        val next = changed.withLabels(changed.labels).copy(updatedAt = now)
+        if (RelationshipLabels.hasDuplicate(next.labels) && !RelationshipLabels.hasDuplicate(before.labels)) return@withTransaction false
         // An empty context is the same as none: no row is kept for it.
         if (next.isEmpty) dao.delete(uid) else dao.upsert(next.toEntity())
+        true
     }
 
     private fun RelationshipContextEntity.toDomain() = RelationshipContext(personUid, label, contextNote,
         season?.let { s -> Season.entries.firstOrNull { it.name == s } }, seasonSetAt,
         suggestions?.let { s -> SuggestionSetting.entries.firstOrNull { it.name == s } } ?: SuggestionSetting.UNSET,
-        pausedUntilDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, updatedAt)
+        pausedUntilDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, updatedAt, label2, label3)
 
     private fun RelationshipContext.toEntity() = RelationshipContextEntity(personUid, label, contextNote, season?.name, seasonSetAt,
-        suggestions.takeIf { it != SuggestionSetting.UNSET }?.name, pausedUntil?.toString(), updatedAt)
+        suggestions.takeIf { it != SuggestionSetting.UNSET }?.name, pausedUntil?.toString(), updatedAt, label2, label3)
 }

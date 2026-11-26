@@ -85,7 +85,19 @@ class AppLockScanTest {
             assertFalse("the database key must stay unbound ($it)", secrets.contains(it))
         }
         lockFiles.forEach { f -> listOf("DatabaseStorage", "Secrets", "passphrase", "RiyoDatabase", ".database").forEach { bad -> assertFalse("$f touches $bad", bare(f).contains(bad)) } }
-        assertFalse("no Room schema change", File(app, "schemas/com.riyo.app.data.local.RiyoDatabase/31.json").exists())
+        // Restated at equal strength in the B labels build (owner's typed MQ-1 line, 26 Nov 2026, "because v31 adds a migration"):
+        // the lock still adds no schema. No schema exists after v31, and 31.json is 30.json plus only B labels' two columns.
+        val schemaDir = File(app, "schemas/com.riyo.app.data.local.RiyoDatabase")
+        assertFalse("no Room schema change", File(schemaDir, "32.json").exists())
+        fun createSql(n: Int) = Regex("\"tableName\": \"([^\"]+)\",\\s*\"createSql\": \"([^\"]*)\"")
+            .findAll(File(schemaDir, "$n.json").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val v30 = createSql(30); val v31 = createSql(31)
+        assertTrue("no Room schema change (sanity: tables read)", v30.size > 40 && "relationship_context" in v30)
+        assertEquals("no Room schema change", v30.keys, v31.keys)
+        assertEquals("no Room schema change", v30 - "relationship_context", v31 - "relationship_context")
+        assertEquals("no Room schema change: v31 is only B labels' two columns",
+            v30.getValue("relationship_context").replace("`updatedAt` INTEGER NOT NULL, PRIMARY KEY", "`updatedAt` INTEGER NOT NULL, `label2` TEXT, `label3` TEXT, PRIMARY KEY"),
+            v31.getValue("relationship_context"))
     }
 
     // ---- clause (7): failure never deletes

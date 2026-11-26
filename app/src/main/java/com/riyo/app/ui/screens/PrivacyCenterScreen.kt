@@ -93,11 +93,14 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         item { SectionLabel("What Riyo stores", Modifier.padding(start = 4.dp)) }
         item {
             RiyoCard {
+                // Signed RIO Amendment B, labels part: the People parenthesis is W-5b, owner-approved wording 26 Nov 2026 (B labels
+                // phase 0 dialog), exactly "(a name, up to 3 labels and the relationship context you write, the date)". It drops the
+                // contact-link claim (gate review L-10). Every other word of this paragraph is unchanged.
                 Text(
                     "For each notification: the app, title, text, time, and Riyo's reading of it (area, priority, event such as amount or due date). " +
                         "Plus what you taught it: rules, reminders, your “more / less like this” feedback, and counts of what you opened or swiped away. Nothing else: no location, no identifiers, " +
                         "and your contacts are never copied: an optional setting only checks whether a sender is a saved contact, and People keeps only the people and dates you confirm " +
-                        "(a name, your relationship, the date, a link to open the contact). Never a phone number or an email address.",
+                        "(a name, up to 3 labels and the relationship context you write, the date). Never a phone number or an email address.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

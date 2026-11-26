@@ -527,6 +527,13 @@ data class RelationshipContextEntity(
     /** PAUSED until this local date (ISO); null = until changed. */
     val pausedUntilDay: String?,
     val updatedAt: Long,
+    /**
+     * Signed RIO Amendment B, labels part (B1 3, B2 b; storage S1 by the owner's G1-Q2; DB v31): personal labels 2 and 3, in
+     * the order added after [label] (label 1). Stored without a gap. Removed with the row, so with the person (signed second
+     * purge amendment clause (3): D2 step (6)).
+     */
+    val label2: String? = null,
+    val label3: String? = null,
 )
 
 /** Life 4A: a date that matters (birthday, anniversary, remembrance...). The year only when known. */

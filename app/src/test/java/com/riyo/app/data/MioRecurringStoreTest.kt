@@ -299,12 +299,72 @@ class MioRecurringStoreTest {
         assertNotNull(r)
     }
 
-    @Test fun anOrphanEntryIsSweptButARecordNeverIs() = runBlocking {
+    // ------------------------------------------------------------------ Mio sweep fix (owner, L2487; MIO_SWEEP_CHECK_2026-11-26 section 6)
+
+    /** An entry whose record is gone, written straight into the table (Riyo's own code never leaves one). [key]: its evidenceKey. */
+    private fun orphan(id: String = "orphan", key: String? = null) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO mio_recurring_payments (id, recordId, payDay, amountMinor, role, uncertain, evidenceKey, entrySource) " +
+            "VALUES ('$id', 'no-such-record', '2026-01-01', 100, 'CYCLE', 0, ${key?.let { "'$it'" } ?: "NULL"}, 'OBSERVED')")
+    private fun orphanRow(id: String = "orphan") = dump("mio_recurring_payments").singleOrNull { it[0] == id }
+
+    /**
+     * ST-78 restated at equal strength (owner, L2487; was `anOrphanEntryIsSweptButARecordNeverIs`, which pinned the removed orphan
+     * delete): A22-29, retention never deletes an entry, with or without its record. The entry stays; only its key is nulled.
+     */
+    @Test fun anEntryWithoutARecordIsNeverDeletedByTheSweep_onlyItsKeyIsNulled() = runBlocking {
         val r = keepMonthly()
-        db.openHelper.writableDatabase.execSQL("INSERT INTO mio_recurring_payments (id, recordId, payDay, amountMinor, role, uncertain, evidenceKey, entrySource) VALUES ('orphan', 'no-such-record', '2026-01-01', 100, 'CYCLE', 0, NULL, 'OBSERVED')")
+        orphan(key = "k-orphan")                                                     // keyed: the sweep takes its full path
         mio.sweep(emptyList(), today)
-        assertEquals(1L, count("mio_recurring")); assertEquals(3L, count("mio_recurring_payments"))
+        assertEquals(1L, count("mio_recurring")); assertEquals(4L, count("mio_recurring_payments"))
+        val o = orphanRow()
+        assertNotNull("the entry without a record is still there", o)
+        assertEquals("no-such-record", o!![1]); assertEquals("2026-01-01", o[2]); assertEquals("100", o[3])
+        assertNull("only its key is nulled (its source row is gone)", o[6])
         assertNotNull(r)
+    }
+
+    @Test fun theEarlyExitDeletesNothing_anUnkeyedOrphanWithNoDismissalStays() = runBlocking {
+        orphan()                                                                     // no keyed entry and no dismissal anywhere
+        var loads = 0
+        mio.sweep({ loads++; emptyList() }, today)
+        assertEquals("the early exit was taken", 0, loads)
+        assertEquals(1L, count("mio_recurring_payments")); assertNotNull(orphanRow())
+        keepMonthly()                                                                // records whose entries carry no key: still the early exit
+        mio.sweep({ loads++; emptyList() }, today)
+        assertEquals(0, loads)
+        assertEquals(4L, count("mio_recurring_payments")); assertNotNull(orphanRow())
+    }
+
+    @Test fun retentionRunNeverDeletesAnEntryEvenWithoutARecord_atEverySetting() = runBlocking {
+        val r = keepMonthly(); assertTrue(mio.attachObserved(RecurringTestKit.event("5", d(2026, 11, 23), "Streamflix"), today))
+        orphan(key = "k-orphan"); orphan("orphan-unkeyed")
+        val store = PreferenceDataStoreFactory.create { File(tmp.root, "ret-every.preferences_pb") }
+        val settings = SettingsRepository(context, store)
+        listOf(1, 3, 7, 30).forEach { days ->
+            settings.setRetentionDays(days)
+            assertEquals(days, settings.current().retentionDays)
+            db.openHelper.writableDatabase.execSQL("UPDATE mio_recurring_payments SET evidenceKey = 'k-$days' WHERE id = 'orphan'")
+            Retention(db, settings, notifications, mio).run(System.currentTimeMillis() + 400L * 86_400_000L)
+            assertEquals("retention $days: the record stays", 1L, count("mio_recurring"))
+            assertEquals("retention $days: every entry stays, with or without its record", 6L, count("mio_recurring_payments"))
+            assertNotNull("retention $days", orphanRow()); assertNotNull("retention $days", orphanRow("orphan-unkeyed"))
+            assertNull("retention $days: the sweep ran and only nulled the key", orphanRow()!![6])
+        }
+        assertNotNull(r)
+    }
+
+    @Test fun ownerRemovalAndEraseStillRemoveAnEntryWithoutARecord() = runBlocking {
+        keepMonthly(); orphan()
+        mio.removeAll()
+        assertEquals("Remove all (A22-32)", 0L, count("mio_recurring_payments"))
+        keepMonthly(); orphan()
+        notifications.resetEverything()
+        assertEquals("reset everything", 0L, count("mio_recurring_payments"))
+        keepMonthly(); orphan()
+        val store = PreferenceDataStoreFactory.create { File(tmp.root, "erase-orphan.preferences_pb") }
+        val report = EraseEverything(context, db, SettingsRepository(context, store), relay = null, deleteDatabaseFiles = { emptyList() }).run()
+        assertTrue("${report.remaining}", report.ok)
+        assertEquals("Erase Everything", 0L, count("mio_recurring_payments"))
     }
 
     // ------------------------------------------------------------------ the hook and reconcile (ST-18, 19, 105, 106)

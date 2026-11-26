@@ -115,7 +115,9 @@ private fun StorageErrorScreen(s: StorageScreen, onRetry: () -> Unit) {
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = {
                 confirming.value = false
-                com.riyo.app.data.local.DatabaseStorage(context).discardAndStartFresh()
+                val storage = com.riyo.app.data.local.DatabaseStorage(context)
+                // X2 b: only the KEY_LOST Start fresh is recorded, so "Riyo started fresh" can say once what went; every other reset records nothing.
+                if (s.confirm.afterKeyLoss) storage.discardAndStartFresh(afterKeyLoss = true) else storage.discardAndStartFresh()
                 onRetry()
             }) { androidx.compose.material3.Text(s.confirm.action, color = c.attention) }
         },
@@ -123,8 +125,8 @@ private fun StorageErrorScreen(s: StorageScreen, onRetry: () -> Unit) {
     )
 }
 
-/** A destructive action's confirmation (SD-1, SD-6). */
-internal data class StorageConfirm(val title: String, val body: String, val action: String)
+/** A destructive action's confirmation (SD-1, SD-6). [afterKeyLoss]: X2 b, true only for the KEY_LOST Start fresh (SD-6). */
+internal data class StorageConfirm(val title: String, val body: String, val action: String, val afterKeyLoss: Boolean = false)
 
 /** What the storage error screen says and offers (SD-7, approved 2026-10-04). [retry] always reruns the one migration path. */
 internal data class StorageScreen(val title: String, val body: String, val retry: String = "Try again", val destructive: String? = null, val confirm: StorageConfirm? = null)
@@ -153,7 +155,8 @@ internal fun storageScreen(p: StorageProblem, now: Long = System.currentTimeMill
             "Riyo's encryption key is no longer available on this phone, so your previous Riyo history can't be opened. Nothing has been deleted. " +
                 "Riyo isn't reading new notifications until you choose. If you haven't yet, restart your phone and tap Try again; this can sometimes be temporary.",
             destructive = "Start fresh",
-            confirm = StorageConfirm("Start fresh?", "Riyo deletes its previous history, which can't be opened, and starts again with new encrypted storage. This can't be undone.", "Start fresh"))
+            confirm = StorageConfirm("Start fresh?", "Riyo deletes its previous history, which can't be opened, and starts again with new encrypted storage. This can't be undone.", "Start fresh",
+                afterKeyLoss = true))                                                                          // X2 b
         com.riyo.app.data.local.StorageFailure.INSUFFICIENT_STORAGE -> StorageScreen("Riyo needs more free space to encrypt your data",
             "Your data is safe and unchanged. $notReading $space")
         // DP-2 (D-S2), wording approved conversationally by the owner (4 Nov 2026): refuse, delete nothing, let the owner decide.

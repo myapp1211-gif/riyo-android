@@ -68,4 +68,21 @@ class A22BoundaryScanTest {
         val dh = repoNotif.substringAfter("suspend fun deleteAllHistory()").substringBefore("suspend fun forgetBehavior")
         assertTrue("Delete history must not touch the A22 tables", !dh.contains("mioRecurring"))
     }
+
+    /** Mio sweep fix (owner, L2487; MIO_SWEEP_CHECK_2026-11-26 section 6, test 5): A22-29, retention deletes no record and no entry. */
+    @Test fun theRetentionSweepDeletesNoRecordAndNoEntry() {
+        val deletes = listOf("deleteOrphanPayments", "deletePayment", "deletePaymentsOf", "deleteAllPayments", "deleteRecord", "deleteAllRecords")
+        val repo = code(File(root, "data/repository/MioRecurringRepository.kt")).joinToString("\n")
+        val head = "suspend fun sweep(existingRowIds: suspend () -> Collection<Long>, today: LocalDate) = db.withTransaction {"
+        assertTrue("the sweep is where it was", repo.contains(head))
+        val body = repo.substringAfter(head).substringBefore("\n    }")
+        assertTrue("sanity: the sweep body was found", body.contains("setEvidenceKey") && body.contains("persistDismissals"))
+        deletes.forEach { assertTrue("the sweep calls $it", !body.contains(it)) }
+        // Only these are called on the DAO: two counts, the read of every entry, and the key nulling (A22-8); dismissals expire through persistDismissals.
+        val daoCalls = Regex("""dao\.(\w+)""").findAll(body).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("keyedPaymentCount", "dismissalCount", "allPayments", "setEvidenceKey"), daoCalls)
+        val a22Lines = code(File(root, "data/repository/Retention.kt")).filter { it.contains("recurring") }
+        assertTrue("sanity: Retention still calls the sweep", a22Lines.any { it.contains("recurring?.sweep(") })
+        a22Lines.forEach { l -> deletes.forEach { assertTrue("Retention.kt: $l", !l.contains(it)) } }
+    }
 }

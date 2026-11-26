@@ -22,7 +22,9 @@ import com.riyo.app.ui.theme.RiyoTheme
  *  - Decision 6: after Erase everything, whether it was verified, what (if anything) remains, and the Android grants
  *    Riyo can't remove itself.
  *  - Decision 7: if the encryption key was lost, the stored data was unrecoverable and Riyo started clean; it names what
- *    was lost.
+ *    was lost. X2 b: shown once after the person confirmed Start fresh on the KEY_LOST screen (SD-6).
+ *  - Decision 7 / §23 item 8, Y5 a: once after Riyo's private matching code (the ID salt) was replaced (recorded with a count).
+ * The wording of both cards is approved by name by the owner (ledger L2483 item 4), without the optional Settings line.
  */
 @Composable
 fun StorageNotices(modifier: Modifier = Modifier) {
@@ -31,6 +33,7 @@ fun StorageNotices(modifier: Modifier = Modifier) {
     var erase by remember { mutableStateOf(com.riyo.app.service.EraseEverything.lastReport(context)) }
     val storage = remember { com.riyo.app.data.local.DatabaseStorage(context) }
     var lostAt by remember { mutableStateOf(storage.dataLostAt) }
+    var saltAt by remember { mutableStateOf(storage.saltReplacedUnseen) }
     Column(modifier.fillMaxWidth()) {
         erase?.let { (r, _) ->
             RiyoCard {
@@ -47,11 +50,34 @@ fun StorageNotices(modifier: Modifier = Modifier) {
             }
         }
         if (lostAt > 0) RiyoCard {
-            Text("Riyo started fresh", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text("The key that protected Riyo's stored data on this phone was lost, so that data couldn't be opened and was removed: " +
-                "notification history, rules, what Riyo learned, Lio memories, people and moments, and Fio history.",
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text(KEY_LOSS_NOTICE_TITLE, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text(KEY_LOSS_NOTICE_BODY, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             TextButton(onClick = { storage.acknowledgeLoss(); lostAt = 0L }) { Text("OK", color = c.teal) }
+        }
+        saltAt?.let { at ->
+            RiyoCard {
+                Text(SALT_NOTICE_TITLE, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(saltNoticeBody(at), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                TextButton(onClick = { storage.acknowledgeSaltReplaced(); saltAt = null }) { Text("OK", color = c.teal) }
+            }
         }
     }
 }
+
+/** X2 b, approved by name (L2483 item 4), as proposed in KEY_SIDE_FINDINGS_X1_X4_2026-11-25 section 3.3. */
+internal const val KEY_LOSS_NOTICE_TITLE = "Riyo started fresh"
+internal const val KEY_LOSS_NOTICE_BODY = "You chose Start fresh because Riyo's encryption key was no longer available on this phone, so Riyo's previous " +
+    "history couldn't be opened. It was deleted: notification history, rules and reminders, what Riyo learned from your notifications, Lio " +
+    "memories, people, moments and relationship notes, your profile, Fio history, the Life Mirror, and the subscriptions and AutoPay you kept."
+
+/** Y5 a, approved by name (L2483 item 4), as proposed in Y1_Y5_CHECK_2026-11-25 section 6.4; {date} = the day of the replacement. */
+internal const val SALT_NOTICE_TITLE = "Some earlier answers may come back"
+internal fun saltNoticeBody(at: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val date = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate().format(SALT_NOTICE_DATE)
+    return "To recognise people and bills without keeping their names or card numbers, Riyo uses a private code that stays on this phone. " +
+        "On $date that code could no longer be opened, so Riyo made a new one. Nothing you wrote was deleted. But Riyo can no longer match " +
+        "some earlier answers to what they were about: an offer you said \"Not now\" to, a pattern you asked Riyo to forget, or a \"Same bill?\" " +
+        "question may come back once, and for a few weeks Riyo may count the same person twice."
+}
+/** The date in the Y5 notice, e.g. "26 November 2026" (engineering format; the year is kept because a replacement can be older). */
+private val SALT_NOTICE_DATE: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)

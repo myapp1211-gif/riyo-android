@@ -310,8 +310,9 @@ class MioRecurringRepository(
 
     /**
      * (a) An entry's private key is nulled ONLY when its source row is gone (never by time alone, so a retained alert is never
-     * re-added as new); (b) dismissals untouched for the configured days expire; (c) entries without a record are swept. A record,
-     * and a real entry, is never removed here. [existingRowIds] = the ids of the notification rows that still exist AFTER pruneOld.
+     * re-added as new); (b) dismissals untouched for the configured days expire. A22-29: retention never removes a record or an
+     * entry (with or without its record); it only nulls keys and expires dismissals. [existingRowIds] = the ids of the notification
+     * rows that still exist AFTER pruneOld.
      */
     suspend fun sweep(existingRowIds: Collection<Long>, today: LocalDate) = sweep({ existingRowIds }, today)
 
@@ -321,12 +322,12 @@ class MioRecurringRepository(
      * with no records must pay nothing for it).
      */
     suspend fun sweep(existingRowIds: suspend () -> Collection<Long>, today: LocalDate) = db.withTransaction {
-        if (dao.keyedPaymentCount() == 0 && dao.dismissalCount() == 0) { dao.deleteOrphanPayments(); return@withTransaction }
+        // Mio sweep fix (owner, L2487): no orphan delete here, on either path; an entry without a record stays (A22-29).
+        if (dao.keyedPaymentCount() == 0 && dao.dismissalCount() == 0) return@withTransaction
         val alive = existingRowIds().mapTo(HashSet()) { IdHash.of("mio-pay:$it") }
         dao.allPayments().forEach { p -> if (p.evidenceKey != null && p.evidenceKey !in alive) dao.setEvidenceKey(p.id, null) }
         val kept = RecurringCaps.expire(readDismissals(), today, config)
         if (kept.size != dao.dismissalCount()) persistDismissals(kept)
-        dao.deleteOrphanPayments()
     }
 
     // ---------------------------------------------------------------- mapping

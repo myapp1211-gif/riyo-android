@@ -34,6 +34,8 @@ class EraseEverything(
         val remaining = ArrayList<String>()
         // 1. No capture from here on (also written back after the settings are cleared).
         settings.setCaptureLocked(true)
+        // O-2 (owner, 26 Nov 2026): nothing is written to the liveness log from here on, so files/pilot stays deleted.
+        LivenessLog.stopForErase()
         // 2. Live artefacts: Riyo's notifications and every scheduled alarm.
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancelAll() }
         runCatching { Digest.schedule(context, false, emptyList()) }

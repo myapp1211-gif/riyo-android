@@ -17,8 +17,17 @@ import java.io.File
 object LivenessLog {
     private const val MAX_LINES = 200
     @Volatile private var file: File? = null
+    /**
+     * O-2 (owner, 26 Nov 2026): set when Erase everything begins. From then on this process writes nothing to the log, so no line
+     * (for example the M-1 R2 storage pause of a read that fails after Erase closed the database) re-makes files/pilot after Erase
+     * deleted it. Riyo restarts in a fresh process after Erase, where [init] starts the log again.
+     */
+    @Volatile private var erased = false
 
-    fun init(context: Context) { file = File(context.filesDir, "pilot/liveness.log").apply { parentFile?.mkdirs() } }
+    fun init(context: Context) { erased = false; file = File(context.filesDir, "pilot/liveness.log").apply { parentFile?.mkdirs() } }
+
+    /** O-2: Erase everything has begun; nothing more is written in this process. */
+    fun stopForErase() { erased = true }
 
     /** blind_recorded reason=&lt;unexplained|unobserved|death|unbind|revoked&gt; minutes=&lt;n&gt; processAgeMs=&lt;n&gt;. */
     fun blind(reason: String, minutes: Long, processAgeMs: Long) = write("blind_recorded reason=$reason minutes=$minutes processAgeMs=$processAgeMs")
@@ -49,6 +58,7 @@ object LivenessLog {
 
     @Synchronized private fun write(text: String) {
         runCatching {
+            if (erased) return                                                     // O-2: never written back after Erase began
             val f = file ?: return
             f.parentFile?.mkdirs()
             f.appendText("${System.currentTimeMillis()}\t$text\n")

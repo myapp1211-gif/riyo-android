@@ -505,4 +505,78 @@ class StorageStatesTest {
         assertArrayEquals(main, db.readBytes()); assertArrayEquals(prev, f(".previous").readBytes()); assertArrayEquals(key, keyFile.readBytes())
         assertEquals("no SD-1 clock", 0L, prefs.getLong("migration_stuck_since", 0L))
     }
+
+    // ------------------------------------------------------------ notices build (0.61.2/119): X2 b and Y5 a (owner, L2483 item 4, L2484 item 2)
+
+    @Test fun x2_1_startFresh_fromKeyLost_isRecorded_forTheNotice_once() {
+        encrypted()
+        keyFile.apply { parentFile?.mkdirs(); writeBytes(ByteArray(10) { 1 }) }                  // truncated: KEY_LOST (SD-6)
+        assertEquals(StorageFailure.KEY_LOST, failed(storage().open()))
+        assertEquals("asking is not a loss", 0L, storage().dataLostAt)
+        val before = System.currentTimeMillis()
+        storage().discardAndStartFresh(afterKeyLoss = true)
+        assertFalse("the confirmed Start fresh deleted the history", db.exists())
+        assertTrue("recorded, the time only", storage().dataLostAt >= before)
+        assertEquals(storage().dataLostAt, prefs.getLong("data_lost_at", 0L))
+        storage().acknowledgeLoss()
+        assertEquals("told once: the record goes", 0L, storage().dataLostAt)
+        assertFalse(prefs.contains("data_lost_at"))
+    }
+
+    @Test fun x2_2_otherStartFresh_recordsNoLoss() {
+        encrypted(); storage().open()
+        storage().discardAndStartFresh()                                                          // SD-1 Erase / NEWER_DATA Erase: the data could be opened
+        assertEquals(0L, storage().dataLostAt); assertFalse(prefs.contains("data_lost_at"))
+        storage().discardAndStartFresh(afterKeyLoss = false)
+        assertEquals(0L, storage().dataLostAt)
+    }
+
+    @Test fun x2_3_opening_neverClaimsALoss() {
+        encrypted()
+        assertEquals(StorageFailure.KEY_LOST, failed(storage().open()))                           // no key: stops and asks
+        assertEquals(0L, prefs.getLong("data_lost_at", 0L))
+        clean(); plaintext()
+        assertEquals(StorageFailure.CONVERSION_PENDING, failed(storage(cipher = keystoreDown).open()))
+        assertEquals(0L, prefs.getLong("data_lost_at", 0L))
+        assertTrue(storage().open() is DatabaseStorage.Opened.Ready)                              // converted and opened
+        assertTrue(storage().open() is DatabaseStorage.Opened.Ready)                              // a normal start
+        assertEquals("no open, failed or not, writes the record", 0L, prefs.getLong("data_lost_at", 0L))
+    }
+
+    @Test fun y5_2_replacementRecordedWithACount_showsOnce_andAgainAfterANewReplacement() = withSalt {
+        val mem = MemoryCipher()
+        existingSalt(mem)
+        assertNull("no replacement, no notice", storage().saltReplacedUnseen)
+        SecretBox.cipher = Flaky({ KeystoreCodes.atLoad(KeystoreCodes.VALUE_CORRUPTED) }, times = 1, inner = mem)
+        assertEquals(32, IdHash.loadOrCreate(context)?.size)                                       // S2's definite loss: replaced and recorded
+        val at = prefs.getLong(IdHash.SALT_RESET, 0L)
+        assertTrue(at > 0); assertEquals(1, count("salt_reset"))
+        assertEquals("the replacement time", at, storage().saltReplacedUnseen)
+        storage().acknowledgeSaltReplaced()
+        assertNull("told once", storage().saltReplacedUnseen)
+        assertEquals("a count only", 1, prefs.getInt("salt_reset_seen_count", -1))
+        assertNull("still told after a restart", storage().saltReplacedUnseen)
+        SecretBox.cipher = Flaky({ KeystoreCodes.atLoad(KeystoreCodes.VALUE_CORRUPTED) }, times = 1, inner = mem)
+        assertEquals(32, IdHash.loadOrCreate(context)?.size)                                       // a second replacement
+        assertEquals(2, count("salt_reset"))
+        assertEquals("a new replacement is told again", prefs.getLong(IdHash.SALT_RESET, 0L), storage().saltReplacedUnseen)
+    }
+
+    @Test fun y5_3_oldRecordWithoutCount_isNeverShown_andNoneAfterATransientOrFailedReplacement() = withSalt {
+        prefs.edit().putLong(IdHash.SALT_RESET, 1_700_000_000_000L).commit()                     // written before F4: no count
+        assertNull(storage().saltReplacedUnseen)
+        prefs.edit().clear().commit()
+        val mem = MemoryCipher()
+        existingSalt(mem)
+        SecretBox.cipher = Flaky(transientAtLoad, inner = mem)
+        assertNull(IdHash.loadOrCreate(context))
+        assertNull("a busy Keystore replaces nothing, so nothing is told", storage().saltReplacedUnseen)
+        SecretBox.cipher = Flaky({ javax.crypto.AEADBadTagException("tag") }, sealFails = true, inner = mem)
+        assertNull(IdHash.loadOrCreate(context))
+        assertNull("a replacement that failed is not told", storage().saltReplacedUnseen)
+        SecretBox.cipher = mem
+        saltFile.delete()
+        assertEquals(32, IdHash.loadOrCreate(context)?.size)                                       // a first-run salt (as after Erase) is no replacement
+        assertNull(storage().saltReplacedUnseen)
+    }
 }

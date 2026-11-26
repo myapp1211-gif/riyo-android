@@ -35,7 +35,7 @@ class Retention(
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         repository.pruneOld(s.retentionDays)
         // A22: AFTER pruneOld, so it sees the rows as they are now. A payment's private key is nulled only when its source row is gone
-        // (never by time alone); dismissals expire; orphans are swept. A record and a real entry are never removed here. A failure
+        // (never by time alone); dismissals expire. A22-29: no record or entry is ever removed here. A failure
         // changes nothing (one transaction) and the next run retries.
         runCatching { recurring?.sweep({ repository.allRowIds() }, today) }
         val ledger = db.ledger()

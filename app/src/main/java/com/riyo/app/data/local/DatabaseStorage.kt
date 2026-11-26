@@ -94,18 +94,32 @@ class DatabaseStorage(
     /**
      * SD-1 / SD-6: the user's explicit "Erase and start fresh" or "Start fresh". Deletes every database file (and the
      * key, so a new one is made), nothing else. Only ever called after the user confirmed; Riyo never calls it itself.
+     * X2 b: [afterKeyLoss] = the user chose Start fresh on the KEY_LOST screen (SD-6); recorded so Riyo can say once what went.
      */
     @android.annotation.SuppressLint("ApplySharedPref")                  // synchronous on purpose: Riyo restarts right after
-    fun discardAndStartFresh() {
+    fun discardAndStartFresh(afterKeyLoss: Boolean = false) {
         files().forEach { it.delete() }
         keyFile.delete()
         DurableFiles.discardLeftover(keyFile)
-        prefs.edit().remove(STUCK_SINCE).commit()
+        val e = prefs.edit().remove(STUCK_SINCE)
+        if (afterKeyLoss) e.putLong(KEY_LOST, System.currentTimeMillis())          // X2 b: the time only, content-free
+        e.commit()
     }
 
-    /** Set when encrypted data became unrecoverable and Riyo started clean; cleared once the user has been told. */
+    /** X2 b: when the user chose Start fresh because the key was lost (SD-6), or 0; cleared once they have seen the notice. */
     val dataLostAt: Long get() = prefs.getLong(KEY_LOST, 0L)
     fun acknowledgeLoss() { prefs.edit().remove(KEY_LOST).commit() }
+
+    /**
+     * Y5 a (Contract v4 §23 item 8): when the ID salt was last replaced, if the person hasn't been told yet; else null. Only
+     * replacements recorded with a count (salt and key fix S2/F4: definite evidence, the new salt on disk) count; an older record
+     * has no count and is never shown, because before that fix it was written even when the replacement then failed.
+     */
+    val saltReplacedUnseen: Long?
+        get() = prefs.getInt(SALT_COUNT, 0).takeIf { it > prefs.getInt(SALT_SEEN, 0) }?.let { prefs.getLong(IdHash.SALT_RESET, 0L) }?.takeIf { it > 0L }
+    /** Y5 a: the person has seen the notice for every replacement recorded so far (a count only). */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun acknowledgeSaltReplaced() { prefs.edit().putInt(SALT_SEEN, prefs.getInt(SALT_COUNT, 0)).commit() }
 
     /** A plaintext copy of the user's data exists (the database itself, or the original kept during a conversion). */
     fun hasPlaintext(): Boolean = isPlaintextDb(dbFile) || isPlaintextDb(previous)
@@ -418,6 +432,9 @@ class DatabaseStorage(
         private const val TAG = "RiyoStorage"
         const val PREFS = "riyo_storage"
         private const val KEY_LOST = "data_lost_at"
+        /** Y5 a: written by [note] for the salt replacement (`salt_reset`, Secrets.kt), and how many of them the person has seen. */
+        private const val SALT_COUNT = "salt_reset_count"
+        private const val SALT_SEEN = "salt_reset_seen_count"
         /** SD-1: when Riyo first failed to finish encrypting still-unencrypted data (epoch ms). */
         private const val STUCK_SINCE = "migration_stuck_since"
         /** X4: when Riyo first opened the encrypted database in place (epoch ms); content-free. */

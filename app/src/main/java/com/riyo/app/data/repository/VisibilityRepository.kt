@@ -28,12 +28,18 @@ class VisibilityRepository(
     private val exits: suspend () -> List<LivenessModel.ExitRecord> = { emptyList() },
     /** 0.57.2: content-free ring log hook: (kind, minutes-or-seconds, detail). Never content. */
     private val ring: Ring = Ring.NONE,
+    /** M-1 R2: false while a storage read has failed in this process. Then a connect is not a good start: a pause's period stays open. */
+    private val readsOk: () -> Boolean = { true },
+    /** M-1 R2: when storage reads failed in earlier processes (liveness ring times), for a pause whose open period could not be saved. */
+    private val storagePauses: suspend () -> List<Long> = { emptyList() },
 ) {
     /** Content-free instrumentation sink (see service/LivenessLog). */
     interface Ring {
         fun blind(reason: String, minutes: Long)
         fun suspendNotCounted(minutes: Long)
         fun shortExit(seconds: Long)
+        /** M-1 R2: a storage read failed at [at] (a time only). */
+        fun storagePause(at: Long) {}
         companion object { val NONE = object : Ring { override fun blind(reason: String, minutes: Long) {}; override fun suspendNotCounted(minutes: Long) {}; override fun shortExit(seconds: Long) {} } }
     }
 
@@ -74,6 +80,8 @@ class VisibilityRepository(
      * killed, phone off), records the interval since the last sign of life. Then the trust rule runs (retrospectively).
      */
     suspend fun onConnected(now: Long = System.currentTimeMillis()): BlindPeriod? = lock.withLock {
+        // M-1 R2: a (re)connect while a storage read has failed is not a good start: the pause's period stays open, no sign of life saved.
+        if (!readsOk()) return@withLock null
         val open = dao.openPeriod()
         val last = dao.liveness()?.lastAliveAt
         var assessment = LivenessModel.Assessment(LivenessModel.Kind.NONE)
@@ -84,7 +92,10 @@ class VisibilityRepository(
                 val needExits = last != null && now - last > Visibility.HEARTBEAT_MS && marker?.aliveAt != last
                 val list = if (needExits) runCatching { exits() }.getOrDefault(emptyList()) else emptyList()
                 assessment = LivenessModel.onConnected(last, now, marker, suspendedMs(), list)
-                assessment.start?.let { since ->
+                // M-1 R2 fallback: a storage pause whose open period could not be saved counts from its first failure after the last
+                // sign of life. One period only: the earlier of that and the model's start (never shorter than either).
+                val paused = last?.let { l -> runCatching { storagePauses() }.getOrDefault(emptyList()).filter { it >= l && it < now }.minOrNull() }
+                listOfNotNull(assessment.start, paused).minOrNull()?.let { since ->
                     val p = BlindPeriodEntity(start = since, end = now, reason = REASON_UNOBSERVED)
                     p.copy(id = dao.insertPeriod(p)).also {
                         ring.blind(if (assessment.kind == LivenessModel.Kind.DEATH) "death" else "unobserved", (now - since) / 60_000L)
@@ -97,6 +108,20 @@ class VisibilityRepository(
         dao.setLiveness(LivenessEntity(lastAliveAt = now, connected = true, updatedAt = now))
         stamp(now)
         closed?.let { trustLocked(it, now) }?.toDomain()
+    }
+
+    /**
+     * M-1 R2 (owner, 26 Nov 2026): a storage read failed at [at], so capture is paused (S3) and Riyo can't see from that moment.
+     * An unobserved period opens at [at] and stays open; the next good start closes it ([onConnected], the open-period branch).
+     * The time goes to the liveness ring first (a file outside the database), so if the database can't keep the period the next
+     * good start still counts from [at]. If the open-period check itself can't be read, nothing is inserted (never a second open period).
+     */
+    suspend fun onStorageReadFailed(at: Long) {
+        ring.storagePause(at)
+        lock.withLock {
+            val open = runCatching { dao.openPeriod() }.getOrElse { return@withLock }
+            if (open == null) dao.insertPeriod(BlindPeriodEntity(start = at, end = null, reason = REASON_UNOBSERVED, suppressed = inRiyo()))
+        }
     }
 
     /** Android unbound the listener (or access was turned off). Opens an unobserved interval. */

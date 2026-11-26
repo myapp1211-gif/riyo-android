@@ -49,6 +49,17 @@ class StorageReadLivenessTest {
     private fun failARead(container: AppContainer = c) =
         assertTrue("sanity: recorded as a storage read failure", container.reads.record("StorageReadLivenessTest", android.database.sqlite.SQLiteDiskIOException("disk I/O error (code 10)")))
 
+    /**
+     * M-1 R2: waits (up to 10 s, polling; never a fixed sleep) until the app's read-failure job has opened the pause's period, and
+     * returns the failure time it must start at (reads.problem.at). A period that never opens fails the assertion that uses it.
+     */
+    private fun awaitPauseOpened(container: AppContainer = c): Long {
+        val at = container.reads.problem.value!!.at
+        val end = System.currentTimeMillis() + 10_000
+        while (runBlocking { container.database.visibility().openPeriod() } == null && System.currentTimeMillis() < end) Thread.sleep(5)
+        return at
+    }
+
     private fun lastDio(container: AppContainer) = runBlocking { container.database.evidence().lastTransition(Domain.DIO.name, CoverageRules.SOURCE_NOTIFICATIONS) }
 
     @Test fun readFailed_theHeartbeatSavesNoSignOfLife() = runBlocking {
@@ -64,7 +75,8 @@ class StorageReadLivenessTest {
         assertFalse(c.storageUsable())
         repeat(3) { Thread.sleep(20); listener.evidence() }
         assertEquals("no liveness write while a read has failed", lastGood, c.visibility.lastAliveAt())
-        assertEquals("and no interval recorded by the paused heartbeat", 0, c.visibility.periods(0).size)
+        assertEquals("the only period is the open one from the failure time; the heartbeat recorded no closed one",
+            listOf<Pair<Long, Long?>>(awaitPauseOpened() to null), c.visibility.periods(0).map { it.start to it.end })
     }
 
     @Test fun readFailed_theNextGoodStartRecordsThePauseAsUnobserved() = runBlocking {
@@ -73,13 +85,14 @@ class StorageReadLivenessTest {
         val lastGood = c.visibility.lastAliveAt()!!
         failARead()
         repeat(3) { Thread.sleep(20); listener.evidence() }          // the paused process's heartbeats
+        val failedAt = awaitPauseOpened()
 
         // The next process (Try again), three hours later: same database, no sign of life in memory, no exit record (doubt).
         val restartAt = lastGood + 3 * hour
         VisibilityRepository(c.database, exits = { emptyList() }).onConnected(restartAt)
         val gaps = c.visibility.periods(0)
         assertEquals(1, gaps.size)
-        assertEquals("from the last sign of life before the pause", lastGood, gaps[0].start)
+        assertEquals("from the failure time (reads.problem.at)", failedAt, gaps[0].start)
         assertEquals("to the good start", restartAt, gaps[0].end)
         assertEquals(VisibilityRepository.REASON_UNOBSERVED, gaps[0].reason)
     }

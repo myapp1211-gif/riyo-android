@@ -32,6 +32,12 @@ object LivenessLog {
     /** A recent process exit that was too short to record as a gap. */
     fun shortExit(blindSeconds: Long, processAgeMs: Long) = write("short_exit seconds=$blindSeconds processAgeMs=$processAgeMs")
 
+    /** M-1 R2: a storage read failed at [at] (a time only). Read back at the next good start only if the database lost the open period. */
+    fun storagePause(at: Long) = write("storage_pause at=$at")
+
+    /** The failure times [storagePause] kept (the ring's last [MAX_LINES] lines). */
+    fun storagePauses(): List<Long> = read().mapNotNull { it.substringAfter("\tstorage_pause at=", "").toLongOrNull() }
+
     /** The previous process's exit (reason code and time only), once per distinct exit. */
     fun previousExit(e: LivenessModel.ExitRecord) {
         val line = "prev_exit reason=${e.reason} at=${e.timestamp}"

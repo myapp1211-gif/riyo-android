@@ -73,7 +73,8 @@ class RiyoNotificationListener : NotificationListenerService() {
         val now = System.currentTimeMillis()
         lastAliveAt = now
         // M-1 (owner, 26 Nov 2026): while storage can't be read (or opened) capture is paused, so no sign of life is saved. The
-        // saved one stays at the last before the pause, and the next good start records the time since as unobserved.
+        // saved one stays at the last before the pause. M-1 R2: the pause itself is the open period from the failure time
+        // (VisibilityRepository.onStorageReadFailed), which the next good start closes.
         if (!container.storageUsable()) return
         val gap = runCatching { container.visibility.alive(now) }.getOrNull()
         val slept = container.visibility.takeSleepWake()

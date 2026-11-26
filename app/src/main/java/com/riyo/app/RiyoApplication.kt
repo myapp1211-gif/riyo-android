@@ -95,7 +95,10 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
             override fun blind(reason: String, minutes: Long) = com.riyo.app.service.LivenessLog.blind(reason, minutes, com.riyo.app.service.LivenessLog.processAgeMs())
             override fun suspendNotCounted(minutes: Long) = com.riyo.app.service.LivenessLog.suspendNotCounted(minutes, com.riyo.app.service.LivenessLog.processAgeMs())
             override fun shortExit(seconds: Long) = com.riyo.app.service.LivenessLog.shortExit(seconds, com.riyo.app.service.LivenessLog.processAgeMs())
-        })
+            override fun storagePause(at: Long) = com.riyo.app.service.LivenessLog.storagePause(at)
+        },
+        readsOk = { reads.problem.value == null },
+        storagePauses = { com.riyo.app.service.LivenessLog.storagePauses() })
     val relay: com.riyo.app.service.RelayPoster by lazy { com.riyo.app.service.RelayPoster(context.applicationContext, repository, appScope, awaitsStartupReconciliation = true,
         expiryAlarm = { at -> com.riyo.app.service.RelayExpiryClock.schedule(context.applicationContext, at) },
         shadeProvider = { com.riyo.app.service.ShadeRefresher.compute(context.applicationContext) },
@@ -253,6 +256,12 @@ open class RiyoApplication : Application() {
             container.reads.problem.first { it != null }
             runCatching { container.relay.requestShade(urgent = true) }
             runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }
+        }
+        // M-1 R2 (owner, 26 Nov 2026): from the moment a storage read fails Riyo can't see: an unobserved period opens at the failure
+        // time and the next good start closes it. Its own job, so a slow database never delays S6. Not when storage couldn't open.
+        if (container.storageProblem == null) container.appScope.launch {
+            val p = container.reads.problem.first { it != null } ?: return@launch
+            runCatching { container.visibility.onStorageReadFailed(p.at) }
         }
         // Phase 2A: Android reports a Usage access switch at the moment it happens (while Riyo runs); coverage follows it.
         if (container.storageProblem == null) runCatching {

@@ -72,6 +72,9 @@ class RiyoNotificationListener : NotificationListenerService() {
     internal suspend fun evidence() {
         val now = System.currentTimeMillis()
         lastAliveAt = now
+        // M-1 (owner, 26 Nov 2026): while storage can't be read (or opened) capture is paused, so no sign of life is saved. The
+        // saved one stays at the last before the pause, and the next good start records the time since as unobserved.
+        if (!container.storageUsable()) return
         val gap = runCatching { container.visibility.alive(now) }.getOrNull()
         val slept = container.visibility.takeSleepWake()
         if (gap == null) { if (slept > 0L) sleepReconcile(slept); return }          // a recorded gap reconciles below; never both

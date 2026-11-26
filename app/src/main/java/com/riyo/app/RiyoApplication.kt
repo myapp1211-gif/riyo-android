@@ -131,7 +131,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
         com.riyo.app.data.repository.EvidenceRepository(database,
             retentionDays = { settings.current().retentionDays },
             dioPermitted = {
-                storageProblem == null && com.riyo.app.service.NotificationAccess.isGranted(appContext) &&
+                storageUsable() && com.riyo.app.service.NotificationAccess.isGranted(appContext) &&      // M-1: not while a read has failed
                     settings.current().let { it.processingEnabled && !it.captureLocked }
             },
             fioPermitted = { behaviour.hasAccess() },

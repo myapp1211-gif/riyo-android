@@ -2,6 +2,8 @@ package com.riyo.app.data
 
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import com.riyo.app.data.local.LIO_STAGE1A_FROM
+import com.riyo.app.data.local.LIO_STAGE1A_TO
 import com.riyo.app.data.local.MIO_RECURRING_FROM
 import com.riyo.app.data.local.MIO_RECURRING_TO
 import com.riyo.app.data.local.RIO_LABELS_FROM
@@ -35,13 +37,19 @@ class MioRecurringMigrationTest {
         // Restated at equal strength in the B labels build (owner L2485 item 6): the Mio step ends where the B labels step begins,
         // and that step ends at the database version.
         assertEquals(RIO_LABELS_FROM, MIO_RECURRING_TO)
-        assertEquals(RIYO_DB_VERSION, RIO_LABELS_TO)
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the B labels step ends where
+        // the Lio Stage 1A step begins, and that step ends at the database version.
+        assertEquals(LIO_STAGE1A_FROM, RIO_LABELS_TO)
+        assertEquals(RIYO_DB_VERSION, LIO_STAGE1A_TO)
         assertEquals(MIO_RECURRING_FROM, RiyoDatabase.MIGRATION_MIO_RECURRING.startVersion)
         assertEquals(MIO_RECURRING_TO, RiyoDatabase.MIGRATION_MIO_RECURRING.endVersion)
         assertTrue("one migration step", MIO_RECURRING_TO == MIO_RECURRING_FROM + 1)
         // Restated at equal strength (owner's typed MQ-1 line, 26 Nov 2026): v31 adds the B labels step after the Mio step.
-        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_MIO_RECURRING)
-        assertTrue(RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_RIO_LABELS)
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the Mio step, then B labels,
+        // then Lio Stage 1A, last.
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 3] === RiyoDatabase.MIGRATION_MIO_RECURRING)
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_RIO_LABELS)
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_LIO_STAGE1A)
         // consecutive: every migration starts where the previous one ended
         RiyoDatabase.ALL_MIGRATIONS.toList().zipWithNext().forEach { (a, b) -> assertEquals(a.endVersion, b.startVersion) }
     }

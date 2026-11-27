@@ -671,6 +671,35 @@ data class BlindPeriodEntity(
 @Entity(tableName = "moment_people", primaryKeys = ["memoryId", "personUid"], indices = [Index("personUid")])
 data class MomentPersonEntity(val memoryId: Long, val personUid: String)
 
+/*
+ * Signed Lio Stage 1A R7 (DB v32, section 3.2): the four Stage 1A tables. Each refers to a Moment by its random uid only; none
+ * holds a Moment's words, labels, place, a person, a time of use, a count or a rank. Clean-up is the repository's, in the same
+ * transaction as the deletion that needs it (no SQL foreign key, as everywhere in Riyo). Class A, tier T3 (DataInventory).
+ */
+
+/** Your star on a Moment (W-N07). A mark only: it never changes any order (EB-Q7b). */
+@Entity(tableName = "memory_star")
+data class MemoryStarEntity(@PrimaryKey val memoryUid: String)
+
+/** A Moment you left out of one book; [bookKey] is that period as ISO local dates, start inclusive, end exclusive (R02). */
+@Entity(tableName = "book_exclusion", primaryKeys = ["bookKey", "memoryUid"])
+data class BookExclusionEntity(val bookKey: String, val memoryUid: String)
+
+/** One of your collections: your own name for it and your order (PC-Q6a). No count, no "added at", no "last opened". */
+@Entity(tableName = "collection", indices = [Index(value = ["uid"], unique = true)])
+data class CollectionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** M1: a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers, "LATER"). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
+    val name: String,
+    val position: Int,
+    val createdAt: Long,
+)
+
+/** A Moment in a collection, by the Moment's uid (PC-Q1 architecture). No `addedAt`. */
+@Entity(tableName = "collection_member", primaryKeys = ["collectionId", "memoryUid"])
+data class CollectionMemberEntity(val collectionId: Long, val memoryUid: String)
+
 /**
  * Gate 4, RIO (contract A8): a Relationship Intention in your own words ("More Sunday calls"). Not a task, goal, reminder,
  * streak or score: Riyo never analyses it or infers whether it happened.

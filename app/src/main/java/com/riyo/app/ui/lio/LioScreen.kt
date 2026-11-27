@@ -4,6 +4,11 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,45 +100,55 @@ private val whenFmt = DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.
 fun LioScreen(nav: Nav) {
     val vm: LioViewModel = viewModel(factory = RiyoViewModels.Factory)
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val centre by vm.centre.collectAsStateWithLifecycle()
+    val adHoc by vm.adHoc.collectAsStateWithLifecycle()
     val c = RiyoTheme.colors
+    val l = lioLook()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     var why by remember { mutableStateOf<MomentCandidate?>(null) }
-    var open by remember { mutableStateOf<Long?>(null) }
+    var open by remember { mutableStateOf<Pair<Long, SheetFrom>?>(null) }
     var rateFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var capturing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Signed Lio Stage 1A R7: OD-15 "Long press" starts choosing several Moments; null when not choosing.
+    var choosing by remember { mutableStateOf<Set<Long>?>(null) }
+    var addFor by remember { mutableStateOf<List<String>?>(null) }
+    var newFor by remember { mutableStateOf<List<String>?>(null) }
+    val today = remember { java.time.LocalDate.now() }
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
     }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.activity.compose.BackHandler(enabled = choosing != null) { choosing = null }
 
-    Box(Modifier.fillMaxSize().background(c.background)) {
+    Box(Modifier.fillMaxSize().background(l.page)) {
         // While capturing, the list underneath is hidden from TalkBack: only the capture surface is reachable.
         LazyColumn(Modifier.fillMaxSize().then(if (capturing) Modifier.clearAndSetSemantics { } else Modifier), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
             item(key = "header") {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Lio", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
-                        Text("Real-life moments, remembered only when you say so.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                    }
+                    // Row 21 (LQ-03): the screen is titled "Lio"; no "LIO Centre" title appears anywhere.
+                    Text("Lio", color = l.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semantics { heading() })
                     com.riyo.app.ui.screens.RiyoGlyphButton(false) { nav.to(com.riyo.app.ui.Routes.CENTRE) }
                 }
             }
+            // G3 "Keep it": the decorative landscape, carrying today's line.
+            item(key = "hero") { LioHero(RiyoSpacing.gutter, "Real-life moments, remembered only when you say so.") }
             if (!ui.loaded) return@LazyColumn
             // Phase 2C-1 (M1): "Your week" at the top of Lio. Pull-only; no badge, no count.
             item(key = "your-week") {
-                com.riyo.app.ui.design.RiyoSettingsRow(com.riyo.app.ui.design.RiyoGlyphs.Insight, c.teal, "Your week", com.riyo.app.domain.mirror.MirrorText.HEADER) {
-                    nav.to(com.riyo.app.ui.Routes.MIRROR)
+                LioCard {
+                    LioRowContent("Your week", sub = com.riyo.app.domain.mirror.MirrorText.HEADER, leading = { LioWell(LioIcons.Chart) },
+                        trailing = { LioIcon(LioIcons.Chevron, l.text2, 18.dp) },
+                        modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.to(com.riyo.app.ui.Routes.MIRROR) })
                 }
             }
             // Log a moment: works whether or not Lio's questions are on. Only what you choose is kept.
             item(key = "log") { LogMomentInvite(firstTime = ui.memories.isEmpty()) { capturing = true } }
             // Lio's questions are set up in Settings (pages show moments; Settings holds the controls).
             if (!ui.enabled) item(key = "intro") {
-                TextButton(onClick = { nav.to(com.riyo.app.ui.Routes.LIO_SETTINGS) }) { Text("Lio can also notice possible moments for you. Set it up in Settings", color = c.teal) }
+                TextButton(onClick = { nav.to(com.riyo.app.ui.Routes.LIO_SETTINGS) }) { Text("Lio can also notice possible moments for you. Set it up in Settings", color = l.link, fontWeight = FontWeight.Bold) }
             }
             rateFor?.let { (id, place) ->
                 item(key = "rate") { LioRateCard(place, onRate = { r -> vm.rate(id, r); rateFor = null }, onSkip = { rateFor = null }) }
@@ -151,21 +166,59 @@ fun LioScreen(nav: Nav) {
             } else if (ui.enabled) item(key = "none") {
                 Text("Nothing to ask about right now. Lio looks again every 30 minutes while Riyo is on screen.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
-            if (ui.memories.isNotEmpty()) item(key = "moments") { MomentConstellation(ui.memories) { m -> open = m.id } }
+            if (ui.memories.isNotEmpty()) item(key = "moments") {
+                MomentConstellation(ui.memories, chosen = choosing, onLongPress = { m -> choosing = setOf(m.id) }) { m ->
+                    val ch = choosing
+                    if (ch != null) choosing = if (m.id in ch) ch - m.id else ch + m.id else open = m.id to SheetFrom.Moments
+                }
+            }
             // Honest empty state (2B-lite): nothing recorded is not "nothing happened".
-            else item(key = "empty") { Text("You haven't recorded anything yet.", style = MaterialTheme.typography.bodySmall, color = c.textMuted) }
+            else item(key = "empty") { Text("You haven't recorded anything yet.", style = MaterialTheme.typography.bodySmall, color = l.text2) }
+            // Signed Lio Stage 1A R7 (OD-01, OD-16): the Experience Book, then Collections, after the Moments list, shown even when empty.
+            if (centre.loaded) {
+                item(key = "experience-book") {
+                    ExperienceBookSection(ui.memories, centre, adHoc, vm, today,
+                        onOpen = { m, key -> open = m.id to SheetFrom.Book(key) },
+                        onOpenPeriod = { key -> nav.to(com.riyo.app.ui.Routes.lioPeriod(key)) },
+                        onOpenLeftOut = { nav.to(com.riyo.app.ui.Routes.LIO_LEFT_OUT) })
+                }
+                item(key = "collections") { CollectionsSection(centre, vm) { id -> nav.to(com.riyo.app.ui.Routes.lioCollection(id)) } }
+            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        // OD-15: while choosing, a bar above today's bar: close, and Add to collection for the chosen Moments (no count is shown).
+        choosing?.let { ch ->
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(l.card).padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                LioIconButton(LioIcons.Close, LioCentreWords.CLOSE_SELECTION, l.text, { choosing = null })
+                Spacer(Modifier.weight(1f))
+                LioFilledButton(LioCentreWords.ADD_TO_COLLECTION, enabled = ch.isNotEmpty(), glyph = LioIcons.FolderPlus) {
+                    addFor = ui.memories.filter { it.id in ch }.map { it.uid }
+                }
+            }
+        }
         if (capturing) MomentCapture(onBack = { capturing = false }, onRemember = { m, words, again -> vm.log(m, words, again) })
     }
 
     why?.let { cand ->
         ModalBottomSheet(onDismissRequest = { why = null }) { WhySheet(cand) }
     }
-    ui.memories.firstOrNull { it.id == open }?.let { m ->
-        ModalBottomSheet(onDismissRequest = { open = null }) {
-            MemorySheet(m, ui.labels, vm) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
+    open?.let { (id, from) ->
+        ui.memories.firstOrNull { it.id == id }?.let { m ->
+            ModalBottomSheet(onDismissRequest = { open = null }, containerColor = l.page) {
+                MemorySheet(m, ui.labels, vm, from, centre, onClose = { open = null },
+                    onOpenCollection = { cid -> open = null; nav.to(com.riyo.app.ui.Routes.lioCollection(cid)) },
+                    onAddToCollection = { addFor = listOf(m.uid) }) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
+            }
         }
+    }
+    addFor?.let { uids ->
+        AddToCollectionSheet(centre.collections, already = { col -> uids.all { it in centre.members[col.id].orEmpty() } }, onDismiss = { addFor = null },
+            onPick = { col -> vm.addToCollection(col.id, uids); addFor = null; choosing = null },
+            onNew = { newFor = uids; addFor = null })
+    }
+    newFor?.let { uids ->
+        CollectionNameDialog(LioCentreWords.NEW_COLLECTION, "", onDismiss = { newFor = null }) { name -> vm.createCollection(name, uids); newFor = null; choosing = null }
     }
 }
 
@@ -203,10 +256,22 @@ private fun WhySheet(cand: MomentCandidate) {
     }
 }
 
+/** Signed Lio Stage 1A R7: where the Moment sheet was opened from, which decides its book and collection actions. */
+internal sealed interface SheetFrom {
+    /** The Moments list. */
+    data object Moments : SheetFrom
+    /** A book: a period's [bookKey], or null for a chosen range (marks for that visit only, C-10 a). */
+    data class Book(val bookKey: String?) : SheetFrom
+    data class Collection(val id: Long) : SheetFrom
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel, onForget: () -> Unit) {
+internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel, from: SheetFrom, centre: com.riyo.app.ui.LioCentreUi,
+                         onClose: () -> Unit, onOpenCollection: (Long) -> Unit, onAddToCollection: () -> Unit, onForget: () -> Unit) {
     val c = RiyoTheme.colors
+    val l = lioLook()
+    var confirmForget by remember(m.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             com.riyo.app.ui.design.RiyoIcon(m.glyph(), LioGreen, size = 26.dp)
@@ -249,7 +314,63 @@ private fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel,
             Text("Remembered because you confirmed it. " + (m.placeLabel?.let { "Riyo suggested it from a payment at $it. " } ?: "") +
                 "Noticed from: ${m.evidenceSummary.ifBlank { "your answer" }}.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
-        RiyoTertiaryButton("Forget this moment", onForget)
+        // Signed Lio Stage 1A R7: the collections it is in (OD-14 "Collections" as this label), then the sheet's actions (LIO-05, LIO-06, LIO-14).
+        val inCollections = centre.collectionsOf(m.uid)
+        if (inCollections.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Text(LioCentreWords.COLLECTIONS.uppercase(Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, color = l.text2, letterSpacing = 1.6.sp,
+                modifier = Modifier.semantics { contentDescription = LioCentreWords.COLLECTIONS; heading() })
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                inCollections.forEach { col ->
+                    Row(Modifier.clip(RoundedCornerShape(999.dp)).background(l.tile).border(1.dp, l.cardEdge, RoundedCornerShape(999.dp))
+                        .clickable { onOpenCollection(col.id) }
+                        .clearAndSetSemantics {
+                            contentDescription = col.name + LioCentreWords.COLLECTION_SUFFIX; role = androidx.compose.ui.semantics.Role.Button
+                            onClick { onOpenCollection(col.id); true }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LioIcon(LioIcons.Folder, l.text, 15.dp); Spacer(Modifier.width(5.dp))
+                        Text(col.name, color = l.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        val starred = m.uid in centre.stars
+        LioCard {
+            SheetAction(if (starred) LioIcons.StarFilled else LioIcons.Star, if (starred) LioCentreWords.REMOVE_STAR else LioCentreWords.STAR) { vm.star(m, !starred) }
+            LioDivider()
+            SheetAction(LioIcons.FolderPlus, LioCentreWords.ADD_TO_COLLECTION, onAddToCollection)
+            if (from is SheetFrom.Book) {
+                LioDivider()
+                SheetAction(LioIcons.CircleMinus, LioCentreWords.LEAVE_OUT) { vm.leaveOut(from.bookKey, m); onClose() }
+            }
+            if (from is SheetFrom.Collection) {
+                LioDivider()
+                SheetAction(LioIcons.CircleMinus, LioCentreWords.REMOVE_FROM_COLLECTION) { vm.removeFromCollection(from.id, m.uid); onClose() }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        // K-4 (W-N17, W-N23): Forget now asks first, naming what goes with the Moment; Undo stays.
+        LioOutlinePill("Forget this moment", l.danger, onClick = { confirmForget = true }, modifier = Modifier.fillMaxWidth())
+    }
+    if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false }, containerColor = l.card,
+        title = { Text(LioCentreWords.FORGET_ONE_TITLE, color = l.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) },
+        text = { Text(LioCentreWords.FORGET_ONE_BODY, color = l.text2, fontSize = 14.5.sp, lineHeight = 21.sp) },
+        confirmButton = { TextButton(onClick = { confirmForget = false; onForget() }) { Text(LioCentreWords.FORGET, color = l.danger, fontWeight = FontWeight.ExtraBold) } },
+        dismissButton = { TextButton(onClick = { confirmForget = false }) { Text(LioCentreWords.CANCEL, color = l.link, fontWeight = FontWeight.ExtraBold) } })
+}
+
+/** One action of the Moment sheet: a line icon and its words (the label is the words; it changes with the state, e.g. Star / Remove star). */
+@Composable
+private fun SheetAction(glyph: com.riyo.app.ui.design.RiyoGlyph, text: String, onClick: () -> Unit) {
+    val l = lioLook()
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        LioIcon(glyph, l.icon, 22.dp)
+        Spacer(Modifier.width(14.dp))
+        Text(text, color = l.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -411,7 +532,8 @@ fun LioSettingsScreen(nav: Nav) {
     }
     if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false },
         title = { Text("Forget all Lio moments?") },
-        text = { Text("Every remembered moment, including the ones you logged, your place and activity labels, and every possible moment is deleted from this phone.") },
+        // Signed Lio Stage 1A R7: the body is W-N22 (sheet row 22), approved by name; title and buttons unchanged; "This can't be undone." stays held (row 4).
+        text = { Text(LioCentreWords.FORGET_ALL_BODY) },
         confirmButton = { TextButton(onClick = { confirmForget = false; vm.forgetAll() }) { Text("Forget all", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
 }

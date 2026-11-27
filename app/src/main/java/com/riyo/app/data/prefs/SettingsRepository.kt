@@ -112,6 +112,16 @@ data class RiyoSettings(
     val lioPayments: Boolean = true,
     val lioIdle: Boolean = true,
     val lioCalendar: Boolean = false,
+    /**
+     * Signed Lio Stage 1A R7 (IN-2): the four Experience Book settings. "Show finished periods" is off by default (EB-Q5a); the
+     * period choice (a [com.riyo.app.domain.lio.Cadence] name; Monthly by default); the Start month (1-12; none until you choose
+     * one); the fallback time zone id, captured once and changed only by your choice (EB-Q6e). Forget all keeps them; Erase
+     * removes them (DEL-Q2). Class A, device only: a named exception to their group (DataInventory).
+     */
+    val ebScheduleEnabled: Boolean = false,
+    val ebCadence: String = "MONTHLY",
+    val ebStartMonth: Int? = null,
+    val ebFallbackTz: String? = null,
     val pilotId: String = "",
     val pilotName: String = "",
     val lifeSeed: Long = 0L,
@@ -355,6 +365,11 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lioPayments = booleanPreferencesKey("lio_payments")
         val lioIdle = booleanPreferencesKey("lio_idle")
         val lioCalendar = booleanPreferencesKey("lio_calendar")
+        // Signed Lio Stage 1A R7: the four Experience Book settings (no "zone" in a key name: ZoneTripwireTest).
+        val ebScheduleEnabled = booleanPreferencesKey("eb_schedule_enabled")
+        val ebCadence = stringPreferencesKey("eb_cadence")
+        val ebStartMonth = intPreferencesKey("eb_rolling_start_month")
+        val ebFallbackTz = stringPreferencesKey("eb_fallback_tz")
         val pilotId = stringPreferencesKey("pilot_id")
         val pilotName = stringPreferencesKey("pilot_name")
         val lifeSeed = longPreferencesKey("life_seed")
@@ -431,6 +446,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             lioPayments = p[Keys.lioPayments] ?: true,
             lioIdle = p[Keys.lioIdle] ?: true,
             lioCalendar = p[Keys.lioCalendar] ?: false,
+            ebScheduleEnabled = p[Keys.ebScheduleEnabled] ?: false,
+            ebCadence = p[Keys.ebCadence] ?: "MONTHLY",
+            ebStartMonth = p[Keys.ebStartMonth],
+            ebFallbackTz = p[Keys.ebFallbackTz],
             pilotId = p[Keys.pilotId] ?: "",
             pilotName = memo.open(p[Keys.ePilotName]) ?: "",
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
@@ -555,6 +574,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         else { seal(it, Keys.eLifeLat, (Math.round(lat * 10) / 10.0).toString()); seal(it, Keys.eLifeLon, (Math.round(lon * 10) / 10.0).toString()) }
     }
     suspend fun setBirthYear(y: Int?) = write { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
+    /** Signed Lio Stage 1A R7: the Experience Book settings; a null leaves that one as it is (nothing here ever clears one). */
+    suspend fun setExperienceBook(scheduleEnabled: Boolean? = null, cadence: String? = null, startMonth: Int? = null, fallbackTz: String? = null) = write {
+        scheduleEnabled?.let { v -> it[Keys.ebScheduleEnabled] = v }; cadence?.let { v -> it[Keys.ebCadence] = v }
+        startMonth?.takeIf { m -> m in 1..12 }?.let { v -> it[Keys.ebStartMonth] = v }; fallbackTz?.let { v -> it[Keys.ebFallbackTz] = v }
+    }
+
     suspend fun setLio(enabled: Boolean? = null, payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = write {
         enabled?.let { v -> it[Keys.lioEnabled] = v }; payments?.let { v -> it[Keys.lioPayments] = v }
         idle?.let { v -> it[Keys.lioIdle] = v }; calendar?.let { v -> it[Keys.lioCalendar] = v }

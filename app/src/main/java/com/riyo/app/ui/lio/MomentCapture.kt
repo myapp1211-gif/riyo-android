@@ -62,6 +62,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import com.riyo.app.data.repository.LioRepository
 import com.riyo.app.domain.life.TrioView
 import com.riyo.app.domain.lio.ExperienceType
@@ -121,25 +130,23 @@ fun LioMemory.glyph(): RiyoGlyph = meaning?.glyph() ?: when (experienceType) {
 /** "Would you do this again?": three plain answers. */
 internal val againLabels = listOf(RepeatIntent.DEFINITELY to "Yes", RepeatIntent.MAYBE to "Maybe", RepeatIntent.NO to "No")
 
-/** The invitation on Lio. Inviting, never demanding. */
+/** The invitation on Lio. Inviting, never demanding. Signed Lio Stage 1A R7: in the approved Lio look (a card with a filled well). */
 @Composable
 fun LogMomentInvite(firstTime: Boolean, onClick: () -> Unit) {
-    val c = RiyoTheme.colors
+    val l = lioLook()
     Column(Modifier.fillMaxWidth()) {
-        if (firstTime) Text("Your life is just getting started here.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
+        if (firstTime) Text("Your life is just getting started here.", style = MaterialTheme.typography.bodyMedium, color = l.text2,
             modifier = Modifier.padding(start = 4.dp, bottom = RiyoSpacing.s))
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(32.dp))
-            .background(Brush.horizontalGradient(listOf(LioGreen.copy(alpha = 0.20f), LioGreen.copy(alpha = 0.06f))))
-            .border(1.dp, LioGreen.copy(alpha = 0.35f), RoundedCornerShape(32.dp))
-            .clickable(role = Role.Button, onClickLabel = "Log a moment", onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(LioGreen.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                RiyoIcon(MomentGlyphs.Other, LioGreen, size = 22.dp)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Log a moment", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                Text("Capture something from your life", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        LioCard {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .clickable(role = Role.Button, onClickLabel = "Log a moment", onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                LioWell(LioIcons.CirclePlus, filled = true)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Log a moment", color = l.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Capture something from your life", color = l.text2, fontSize = 12.5.sp)
+                }
             }
         }
     }
@@ -278,47 +285,61 @@ private fun Remembered(m: MomentMeaning, onDone: () -> Unit) {
 private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.ENGLISH)
 
 /**
- * Moments, as a private constellation: grouped by when, each a small star on one thread of light with
- * its icon and your words. Not a feed: no images, no counts of reactions, nothing infinite.
+ * Moments, grouped by when, each a card row with its line icon and your words. Not a feed: no images, no counts of reactions,
+ * nothing infinite. Signed Lio Stage 1A R7: in the approved Lio look; a long press starts choosing several (OD-15), when
+ * [chosen] is the chosen ids (null when not choosing) and a tap then chooses or un-chooses.
  */
 @Composable
-fun MomentConstellation(memories: List<LioMemory>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(), onOpen: (LioMemory) -> Unit) {
-    val c = RiyoTheme.colors
+fun MomentConstellation(memories: List<LioMemory>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
+                        chosen: Set<Long>? = null, onLongPress: (LioMemory) -> Unit = {}, onOpen: (LioMemory) -> Unit) {
+    val l = lioLook()
     val groups = remember(memories, today) { MomentGroups.of(memories, today, zone) }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 4.dp, top = RiyoSpacing.l), verticalAlignment = Alignment.CenterVertically) {
-            Text("Moments", style = MaterialTheme.typography.titleLarge, color = c.textPrimary, modifier = Modifier.semantics { heading() })
+        Row(Modifier.padding(start = 2.dp, top = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Text("Moments", color = l.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
         }
-        MomentGroups.recurring(memories)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(start = 4.dp, top = 2.dp)) }
+        MomentGroups.recurring(memories)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = l.text2, modifier = Modifier.padding(start = 2.dp, top = 2.dp)) }
         groups.forEach { (title, list) ->
-            Text(title, style = MaterialTheme.typography.labelMedium, color = c.textMuted, modifier = Modifier.padding(start = 4.dp, top = RiyoSpacing.m, bottom = 2.dp))
-            list.forEachIndexed { i, m -> StarRow(m, first = i == 0, last = i == list.lastIndex, zone = zone) { onOpen(m) } }
+            Text(title, color = l.text2, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp, top = RiyoSpacing.m, bottom = 6.dp))
+            LioCard {
+                list.forEachIndexed { i, m ->
+                    if (i > 0) LioDivider()
+                    StarRow(m, zone = zone, chosen = chosen?.let { m.id in it }, onLongPress = { onLongPress(m) }) { onOpen(m) }
+                }
+            }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StarRow(m: LioMemory, first: Boolean, last: Boolean, zone: ZoneId, onClick: () -> Unit) {
-    val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Open moment", onClick = onClick)
-        .semantics { contentDescription = "${m.heading}${m.notes?.let { ", $it" } ?: ""}, ${m.provenance}" },
-        verticalAlignment = Alignment.CenterVertically) {
-        // The thread: one line through every star of the group, the star itself a soft light.
-        Canvas(Modifier.width(36.dp).height(56.dp)) {
-            val x = size.width / 2; val y = size.height / 2
-            val line = LioGreen.copy(alpha = 0.28f)
-            if (!first) drawLine(line, Offset(x, 0f), Offset(x, y), strokeWidth = 1.dp.toPx())
-            if (!last) drawLine(line, Offset(x, y), Offset(x, size.height), strokeWidth = 1.dp.toPx())
-            drawCircle(Brush.radialGradient(listOf(LioGreen.copy(alpha = 0.45f), Color.Transparent), center = Offset(x, y), radius = 12.dp.toPx()), radius = 12.dp.toPx(), center = Offset(x, y))
-            drawCircle(if (c.isDark) Color.White.copy(alpha = 0.9f) else LioGreen, radius = 2.6.dp.toPx(), center = Offset(x, y))
-        }
-        RiyoIcon(m.glyph(), LioGreen, size = 20.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(m.heading, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+private fun StarRow(m: LioMemory, zone: ZoneId, chosen: Boolean?, onLongPress: () -> Unit, onClick: () -> Unit) {
+    val l = lioLook()
+    val rowMod = if (chosen != null) {
+        // G3 label row 43: while choosing, each row is a checkbox named by the Moment's title.
+        Modifier.background(if (chosen) l.tile else Color.Transparent).toggleable(chosen, role = Role.Checkbox) { onClick() }
+            .clearAndSetSemantics { contentDescription = m.heading; role = Role.Checkbox; toggleableState = androidx.compose.ui.state.ToggleableState(chosen); onClick { onClick(); true } }
+    } else {
+        Modifier.combinedClickable(onClickLabel = "Open moment", onLongClick = onLongPress, onClick = onClick)
+            .semantics {
+                contentDescription = "${m.heading}${m.notes?.let { ", $it" } ?: ""}, ${m.provenance}"
+                // G3 custom action "Select": the screen-reader way to start choosing several.
+                customActions = listOf(CustomAccessibilityAction(LioCentreWords.SELECT) { onLongPress(); true })
+            }
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowMod).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (chosen != null) {
+            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).then(if (chosen) Modifier.background(l.accent) else Modifier.border(2.dp, l.text3, RoundedCornerShape(6.dp))),
+                    contentAlignment = Alignment.Center) { if (chosen) LioIcon(LioIcons.Check, Color.White, 16.dp) }
+            }
+        } else LioWell(LioIcons.Sparkle)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.heading, color = l.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             // Provenance by creation source (B4); Riyo's suggested place is not shown here as if it were fact.
             Text(m.notes ?: listOf(m.provenance.replaceFirstChar { it.uppercase() }, Instant.ofEpochMilli(m.start).atZone(zone).format(dayFmt)).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+                color = l.text2, fontSize = 12.5.sp, maxLines = 2)
         }
     }
 }

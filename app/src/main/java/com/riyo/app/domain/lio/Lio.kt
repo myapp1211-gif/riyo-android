@@ -145,6 +145,13 @@ data class LioMemory(
     val timeSource: TimeSource? = null,
     /** At most one of each kind (owner E): your own Place and Activity labels. */
     val labels: List<UserLabel> = emptyList(),
+    /**
+     * Signed Lio Stage 1A R7: the stored random uid (M1), which stars, left-out marks and collections point at. Blank only on
+     * a Moment not stored yet (a new uid is given when it is). Undo of Forget puts the same uid back (OQ-8 answer).
+     */
+    val uid: String = "",
+    /** Filled only by Forget, so Undo can bring back the Moment's star, left-out marks and collections (DEL-Q1a). */
+    val marks: MomentMarks = MomentMarks.NONE,
 ) {
     val durationMin: Int? get() = ((end - start) / 60_000L).toInt().takeIf { it >= 5 }
     /** You logged it yourself, not in answer to a question Lio asked. */

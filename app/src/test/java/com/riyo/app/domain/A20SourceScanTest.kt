@@ -149,10 +149,15 @@ class A20SourceScanTest {
         // single provisional one exists.
         // Restated at equal strength in the B labels build (owner's typed MQ-1 line, 26 Nov 2026, "because v31 adds a migration"):
         // v31 is B labels' own schema, so no version beyond it exists, and 31.json is 30.json plus only B labels' two columns.
-        assertFalse("an unexpected v32 schema appeared", schemas.any { it.endsWith("/32.json") })
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): v32 is Lio Stage 1A's own
+        // schema, so no version beyond it exists, and 32.json is 31.json plus only Lio Stage 1A's four tables.
+        assertFalse("an unexpected v33 schema appeared", schemas.any { it.endsWith("/33.json") })
         val schemaDir = File(appRoot, "schemas/com.riyo.app.data.local.RiyoDatabase")
         fun createSql(n: Int) = Regex("\"tableName\": \"([^\"]+)\",\\s*\"createSql\": \"([^\"]*)\"")
             .findAll(File(schemaDir, "$n.json").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val v32 = createSql(32)
+        assertEquals("v32 adds only Lio Stage 1A's four tables", createSql(31).keys + setOf("memory_star", "book_exclusion", "collection", "collection_member"), v32.keys)
+        assertEquals("v32 changes no other table", createSql(31), v32 - setOf("memory_star", "book_exclusion", "collection", "collection_member"))
         val v30 = createSql(30); val v31 = createSql(31)
         assertTrue("sanity: tables read", v30.size > 40 && "relationship_context" in v30)
         assertEquals("v31 adds no table", v30.keys, v31.keys)

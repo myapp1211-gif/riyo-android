@@ -126,6 +126,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val profile = com.riyo.app.data.repository.ProfileRepository(database)
     /** Lio: possible real-life moments and the experiences the user confirmed (opt-in; local only). */
     val lio = com.riyo.app.data.repository.LioRepository(database, settings, { repository.observeAll().first() }, com.riyo.app.data.repository.AndroidCalendarSource(context))
+    /** Signed Lio Stage 1A R7: stars, left-out marks, collections and the four Experience Book settings (Lio only). */
+    val lioCentre = com.riyo.app.data.repository.LioCentreRepository(database, settings)
     /**
      * Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer. Content-free evidence, coverage and consent; it never
      * outlives its sources and never reads location. Not run while storage is in its failure state.
@@ -321,6 +323,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.62.0"
-    const val VERSION_CODE = 120
+    const val VERSION = "0.63.0"
+    const val VERSION_CODE = 121
 }

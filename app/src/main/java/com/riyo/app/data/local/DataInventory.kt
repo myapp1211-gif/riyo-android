@@ -98,8 +98,12 @@ object DataInventory {
         val keys: Set<String> = emptySet(),
         val code: List<String> = emptyList(),
         val location: Location = Location.LOCAL_ONLY,
+        /** Named keys of this group whose class differs from the group's [sync] (signed Lio Stage 1A R7, option (a)). */
+        val keyClass: Map<String, SyncCandidacy> = emptyMap(),
     ) {
         val tier: Tier get() = TIERS[name] ?: error("No tier for $name")
+        /** The class of one key of this group: its named exception, else the group's [sync]. */
+        fun syncOf(key: String): SyncCandidacy = keyClass[key] ?: sync
         /** Why this tier is provisional and needs an owner review (null = settled by the approved model). */
         val review: String? get() = REVIEW[name]
     }
@@ -160,6 +164,11 @@ object DataInventory {
         // Gate 4
         table("moment_people", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "Lio: who a Moment involved, chosen by you (never inferred); never in evidence, Tio or the Mirror"),
+        // Signed Lio Stage 1A R7 (OQ-7 asked again [A16]): class A (device only, never a sync candidate), tier T3; LOCAL_ONLY like every entry.
+        table("memory_star", Owner.LIO, A, Sensitivity.USER_AUTHORED, userDeletes, true),
+        table("book_exclusion", Owner.LIO, A, Sensitivity.USER_AUTHORED, userDeletes, true),
+        table("collection", Owner.LIO, A, Sensitivity.USER_AUTHORED, userDeletes, true),
+        table("collection_member", Owner.LIO, A, Sensitivity.USER_AUTHORED, userDeletes, true),
         table("relationship_intentions", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
             "RIO: your Relationship Intentions, literal text, ACTIVE/ARCHIVED; never analysed, counted or evaluated"),
         table("intention_people", Owner.RIO, B, Sensitivity.USER_AUTHORED, userDeletes, true, "RIO: which people each Intention is about"),
@@ -225,7 +234,12 @@ object DataInventory {
                 "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
                 "contacts_only", "contacts_only_until", "contacts_only_starred",
                 // Core Amendment D (app lock): two switches, off by default; no secret is stored.
-                "app_lock_enabled", "screenshot_block")),
+                "app_lock_enabled", "screenshot_block",
+                // Signed Lio Stage 1A R7: the four Experience Book settings, beside Lio's other switches [A17].
+                "eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz"),
+            // Signed Lio Stage 1A R7 [B1], option (a): the four Experience Book keys are class A, device only, never a sync candidate,
+            // a named exception to this group's class B. Erase removes them; Forget all keeps them (DEL-Q2).
+            keyClass = setOf("eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz").associateWith { A }),
         // owner-approved wording 24 Oct: the two-flags clause (A19-12(a) erratum, OWNER-A19-HELD-POINTS-1024).
         // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,
@@ -308,6 +322,8 @@ object DataInventory {
         "behaviour_days" to Tier.T2_BEHAVIOURAL, "behaviour_goals" to Tier.T3_PERSONAL_CONTENT, "behaviour_experiments" to Tier.T3_PERSONAL_CONTENT,
         "lio_memories" to Tier.T3_PERSONAL_CONTENT, "user_labels" to Tier.T3_PERSONAL_CONTENT, "moment_labels" to Tier.T3_PERSONAL_CONTENT,
         "lio_candidates" to Tier.T4_HIGHEST, "people" to Tier.T4_HIGHEST, "life_moments" to Tier.T4_HIGHEST, "relationship_context" to Tier.T4_HIGHEST, "moment_people" to Tier.T4_HIGHEST,
+        "memory_star" to Tier.T3_PERSONAL_CONTENT, "book_exclusion" to Tier.T3_PERSONAL_CONTENT, "collection" to Tier.T3_PERSONAL_CONTENT,
+        "collection_member" to Tier.T3_PERSONAL_CONTENT,
         "mio_recurring" to Tier.T3_PERSONAL_CONTENT, "mio_recurring_payments" to Tier.T3_PERSONAL_CONTENT, "mio_recurring_dismissed" to Tier.T2_BEHAVIOURAL,
         "relationship_intentions" to Tier.T4_HIGHEST, "intention_people" to Tier.T4_HIGHEST, "relationship_anchors" to Tier.T4_HIGHEST,
         "anchor_people" to Tier.T4_HIGHEST, "relationship_suggestion_suppressions" to Tier.T3_PERSONAL_CONTENT,

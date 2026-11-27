@@ -29,6 +29,7 @@ import com.riyo.app.domain.lio.LioSignals
 import com.riyo.app.domain.lio.MomentCandidate
 import com.riyo.app.domain.lio.MomentEvidence
 import com.riyo.app.domain.lio.MomentMeaning
+import com.riyo.app.domain.lio.MomentMarks
 import com.riyo.app.domain.lio.PaymentSignal
 import com.riyo.app.domain.lio.PlaceCategory
 import com.riyo.app.domain.lio.Rating
@@ -259,21 +260,32 @@ class LioRepository(
 
     private suspend fun editMemory(id: Long, f: (LioMemory) -> LioMemory) {
         val row = dao.memory(id) ?: return
-        // The domain model has no uid: carry the stored one so a full-row update never tries to change it (IdentityTriggers).
+        // Carry the stored uid so a full-row update never tries to change it (IdentityTriggers).
         dao.updateMemory(f(row.toDomain()).copy(updatedAt = System.currentTimeMillis()).toEntity().copy(uid = row.uid))
     }
 
     /**
      * "Forget this moment": gone with its label links (the labels stay as your chips), with undo by [restore]. The 2A
-     * delete trigger takes its evidence with it.
+     * delete trigger takes its evidence with it. Signed Lio Stage 1A R7 (PC-Q4, N07): its star, its left-out marks and its
+     * collection memberships go in the same transaction, and come back with it for Undo (DEL-Q1a).
      */
     suspend fun forget(memoryId: Long): LioMemory? = db.withTransaction {
         val m = dao.memory(memoryId)?.toDomain() ?: return@withTransaction null
         val links = dao.momentLabels(memoryId).mapNotNull { l -> dao.label(l.labelId)?.toDomain() }
+        val marks = dropMarks(m.uid)
         dao.deleteLinksOfMemory(memoryId)
         db.momentPeople().deleteOfMoment(memoryId)
         dao.deleteMemory(memoryId)
-        m.copy(labels = links)
+        m.copy(labels = links, marks = marks)
+    }
+
+    /** Stage 1A clean-up for one Moment, inside the caller's transaction: its star, left-out marks and memberships, read then deleted. */
+    private suspend fun dropMarks(uid: String): MomentMarks {
+        if (uid.isBlank()) return MomentMarks.NONE
+        val centre = db.lioCentre()
+        val marks = MomentMarks(centre.starOf(uid) != null, centre.exclusionsOf(uid).toSet(), centre.collectionsOf(uid).toSet())
+        centre.deleteStar(uid); centre.deleteExclusionsOf(uid); centre.deleteMembershipsOf(uid)
+        return marks
     }
 
     // ---------------------------------------------------------------- Gate 4: who a Moment involved (your choice only)
@@ -308,22 +320,40 @@ class LioRepository(
      */
     suspend fun forgetMomentsOnlyWith(personUid: String): Int = db.withTransaction {
         val only = db.momentPeople().momentsOf(personUid).filter { db.momentPeople().count(it) == 1 }
-        only.forEach { id -> dao.deleteLinksOfMemory(id); db.momentPeople().deleteOfMoment(id); dao.deleteMemory(id) }
+        // Signed Lio Stage 1A R7 (DEL-Q1c, N10): the same clean-up as Forget, in this transaction; there is no Undo here.
+        only.forEach { id -> db.lioCentre().uidOfMoment(id)?.let { dropMarks(it) }; dao.deleteLinksOfMemory(id); db.momentPeople().deleteOfMoment(id); dao.deleteMemory(id) }
         only.size
     }
+
+    /**
+     * Undo of [forget]: the same Moment comes back, one record, with its old id and its old uid (OQ-8 answer, N09), so its
+     * star, left-out marks and memberships find it again; no id is given to any other record. A collection deleted in the
+     * meantime is not recreated (DEL-Q1a), and a label deleted in the meantime is not brought back.
+     */
     suspend fun restore(m: LioMemory) = db.withTransaction {
         val id = dao.insertMemory(m.toEntity())
-        // A label deleted in the meantime is not brought back.
         m.labels.forEach { l -> if (dao.label(l.id) != null) dao.setMomentLabel(MomentLabelEntity(id, l.kind.name, l.id)) }
+        val uid = m.uid
+        if (uid.isNotBlank()) {
+            val centre = db.lioCentre()
+            if (m.marks.starred) centre.insertStar(com.riyo.app.data.local.MemoryStarEntity(uid))
+            m.marks.leftOut.forEach { k -> centre.insertExclusion(com.riyo.app.data.local.BookExclusionEntity(k, uid)) }
+            m.marks.collections.forEach { c -> if (centre.collection(c) != null) centre.insertMember(com.riyo.app.data.local.CollectionMemberEntity(c, uid)) }
+        }
         id
     }
 
     /**
      * Forget everything Lio has (owner C): memories, your labels and their links, candidates and muted places. Each
-     * deleted memory's 2A evidence follows through the delete trigger (deletion contract).
+     * deleted memory's 2A evidence follows through the delete trigger (deletion contract). Signed Lio Stage 1A R7 (DEL-Q1b,
+     * N06): also every collection, membership, star and left-out mark, in the same transaction; the Experience Book settings
+     * are kept (DEL-Q2).
      */
     suspend fun forgetAll() {
-        db.withTransaction { dao.clearMomentLabels(); db.momentPeople().clear(); dao.clearLabels(); dao.clearMemories(); dao.clearCandidates() }
+        db.withTransaction {
+            dao.clearMomentLabels(); db.momentPeople().clear(); dao.clearLabels(); dao.clearMemories(); dao.clearCandidates()
+            db.lioCentre().let { c -> c.clearStars(); c.clearExclusions(); c.clearMembers(); c.clearCollections() }
+        }
         settings.clearNoticed("lio:place:")
     }
 
@@ -349,12 +379,12 @@ class LioRepository(
         rating?.let { enumOr(it, Rating.OKAY) }, repeatIntent?.let { enumOr(it, RepeatIntent.MAYBE) }, notes, evidenceSummary,
         enumOr(confirmationSource, ConfirmationSource.MANUAL), phoneActiveMin, unlocks, createdAt, updatedAt,
         meaning?.let { runCatching { MomentMeaning.valueOf(it) }.getOrNull() },
-        title = title, occurredOffsetMinutes = occurredOffsetMinutes, timeSource = timeSource?.let { runCatching { TimeSource.valueOf(it) }.getOrNull() })
+        title = title, occurredOffsetMinutes = occurredOffsetMinutes, timeSource = timeSource?.let { runCatching { TimeSource.valueOf(it) }.getOrNull() }, uid = uid)
 
-    /** Labels are not part of the row: they live in `moment_labels`. */
+    /** Labels are not part of the row: they live in `moment_labels`. A Moment not stored yet (blank uid) is given a new random uid. */
     private fun LioMemory.toEntity() = LioMemoryEntity(id, start, end, placeKey, placeLabel, experienceType.name, category?.name,
         valueTags.joinToString(",") { it.name }, rating?.name, repeatIntent?.name, notes, evidenceSummary, confirmationSource.name, phoneActiveMin, unlocks, createdAt, updatedAt, meaning?.name,
-        title = title, occurredOffsetMinutes = occurredOffsetMinutes, timeSource = timeSource?.name)
+        title = title, occurredOffsetMinutes = occurredOffsetMinutes, timeSource = timeSource?.name, uid = uid.ifBlank { java.util.UUID.randomUUID().toString() })
 
     private fun UserLabelEntity.toDomain() = UserLabel(id, enumOr(kind, LabelKind.ACTIVITY), text)
 

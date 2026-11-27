@@ -160,7 +160,9 @@ class RioBLabelsScanTest {
         assertEquals("each marked approved", words.ALL.size, Regex("// owner-approved wording 26 Nov 2026 \\(B labels phase 0 dialog\\)").findAll(file).count())
         assertFalse(file.contains("PROPOSED"))
         val privacy = src("ui/screens/PrivacyCenterScreen.kt")
-        assertTrue("W-5b exactly", privacy.contains("(a name, up to 3 labels and the relationship context you write, the date). Never a phone number or an email address."))
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026: "because my Stage 1A
+        // wording line changes the Privacy Center paragraph"): the approved merged paragraph (LINE1), which keeps W-5b, exactly.
+        assertTrue("the merged paragraph (row 20 b with W-5b) exactly", privacy.contains("Plus what you add yourself: Moments, labels, collections and the people you link in Lio, people and remembered dates (a name, up to 3 labels and the relationship context you write, the date), the subscriptions and AutoPay records you keep, goals and experiments you chose, your intentions and Rituals, Mirror notes, and your name and birth date if you gave them. Riyo also keeps counts and times worked out from how you use your phone and, with your permission, steps from Health Connect. Riyo copies no phone numbers, email addresses or photos from your contacts. All of it stays on this phone."))
         assertFalse("the untrue contact-link claim is gone", privacy.contains("a link to open the contact"))
         assertTrue("W-6 exactly", src("data/local/DataInventory.kt").contains(
             "\"RIO: your labels (up to 3, in the order you added them), Season, context note and suggestions boundary per person (keyed by the Core Person uid); removed with the person\""))

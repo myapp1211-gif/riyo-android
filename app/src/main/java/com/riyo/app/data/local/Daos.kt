@@ -1035,6 +1035,106 @@ interface LioDao {
     suspend fun clearMomentLabels()
 }
 
+/**
+ * Signed Lio Stage 1A R7: stars, left-out marks, collections and their members. Every row points at a Moment by its uid;
+ * nothing here reads or writes a Moment's words, labels or people, and nothing counts or ranks.
+ */
+@Dao
+interface LioCentreDao {
+    // ------------------------------------------------------------------ stars
+    @Query("SELECT memoryUid FROM memory_star")
+    fun observeStars(): Flow<List<String>>
+
+    @Query("SELECT memoryUid FROM memory_star WHERE memoryUid = :uid")
+    suspend fun starOf(uid: String): String?
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertStar(row: MemoryStarEntity)
+
+    @Query("DELETE FROM memory_star WHERE memoryUid = :uid")
+    suspend fun deleteStar(uid: String)
+
+    @Query("DELETE FROM memory_star")
+    suspend fun clearStars()
+
+    // ------------------------------------------------------------------ left-out marks
+    @Query("SELECT * FROM book_exclusion")
+    fun observeExclusions(): Flow<List<BookExclusionEntity>>
+
+    @Query("SELECT * FROM book_exclusion")
+    suspend fun exclusions(): List<BookExclusionEntity>
+
+    @Query("SELECT bookKey FROM book_exclusion WHERE memoryUid = :uid")
+    suspend fun exclusionsOf(uid: String): List<String>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertExclusion(row: BookExclusionEntity)
+
+    @Query("DELETE FROM book_exclusion WHERE bookKey = :bookKey AND memoryUid = :uid")
+    suspend fun deleteExclusion(bookKey: String, uid: String)
+
+    @Query("DELETE FROM book_exclusion WHERE memoryUid = :uid")
+    suspend fun deleteExclusionsOf(uid: String)
+
+    @Query("DELETE FROM book_exclusion")
+    suspend fun clearExclusions()
+
+    // ------------------------------------------------------------------ collections (your order)
+    @Query("SELECT * FROM `collection` ORDER BY position ASC, id ASC")
+    fun observeCollections(): Flow<List<CollectionEntity>>
+
+    @Query("SELECT * FROM `collection` ORDER BY position ASC, id ASC")
+    suspend fun collections(): List<CollectionEntity>
+
+    @Query("SELECT * FROM `collection` WHERE id = :id")
+    suspend fun collection(id: Long): CollectionEntity?
+
+    @Insert
+    suspend fun insertCollection(row: CollectionEntity): Long
+
+    @Query("UPDATE `collection` SET name = :name WHERE id = :id")
+    suspend fun renameCollection(id: Long, name: String)
+
+    @Query("UPDATE `collection` SET position = :position WHERE id = :id")
+    suspend fun placeCollection(id: Long, position: Int)
+
+    @Query("DELETE FROM `collection` WHERE id = :id")
+    suspend fun deleteCollection(id: Long)
+
+    @Query("DELETE FROM `collection`")
+    suspend fun clearCollections()
+
+    // ------------------------------------------------------------------ members
+    @Query("SELECT * FROM collection_member")
+    fun observeMembers(): Flow<List<CollectionMemberEntity>>
+
+    @Query("SELECT collectionId FROM collection_member WHERE memoryUid = :uid")
+    suspend fun collectionsOf(uid: String): List<Long>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertMember(row: CollectionMemberEntity)
+
+    @Query("DELETE FROM collection_member WHERE collectionId = :collectionId AND memoryUid = :uid")
+    suspend fun deleteMember(collectionId: Long, uid: String)
+
+    @Query("DELETE FROM collection_member WHERE memoryUid = :uid")
+    suspend fun deleteMembershipsOf(uid: String)
+
+    @Query("DELETE FROM collection_member WHERE collectionId = :collectionId")
+    suspend fun deleteMembersOf(collectionId: Long)
+
+    @Query("DELETE FROM collection_member")
+    suspend fun clearMembers()
+
+    // ------------------------------------------------------------------ the Moment a mark points at (uid only)
+    /** The uid of a stored, confirmed Moment, or null (a candidate is not a Moment: PC-Q1 membership, N14). */
+    @Query("SELECT uid FROM lio_memories WHERE uid = :uid")
+    suspend fun momentUid(uid: String): String?
+
+    @Query("SELECT uid FROM lio_memories WHERE id = :id")
+    suspend fun uidOfMoment(id: Long): String?
+}
+
 /** Contract v4 (Decision 9): liveness and unobserved intervals. */
 @Dao
 interface VisibilityDao {

@@ -3,6 +3,8 @@ package com.riyo.app.rio.blabels
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import com.riyo.app.data.local.LIO_STAGE1A_FROM
+import com.riyo.app.data.local.LIO_STAGE1A_TO
 import com.riyo.app.data.local.RIO_LABELS_FROM
 import com.riyo.app.data.local.RIO_LABELS_TO
 import com.riyo.app.data.local.RIYO_DB_VERSION
@@ -47,9 +49,13 @@ class RioBLabelsMigrationTest {
     }
 
     @Test fun t32_migration30to31_isAdditive_label1WordForWord_label2And3Null_everyOtherRowKept() {
-        assertEquals(RIYO_DB_VERSION, RIO_LABELS_TO); assertEquals(RIO_LABELS_FROM + 1, RIO_LABELS_TO)
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the B labels step ends where
+        // the Lio Stage 1A step begins, and that one ends at the database version. The second assertion is unchanged.
+        assertEquals(LIO_STAGE1A_FROM, RIO_LABELS_TO); assertEquals(RIYO_DB_VERSION, LIO_STAGE1A_TO); assertEquals(RIO_LABELS_FROM + 1, RIO_LABELS_TO)
         assertEquals(RIO_LABELS_FROM, RiyoDatabase.MIGRATION_RIO_LABELS.startVersion); assertEquals(RIO_LABELS_TO, RiyoDatabase.MIGRATION_RIO_LABELS.endVersion)
-        assertTrue("the last step of the chain", RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_RIO_LABELS)
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration").
+        assertTrue("the step before Lio Stage 1A", RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_RIO_LABELS)
+        assertTrue("then Lio Stage 1A, last", RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_LIO_STAGE1A)
         var before: List<String> = emptyList(); var colsBefore = emptyList<Pair<String, Pair<String, Int>>>(); val counts = HashMap<String, Long>()
         helper.createDatabase("blabels", RIO_LABELS_FROM).use { d ->
             seed(d); before = tables(d); colsBefore = columns(d, "relationship_context"); before.forEach { counts[it] = count(d, it) }
@@ -81,7 +87,13 @@ class RioBLabelsMigrationTest {
         assertEquals("every other table identical", v30 - "relationship_context", v31 - "relationship_context")
         assertEquals("CREATE TABLE IF NOT EXISTS `\${TABLE_NAME}` (`personUid` TEXT NOT NULL, `label` TEXT, `contextNote` TEXT, `season` TEXT, `seasonSetAt` INTEGER, " +
             "`suggestions` TEXT, `pausedUntilDay` TEXT, `updatedAt` INTEGER NOT NULL, `label2` TEXT, `label3` TEXT, PRIMARY KEY(`personUid`))", v31.getValue("relationship_context"))
-        assertFalse("no exported schema after v31", dir.resolve("${RIO_LABELS_TO + 1}.json").exists())
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the schema after v31 is Lio
+        // Stage 1A's v32, which is v31 plus only its four tables, with relationship_context word for word; nothing after v32.
+        val next = entities(RIO_LABELS_TO + 1)
+        assertEquals(LIO_STAGE1A_TO, RIO_LABELS_TO + 1)
+        assertEquals("v32 is v31 plus only the four Lio Stage 1A tables", v31.keys + setOf("memory_star", "book_exclusion", "collection", "collection_member"), next.keys)
+        assertEquals("relationship_context unchanged in v32", v31.getValue("relationship_context"), next.getValue("relationship_context"))
+        assertFalse("no exported schema after v32", dir.resolve("${LIO_STAGE1A_TO + 1}.json").exists())
     }
 
     @Test fun t34_aV30DatabaseOpensWithAllMigrations_andThreeLabelsCanBeSaved() = runBlocking {

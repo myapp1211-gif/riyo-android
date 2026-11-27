@@ -91,6 +91,12 @@ object Routes {
     const val PERSON = "people/{personId}"
     fun person(id: Long) = "people/$id"
     const val LIO = "lio"
+    /** Signed Lio Stage 1A R7: Lio's inner pages (no bottom bar, as on every inner page). Patterns only reach the debug route log. */
+    const val LIO_COLLECTION = "lio/collection/{id}"
+    fun lioCollection(id: Long) = "lio/collection/$id"
+    const val LIO_LEFT_OUT = "lio/left-out"
+    const val LIO_PERIOD = "lio/period/{key}"
+    fun lioPeriod(key: String) = "lio/period/" + android.net.Uri.encode(key)
     /** Phase 2C-1: the Life Mirror ("Your week"). */
     const val MIRROR = "mirror"
     /** Contract v1.6: Mio (money) and Rio (relationships), shown and locked until built. */
@@ -271,6 +277,13 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
                 com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
             }
             composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
+            composable(Routes.LIO_COLLECTION, arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                com.riyo.app.ui.lio.LioCollectionPage(nav, e.arguments?.getLong("id") ?: -1L)
+            }
+            composable(Routes.LIO_LEFT_OUT) { com.riyo.app.ui.lio.LioLeftOutPage(nav) }
+            composable(Routes.LIO_PERIOD, arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
+                com.riyo.app.ui.lio.LioPeriodPage(nav, e.arguments?.getString("key").orEmpty())
+            }
             composable(Routes.MIRROR) { com.riyo.app.ui.mirror.MirrorScreen(nav) }
             if (developerSurfaces) composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {

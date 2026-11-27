@@ -128,8 +128,10 @@ class RioQ2Q5Test {
         assertEquals("YEARLY", db.relationships().anchor(keep)!!.rhythm)
         // Restated at equal strength in the B labels build (owner L2484 item 5, L2485 item 6): Q2 still changes no schema;
         // the only step after v30 is the B labels migration.
-        assertEquals("no schema version change", 31, RIYO_DB_VERSION)
-        assertEquals("the one later step is B labels", listOf(RiyoDatabase.MIGRATION_RIO_LABELS), RiyoDatabase.ALL_MIGRATIONS.filter { it.startVersion >= 30 })
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): still a literal version
+        // (Q2 changes no version); the steps after v30 are exactly B labels, then Lio Stage 1A.
+        assertEquals("no schema version change", 32, RIYO_DB_VERSION)
+        assertEquals("the later steps are B labels, then Lio Stage 1A", listOf(RiyoDatabase.MIGRATION_RIO_LABELS, RiyoDatabase.MIGRATION_LIO_STAGE1A), RiyoDatabase.ALL_MIGRATIONS.filter { it.startVersion >= 30 })
     }
 
     // ------------------------------------------------------------------ Q3

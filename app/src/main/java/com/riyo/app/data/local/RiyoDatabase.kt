@@ -10,20 +10,24 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * The Room version. PROVISIONAL on this branch: Room versions follow MERGE ORDER (owner decision via Master, 23 Oct): whichever
  * branch merges first takes the next number and the others renumber mechanically. RENUMBER PROCEDURE, all in one commit:
- * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO] and [RIO_LABELS_FROM] / [RIO_LABELS_TO]
- * (each migration is built from its two constants, never from literals); (3) rename the exported schema `app/schemas/.../<n>.json`
- * to the new number; (4) re-run every migration test (they read the constants) and the schema and table-set tests; (5) check the
- * schema diff against the previous version is only this branch's own tables. No other main file names a version number. (Five
- * test lines pin numbers on purpose, restated in the B labels build under the owner's lines: RioQ2Q5Test, MioRecurringMigrationTest
- * twice, AppLockScanTest and A20SourceScanTest.)
+ * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO], [RIO_LABELS_FROM] / [RIO_LABELS_TO] and
+ * [LIO_STAGE1A_FROM] / [LIO_STAGE1A_TO] (each migration is built from its two constants, never from literals); (3) rename the
+ * exported schema `app/schemas/.../<n>.json` to the new number; (4) re-run every migration test (they read the constants) and the
+ * schema and table-set tests; (5) check the schema diff against the previous version is only this branch's own tables. No other
+ * main file names a version number. (Test lines pin numbers on purpose: restated in the B labels build under the owner's lines,
+ * and again in the Lio Stage 1A build under the owner's Stage 1A pins line of 27 Nov 2026: RioQ2Q5Test twice,
+ * MioRecurringMigrationTest three times, AppLockScanTest, A20SourceScanTest and RioBLabelsMigrationTest three times.)
  */
-const val RIYO_DB_VERSION = 31
+const val RIYO_DB_VERSION = 32
 /** The migration that adds the A22 tables: from the version `main` had when that branch started, to the version after it. */
 const val MIO_RECURRING_FROM = 29
 const val MIO_RECURRING_TO = 30
-/** Signed RIO Amendment B, labels part (DB v31): the step after the A22 tables, to [RIYO_DB_VERSION]. */
+/** Signed RIO Amendment B, labels part (DB v31): the step after the A22 tables, to v31 (pinned when Lio Stage 1A took v32). */
 const val RIO_LABELS_FROM = MIO_RECURRING_TO
-const val RIO_LABELS_TO = RIYO_DB_VERSION
+const val RIO_LABELS_TO = 31
+/** Signed Lio Stage 1A R7 (DB v32): the four Stage 1A tables, the step after B labels, to [RIYO_DB_VERSION]. */
+const val LIO_STAGE1A_FROM = RIO_LABELS_TO
+const val LIO_STAGE1A_TO = RIYO_DB_VERSION
 
 /**
  * All notification data lives in this single on-device SQLite file (app-private storage,
@@ -58,7 +62,9 @@ const val RIO_LABELS_TO = RIYO_DB_VERSION
         // Capture S4 (owner rulings OWNER-CAPTURE-RULINGS-2 (6)): content-free per-class daily counts.
         CaptureClassDayEntity::class,
         // A22 (signed R1/R2/R3): the subscription and AutoPay records the owner chose to keep, their last payments, and hashed "not a subscription" keys.
-        MioRecurringEntity::class, MioRecurringPaymentEntity::class, MioRecurringDismissedEntity::class],
+        MioRecurringEntity::class, MioRecurringPaymentEntity::class, MioRecurringDismissedEntity::class,
+        // Signed Lio Stage 1A R7 (DB v32): your stars, left-out marks, collections and their members (by the Moment's uid).
+        MemoryStarEntity::class, BookExclusionEntity::class, CollectionEntity::class, CollectionMemberEntity::class],
     version = RIYO_DB_VERSION,
     exportSchema = true,
 )
@@ -85,6 +91,7 @@ abstract class RiyoDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun captureClasses(): CaptureClassDao
     abstract fun mioRecurring(): MioRecurringDao
+    abstract fun lioCentre(): LioCentreDao
 
     companion object {
         /**
@@ -630,6 +637,24 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
         /**
+         * Signed Lio Stage 1A R7 (section 3.4): `CREATE TABLE IF NOT EXISTS` for exactly four tables, `memory_star`,
+         * `book_exclusion`, `collection` and `collection_member`, and the one unique index "uid (random, unique)" needs. Additive
+         * only: no existing row is read, converted or deleted; no person column, count, rank or time-of-use column; no
+         * preserved-book table. `collection`'s uid triggers come from [IdentityTriggers] ("LATER") on every open. Built from
+         * [LIO_STAGE1A_FROM] / [LIO_STAGE1A_TO]. Declared here, before the A22 migration, so the A22 migration's own source region
+         * stays as it was; it runs last (see [ALL_MIGRATIONS]).
+         */
+        val MIGRATION_LIO_STAGE1A = object : Migration(LIO_STAGE1A_FROM, LIO_STAGE1A_TO) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `memory_star` (`memoryUid` TEXT NOT NULL, PRIMARY KEY(`memoryUid`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `book_exclusion` (`bookKey` TEXT NOT NULL, `memoryUid` TEXT NOT NULL, PRIMARY KEY(`bookKey`, `memoryUid`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `collection` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', " +
+                    "`name` TEXT NOT NULL, `position` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_collection_uid` ON `collection` (`uid`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `collection_member` (`collectionId` INTEGER NOT NULL, `memoryUid` TEXT NOT NULL, PRIMARY KEY(`collectionId`, `memoryUid`))")
+            }
+        }
+        /**
          * A22 R1: three new tables for the subscription and AutoPay records the owner keeps. Nothing existing changes, no existing
          * row is touched, the three tables start empty. Built from [MIO_RECURRING_FROM] / [MIO_RECURRING_TO].
          */
@@ -648,7 +673,7 @@ abstract class RiyoDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `mio_recurring_dismissed` (`keyHash` TEXT NOT NULL, `dismissedDay` TEXT NOT NULL, PRIMARY KEY(`keyHash`))")
             }
         }
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING, MIGRATION_RIO_LABELS)
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING, MIGRATION_RIO_LABELS, MIGRATION_LIO_STAGE1A)
 
         const val NAME = "riyo.db"
 

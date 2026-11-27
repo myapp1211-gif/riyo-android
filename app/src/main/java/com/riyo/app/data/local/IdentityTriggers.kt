@@ -12,8 +12,8 @@ object IdentityTriggers {
     /** The M1 set: exactly the tables migration 21 → 22 gave an ID. Never change it (that migration loops over it). */
     val TABLES = listOf("lio_memories", "user_labels", "people", "life_moments", "behaviour_goals", "behaviour_experiments", "rules", "reminders")
 
-    /** Tables created later with their own ID from the start (Gate 4: Relationship Intentions; Gate 5: Rituals). */
-    val LATER = listOf("relationship_intentions", "relationship_anchors")
+    /** Tables created later with their own ID from the start (Gate 4: Relationship Intentions; Gate 5: Rituals; Lio Stage 1A: collections). */
+    val LATER = listOf("relationship_intentions", "relationship_anchors", "collection")
 
     private fun exists(db: SupportSQLiteDatabase, t: String) =
         db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(t)).use { it.moveToFirst() }

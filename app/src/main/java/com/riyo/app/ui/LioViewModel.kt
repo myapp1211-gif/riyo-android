@@ -34,6 +34,31 @@ data class LioUi(
     val labels: List<com.riyo.app.domain.lio.UserLabel> = emptyList(),
 )
 
+/**
+ * Signed Lio Stage 1A R7: what the Experience Book and Collections show. Marks point at Moments by uid; the four settings are
+ * the stored ones ("Choose dates" is never stored: it lives in [LioViewModel.adHoc] for this visit only).
+ */
+data class LioCentreUi(
+    val loaded: Boolean = false,
+    val stars: Set<String> = emptySet(),
+    /** (book key, Moment uid). */
+    val leftOut: List<Pair<String, String>> = emptyList(),
+    val collections: List<com.riyo.app.domain.lio.LioCollection> = emptyList(),
+    /** Collection id to its Moments' uids. */
+    val members: Map<Long, Set<String>> = emptyMap(),
+    val scheduleOn: Boolean = false,
+    val cadence: com.riyo.app.domain.lio.Cadence = com.riyo.app.domain.lio.Cadence.MONTHLY,
+    val startMonth: Int? = null,
+    val fallbackTz: String? = null,
+) {
+    /** The captured fallback zone (EB-Q6e); the phone's zone only until the capture has been written. */
+    val fallback: java.time.ZoneId get() = fallbackTz?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+    fun collectionsOf(uid: String): List<com.riyo.app.domain.lio.LioCollection> = collections.filter { uid in members[it.id].orEmpty() }
+}
+
+/** The chosen range of "Choose dates" and what was left out of it, for this visit only (C-10 a). */
+data class AdHocUi(val range: com.riyo.app.domain.lio.BookPeriod? = null, val leftOut: Set<String> = emptySet())
+
 /** Lio's state and answers, for the Lio page (S6a: Home and Calm Home no longer ask Lio's questions or create this). */
 class LioViewModel(private val c: AppContainer) : ViewModel() {
     val ui: StateFlow<LioUi> = combine(c.lio.observeOpen(), c.lio.observeMemories(), c.settings.settings, c.repository.observeAll(), c.lio.observeLabels()) { open, mems, s, all, labels ->
@@ -45,10 +70,25 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
             labels = labels)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "LioViewModel.ui").catch { emit(LioUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioUi())
 
+    /** Signed Lio Stage 1A R7: stars, left-out marks, collections and the Experience Book settings. */
+    val centre: StateFlow<LioCentreUi> = combine(c.lioCentre.observeStars(), c.lioCentre.observeLeftOut(), c.lioCentre.observeCollections(),
+        c.lioCentre.observeMembers(), c.settings.settings) { stars, out, cols, members, s ->
+        LioCentreUi(true, stars, out, cols, members, s.ebScheduleEnabled, com.riyo.app.domain.lio.Cadence.of(s.ebCadence), s.ebStartMonth, s.ebFallbackTz)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "LioViewModel.centre").catch { emit(LioCentreUi(loaded = true)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioCentreUi())
+
+    /** C-10 a (OD-08): "Choose dates" and its left-out marks live here only; nothing is written, and a new screen starts empty. */
+    private val adHocBook = com.riyo.app.domain.lio.AdHocBook()
+    private val adHocState = kotlinx.coroutines.flow.MutableStateFlow(AdHocUi())
+    val adHoc: StateFlow<AdHocUi> = adHocState
+    private fun publishAdHoc() { adHocState.value = AdHocUi(adHocBook.range, adHocBook.leftOut) }
+
     init {
         // D1 (S6a): the half-hour look is Lio's own scheduler now (LioScanScheduler, started from MainActivity, only while Riyo
         // is on screen). The Lio page still looks once when it opens, as it did before (cheap; local only).
         viewModelScope.launch { runCatching { c.lio.scan() } }
+        // EB-Q6e: the fallback zone is captured once, the first time the Experience Book is read; never changed after that but by you.
+        viewModelScope.launch { runCatching { c.lioCentre.captureFallbackOnce(java.time.ZoneId.systemDefault()) } }
     }
 
     fun enable(on: Boolean) = viewModelScope.launch { c.settings.setLio(enabled = on); if (on) c.lio.scan() }
@@ -87,6 +127,36 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
         c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { val id = c.lio.restore(gone); c.lio.relinkPeople(id, people) } } }
     }
     fun forgetAll() = viewModelScope.launch { c.lio.forgetAll() }
+
+    // ---------------------------------------------------------------- Signed Lio Stage 1A R7: Experience Book and Collections
+
+    fun star(m: LioMemory, on: Boolean) = viewModelScope.launch { c.lioCentre.star(m.uid, on) }
+    /** Leave out of the book shown: a stored mark for a period's book; for a chosen range, a mark for this visit only (C-10 a). */
+    fun leaveOut(bookKey: String?, m: LioMemory) {
+        if (bookKey == null) { adHocBook.leaveOut(m.uid); publishAdHoc() } else viewModelScope.launch { c.lioCentre.leaveOut(bookKey, m.uid) }
+    }
+    fun bringBack(bookKey: String?, uid: String) {
+        if (bookKey == null) { adHocBook.bringBack(uid); publishAdHoc() } else viewModelScope.launch { c.lioCentre.bringBack(bookKey, uid) }
+    }
+    /** OD-10 "At once": an earlier book's mark is deleted; the Moment is untouched. */
+    fun deleteLeftOut(bookKey: String, uid: String) = viewModelScope.launch { c.lioCentre.bringBack(bookKey, uid) }
+    /** One of the five stored periods; it also ends a chosen range (which was never stored). */
+    fun chooseCadence(p: com.riyo.app.domain.lio.Cadence) { adHocBook.choose(null); publishAdHoc(); viewModelScope.launch { c.lioCentre.setCadence(p) } }
+    /** "Choose dates": the range for this visit only; a new range starts with nothing left out. */
+    fun chooseDates(p: com.riyo.app.domain.lio.BookPeriod) { adHocBook.choose(p); publishAdHoc() }
+    fun setSchedule(on: Boolean) = viewModelScope.launch { c.lioCentre.setSchedule(on) }
+    fun setStartMonth(month: Int) = viewModelScope.launch { c.lioCentre.setStartMonth(month) }
+    fun chooseFallback(id: String) = viewModelScope.launch { c.lioCentre.chooseFallback(id) }
+
+    /** A new collection; then [uids], if any, are added to it (Add to collection's "New collection"). */
+    fun createCollection(name: String, uids: List<String> = emptyList()) = viewModelScope.launch {
+        c.lioCentre.create(name)?.let { id -> if (uids.isNotEmpty()) c.lioCentre.add(id, uids) }
+    }
+    fun renameCollection(id: Long, name: String) = viewModelScope.launch { c.lioCentre.rename(id, name) }
+    fun deleteCollection(id: Long) = viewModelScope.launch { c.lioCentre.delete(id) }
+    fun reorderCollections(order: List<Long>) = viewModelScope.launch { c.lioCentre.reorder(order) }
+    fun addToCollection(id: Long, uids: List<String>) = viewModelScope.launch { c.lioCentre.add(id, uids) }
+    fun removeFromCollection(id: Long, uid: String) = viewModelScope.launch { c.lioCentre.remove(id, uid) }
 
     /**
      * Gate 4 (Lio, RIO contract v2.0 A14): who a Moment involved. Only people you can see in your directory are offered or

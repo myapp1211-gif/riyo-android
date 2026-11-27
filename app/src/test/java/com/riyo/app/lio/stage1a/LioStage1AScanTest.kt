@@ -105,8 +105,9 @@ class LioStage1AScanTest {
         }
     }
 
-    @Test fun theFourKeys_haveTheirNames_andNoneSaysZone() {
-        val keys = listOf("eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz")
+    @Test fun theFiveKeys_haveTheirNames_andNoneSaysZone() {
+        // R7's four and the signed nine-month amendment R2's anchor year.
+        val keys = listOf("eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz", "eb_nine_month_anchor_year")
         val settings = src("data/prefs/SettingsRepository.kt")
         keys.forEach { k -> assertTrue(k, settings.contains("PreferencesKey(\"$k\")")); assertFalse(k, k.contains("zone")) }
     }

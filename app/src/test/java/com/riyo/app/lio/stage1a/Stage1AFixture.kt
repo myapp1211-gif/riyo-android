@@ -10,6 +10,7 @@ import com.riyo.app.data.prefs.SettingsRepository
 import com.riyo.app.data.repository.LioCentreRepository
 import com.riyo.app.data.repository.LioRepository
 import java.io.File
+import java.time.LocalDate
 
 /** A real in-memory Room database (with the identity and evidence triggers, as on open) and real repositories. Synthetic data only. */
 class Stage1AFixture(dir: File) {
@@ -19,7 +20,9 @@ class Stage1AFixture(dir: File) {
     val store = PreferenceDataStoreFactory.create { File(dir, "s1a.preferences_pb") }
     val settings = SettingsRepository(ApplicationProvider.getApplicationContext(), store)
     val lio = LioRepository(db, settings, { emptyList() }, { _, _ -> emptyList() })
-    val centre = LioCentreRepository(db, settings)
+    /** The day the period choices are saved on (the signed nine-month amendment R2); today unless a test fixes it. */
+    var day: LocalDate = LocalDate.now()
+    val centre = LioCentreRepository(db, settings, today = { day })
 
     fun count(table: String): Int = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM `$table`").use { it.moveToFirst(); it.getInt(0) }
     /** Every row of a table as text, for a byte-for-byte comparison before and after. */

@@ -16,14 +16,19 @@ import java.time.ZoneId
 
 /**
  * Signed Lio Stage 1A R7 (IN-1 to IN-3): your stars, the Moments you left out of a book, your collections and their members,
- * and the four Experience Book settings. Every mark points at a stored, confirmed Moment by its uid; a possible moment (a
- * candidate) is never a Moment, so it can't be starred, left out or added (PC-Q1 membership). Nothing here reads a Moment's
- * words, labels or place, and nothing creates, fills, suggests, counts or ranks anything (PC-Q1b, PC-Q6).
+ * and the five Experience Book settings (R7 and its signed nine-month amendment R2). Every mark points at a stored, confirmed
+ * Moment by its uid; a possible moment (a candidate) is never a Moment, so it can't be starred, left out or added (PC-Q1
+ * membership). Nothing here reads a Moment's words, labels or place, and nothing creates, fills, suggests, counts or ranks anything (PC-Q1b, PC-Q6).
  *
  * The clean-up when a Moment goes (Forget, its Undo, Forget all, and "also delete the Moments only they were part of") lives in
  * [LioRepository], inside each action's own transaction (PC-Q4c; SH-1 (7)).
  */
-class LioCentreRepository(private val db: RiyoDatabase, private val settings: SettingsRepository) {
+class LioCentreRepository(
+    private val db: RiyoDatabase,
+    private val settings: SettingsRepository,
+    /** The phone's own date, injected so tests can fix it; the 9-month anchor year is worked out on it (nine-month amendment R2). */
+    private val today: () -> java.time.LocalDate = { java.time.LocalDate.now() },
+) {
     private val dao = db.lioCentre()
 
     fun observeStars(): Flow<Set<String>> = dao.observeStars().map { it.toSet() }
@@ -98,8 +103,8 @@ class LioCentreRepository(private val db: RiyoDatabase, private val settings: Se
 
     suspend fun setSchedule(on: Boolean) = settings.setExperienceBook(scheduleEnabled = on)
     /** A period choice from the five; "Choose dates" is never stored (C-10 a), so it never overwrites this. */
-    suspend fun setCadence(c: Cadence) = settings.setExperienceBook(cadence = c.name)
-    suspend fun setStartMonth(month: Int) = settings.setExperienceBook(startMonth = month)
+    suspend fun setCadence(c: Cadence) = settings.chooseBookPeriod(cadence = c.name, today = today())
+    suspend fun setStartMonth(month: Int) = settings.chooseBookPeriod(startMonth = month, today = today())
     /** Your explicit choice of fallback zone (EB-Q6e). */
     suspend fun chooseFallback(id: String) { if (runCatching { ZoneId.of(id) }.isSuccess) settings.setExperienceBook(fallbackTz = id) }
 

@@ -113,15 +113,19 @@ data class RiyoSettings(
     val lioIdle: Boolean = true,
     val lioCalendar: Boolean = false,
     /**
-     * Signed Lio Stage 1A R7 (IN-2): the four Experience Book settings. "Show finished periods" is off by default (EB-Q5a); the
-     * period choice (a [com.riyo.app.domain.lio.Cadence] name; Monthly by default); the Start month (1-12; none until you choose
-     * one); the fallback time zone id, captured once and changed only by your choice (EB-Q6e). Forget all keeps them; Erase
-     * removes them (DEL-Q2). Class A, device only: a named exception to their group (DataInventory).
+     * Signed Lio Stage 1A R7 (IN-2) and its signed nine-month amendment R2: the five Experience Book settings. "Show finished
+     * periods" is off by default (EB-Q5a); the period choice (a [com.riyo.app.domain.lio.Cadence] name; Monthly by default); the
+     * Start month (1-12; none until you choose one); the fallback time zone id, captured once and changed only by your choice
+     * (EB-Q6e); and the 9-month anchor year: the year of the Start month that begins the first 9-month period, worked out by
+     * rule (C) on the day of the last change that left the period at 9 months (last year, this year or next year), removed when
+     * the period leaves 9 months. Forget all keeps them; Erase removes them (DEL-Q2; the amendment for the fifth). Class A,
+     * device only: a named exception to their group (DataInventory).
      */
     val ebScheduleEnabled: Boolean = false,
     val ebCadence: String = "MONTHLY",
     val ebStartMonth: Int? = null,
     val ebFallbackTz: String? = null,
+    val ebNineMonthAnchorYear: Int? = null,
     val pilotId: String = "",
     val pilotName: String = "",
     val lifeSeed: Long = 0L,
@@ -365,11 +369,12 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val lioPayments = booleanPreferencesKey("lio_payments")
         val lioIdle = booleanPreferencesKey("lio_idle")
         val lioCalendar = booleanPreferencesKey("lio_calendar")
-        // Signed Lio Stage 1A R7: the four Experience Book settings (no "zone" in a key name: ZoneTripwireTest).
+        // Signed Lio Stage 1A R7 and its nine-month amendment R2: the five Experience Book settings (no "zone" in a key name: ZoneTripwireTest).
         val ebScheduleEnabled = booleanPreferencesKey("eb_schedule_enabled")
         val ebCadence = stringPreferencesKey("eb_cadence")
         val ebStartMonth = intPreferencesKey("eb_rolling_start_month")
         val ebFallbackTz = stringPreferencesKey("eb_fallback_tz")
+        val ebNineMonthAnchorYear = intPreferencesKey("eb_nine_month_anchor_year")
         val pilotId = stringPreferencesKey("pilot_id")
         val pilotName = stringPreferencesKey("pilot_name")
         val lifeSeed = longPreferencesKey("life_seed")
@@ -450,6 +455,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             ebCadence = p[Keys.ebCadence] ?: "MONTHLY",
             ebStartMonth = p[Keys.ebStartMonth],
             ebFallbackTz = p[Keys.ebFallbackTz],
+            ebNineMonthAnchorYear = p[Keys.ebNineMonthAnchorYear],
             pilotId = p[Keys.pilotId] ?: "",
             pilotName = memo.open(p[Keys.ePilotName]) ?: "",
             lifeSeed = p[Keys.lifeSeed] ?: 0L,
@@ -574,10 +580,24 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         else { seal(it, Keys.eLifeLat, (Math.round(lat * 10) / 10.0).toString()); seal(it, Keys.eLifeLon, (Math.round(lon * 10) / 10.0).toString()) }
     }
     suspend fun setBirthYear(y: Int?) = write { if (y == null) it.remove(Keys.birthYear) else it[Keys.birthYear] = y }
-    /** Signed Lio Stage 1A R7: the Experience Book settings; a null leaves that one as it is (nothing here ever clears one). */
-    suspend fun setExperienceBook(scheduleEnabled: Boolean? = null, cadence: String? = null, startMonth: Int? = null, fallbackTz: String? = null) = write {
-        scheduleEnabled?.let { v -> it[Keys.ebScheduleEnabled] = v }; cadence?.let { v -> it[Keys.ebCadence] = v }
-        startMonth?.takeIf { m -> m in 1..12 }?.let { v -> it[Keys.ebStartMonth] = v }; fallbackTz?.let { v -> it[Keys.ebFallbackTz] = v }
+    /** Signed Lio Stage 1A R7: the schedule and the fallback zone; a null leaves that one as it is (nothing here ever clears one). */
+    suspend fun setExperienceBook(scheduleEnabled: Boolean? = null, fallbackTz: String? = null) = write {
+        scheduleEnabled?.let { v -> it[Keys.ebScheduleEnabled] = v }; fallbackTz?.let { v -> it[Keys.ebFallbackTz] = v }
+    }
+
+    /**
+     * Signed Lio Stage 1A R7 and its nine-month amendment R2 (section 4): your period choice, your Start month, or both, with the
+     * 9-month anchor year, all in one save. A null leaves that one as it is. The year follows
+     * [com.riyo.app.domain.lio.ExperienceBook.anchorYearAfter] on [today]: written on choosing 9 months or changing the Start
+     * month while on 9 months, kept when nothing changed, removed when the period is not 9 months.
+     */
+    suspend fun chooseBookPeriod(cadence: String? = null, startMonth: Int? = null, today: java.time.LocalDate) = write { p ->
+        val before = com.riyo.app.domain.lio.Cadence.of(p[Keys.ebCadence]); val beforeStart = p[Keys.ebStartMonth]
+        cadence?.let { v -> p[Keys.ebCadence] = v }
+        startMonth?.takeIf { m -> m in 1..12 }?.let { v -> p[Keys.ebStartMonth] = v }
+        val y = com.riyo.app.domain.lio.ExperienceBook.anchorYearAfter(before, beforeStart, com.riyo.app.domain.lio.Cadence.of(p[Keys.ebCadence]),
+            p[Keys.ebStartMonth], p[Keys.ebNineMonthAnchorYear], today)
+        if (y == null) p.remove(Keys.ebNineMonthAnchorYear) else p[Keys.ebNineMonthAnchorYear] = y
     }
 
     suspend fun setLio(enabled: Boolean? = null, payments: Boolean? = null, idle: Boolean? = null, calendar: Boolean? = null) = write {

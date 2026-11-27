@@ -35,7 +35,7 @@ data class LioUi(
 )
 
 /**
- * Signed Lio Stage 1A R7: what the Experience Book and Collections show. Marks point at Moments by uid; the four settings are
+ * Signed Lio Stage 1A R7: what the Experience Book and Collections show. Marks point at Moments by uid; the five settings are
  * the stored ones ("Choose dates" is never stored: it lives in [LioViewModel.adHoc] for this visit only).
  */
 data class LioCentreUi(
@@ -49,6 +49,8 @@ data class LioCentreUi(
     val scheduleOn: Boolean = false,
     val cadence: com.riyo.app.domain.lio.Cadence = com.riyo.app.domain.lio.Cadence.MONTHLY,
     val startMonth: Int? = null,
+    /** The signed nine-month amendment R2: the stored 9-month anchor year, or none (then 2026 is used and nothing is written). */
+    val nineMonthAnchorYear: Int? = null,
     val fallbackTz: String? = null,
 ) {
     /** The captured fallback zone (EB-Q6e); the phone's zone only until the capture has been written. */
@@ -73,7 +75,8 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     /** Signed Lio Stage 1A R7: stars, left-out marks, collections and the Experience Book settings. */
     val centre: StateFlow<LioCentreUi> = combine(c.lioCentre.observeStars(), c.lioCentre.observeLeftOut(), c.lioCentre.observeCollections(),
         c.lioCentre.observeMembers(), c.settings.settings) { stars, out, cols, members, s ->
-        LioCentreUi(true, stars, out, cols, members, s.ebScheduleEnabled, com.riyo.app.domain.lio.Cadence.of(s.ebCadence), s.ebStartMonth, s.ebFallbackTz)
+        LioCentreUi(true, stars, out, cols, members, s.ebScheduleEnabled, com.riyo.app.domain.lio.Cadence.of(s.ebCadence), s.ebStartMonth,
+            nineMonthAnchorYear = s.ebNineMonthAnchorYear, fallbackTz = s.ebFallbackTz)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "LioViewModel.centre").catch { emit(LioCentreUi(loaded = true)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LioCentreUi())
 

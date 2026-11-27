@@ -168,7 +168,7 @@ fun LioLeftOutPage(nav: Nav) {
     val w = LioCentreWords
     if (!centre.loaded || !ui.loaded) return
     val today = remember { java.time.LocalDate.now() }
-    val current = ExperienceBook.current(today, centre.cadence, centre.startMonth)
+    val current = ExperienceBook.current(today, centre.cadence, centre.startMonth, centre.nineMonthAnchorYear)
     val byUid = ui.memories.associateBy { it.uid }
     val rows = ExperienceBook.dormant(centre.leftOut, current).mapNotNull { (key, uid) ->
         val m = byUid[uid] ?: return@mapNotNull null

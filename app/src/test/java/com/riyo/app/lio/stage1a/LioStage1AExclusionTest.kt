@@ -34,7 +34,7 @@ class LioStage1AExclusionTest {
     private val f by lazy { Stage1AFixture(tmp.root) }
     @After fun close() { runCatching { f.close() } }
     private val now = System.currentTimeMillis()
-    private val key = ExperienceBook.periodOf(LocalDate.now(), com.riyo.app.domain.lio.Cadence.MONTHLY, null).bookKey
+    private val key = ExperienceBook.periodOf(LocalDate.now(), com.riyo.app.domain.lio.Cadence.MONTHLY, null, null).bookKey
 
     private suspend fun aMomentWithLabelAndPerson(): Long {
         val id = f.lio.log(MomentMeaning.JOY, "Synthetic words", now = now)
@@ -79,6 +79,7 @@ class LioStage1AExclusionTest {
             assertEquals("no settings key", keysBefore, runBlocking { c.settings.keyCount() })
             val after = runBlocking { c.settings.current() }
             assertEquals("the stored period is untouched", stored.ebCadence, after.ebCadence); assertEquals(stored.ebStartMonth, after.ebStartMonth)
+            assertEquals("the 9-month anchor year is untouched", stored.ebNineMonthAnchorYear, after.ebNineMonthAnchorYear)
             vm.bringBack(null, m.uid); assertTrue(vm.adHoc.value.leftOut.isEmpty())
             vm.leaveOut(null, m)
             // The view model is made again (Lio opened anew): the range and the mark are gone; nothing was ever written.

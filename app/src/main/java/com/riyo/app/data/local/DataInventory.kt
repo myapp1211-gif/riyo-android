@@ -235,11 +235,12 @@ object DataInventory {
                 "contacts_only", "contacts_only_until", "contacts_only_starred",
                 // Core Amendment D (app lock): two switches, off by default; no secret is stored.
                 "app_lock_enabled", "screenshot_block",
-                // Signed Lio Stage 1A R7: the four Experience Book settings, beside Lio's other switches [A17].
-                "eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz"),
-            // Signed Lio Stage 1A R7 [B1], option (a): the four Experience Book keys are class A, device only, never a sync candidate,
-            // a named exception to this group's class B. Erase removes them; Forget all keeps them (DEL-Q2).
-            keyClass = setOf("eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz").associateWith { A }),
+                // Signed Lio Stage 1A R7 and its nine-month amendment R2: the five Experience Book settings, beside Lio's other switches [A17].
+                "eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz", "eb_nine_month_anchor_year"),
+            // Signed Lio Stage 1A R7 [B1], option (a), and the signed nine-month amendment R2 (section 5) for the fifth: the five
+            // Experience Book keys are class A, device only, never a sync candidate, a named exception to this group's class B.
+            // Erase removes them; Forget all keeps them (DEL-Q2; the amendment for the fifth).
+            keyClass = setOf("eb_schedule_enabled", "eb_cadence", "eb_rolling_start_month", "eb_fallback_tz", "eb_nine_month_anchor_year").associateWith { A }),
         // owner-approved wording 24 Oct: the two-flags clause (A19-12(a) erratum, OWNER-A19-HELD-POINTS-1024).
         // A19 (Phase 2C condition 5c): the user's own list. Class I identifiers (a contact key and a name), so it has its own explicit row.
         Entry(Kind.DATASTORE_GROUP, "riyo_settings: Contacts-only list", Owner.CORE, B, Sensitivity.USER_AUTHORED, untilErase, true,

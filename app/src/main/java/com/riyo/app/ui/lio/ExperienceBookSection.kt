@@ -134,7 +134,7 @@ internal fun ExperienceBookSection(memories: List<LioMemory>, centre: LioCentreU
     val l = lioLook()
     val w = LioCentreWords
     val fallback = centre.fallback
-    val current = ExperienceBook.current(today, centre.cadence, centre.startMonth)
+    val current = ExperienceBook.current(today, centre.cadence, centre.startMonth, centre.nineMonthAnchorYear)
     val range = adHoc.range
     val shown = range ?: current
     val key: String? = if (range != null) null else current.bookKey
@@ -143,8 +143,8 @@ internal fun ExperienceBookSection(memories: List<LioMemory>, centre: LioCentreU
     val entries = ExperienceBook.entries(memories, shown, fallback, centre.stars, starredOnly && range == null)
     val stored = memories.map { it.uid }.toSet()
     val dormant = ExperienceBook.dormant(centre.leftOut, current).filter { it.second in stored }
-    val finished = ExperienceBook.lastFinished(today, centre.cadence, centre.startMonth)
-    val ready = ExperienceBook.readyPeriod(centre.scheduleOn, today, centre.cadence, centre.startMonth, memories,
+    val finished = ExperienceBook.lastFinished(today, centre.cadence, centre.startMonth, centre.nineMonthAnchorYear)
+    val ready = ExperienceBook.readyPeriod(centre.scheduleOn, today, centre.cadence, centre.startMonth, centre.nineMonthAnchorYear, memories,
         centre.leftOut.filter { it.first == finished.bookKey }.map { it.second }.toSet(), fallback)
     var picking by remember { mutableStateOf(false) }
 

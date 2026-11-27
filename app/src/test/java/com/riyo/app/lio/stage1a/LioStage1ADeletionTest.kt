@@ -3,6 +3,7 @@ package com.riyo.app.lio.stage1a
 import com.riyo.app.data.local.PersonEntity
 import com.riyo.app.data.repository.PeopleRepository
 import com.riyo.app.domain.lio.Cadence
+import com.riyo.app.domain.lio.ExperienceBook
 import com.riyo.app.domain.lio.MomentMeaning
 import com.riyo.app.service.EraseEverything
 import kotlinx.coroutines.flow.first
@@ -59,20 +60,33 @@ class LioStage1ADeletionTest {
     @Test fun eraseLeavesNoRowInAnyStage1ATable_andResetsExperienceBookSettings() = runBlocking {
         marked()
         f.centre.setSchedule(true); f.centre.setCadence(Cadence.NINE_MONTHS); f.centre.setStartMonth(9); f.centre.chooseFallback("Asia/Kolkata")
+        // The signed nine-month amendment R2: 9 months chosen, so a year is stored before Erase (the (C) year for the fixture's day).
+        assertEquals("a year is stored before Erase", ExperienceBook.anchorYearFor(9, f.day), f.settings.current().ebNineMonthAnchorYear)
         assertTrue(EraseEverything(f.context, f.db, f.settings, relay = null, deleteDatabaseFiles = { emptyList() }).run().ok)
         Stage1AFixture.FOUR.forEach { assertEquals("$it after Erase", 0, f.count(it)) }
         val s = f.settings.current()
-        assertEquals("defaults again", listOf<Any?>(false, "MONTHLY", null, null), listOf(s.ebScheduleEnabled, s.ebCadence, s.ebStartMonth, s.ebFallbackTz))
+        assertEquals("defaults again", listOf<Any?>(false, "MONTHLY", null, null, null), listOf(s.ebScheduleEnabled, s.ebCadence, s.ebStartMonth, s.ebFallbackTz, s.ebNineMonthAnchorYear))
     }
 
     /** N06, Stage 1A part (the books and entries part returns with preserved books). */
     @Test fun forgetAllRemovesCollectionsMembershipsStarsExclusionsBooksEntries_keepsExperienceBookSettings() = runBlocking {
         marked(); f.centre.create("Empty one", now)
         f.centre.setSchedule(true); f.centre.setCadence(Cadence.THREE_MONTHS); f.centre.setStartMonth(9); f.centre.chooseFallback("Asia/Kolkata")
+        assertNull("3 months: no year before", f.settings.current().ebNineMonthAnchorYear)
         f.lio.forgetAll()
         Stage1AFixture.FOUR.forEach { assertEquals("$it after Forget all", 0, f.count(it)) }
         val s = f.settings.current()
         assertEquals("DEL-Q2: the settings are kept", listOf<Any?>(true, "THREE_MONTHS", 9, "Asia/Kolkata"), listOf(s.ebScheduleEnabled, s.ebCadence, s.ebStartMonth, s.ebFallbackTz))
+        assertNull("3 months: no year after", s.ebNineMonthAnchorYear)
+        // The signed nine-month amendment R2: on 9 months the year (the (C) year for the fixture's day) is kept by Forget all too.
+        marked(); f.centre.setCadence(Cadence.NINE_MONTHS)
+        val year = ExperienceBook.anchorYearFor(9, f.day)
+        assertEquals(year, f.settings.current().ebNineMonthAnchorYear)
+        f.lio.forgetAll()
+        Stage1AFixture.FOUR.forEach { assertEquals("$it after the second Forget all", 0, f.count(it)) }
+        val n = f.settings.current()
+        assertEquals("Forget all keeps the five", listOf<Any?>(true, "NINE_MONTHS", 9, "Asia/Kolkata", year),
+            listOf(n.ebScheduleEnabled, n.ebCadence, n.ebStartMonth, n.ebFallbackTz, n.ebNineMonthAnchorYear))
     }
 
     @Test fun forgetOneMomentRemovesItsStarExclusionsAndMemberships_inOneTransaction() = runBlocking {

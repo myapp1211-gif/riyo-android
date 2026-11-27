@@ -13,7 +13,8 @@ import java.util.Locale
  * clock ("today") and the fallback time zone are always passed in, so everything here is tested without a phone.
  *
  * - Periods (EB-Q6): Monthly is calendar months. 3 months, 6 months and Yearly are calendar-aligned from January unless you
- *   choose another Start month; 9 months always runs from a Start month (January until you choose one). Boundaries are start
+ *   choose another Start month; 9 months runs back to back from the 1st of the Start month (January until you choose one) in
+ *   the stored anchor year (rule (C) of the signed nine-month amendment R2), or 2026 when none is stored. Boundaries are start
  *   inclusive, end exclusive (EB-Q6b); a period's key is "the concrete interval as ISO local dates" (R02).
  * - A Moment's day (EB-Q6a, EB-Q6e): its own stored UTC offset first; only a Moment saved without one uses the captured
  *   fallback zone. A stored Moment is never changed.
@@ -47,29 +48,62 @@ data class MomentMarks(val starred: Boolean = false, val leftOut: Set<String> = 
 }
 
 object ExperienceBook {
+    /** Signed nine-month amendment R2, section 6: with 9 months chosen and no year stored, 2026 is used and nothing is written. */
+    const val DEFAULT_NINE_MONTH_ANCHOR_YEAR = 2026
+
+    /** The stored anchor year, or 2026 when none is stored; a value that is not a plausible year counts as none (section 6). */
+    fun anchorYearOrDefault(y: Int?): Int = y?.takeIf { it in 1900..2999 } ?: DEFAULT_NINE_MONTH_ANCHOR_YEAR
+
+    /**
+     * Rule (C), current or next (signed nine-month amendment R2, section 3): the year of [startMonth] that begins the first 9-month
+     * period, worked out on [today]. The most recent 1st of the Start month on or before [today], if the 9-month period it begins
+     * still holds [today] (it began 0 to 8 months earlier); otherwise the next one. So it is last year, this year or next year,
+     * and the first period is never already over.
+     */
+    fun anchorYearFor(startMonth: Int, today: LocalDate): Int {
+        val recent = if (startMonth <= today.monthValue) today.year else today.year - 1
+        val monthsSince = (today.year - recent) * 12 + (today.monthValue - startMonth)
+        return if (monthsSince <= 8) recent else recent + 1
+    }
+
     /** The Start month the period maths uses: January unless you chose one; Monthly has none. */
     fun startMonth(cadence: Cadence, stored: Int?): Int = if (!cadence.usesStartMonth) 1 else stored?.takeIf { it in 1..12 } ?: 1
 
     /**
+     * The pure rule of the signed nine-month amendment R2, section 4: the anchor year to keep after a period choice goes from
+     * ([before], [beforeStart]) to ([after], [afterStart]), on [today]. Null means no year is kept (the period is not 9 months).
+     * Choosing 9 months, or changing the Start month shown while on 9 months, gives the (C) year; anything else on 9 months
+     * keeps [stored] as it is (nothing changed, so nothing is written).
+     */
+    fun anchorYearAfter(before: Cadence, beforeStart: Int?, after: Cadence, afterStart: Int?, stored: Int?, today: LocalDate): Int? = when {
+        after != Cadence.NINE_MONTHS -> null
+        before != Cadence.NINE_MONTHS -> anchorYearFor(startMonth(after, afterStart), today)
+        startMonth(after, afterStart) != startMonth(before, beforeStart) -> anchorYearFor(startMonth(after, afterStart), today)
+        else -> stored
+    }
+
+    /**
      * The period of [cadence] that holds [date]. Periods run back to back; a period starts in a month whose distance from
      * the Start month (counted on one continuous month line) is a whole number of periods. For 3, 6 and 12 months that is the
-     * same every year; for 9 months the line is anchored at the Start month of year 0, a fixed point (the record names none).
+     * same every year; for 9 months the line is anchored at the Start month of the anchor year (the signed nine-month amendment
+     * R2, rule (C)): [anchorYear], or 2026 when none is stored. Other cadences ignore [anchorYear].
      */
-    fun periodOf(date: LocalDate, cadence: Cadence, storedStartMonth: Int?): BookPeriod {
+    fun periodOf(date: LocalDate, cadence: Cadence, storedStartMonth: Int?, anchorYear: Int?): BookPeriod {
         val n = cadence.months
         val index = date.year * 12L + (date.monthValue - 1)
-        val anchor = (startMonth(cadence, storedStartMonth) - 1).toLong()
+        val month = (startMonth(cadence, storedStartMonth) - 1).toLong()
+        val anchor = if (cadence == Cadence.NINE_MONTHS) anchorYearOrDefault(anchorYear) * 12L + month else month
         val first = index - Math.floorMod(index - anchor, n.toLong())
         val start = LocalDate.of(Math.floorDiv(first, 12L).toInt(), Math.floorMod(first, 12L).toInt() + 1, 1)
         return BookPeriod(start, start.plusMonths(n.toLong()))
     }
 
     /** The current period: the one that holds [today]. */
-    fun current(today: LocalDate, cadence: Cadence, storedStartMonth: Int?): BookPeriod = periodOf(today, cadence, storedStartMonth)
+    fun current(today: LocalDate, cadence: Cadence, storedStartMonth: Int?, anchorYear: Int?): BookPeriod = periodOf(today, cadence, storedStartMonth, anchorYear)
 
     /** The last period that has finished by [today]: the one just before the current one. */
-    fun lastFinished(today: LocalDate, cadence: Cadence, storedStartMonth: Int?): BookPeriod =
-        periodOf(current(today, cadence, storedStartMonth).start.minusDays(1), cadence, storedStartMonth)
+    fun lastFinished(today: LocalDate, cadence: Cadence, storedStartMonth: Int?, anchorYear: Int?): BookPeriod =
+        periodOf(current(today, cadence, storedStartMonth, anchorYear).start.minusDays(1), cadence, storedStartMonth, anchorYear)
 
     /** A key read back; null if it is not a well-formed interval. */
     fun parseKey(key: String): BookPeriod? = runCatching {
@@ -105,9 +139,9 @@ object ExperienceBook {
      * while "Show finished periods" is on, for the last finished period, until the next one finishes. Nothing is stored about
      * it. An empty period shows nothing (EB-Q5d), so a finished period with no entry left in it has no line either.
      */
-    fun readyPeriod(on: Boolean, today: LocalDate, cadence: Cadence, storedStartMonth: Int?, memories: List<LioMemory>, leftOut: Set<String>, fallback: ZoneId): BookPeriod? {
+    fun readyPeriod(on: Boolean, today: LocalDate, cadence: Cadence, storedStartMonth: Int?, anchorYear: Int?, memories: List<LioMemory>, leftOut: Set<String>, fallback: ZoneId): BookPeriod? {
         if (!on) return null
-        val p = lastFinished(today, cadence, storedStartMonth)
+        val p = lastFinished(today, cadence, storedStartMonth, anchorYear)
         val inIt = entries(memories, p, fallback).filter { it.uid !in leftOut }
         return p.takeIf { inIt.isNotEmpty() }
     }

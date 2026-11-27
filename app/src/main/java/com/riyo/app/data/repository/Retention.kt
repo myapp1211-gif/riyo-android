@@ -1,5 +1,6 @@
 package com.riyo.app.data.repository
 
+import androidx.room.withTransaction
 import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.data.prefs.SettingsRepository
 import java.time.Instant
@@ -7,7 +8,8 @@ import java.time.ZoneId
 
 /**
  * Contract v4, Decision 5: every stored data class has a retention period, and retention means physical removal (the
- * database runs with secure_delete, so removed rows are overwritten). Run at app start and on every listener connect.
+ * database runs with secure_delete, so removed rows are overwritten). Run at app start and on every listener connect. The removal
+ * of expired notification rows and the nulling of the A22 payment markers whose rows went are ONE transaction (signed M3 DM-9 (a)).
  *
  * | data                                   | retention                                  | where             |
  * |----------------------------------------|--------------------------------------------|-------------------|
@@ -33,11 +35,17 @@ class Retention(
     suspend fun run(now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val s = settings.current()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        repository.pruneOld(s.retentionDays)
-        // A22: AFTER pruneOld, so it sees the rows as they are now. A payment's private key is nulled only when its source row is gone
-        // (never by time alone); dismissals expire. A22-29: no record or entry is ever removed here. A failure
-        // changes nothing (one transaction) and the next run retries.
-        runCatching { recurring?.sweep({ repository.allRowIds() }, today) }
+        // Signed M3 DM-9 (a) (SH-10 (7)): the expired notification rows go and the A22 markers of those rows are nulled in the SAME
+        // transaction (the sweep's own transaction joins this one). A22: the sweep runs AFTER pruneOld, so it sees the rows as they
+        // are now. A payment's private key is nulled only when its source row is gone (never by time alone); dismissals expire.
+        // A22-29: no record or entry is ever removed here. A failure of either part changes nothing in both, the rest of this run
+        // still runs, and the next run retries both (the owner's MB-1 reading OQ-6 a).
+        runCatching {
+            db.withTransaction {
+                repository.pruneOld(s.retentionDays)
+                recurring?.sweep({ repository.allRowIds() }, today)
+            }
+        }
         val ledger = db.ledger()
         ledger.deleteEventsBefore(now - 90 * DAY)
         ledger.deleteAppDaysBefore(today.minusDays(89).toString())

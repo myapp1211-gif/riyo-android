@@ -42,7 +42,9 @@ class PersonChatMoneyTest {
         assertEquals(InsufficientReason.NOT_MONEY_EVIDENCE, MioEvidenceGate.validate(c!!))
         val r = MioEvidenceGate.resolveRows(listOf(legacy))
         assertTrue(r.events.isEmpty())
-        assertEquals(1, r.notCounted)
+        // Restated at equal strength in the Mio MB-1 engine build (owner's typed "Mio MB-1 pins" line, 27 Nov 2026): a chat is now set
+        // aside before any word is read (signed M3 DM-3), exactly as drafted in section 4 (P-2) of PHASE0_PLAN_MIO_MB1.md.
+        assertEquals("a chat is set aside before any word is read (signed M3 DM-3), so it is not even counted", 0, r.notCounted)
     }
 
     @Test fun groupChatsAndOtherMessengersAreConversational() {

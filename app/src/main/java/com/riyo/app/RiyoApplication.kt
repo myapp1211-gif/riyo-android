@@ -236,6 +236,10 @@ open class RiyoApplication : Application() {
         container.repository.watchExclusions(container.appScope)
         // Gate 3, Riyo Core: finish removing people deleted 7+ days ago (also on every foreground, MainActivity).
         container.appScope.launch { runCatching { container.personPurge.run() } }
+        // Signed M5 R6 RK-2 (RK-10 B, RK-11 a): the one-time re-key of the kept A22 records to the Q-I key, tried at the first start
+        // of this process whatever started it. Every A22 path that attaches a payment or compares a key also waits for this try.
+        // A failure changes nothing and is tried again at the next process start; nothing is shown, scheduled or written about it.
+        if (container.storageProblem == null) container.appScope.launch { runCatching { container.mioRecurring.ensureQiKeysTried() } }
         // RIO contract v2.0 (Gate 2): the removed sender suggestions leave no declined keys (salted hashes of sender names) behind.
         container.appScope.launch {
             runCatching {
@@ -323,6 +327,6 @@ open class RiyoApplication : Application() {
 
 /** Avoids enabling the BuildConfig feature just for a version label. `BuildConfigInfoTest` fails when this drifts from app/build.gradle.kts. */
 object BuildConfigInfo {
-    const val VERSION = "0.63.1"
-    const val VERSION_CODE = 122
+    const val VERSION = "0.63.3"
+    const val VERSION_CODE = 124
 }

@@ -29,7 +29,8 @@ object RecurringCaps {
         val rest = list.filter { it.keyHash != keyHash }
         if (rest.size < config.maxDismissals) return CapResult.Ok(rest + Dismissal(keyHash, today))
         return when (config.dismissalStrategy) {
-            DismissalStrategy.ROLL_OFF_OLDEST -> CapResult.Ok(rest.sortedBy { it.day }.drop(rest.size - config.maxDismissals + 1) + Dismissal(keyHash, today))
+            // A22 R2-3(a): oldest day first, ties by the code itself, so the roll-off never depends on the order the rows were read.
+            DismissalStrategy.ROLL_OFF_OLDEST -> CapResult.Ok(rest.sortedWith(compareBy({ it.day }, { it.keyHash })).drop(rest.size - config.maxDismissals + 1) + Dismissal(keyHash, today))
             DismissalStrategy.REFUSE -> CapResult.CapReached
         }
     }

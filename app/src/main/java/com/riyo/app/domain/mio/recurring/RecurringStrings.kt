@@ -64,8 +64,14 @@ object RecurringStrings {
     const val PRIVACY_PAYMENTS_KEPT = "A record keeps its last 6 payments. For a record that repeats rarely, such as a yearly one, those 6 payments can reach back about six years."
     /** Owner-approved wording D4, 23 Oct (Privacy page): replaces the older absolute line. */
     const val PRIVACY_RECORDS = "Riyo makes a subscription or AutoPay record only when you choose to keep one or add one yourself. A record keeps its shop name, usual amount, how often it repeats, the day and amount of its last 6 payments (including any you add) and your answers, encrypted on this phone, until you remove it. This is separate from the notification text Riyo keeps for the days you choose, and from monthly totals if you switch them on."
-    /** Owner-approved wording D8, 23 Oct: what the matching of shop names does, and does not do. */
-    const val UNLISTED_MERCHANT_NOTE = "Riyo can only suggest what it has seen in alerts it still keeps. It compares shop names after ignoring capital letters, punctuation and words like Ltd, Pvt, India, UPI or Payments. Riyo has no list of well-known shop names, so it may miss a payment, show a shop twice, or treat two names that differ only in those words as one shop. A monthly subscription often needs you to add it, and you can add its payments by hand."
+    /**
+     * What the matching of shop names does, and does not do: signed M5 R6 RK-4 replaces the D8 note of 23 Oct with the owner's
+     * P2-C-1 Rev 1 sentences, approved by name (L2496 item 7; line 33 of MIO_P2_CUSTOM_MATCHING_DISCLOSURE_PROPOSAL_2026-11-07.md,
+     * sha256 6afbdb3f8f57a9e05122cb3a442a0837f82c3595ac225396bb8be3a84ed43816), word for word. Sentences 1 to 4 only: the fifth
+     * ("A monthly subscription often needs you to add it, and you can add its payments by hand.") appears only once the add-by-hand
+     * screens exist (the owner's D8 line).
+     */
+    const val UNLISTED_MERCHANT_NOTE = "Riyo can only suggest what it has seen in alerts it still keeps. To match payments with your list, Riyo matches shop names after ignoring letter case and trimming or collapsing whitespace. Punctuation and company suffixes must match. Riyo has no list of well-known shop names and does not check who a shop is, so it may miss a payment or show the same shop twice when an alert writes its name differently."
     /** Owner-approved wording D13, 23 Oct: the one-way code, as it really lives (the day is refreshed; at most 200 codes). */
     const val PRIVACY_ONE_WAY_CODE = "Riyo keeps only a one-way code of the shop and a day. The day is the day you removed it, refreshed each time Riyo would otherwise suggest that shop. Riyo deletes the code 180 days after that day, and keeps at most 200 such codes."
     const val PRIVACY_ONE_WAY_GUESS = "A one-way code can't be read back, but someone who can open Riyo's data on this phone could test a guessed shop name against it. Reset learning and Erase everything remove these codes; Delete history keeps them."

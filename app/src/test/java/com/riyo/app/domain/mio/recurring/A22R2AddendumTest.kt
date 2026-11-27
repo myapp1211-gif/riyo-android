@@ -167,7 +167,10 @@ class A22R2AddendumTest {
     @Test fun st136_unlistedMerchantsMatchByTheNormalisedTextOnlyNeverByFuzzOrByAmountAndTime() {
         val acme = record("m", "ACME STREAM", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23))
         assertEquals(PaymentMatch.None, PaymentToRecord.match(fact("Acme Stream Online Services Co", d(2026, 11, 23)), listOf(acme), CFG))
-        assertTrue("capitals and the ignored legal words do not matter", PaymentToRecord.match(fact("Acme Stream Pvt Ltd", d(2026, 11, 23)), listOf(acme), CFG) is PaymentMatch.Attach)
+        // Restated at equal strength in the Mio MB-1 engine build (owner's typed "Mio MB-1 pins" line, 27 Nov 2026): the old shop key,
+        // replaced by the signed Q-I key (M5 R6), exactly as drafted in section 4 (P-1) of PHASE0_PLAN_MIO_MB1.md.
+        assertTrue("capitals and extra spaces do not matter (the signed Q-I key)", PaymentToRecord.match(fact("  Acme   STREAM ", d(2026, 11, 23)), listOf(acme), CFG) is PaymentMatch.Attach)
+        assertEquals("company suffixes must match (signed M5 R6)", PaymentMatch.None, PaymentToRecord.match(fact("Acme Stream Pvt Ltd", d(2026, 11, 23)), listOf(acme), CFG))
         assertEquals("same amount, same day, another shop", PaymentMatch.None, PaymentToRecord.match(fact("Different Shop", d(2026, 11, 23)), listOf(acme), CFG))
         assertEquals("Not matched", com.riyo.app.ui.mio.recurring.RecurringUiStrings.SUBSCRIPTION_NOT_MATCHED)
     }

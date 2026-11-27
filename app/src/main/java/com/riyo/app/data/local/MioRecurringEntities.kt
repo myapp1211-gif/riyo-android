@@ -55,7 +55,7 @@ data class MioRecurringPaymentEntity(
     val uncertain: Boolean,
     /** One-way key of the source alert (never the alert itself). Null once the alert is gone, and always null for an entry the owner added. */
     val evidenceKey: String?,
-    /** OBSERVED (Riyo saw it) or USER_ADDED (the owner typed it: "you added this"; it never counts toward the 3 observations). */
+    /** OBSERVED (Riyo saw it) or HAND_ADDED (the owner typed it: "you added this"; it never counts toward the 3 observations). */
     val entrySource: String,
 )
 
@@ -84,6 +84,9 @@ interface MioRecurringDao {
     suspend fun deleteRecord(id: String)
     @Query("DELETE FROM mio_recurring")
     suspend fun deleteAllRecords()
+    /** The one-time Q-I re-key (signed M5 R6 RK-2): only the key of one record moves; no other column. Returns how many rows changed. */
+    @Query("UPDATE mio_recurring SET merchantKey = :key WHERE id = :id")
+    suspend fun setMerchantKey(id: String, key: String): Int
 
     @Query("SELECT * FROM mio_recurring_payments ORDER BY recordId, payDay, id")
     fun observePayments(): Flow<List<MioRecurringPaymentEntity>>

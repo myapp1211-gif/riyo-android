@@ -154,6 +154,15 @@ object MoneySources {
         return if (known) SourceTrust.RECOGNISED else SourceTrust.UNRECOGNISED
     }
 
+    /**
+     * Signed M3 DM-3: exactly step 1 of [classify], read from the app and the conversation flag only (no title, text or sender): a
+     * chat app, any group conversation, or a personal app that is not an SMS or mail app. Mio sets such a row aside before any of
+     * its words is read. [classify] itself is unchanged (Dio uses it).
+     */
+    fun isConversationBeforeWords(packageName: String, isGroupConversation: Boolean): Boolean =
+        packageName in CHAT_PACKAGES || isGroupConversation ||
+            (RuleBasedClassifier.PACKAGE_MAP[packageName] == Category.PERSONAL && packageName !in SMS_OR_MAIL)
+
     fun classify(e: SourceEvidence): MoneySourceClass {
         val pkg = e.packageName
         // 1. A chat app, or any group conversation, is a conversation.

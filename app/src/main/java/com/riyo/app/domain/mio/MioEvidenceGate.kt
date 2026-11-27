@@ -119,8 +119,14 @@ object MioEvidenceGate {
         return Resolution(events.values.toList(), decisions)
     }
 
-    /** Candidates from retained rows, then the decision. The entry point a future Mio screen reads; nothing calls it in M-A. */
-    fun resolveRows(rows: List<RiyoNotification>): Resolution = resolve(rows.mapNotNull { FinancialCandidates.from(it) })
+    /**
+     * Candidates from retained rows, then the decision. Mio's own entry to the gate. Signed M3 DM-3: a row from a chat app, a group
+     * conversation or a personal (non-SMS, non-mail) app is set aside on its app and conversation flag alone, BEFORE any of its words
+     * is read ([MoneySources.isConversationBeforeWords]), so it never reaches [FinancialCandidates.from] on Mio's path. That shared
+     * function, which Dio's own payment threads also call, is unchanged.
+     */
+    fun resolveRows(rows: List<RiyoNotification>): Resolution =
+        resolve(rows.filterNot { MoneySources.isConversationBeforeWords(it.packageName, it.isGroupConversation) }.mapNotNull { FinancialCandidates.from(it) })
 }
 
 /**

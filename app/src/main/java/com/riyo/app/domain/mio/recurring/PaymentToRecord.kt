@@ -4,14 +4,40 @@ import com.riyo.app.domain.mio.CanonicalFinancialEvent
 import com.riyo.app.domain.mio.CurrencyReading
 import com.riyo.app.domain.mio.FlowDirection
 import com.riyo.app.domain.mio.MoneySourceClass
-import com.riyo.app.domain.mio.PaymentMatching
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-/** The merchant key of a record: the M-A normalised merchant (a UPI handle with digits has none). */
-fun merchantKeyOf(counterparty: String?): String? = PaymentMatching.normaliseMerchant(counterparty)
+/**
+ * The ONE A22 shop key (signed M5 R6 RK-1, the signed Q-I key, L1913 and L1930): letter case ignored (a locale-free lowercase) and
+ * whitespace trimmed and collapsed, where whitespace is every character Kotlin's `Char.isWhitespace()` counts (the owner's MB-1
+ * reading OQ-2 a, so a non-breaking space too). Nothing else is cleaned: punctuation and company suffixes are part of the key.
+ * Floor 2: a key shorter than two characters is none (L1930 "P7 = floor 2 on the Q-I key"). Only a payment handle gives no key:
+ * text with an "@" and three or more digits anywhere before the first "@" (RK-5 b; L1930 "handle rule 3+ digits anywhere before
+ * the first @"; OQ-3 a). Other "@" text is kept in the key; a record NAME with "@" is still refused by the repository's validName.
+ * Every A22 use (grouping, record exclusion, AutoPay notices, payment attachment and the "Not a subscription" codes) calls this one
+ * function. Dio's own payment threads and the A21 aggregate keep the old normalised rule, unchanged (RK-1).
+ */
+fun merchantKeyOf(counterparty: String?): String? {
+    val t = counterparty?.lowercase()?.let(QiKey::collapseWhitespace) ?: return null
+    if ('@' in t && t.substringBefore('@').count { it.isDigit() } >= 3) return null
+    return t.takeIf { it.length >= 2 }
+}
+
+/** The whitespace step of the Q-I key, on its own so its tests can name it. */
+internal object QiKey {
+    fun collapseWhitespace(s: String): String {
+        val out = StringBuilder(s.length)
+        var pendingSpace = false
+        for (ch in s) {
+            if (ch.isWhitespace()) { pendingSpace = out.isNotEmpty(); continue }
+            if (pendingSpace) { out.append(' '); pendingSpace = false }
+            out.append(ch)
+        }
+        return out.toString()
+    }
+}
 
 /** An M-A canonical event as one payment day and amount in paise, or null when it cannot be one. */
 data class PaymentFact(val merchantKey: String, val day: LocalDate, val amountMinor: Long, val uncertain: Boolean)
@@ -43,9 +69,9 @@ sealed interface PaymentMatch {
 
 object PaymentToRecord {
     /**
-     * A22-16. One payment is one entity: a payment attaches to AT MOST ONE record, matched by the exact normalised merchant key
-     * (an unlisted merchant spelled differently in two alerts therefore does not attach by itself: the owner attaches it by hand,
-     * or the suggestion shows two lines; the shipped tidy-name list of A21 M-B widens this), by a cycle window and by amount.
+     * A22-16. One payment is one entity: a payment attaches to AT MOST ONE record, matched by the exact Q-I key ([merchantKeyOf])
+     * (a shop spelled differently in two alerts, its punctuation or company suffix included, therefore does not attach by itself:
+     * the owner attaches it by hand, or the suggestion shows two lines), by a cycle window and by amount.
      * A late payment inside the open window attaches to the SAME record. A second payment in a period that is already matched is EXTRA.
      * Never creates a record, never changes an obligation.
      */

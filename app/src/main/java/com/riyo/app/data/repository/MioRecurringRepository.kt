@@ -9,6 +9,7 @@ import com.riyo.app.data.local.RiyoDatabase
 import com.riyo.app.domain.mio.CanonicalFinancialEvent
 import com.riyo.app.domain.mio.MioCurrency
 import com.riyo.app.domain.mio.MioEvidenceGate
+import com.riyo.app.domain.mio.PaymentMatching
 import com.riyo.app.domain.mio.recurring.AutopayEvidence
 import com.riyo.app.domain.mio.recurring.AutopayNotice
 import com.riyo.app.domain.mio.recurring.AutopaySuggestion
@@ -39,6 +40,8 @@ import com.riyo.app.evidence.Provenance
 import com.riyo.app.evidence.SourceKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -53,6 +56,12 @@ sealed interface RecurringWrite<out T> {
 }
 
 /**
+ * What the one-time Q-I re-key (signed M5 R6 RK-2) did, in memory only: it is never stored, logged or shown. [recordsBefore] equals
+ * [recordsAfter] and [paymentsBefore] equals [paymentsAfter], or the re-key's transaction was rolled back and nothing changed.
+ */
+data class QiRekeyCounts(val recordsBefore: Int, val recordsAfter: Int, val paymentsBefore: Int, val paymentsAfter: Int, val keysChanged: Int)
+
+/**
  * A22 (signed R1/R2/R3, addendum R1): the owner's subscription and AutoPay records, in the one encrypted database.
  *
  *  - Suggestions live in memory. A record exists only after the owner's "Keep this" or a hand-made entry (A22-4).
@@ -60,6 +69,11 @@ sealed interface RecurringWrite<out T> {
  *    Remove all) and Erase Everything do. Reset learning removes only the hashed dismissals.
  *  - Logging: none. Nothing here writes a merchant, an amount or a day anywhere but its own tables.
  *  - Pure rules (recognition, windows, answers, caps) are in domain/mio/recurring; this class only loads, calls them and stores.
+ *  - The ONE start-up step (signed M5 R6 RK-2, with RK-10 B amending signed A22-1 for this re-key only, and RK-11 a): at the first
+ *    start of the app's process, whatever starts it, [ensureQiKeysTried] re-keys the kept records to the Q-I key, and every path that
+ *    attaches a payment or compares a key waits for that try first. It reads only these records' own names, no notification row.
+ *    No other start-up step, re-read of stored rows or extractor VERSION change is added. Nothing is stored to say it ran (the
+ *    owner's MB-1 reading OQ-1 a): after a success, the next process start finds every key already equal and writes nothing.
  */
 class MioRecurringRepository(
     private val db: RiyoDatabase,
@@ -187,7 +201,10 @@ class MioRecurringRepository(
         return RecurringWrite.Ok(out)
     }
 
-    /** The owner edits the name or the usual amount: USER_CORRECTED, and later payments match the new merchant key. */
+    /**
+     * The owner edits the name or the usual amount: USER_CORRECTED, and later payments match the new merchant key. A record the owner
+     * made by hand stays USER_CREATED, so it still says "You added this" (A22-9, R2-10; the owner's MB-1 reading OQ-7 a).
+     */
     suspend fun edit(id: String, newName: String?, newAmountMinor: Long?, today: LocalDate): RecurringWrite<RecurringRecord> {
         val r = record(id) ?: return RecurringWrite.NotFound
         var out = r
@@ -196,18 +213,22 @@ class MioRecurringRepository(
             out = out.copy(displayName = n, merchantKey = merchantKeyOf(n) ?: return RecurringWrite.Invalid("merchant"))
         }
         if (newAmountMinor != null) { if (newAmountMinor <= 0) return RecurringWrite.Invalid("amount"); out = out.copy(typicalAmountMinor = newAmountMinor) }
-        out = out.copy(sourceKind = SourceKind.USER_CORRECTED, updatedDay = today)
+        out = out.copy(sourceKind = correctedKind(r), updatedDay = today)
         db.withTransaction { save(out) }
         return RecurringWrite.Ok(out)
     }
 
-    /** The owner states the interval: CONFIRMED at once, and an inferred one never overwrites it. */
+    /** The owner states the interval: CONFIRMED at once, and an inferred one never overwrites it. A hand-made record stays USER_CREATED. */
     suspend fun confirmInterval(id: String, interval: RecurringInterval, today: LocalDate): RecurringWrite<RecurringRecord> {
         val r = record(id) ?: return RecurringWrite.NotFound
-        val out = RecordUpdates.confirmInterval(r, interval, today).copy(sourceKind = SourceKind.USER_CORRECTED)
+        val out = RecordUpdates.confirmInterval(r, interval, today).copy(sourceKind = correctedKind(r))
         db.withTransaction { save(out) }
         return RecurringWrite.Ok(out)
     }
+
+    /** An owner correction: USER_CORRECTED, except that a record the owner made by hand keeps USER_CREATED ("You added this"). */
+    private fun correctedKind(r: RecurringRecord): SourceKind =
+        if (r.sourceKind == SourceKind.USER_CREATED) SourceKind.USER_CREATED else SourceKind.USER_CORRECTED
 
     // ---------------------------------------------------------------- removing
 
@@ -221,11 +242,14 @@ class MioRecurringRepository(
      * A22 R3 "Remove" after "Yes, I cancelled it": a HARD delete of the record and its payments in one transaction, and ONLY a
      * salted one-way key of the merchant plus the day, with the same 200-cap rule as "Not a subscription".
      */
-    suspend fun removeCancelled(id: String, today: LocalDate): Boolean = db.withTransaction {
-        val r = dao.record(id) ?: return@withTransaction false
-        dao.deletePaymentsOf(id); dao.deleteRecord(id)
-        persistDismissals(RecurringCaps.addDismissal(readDismissals(), hashOf(r.merchantKey), today, config).let { (it as? CapResult.Ok)?.value ?: readDismissals() })
-        true
+    suspend fun removeCancelled(id: String, today: LocalDate): Boolean {
+        ensureQiKeysTried()
+        return db.withTransaction {
+            val r = dao.record(id) ?: return@withTransaction false
+            dao.deletePaymentsOf(id); dao.deleteRecord(id)
+            persistDismissals(RecurringCaps.addDismissal(readDismissals(), hashOf(r.merchantKey), today, config).let { (it as? CapResult.Ok)?.value ?: readDismissals() })
+            true
+        }
     }
 
     /** "Remove all subscription and AutoPay records": every record and entry, ONE transaction. Dismissals stay (Reset learning removes them). Returns the count removed. */
@@ -237,7 +261,18 @@ class MioRecurringRepository(
 
     // ---------------------------------------------------------------- dismissals ("Not a subscription")
 
-    private fun hashOf(merchantKey: String) = IdHash.of("mio-dismiss:$merchantKey")
+    /**
+     * The code of a shop stored from the Q-I build on, under its own label (signed M5 R6 RK-3, RK-12 b): it is checked under the Q-I
+     * key only. Codes stored before this build carry the old label and are checked only under the old key ([oldLabelHashOf]).
+     */
+    private fun hashOf(merchantKey: String) = IdHash.of("mio-dismiss-qi:$merchantKey")
+    /** Only for the RK-3 look-up of codes stored before the Q-I build. Nothing is ever stored under this label again. */
+    private fun oldLabelHashOf(oldKey: String) = IdHash.of("mio-dismiss:$oldKey")
+    /**
+     * RK-3: the old key of a shop, worked out in memory from its Q-I key (so from the shop name alone, RK-1A) and never stored. The
+     * old rule absorbs every Q-I step, so the old key of the Q-I key equals the old key of the name.
+     */
+    private fun oldKeyOf(qiKey: String): String? = PaymentMatching.normaliseMerchant(qiKey)
     private suspend fun readDismissals(): List<Dismissal> = dao.dismissals().map { Dismissal(it.keyHash, LocalDate.parse(it.dismissedDay)) }
     private suspend fun persistDismissals(list: List<Dismissal>) {
         dao.deleteAllDismissals()
@@ -245,10 +280,13 @@ class MioRecurringRepository(
     }
 
     /** "Not a subscription" / "Not an AutoPay": a salted one-way key and a day, never the merchant. At 200 the oldest rolls off (A22 R2). */
-    suspend fun dismiss(merchantKey: String, today: LocalDate): CapResult<Unit> = db.withTransaction {
-        when (val r = RecurringCaps.addDismissal(RecurringCaps.expire(readDismissals(), today, config), hashOf(merchantKey), today, config)) {
-            is CapResult.Ok -> { persistDismissals(r.value); CapResult.Ok(Unit) }
-            CapResult.CapReached -> CapResult.CapReached
+    suspend fun dismiss(merchantKey: String, today: LocalDate): CapResult<Unit> {
+        ensureQiKeysTried()
+        return db.withTransaction {
+            when (val r = RecurringCaps.addDismissal(RecurringCaps.expire(readDismissals(), today, config), hashOf(merchantKey), today, config)) {
+                is CapResult.Ok -> { persistDismissals(r.value); CapResult.Ok(Unit) }
+                CapResult.CapReached -> CapResult.CapReached
+            }
         }
     }
 
@@ -261,11 +299,19 @@ class MioRecurringRepository(
      * The suggestions for [events] and [notices]. In memory: nothing is stored. The one write is the TOUCH: a live dismissal that
      * matches a candidate merchant gets today as its day, at most once per key per day, never a new row. A failure of that write is
      * swallowed: the suggestions are the same and the next open retries (a dismissal may then expire a little earlier).
+     * RK-3 (signed M5 R6): a shop is answered if the code of its Q-I key (this build's label) OR the code of its old key (the label
+     * of codes stored before this build) is live; every matching code, of either label, is touched (RK-3 a). No row is added.
      */
     suspend fun suggestions(events: List<CanonicalFinancialEvent>, notices: List<AutopayNotice>, today: LocalDate): Suggestions {
+        ensureQiKeysTried()
         val live = RecurringCaps.expire(readDismissals(), today, config).map { it.keyHash }.toSet()
         val matched = HashSet<String>()
-        val result = RecurringSuggestions.compute(events, notices, records(), { key -> hashOf(key).let { h -> (h in live).also { if (it) matched += h } } }, config, zone)
+        val isDismissed = { key: String ->
+            val hits = listOfNotNull(hashOf(key), oldKeyOf(key)?.let(::oldLabelHashOf)).filter { it in live }
+            matched += hits
+            hits.isNotEmpty()
+        }
+        val result = RecurringSuggestions.compute(events, notices, records(), isDismissed, config, zone)
         matched.forEach { runCatching { dao.touchDismissal(it, today.toString()) } }
         return result
     }
@@ -280,30 +326,86 @@ class MioRecurringRepository(
      * record already holds an unkeyed observed entry of the same day, amount and role (accepted cost: two genuine same-day,
      * same-amount payments to one record count as one). An entry the owner added is never adopted.
      */
-    suspend fun attachObserved(event: CanonicalFinancialEvent, today: LocalDate): Boolean = db.withTransaction {
-        val fact = PaymentFacts.of(event, zone) ?: return@withTransaction false
+    suspend fun attachObserved(event: CanonicalFinancialEvent, today: LocalDate): Boolean {
+        // RK-11 a: no payment is attached in this process before the Q-I re-key was tried.
+        ensureQiKeysTried()
+        return db.withTransaction { attachInTransaction(event, today) }
+    }
+
+    private suspend fun attachInTransaction(event: CanonicalFinancialEvent, today: LocalDate): Boolean {
+        val fact = PaymentFacts.of(event, zone) ?: return false
         val all = records()
-        val m = PaymentToRecord.match(fact, all, config) as? PaymentMatch.Attach ?: return@withTransaction false
+        val m = PaymentToRecord.match(fact, all, config) as? PaymentMatch.Attach ?: return false
         val key = evidenceKeyOf(event)
         val stored = dao.payments(m.record.id)
-        if (stored.any { it.evidenceKey == key }) return@withTransaction false
+        if (stored.any { it.evidenceKey == key }) return false
         // Adopt by day and amount only: the same payment may have been stored as the cycle payment and now read as an extra one.
         val adoptable = stored.firstOrNull {
             it.evidenceKey == null && it.entrySource == EntrySource.OBSERVED.name && it.payDay == fact.day.toString() && it.amountMinor == fact.amountMinor
         }
-        if (adoptable != null) { dao.setEvidenceKey(adoptable.id, key); return@withTransaction true }
+        if (adoptable != null) { dao.setEvidenceKey(adoptable.id, key); return true }
         val out = RecordUpdates.attach(m.record, fact, m.role, key, today, config)
-        if (out == m.record) return@withTransaction false
+        if (out == m.record) return false
         save(out)
-        true
+        return true
     }
 
     /** Reads the retained rows and attaches every resolved payment. Safe to run any number of times; it cannot double add. */
     suspend fun reconcile(rows: List<RiyoNotification>, today: LocalDate): Int {
+        ensureQiKeysTried()
         if (recordCount() == 0) return 0
         var n = 0
         MioEvidenceGate.resolveRows(rows).events.forEach { if (attachObserved(it, today)) n++ }
         return n
+    }
+
+    // ---------------------------------------------------------------- the one-time Q-I re-key (signed M5 R6 RK-2, RK-10 B, RK-11 a)
+
+    private val qiMutex = Mutex()
+    @Volatile private var qiTried = false
+
+    /**
+     * Tries the re-key once per repository instance, that is once per process (the container holds one). Called at the first start
+     * of the app's process and awaited before any payment is attached or any key is compared. A failure changes nothing (one
+     * transaction) and is NOT retried in this process: it is tried again at the next start of the app's process (RK-2). Until it
+     * succeeds, kept records keep their old keys, so a payment attaches to a record only where its Q-I key equals that old key.
+     */
+    suspend fun ensureQiKeysTried() {
+        if (qiTried) return
+        qiMutex.withLock {
+            if (qiTried) return
+            try {
+                rekeyToQi()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e                                                  // not tried: the next caller tries
+            } catch (_: Throwable) {
+                // Contained: nothing changed (the transaction rolled back); the next process start tries again. Nothing is written about it.
+            }
+            qiTried = true
+        }
+    }
+
+    /**
+     * RK-2: every kept record's merchantKey becomes the Q-I key of its own displayName, in ONE transaction, with the counts of
+     * records and payment entries before and after (a difference throws, so nothing is kept). Idempotent. Changes only merchantKey
+     * (a targeted update: no payment entry is rewritten, no day, status, answer, provenance or source kind moves) and stores no old
+     * key. A record whose name gives no Q-I key keeps its old key and is never deleted. Reads no notification row.
+     */
+    suspend fun rekeyToQi(): QiRekeyCounts = db.withTransaction {
+        val recordsBefore = dao.recordCount()
+        if (recordsBefore == 0) return@withTransaction QiRekeyCounts(0, 0, 0, 0, 0)
+        val paymentsBefore = dao.allPayments().size
+        var changed = 0
+        dao.records().forEach { e ->
+            val qi = merchantKeyOf(e.displayName) ?: return@forEach
+            if (qi != e.merchantKey) {
+                check(dao.setMerchantKey(e.id, qi) == 1) { "re-key: one record expected" }
+                changed++
+            }
+        }
+        val counts = QiRekeyCounts(recordsBefore, dao.recordCount(), paymentsBefore, dao.allPayments().size, changed)
+        check(counts.recordsBefore == counts.recordsAfter && counts.paymentsBefore == counts.paymentsAfter) { "re-key: counts differ" }
+        counts
     }
 
     // ---------------------------------------------------------------- retention (called by Retention.run AFTER pruneOld)

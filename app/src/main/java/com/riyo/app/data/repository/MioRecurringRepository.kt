@@ -247,7 +247,7 @@ class MioRecurringRepository(
         return db.withTransaction {
             val r = dao.record(id) ?: return@withTransaction false
             dao.deletePaymentsOf(id); dao.deleteRecord(id)
-            persistDismissals(RecurringCaps.addDismissal(readDismissals(), hashOf(r.merchantKey), today, config).let { (it as? CapResult.Ok)?.value ?: readDismissals() })
+            persistDismissals(RecurringCaps.addDismissal(readDismissals(), hashOf(merchantKeyOf(r.displayName) ?: r.merchantKey), today, config).let { (it as? CapResult.Ok)?.value ?: readDismissals() })
             true
         }
     }

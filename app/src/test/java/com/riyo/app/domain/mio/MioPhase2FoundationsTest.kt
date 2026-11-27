@@ -172,7 +172,9 @@ class MioPhase2FoundationsTest {
         val local = File(root, "com/riyo/app/data/local")
         // The non-Mio entities are unchanged since M-A's base (main 9115dbd). The Mio ones are the allow-listed A22 tables (MioTableAllowListTest).
         val entities = local.walkTopDown().filter { it.isFile && it.extension == "kt" && !it.name.startsWith("Mio") }.sumOf { f -> Regex("""@Entity\b""").findAll(f.readText()).count() }
-        assertEquals("the number of non-Mio Room entities is unchanged since M-A's base (main 9115dbd)", 49, entities)
+        // Restated at equal strength in the Lio Stage 1A build (owner's typed "Stage 1A pins addition" line, 27 Nov 2026): 49 to 53,
+        // the message naming exactly Lio Stage 1A's four tables.
+        assertEquals("the number of non-Mio Room entities is unchanged since M-A's base (main 9115dbd), plus exactly Lio Stage 1A's four tables (memory_star, book_exclusion, collection, collection_member)", 53, entities)
         val mio = File(root, "com/riyo/app/domain/mio").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         val persistence = Regex("""@Entity|@Dao|@Query|SharedPreferences|DataStore|openFileOutput|FileOutputStream|writeText|execSQL|ContentValues|WorkManager|Application\b|onCreate""")
         val hits = mio.flatMap { f -> f.readLines().filter { !it.trimStart().startsWith("*") && !it.trimStart().startsWith("//") && persistence.containsMatchIn(it) }.map { f.name + ": " + it.trim() } }

@@ -116,6 +116,14 @@ object RiyoViewModels {
         initializer { YourProfileViewModel(container()) }
     }
 
+    /**
+     * Rio N-03: People and Add someone get the Rio tab's own view model (its one read point for people and their relationship
+     * context, and its one writer), without the Contacts read the Rio tab does when it starts.
+     */
+    val RioPeople: ViewModelProvider.Factory = viewModelFactory {
+        initializer { PeopleViewModel(container(), readsContacts = false) }
+    }
+
     private fun androidx.lifecycle.viewmodel.CreationExtras.container(): AppContainer =
         (this[APPLICATION_KEY] as RiyoApplication).container
 }

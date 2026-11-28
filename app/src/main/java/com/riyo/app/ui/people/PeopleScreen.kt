@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -42,10 +45,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,8 +65,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -81,16 +90,20 @@ import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.MomentView
 import com.riyo.app.domain.people.Person
+import com.riyo.app.domain.people.PersonNames
 import com.riyo.app.domain.people.PersonPrivacy
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.PeopleUi
 import com.riyo.app.ui.PeopleViewModel
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.design.RiyoChip
+import com.riyo.app.ui.design.RiyoEmptyState
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.design.RiyoIconButton
 import com.riyo.app.ui.design.RiyoPrimaryButton
+import com.riyo.app.ui.design.RiyoSecondaryButton
 import com.riyo.app.ui.design.RiyoSectionHeader
+import com.riyo.app.ui.design.RiyoSkeleton
 import com.riyo.app.ui.design.RiyoTertiaryButton
 import com.riyo.app.ui.screens.rememberSnackbar
 import com.riyo.app.ui.theme.RiyoSpacing
@@ -213,7 +226,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
             // Everyone: alphabetical by name only. Hidden people live in Settings → People & privacy.
             val everyone = ui.visible
             if (everyone.isNotEmpty()) {
-                item(key = "everyone") { RiyoSectionHeader("Everyone") }   // OD-07 a: no counts on Rio screens
+                // OD-07 a: no counts on Rio screens. Rio N-03 (D-01 c): "See all" opens People.
+                item(key = "everyone") { RiyoSectionHeader("Everyone", trailing = { SeeAllPeopleLink { nav.to(com.riyo.app.ui.Routes.RIO_PEOPLE) } }) }
                 item(key = "everyone-list") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         everyone.forEach { p -> PersonPill(p) { open = p.id } }
@@ -684,4 +698,368 @@ private fun ToggleLine(title: String, body: String, checked: Boolean, onChange: 
         }
         Switch(checked, onChange)
     }
+}
+
+// ============================================================== Rio N-03: People and Add someone
+//
+// Designs N03-1 to N03-10 (approved by name 27 Nov 2026; words: RioPeopleWords). These live here, not in a file of their own,
+// because they hold the user's labels: signed Amendment B lets only Rio's own files name them (RioBLabelsScanTest), and the
+// owner's reading of B (3) makes People, its search and Add someone the Rio tab's person list, so labels may show here.
+
+/** Test tags (no words). */
+internal const val RIO_PEOPLE_LIST_TAG = "rio-people-list"
+internal fun personRowTag(id: Long) = "rio-person-$id"
+internal const val ADD_NAME_FIELD_TAG = "rio-add-name"
+internal const val ADD_DAY_FIELD_TAG = "rio-add-day"
+internal fun draftLabelFieldTag(position: Int) = "rio-add-label-$position"
+internal const val DRAFT_ADD_LABEL_FIELD_TAG = "rio-add-label-new"
+
+/** A-004: "{name}, {each label, in the order added}. Opens {name}'s page."; with no labels (D-15 a) "{name}. Opens {name}'s page." */
+internal fun personRowSpoken(name: String, labels: List<String>): String {
+    val end = RioPeople.opens(name)
+    return if (labels.isEmpty()) "$name. $end" else "$name, " + labels.joinToString(", ") + ". $end"
+}
+
+/** A-021: a saved label's field on Add someone step 2. */
+internal fun draftLabelSpoken(label: String): String = "Who they are to you, $label"
+
+/** A-022: the Remove button under a label on step 2, saying which label it removes. */
+internal fun removeLabelSpoken(label: String): String = "Remove label $label"
+
+/**
+ * Step 2's labels as they will be saved: each through the shipped rule (clean, up to 3, in the order added, a blank or a repeat
+ * left out quietly, owner MQ-3). The same rule the store applies, so the check card shows exactly what "Add {name}" saves.
+ */
+internal fun draftLabels(typed: List<String>): List<String> =
+    typed.fold(emptyList()) { kept, t -> com.riyo.app.domain.rio.RelationshipLabels.added(kept, t) ?: kept }
+
+/**
+ * Rio N-03, People (N03-1 to N03-3): an inner page opened from "See all" on "Everyone" (D-01 c). It reads through the Rio
+ * tab's own view model (its read point for people and their labels) without the Rio tab's Contacts read. A row opens that
+ * person's page here; after Add someone their page opens with "{name} is in People now." (D-12 a).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RioPeopleScreen(nav: Nav) {
+    val vm: PeopleViewModel = viewModel(factory = RiyoViewModels.RioPeople)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val snackbar = rememberSnackbar()
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf<Long?>(null) }
+    fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
+    }
+    // Add someone came back asking for a person's page (in memory only). It waits until that person is in the list.
+    val handOff by RioPeopleHandOff.open.collectAsStateWithLifecycle()
+    LaunchedEffect(handOff, ui.people) {
+        val h = handOff ?: return@LaunchedEffect
+        val p = ui.people.firstOrNull { it.id == h.personId && !it.hidden } ?: return@LaunchedEffect
+        open = p.id
+        if (h.added) say(RioPeopleWords.added(p.name))
+        RioPeopleHandOff.open.value = null
+    }
+    Box(Modifier.fillMaxSize()) {
+        RioPeopleContent(ui.loaded, ui.visible, labelsOf = { p -> ui.context[p.uid]?.labels.orEmpty() },
+            onBack = { nav.back() }, onAddSomeone = { nav.to(com.riyo.app.ui.Routes.RIO_ADD_SOMEONE) }, onOpen = { open = it })
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+    val person = ui.people.firstOrNull { it.id == open }
+    // Ruling C3: Call / Message open the phone picker; no contact link or number is kept.
+    val reach = rememberReach()
+    if (person != null) ModalBottomSheet(onDismissRequest = { open = null }) {
+        PersonSheet(person, ui, vm,
+            onCall = { reach(Reach.CALL) },
+            onMessage = { reach(Reach.MESSAGE) },
+            onRemoved = { open = null; say("${person.name} was removed from People") },
+            say = { m, u -> say(m, u) })
+    }
+}
+
+/**
+ * People as drawn: Back, the title, "+"; the line; everyone who is not hidden, A to Z under letter headings, each row read by
+ * A-004 only; "Add someone" at the foot. Nobody listed: the empty words (no line). A plain scrolling column, so no collection
+ * size reaches a screen reader. Hidden people are never passed in and nothing is said about them (D-04 a).
+ */
+@Composable
+internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (Person) -> List<String>, onBack: () -> Unit,
+                              onAddSomeone: () -> Unit, onOpen: (Long) -> Unit) {
+    val c = RiyoTheme.colors
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val groups = remember(people) { RioPeople.groups(people) }
+    Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState()).testTag(RIO_PEOPLE_LIST_TAG)
+        .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
+            RiyoIconButton(RiyoGlyphs.Back, RioPeopleWords.BACK_SPOKEN) { onBack() }
+            Text(RioPeopleWords.TITLE, style = MaterialTheme.typography.titleLarge, color = c.textPrimary,
+                modifier = Modifier.weight(1f).padding(start = RiyoSpacing.xxs).semantics { heading() })
+            RiyoIconButton(RiyoGlyphs.Add, RioPeopleWords.ADD_SOMEONE) { onAddSomeone() }
+        }
+        if (!loaded) {
+            RiyoSkeleton(Modifier.padding(horizontal = RiyoSpacing.gutter), height = 240.dp)
+            return@Column
+        }
+        if (groups.isEmpty()) {
+            RiyoEmptyState(RioPeopleWords.EMPTY_TITLE, RioPeopleWords.EMPTY_BODY, Modifier.padding(horizontal = RiyoSpacing.gutter))
+        } else {
+            Text(RioPeopleWords.CAPTION, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
+            groups.forEach { g -> PeopleLetterGroup(g, labelsOf, onOpen) }
+        }
+        RiyoSecondaryButton(RioPeopleWords.ADD_SOMEONE, onAddSomeone, Modifier.fillMaxWidth().padding(RiyoSpacing.m), glyph = RiyoGlyphs.Add)
+    }
+}
+
+/** A letter heading (A-23) and its card of rows. */
+@Composable
+private fun PeopleLetterGroup(g: LetterGroup, labelsOf: (Person) -> List<String>, onOpen: (Long) -> Unit) {
+    val c = RiyoTheme.colors
+    Text(g.letter, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = c.textSecondary, letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
+    Column(Modifier.padding(horizontal = RiyoSpacing.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
+        g.people.forEachIndexed { i, p ->
+            if (i > 0) Box(Modifier.padding(start = 68.dp, end = RiyoSpacing.m).fillMaxWidth().height(1.dp).background(c.divider))
+            PeopleRow(p, labelsOf(p), onOpen)
+        }
+    }
+}
+
+/**
+ * One person: their initial (today's person colours), the name, and their labels in the order added (none: the name only,
+ * D-15 a). Read by A-004 only; a tap opens their page.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit) {
+    val c = RiyoTheme.colors
+    Box(Modifier.testTag(personRowTag(p.id)).clearAndSetSemantics { contentDescription = personRowSpoken(p.name, labels); onClick { onOpen(p.id); true } }) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { onOpen(p.id) }.padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(personLight), contentAlignment = Alignment.Center) {
+                Text(p.initial, style = MaterialTheme.typography.titleSmall, color = Color(0xFF1B2433))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                if (labels.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    labels.forEach { LabelPill(it) }
+                }
+            }
+            Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
+        }
+    }
+}
+
+/** One label, as drawn on N03-1 and N03-7: a soft pill with the user's own words. */
+@Composable
+private fun LabelPill(text: String) {
+    val c = RiyoTheme.colors
+    Box(Modifier.heightIn(min = 26.dp).clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = c.textPrimary)
+    }
+}
+
+/**
+ * Rio N-03, Add someone (N03-4 to N03-10, D-14 a): steps, opened from People. Nothing is saved until "Add {name}"; then
+ * People comes back with their page open (D-12 a). "Open {name}'s page" goes back the same way, with no message.
+ */
+@Composable
+fun AddSomeoneScreen(nav: Nav) {
+    val vm: PeopleViewModel = viewModel(factory = RiyoViewModels.RioPeople)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    AddSomeoneContent(ui.loaded, ui.people, ui.today,
+        onClose = { nav.back() },
+        onOpenExisting = { id -> RioPeopleHandOff.open.value = RioPeopleOpen(id, added = false); nav.back() },
+        onAdd = { name, labels, day -> vm.addSomeone(name, labels, day) { id -> RioPeopleHandOff.open.value = RioPeopleOpen(id, added = true); nav.back() } })
+}
+
+private val draftSaver = listSaver<MutableState<List<String>>, String>(save = { it.value }, restore = { mutableStateOf(it) })
+
+/**
+ * The four steps as drawn. Step 1: the name (and, on Next, the same-name notice when someone who is not hidden has it, D-08 a
+ * with a2). Step 2: up to 3 labels in the built form. Step 3: a day, typed in words (D-09 a) and read back. Step 4: the check
+ * card. The close "x" or the phone's Back after anything was typed asks first (N03-10); with nothing typed it just closes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: LocalDate, onClose: () -> Unit, onOpenExisting: (Long) -> Unit,
+                               onAdd: (name: String, labels: List<String>, day: MomentParser.Parsed?) -> Unit) {
+    val c = RiyoTheme.colors
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var step by rememberSaveable { mutableIntStateOf(1) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var sameAsked by rememberSaveable { mutableStateOf(false) }
+    var labels by rememberSaveable(saver = draftSaver) { mutableStateOf(emptyList<String>()) }
+    var addText by rememberSaveable { mutableStateOf("") }
+    var dayText by rememberSaveable { mutableStateOf("") }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    val clean = PersonNames.clean(name)
+    val same = if (sameAsked) RioPeople.sameName(people, name) else null
+    val dayRead = remember(dayText, clean, today) { if (dayText.isBlank()) null else MomentParser.parse("$clean's $dayText", today) }
+    val day = dayRead as? MomentParser.Parsed
+    val typedAnything = name.isNotBlank() || labels.isNotEmpty() || addText.isNotBlank() || dayText.isNotBlank()
+    fun close() { if (typedAnything) leaving = true else onClose() }
+    androidx.activity.compose.BackHandler(onBack = { close() })
+
+    Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState())
+        .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
+            RiyoIconButton(RiyoGlyphs.Close, RioPeopleWords.CLOSE_SPOKEN) { close() }
+            Text(RioPeopleWords.ADD_SOMEONE, style = MaterialTheme.typography.titleLarge, color = c.textPrimary,
+                modifier = Modifier.padding(start = RiyoSpacing.xxs).semantics { heading() })
+        }
+        when (step) {
+            1 -> {
+                AddSomeoneStepLine(1)
+                AddSomeoneHeading(RioPeopleWords.NAME_HEADING)
+                if (same == null) AddSomeoneLine(RioPeopleWords.NAME_LINE)
+                OutlinedTextField(name, { name = PersonNames.cut(it, PersonNames.MAX); sameAsked = false },
+                    Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter).testTag(ADD_NAME_FIELD_TAG), singleLine = true,
+                    label = { Text(RioPeopleWords.NAME_FIELD) }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done))
+                if (same == null) {
+                    AddSomeoneLine(RioPeopleWords.NAME_CAP)
+                    RiyoPrimaryButton(RioPeopleWords.NEXT, {
+                        if (RioPeople.sameName(people, name) != null) sameAsked = true else step = 2
+                    }, Modifier.fillMaxWidth().padding(RiyoSpacing.m), enabled = loaded && clean.isNotBlank())
+                } else {
+                    Column(Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(c.surface).padding(RiyoSpacing.m)) {
+                        Text(RioPeopleWords.sameName(same.name), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                        Text(RioPeopleWords.SAME_NAME_LINE, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    }
+                    RiyoPrimaryButton(RioPeopleWords.openPage(same.name), { onOpenExisting(same.id) }, Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.m))
+                    RiyoSecondaryButton(RioPeopleWords.addAnother(clean), { sameAsked = false; step = 2 }, Modifier.fillMaxWidth().padding(RiyoSpacing.m))
+                }
+            }
+            2 -> {
+                AddSomeoneStepLine(2)
+                AddSomeoneHeading("Who they are to you")
+                AddSomeoneLine(RioPeopleWords.LABELS_LINE)
+                AddSomeoneLabels(labels, { labels = it }, addText, { addText = it })
+                AddSomeoneButtons(RioPeopleWords.SKIP, { labels = emptyList(); addText = ""; step = 3 }, RioPeopleWords.NEXT, true, {
+                    // A label typed but not yet taken in with "Add" is taken in too, so nothing typed is lost without a word.
+                    labels = draftLabels(labels + addText); addText = ""; step = 3
+                })
+            }
+            3 -> {
+                AddSomeoneStepLine(3)
+                AddSomeoneHeading(RioPeopleWords.DAY_HEADING)
+                AddSomeoneLine(RioPeopleWords.DAY_LINE)
+                OutlinedTextField(dayText, { dayText = it.take(60) },
+                    Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter).testTag(ADD_DAY_FIELD_TAG)
+                        .semantics { contentDescription = RioPeopleWords.DAY_FIELD_SPOKEN }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+                // What Riyo read, before anything is saved (B-35). A day it cannot read shows nothing yet and Next stays unavailable:
+                // the words for that state are not on the approved sheet, so they are listed for the owner, not used.
+                if (day != null) {
+                    AddSomeoneLine(addedDayLine(day), c.textPrimary)
+                    if (day.kind == MomentKind.BIRTHDAY) AddSomeoneLine(RioPeopleWords.DAY_BIRTHDAY)
+                }
+                AddSomeoneButtons(RioPeopleWords.SKIP, { dayText = ""; step = 4 }, RioPeopleWords.NEXT, dayText.isBlank() || day != null, { step = 4 })
+            }
+            else -> {
+                AddSomeoneHeading(RioPeopleWords.check(clean))
+                Column(Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(c.surface).padding(RiyoSpacing.m), verticalArrangement = Arrangement.spacedBy(RiyoSpacing.s)) {
+                    CheckRow(RioPeopleWords.NAME_FIELD) { Text(clean, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary) }
+                    if (labels.isNotEmpty()) CheckRow(RioPeopleWords.CHECK_LABELS) { CheckLabels(labels) }
+                    if (day != null) CheckRow(RioPeopleWords.CHECK_DAY) { Text(addedDayLine(day), style = MaterialTheme.typography.bodyLarge, color = c.textPrimary) }
+                }
+                AddSomeoneLine(RioPeopleWords.CHECK_LINE)
+                AddSomeoneButtons(RioPeopleWords.BACK, { step = 3 }, RioPeopleWords.add(clean), !adding, {
+                    adding = true
+                    onAdd(clean, labels, day)
+                })
+            }
+        }
+    }
+    if (leaving) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { leaving = false },
+        modifier = Modifier.semantics { paneTitle = RioPeopleWords.leave(clean) },
+        title = { Text(RioPeopleWords.leave(clean)) },
+        text = { Text(RioPeopleWords.LEAVE_LINE) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { leaving = false; onClose() }) { Text(RioPeopleWords.LEAVE) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { leaving = false }) { Text(RioPeopleWords.KEEP_GOING) } },
+    )
+}
+
+/** What Riyo read from the typed day: the shipped "{Kind} · {date line}" of a person page (B-35). */
+private fun addedDayLine(d: MomentParser.Parsed): String =
+    "${d.kind.label} · ${dateText(LifeMoment(kind = d.kind, month = d.month, day = d.day, year = d.year, recurring = d.recurring))}"
+
+@Composable
+private fun AddSomeoneHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.headlineSmall, color = RiyoTheme.colors.textPrimary,
+        modifier = Modifier.padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
+}
+
+@Composable
+private fun AddSomeoneLine(text: String, color: Color = RiyoTheme.colors.textSecondary) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
+}
+
+/** The two buttons at the foot of a step: the quieter one first, as drawn. */
+@Composable
+private fun AddSomeoneButtons(first: String, onFirst: () -> Unit, second: String, secondEnabled: Boolean, onSecond: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(RiyoSpacing.m), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RiyoSecondaryButton(first, onFirst, Modifier.weight(1f))
+        RiyoPrimaryButton(second, onSecond, Modifier.weight(1f), enabled = secondEnabled)
+    }
+}
+
+@Composable
+private fun CheckRow(title: String, value: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = RiyoTheme.colors.textSecondary)
+        value()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CheckLabels(labels: List<String>) {
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEach { LabelPill(it) }
+    }
+}
+
+/**
+ * Step 2 (N03-5): the built up-to-3 form of a person page, in the draft. Each label sits in a field labelled "Who they are to
+ * you" (read A-021) with "Remove" under it (read A-022); while fewer than 3, the add field ("Who they are to you", then "Add
+ * another label"), the shipped presets while it is blank (suggestions only, never pre-selected) and "Add" once something is
+ * typed. Every field asks the keyboard not to learn, and the screen says so under them (signed B (7)). Nothing is saved here.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddSomeoneLabels(labels: List<String>, onLabels: (List<String>) -> Unit, addText: String, onAddText: (String) -> Unit) {
+    val c = RiyoTheme.colors
+    NoKeyboardLearning {
+        Column(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter), verticalArrangement = Arrangement.spacedBy(RiyoSpacing.xxs)) {
+            labels.forEachIndexed { i, text ->
+                OutlinedTextField(text, { v -> onLabels(labels.toMutableList().also { it[i] = PersonNames.cut(v, com.riyo.app.domain.rio.RelationshipLabels.MAX) }) },
+                    Modifier.fillMaxWidth().testTag(draftLabelFieldTag(i)).semantics { contentDescription = draftLabelSpoken(text) }, singleLine = true,
+                    label = { Text("Who they are to you") }, placeholder = { Text("Dad, Best Friend, Mentor…") })
+                val drop = { onLabels(labels.filterIndexed { j, _ -> j != i }) }
+                Box(Modifier.clearAndSetSemantics { contentDescription = removeLabelSpoken(text); onClick { drop(); true } }) {
+                    RiyoTertiaryButton(RioLabelWords.REMOVE, drop)
+                }
+            }
+            if (labels.size < com.riyo.app.domain.rio.RelationshipLabels.MAX_LABELS) {
+                OutlinedTextField(addText, { onAddText(PersonNames.cut(it, com.riyo.app.domain.rio.RelationshipLabels.MAX)) },
+                    Modifier.fillMaxWidth().testTag(DRAFT_ADD_LABEL_FIELD_TAG), singleLine = true,
+                    label = { Text(if (labels.isEmpty()) "Who they are to you" else RioLabelWords.ADD_ANOTHER) }, placeholder = { Text("Dad, Best Friend, Mentor…") })
+                if (addText.isBlank()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.riyo.app.domain.rio.RelationshipLabels.presets.forEach { s -> RiyoChip(s, false, onClick = { onAddText(s) }) }
+                    }
+                } else {
+                    // A refused label (blank after the rule, or one already in the list: owner MQ-3) changes nothing and says nothing.
+                    RiyoTertiaryButton(RioPeopleWords.ADD, { com.riyo.app.domain.rio.RelationshipLabels.added(labels, addText)?.let { onLabels(it); onAddText("") } })
+                }
+            }
+        }
+    }
+    Text(RioLabelWords.KEYBOARD, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
+    Text(RioLabelWords.CAP, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = RiyoSpacing.gutter))
 }

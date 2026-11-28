@@ -1,6 +1,7 @@
 package com.riyo.app.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.room.withTransaction
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
 import com.riyo.app.domain.people.LifeMoment
@@ -64,8 +65,11 @@ data class PeopleUi(
 /**
  * The Rio tab (owner decision F2): the Core People Directory, the dates you remember (Lio), what Riyo found in Contacts,
  * "Tell Riyo", and each person's detail with their RIO relationship context.
+ *
+ * Rio N-03: People and Add someone use this same view model (the Rio tab's one read point for people and their relationship
+ * context) with [readsContacts] false, so opening them never reads Contacts; only the Rio tab does, as before.
  */
-class PeopleViewModel(private val c: AppContainer) : ViewModel() {
+class PeopleViewModel(private val c: AppContainer, private val readsContacts: Boolean = true) : ViewModel() {
     private val zone: ZoneId get() = ZoneId.systemDefault()
     private val found = MutableStateFlow<List<com.riyo.app.domain.people.ContactEvent>>(emptyList())
     private val permitted = MutableStateFlow(c.people.contactsPermitted())
@@ -95,7 +99,7 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch { salt.value = c.reads.read("PeopleViewModel.salt", { return@launch }) { c.people.salt() } }
-        refreshContacts()
+        if (readsContacts) refreshContacts()
     }
 
     /** Contacts are read when People opens and the permission is granted, or right after it's granted. Never in the background. */
@@ -124,6 +128,23 @@ class PeopleViewModel(private val c: AppContainer) : ViewModel() {
     fun decline(key: String) = viewModelScope.launch { c.people.decline(key) }
 
     fun update(p: Person) = viewModelScope.launch { c.people.updatePerson(p) }
+
+    /**
+     * Rio N-03, Add someone: "Add {name}" (step 4) is the one place anything is saved. In one transaction: the person, by name
+     * only (the shipped addPerson: the name rule, made by you, no legacy label); their labels in the order added (the shipped
+     * addRelationshipLabel: each cleaned, up to 3, a repeat refused quietly); and the day, if one was read, for that person (as
+     * a person page adds one). [onDone] gets the new person's id. Nothing else is written; no circle exists.
+     */
+    fun addSomeone(name: String, labels: List<String>, day: MomentParser.Parsed?, onDone: (Long) -> Unit) = viewModelScope.launch {
+        val id = c.database.withTransaction {
+            val pid = c.people.addPerson(Person(name = name))
+            val uid = c.people.people().first { it.id == pid }.uid
+            labels.forEach { text -> c.relationships.addRelationshipLabel(uid, text) }
+            day?.let { d -> c.people.addMoment(LifeMoment(personId = pid, kind = d.kind, title = d.title, month = d.month, day = d.day, year = d.year, recurring = d.recurring)) }
+            pid
+        }
+        onDone(id)
+    }
 
     // ---------------------------------------------------------------- Core: identity
 

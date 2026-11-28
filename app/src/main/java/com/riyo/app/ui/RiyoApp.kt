@@ -92,6 +92,9 @@ object Routes {
     fun person(id: Long) = "people/$id"
     /** Rio N-02: Birthdays and dates, opened from "See all" on "The year ahead" (an inner page: no bottom bar). */
     const val RIO_DATES = "rio/dates"
+    /** Rio N-03: People, opened from "See all" on "Everyone", and Add someone, opened from People (inner pages: no bottom bar). */
+    const val RIO_PEOPLE = "rio/people"
+    const val RIO_ADD_SOMEONE = "rio/people/add"
     const val LIO = "lio"
     /** Signed Lio Stage 1A R7: Lio's inner pages (no bottom bar, as on every inner page). Patterns only reach the debug route log. */
     const val LIO_COLLECTION = "lio/collection/{id}"
@@ -276,6 +279,8 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
             composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
             composable(Routes.RIO_DATES) { com.riyo.app.ui.people.BirthdaysAndDatesScreen(nav) }
+            composable(Routes.RIO_PEOPLE) { com.riyo.app.ui.people.RioPeopleScreen(nav) }
+            composable(Routes.RIO_ADD_SOMEONE) { com.riyo.app.ui.people.AddSomeoneScreen(nav) }
             composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.LongType })) { e ->
                 com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
             }

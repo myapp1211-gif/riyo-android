@@ -151,10 +151,12 @@ class RecurringAutopayAndWorkspaceTest {
     @Test fun theDetailShowsHistoryDisclosuresAndTheQuestionOnlyWhenNotObserved() {
         val r = monthly23()
         val d1 = RecurringViews.detail(r, 1, 1, d(2026, 11, 29), covered, CFG, emptyList(), emptyList(), ShowAmounts.DEFAULT)
-        assertTrue(d1.canAnswer); assertEquals("Did you cancel your Subscription 1 of 1 subscription?", d1.question)
+        // MB-2 pin P-14 (W-62, the hidden form of W-18). Was: "Did you cancel your Subscription 1 of 1 subscription?"
+        assertTrue(d1.canAnswer); assertEquals("Did you cancel this subscription?", d1.question)
         assertEquals("Streamflix payment hasn't appeared yet.".replace("Streamflix", "Subscription 1 of 1"), d1.cycleLine)
         assertEquals(3, d1.history.size); assertTrue(d1.history.all { it.amount == ShowAmounts.MASK })
-        assertEquals("Looks monthly, worked out from 3 payments you've kept", d1.intervalLine)
+        // MB-2 pin P-15 (W-56 drops the count). Was: "Looks monthly, worked out from 3 payments you've kept"
+        assertEquals("Looks monthly, from the payments you've kept", d1.intervalLine)
         assertEquals(RecurringStrings.KEPT_BECAUSE, d1.keptBecause)
         val quiet = RecurringViews.detail(r, 1, 1, d(2026, 11, 10), covered, CFG, emptyList(), emptyList(), ShowAmounts.DEFAULT)
         assertFalse(quiet.canAnswer); assertNull(quiet.question)
@@ -175,7 +177,8 @@ class RecurringAutopayAndWorkspaceTest {
         val plain = monthly23("p", "Musicbox")
         val st = RecurringViews.autopay(listOf(plain, active), 1, d(2026, 11, 1), emptyList(), ShowAmounts.DEFAULT)
         assertEquals(listOf("a"), st.rows.map { it.recordId })                         // a subscription with AutoPay "Unknown" is not on the AutoPay list
-        assertEquals(listOf("You have an active AutoPay for Subscription 1 of 1."), st.infoLines)
+        // MB-2 pin P-16 (Q6-5: "AutoPay n of N" on the AutoPay list, W-93's form of W-15). Was: "...for Subscription 1 of 1."
+        assertEquals(listOf("You have an active AutoPay for AutoPay 1 of 1."), st.infoLines)
         assertEquals("Riyo can't change or stop an AutoPay. To stop one, use your bank or the app you pay in.", st.cannotActLine)
         assertEquals(1, st.possibleCount)
     }

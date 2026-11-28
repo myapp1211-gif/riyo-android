@@ -21,6 +21,8 @@ object RecurringStrings {
     fun expected(d: LocalDate, basedOnOwner: Boolean): String =
         "Expected around ${day(d)}" + if (basedOnOwner) " (based on what you said)" else ""
     fun announced(d: LocalDate) = "Announced in an alert on ${day(d)}"
+    /** Whether an expected line is the announced form (W-08), so the Detail shows no W-09 beside it (A22-16 (e); MB-2 E-15 (8)). */
+    fun isAnnounced(line: String) = line.startsWith("Announced in an alert on ")
     fun pending(d: LocalDate, graceDays: Int) = "Expected around ${day(d)}. Riyo waits $graceDays days before it asks."
     fun notObserved(name: String) = "$name payment hasn't appeared yet."
     fun lastPayment(d: LocalDate) = "Last payment ${day(d)}"
@@ -37,7 +39,50 @@ object RecurringStrings {
     }
     fun autopayMayBeEnabled(name: String) = "AutoPay may be enabled for $name."
     fun autopaySuggestion(name: String, d: LocalDate) = "Riyo saw an alert that mentions AutoPay for $name on ${day(d)}. Is this an active AutoPay?"
-    fun suggestion(n: Int, name: String, interval: String) = "Riyo saw $n payments to $name about a $interval apart. Keep it in your Subscriptions?"
+    /** MB-2 W-52 (UNAPPROVED, batch): the count is dropped (G-10, OQ-2) and the gap is a noun, "about a month apart" (E-9, IN-1). */
+    fun suggestion(name: String, intervalNoun: String) = RouteBWords.fill("W-52", "name" to name, "interval" to intervalNoun)
+
+    // ---------------------------------------------------------------- MB-2 Route B words (RouteBWords; UNAPPROVED until the batch line)
+
+    /** W-54 (Subscriptions list and a Detail opened from it) and W-63 (the AutoPay list, Q6-5): a name while hidden. */
+    fun hiddenSubscription(n: Int, total: Int) = RouteBWords.fill("W-54", "n" to "$n", "N" to "$total")
+    fun hiddenAutopay(n: Int, total: Int) = RouteBWords.fill("W-63", "n" to "$n", "N" to "$total")
+    /** W-58: a suggestion's name while hidden. */
+    fun hiddenPossibleSubscription(n: Int, total: Int) = RouteBWords.fillPart("W-58", "subscription", "n" to "$n", "N" to "$total")
+    fun hiddenPossibleAutopay(n: Int, total: Int) = RouteBWords.fillPart("W-58", "autopay", "n" to "$n", "N" to "$total")
+    /** W-62: the hidden form of W-18. */
+    val QUESTION_HIDDEN get() = RouteBWords.t("W-62")
+    /** W-56: the interval line, with no count. */
+    fun youSaid(intervalWord: String) = RouteBWords.fillPart("W-56", "said", "interval" to intervalWord)
+    fun looks(intervalWord: String) = RouteBWords.fillPart("W-56", "looks", "interval" to intervalWord)
+    /** W-57, from the notices read this visit. */
+    fun lastAlertSeen(d: LocalDate) = RouteBWords.fill("W-57", "day" to day(d))
+    /** W-60 (optional, Q-7 a). */
+    val CANCELLED_BUT_AUTOPAY_ACTIVE get() = RouteBWords.t("W-60")
+    /** W-61 (optional, Q-7 a). */
+    val OTHER_CURRENCY get() = RouteBWords.t("W-61")
+    /** W-83: the hidden forms of W-52 and W-17, keeping the "Riyo saw" label (K-2). */
+    fun suggestionHidden(intervalNoun: String) = RouteBWords.fillPart("W-83", "payments", "interval" to intervalNoun)
+    fun autopaySuggestionHidden(d: LocalDate) = RouteBWords.fillPart("W-83", "alert", "day" to day(d))
+    /** W-78: "Why am I seeing this?" and its two evidence sentences (A22-10's own example, without a count). */
+    val WHY_TITLE get() = RouteBWords.fillPart("W-78", "title")
+    fun whyPayments(days: List<LocalDate>, intervalNoun: String) = RouteBWords.fillPart("W-78", "payments", "days" to days.joinToString(", ") { day(it) }, "interval" to intervalNoun)
+    fun whyAlert(d: LocalDate) = RouteBWords.fillPart("W-78", "alert", "day" to day(d))
+    /** W-85: a shop with two payments about a month apart (W-21 composed); hidden "Another shop {n}". */
+    fun twoPayments(name: String) = RouteBWords.fillPart("W-85", "shown", "name" to name)
+    fun twoPaymentsHidden(n: Int) = RouteBWords.fillPart("W-85", "hidden", "n" to "$n")
+    /** W-88 (OQ-5 a): a dated fits-more-than-one line. */
+    fun fitsMoreThanOneOn(d: LocalDate) = RouteBWords.fill("W-88", "day" to day(d))
+    /** W-89 (OQ-3 a): the tag on an observed history entry. */
+    val SEEN_IN_AN_ALERT get() = RouteBWords.t("W-89")
+    /** W-36: the group of kept records whose own name gives no Q-I key (RK-2). */
+    val CANT_MATCH get() = RouteBWords.t("W-36")
+    /** W-82: the AutoPay-wording note A22-R2-10 (a) requires on the Subscriptions section. */
+    val AUTOPAY_WORDING_NOTE get() = RouteBWords.t("W-82")
+    /** W-81: MIO Home's question slot on Route B (inert: no coverage source exists). */
+    val SLOT_INERT get() = RouteBWords.t("W-81")
+    /** W-87: the Privacy line R3C (3) requires. */
+    val PRIVACY_CANCELLED_KEPT get() = RouteBWords.t("W-87")
 
     /** Owner-approved wording D6, 23 Oct (A22 R3): the missing-payment question names the subscription. */
     fun question(name: String) = "Did you cancel your $name subscription?"
@@ -67,16 +112,20 @@ object RecurringStrings {
     /**
      * What the matching of shop names does, and does not do: signed M5 R6 RK-4 replaces the D8 note of 23 Oct with the owner's
      * P2-C-1 Rev 1 sentences, approved by name (L2496 item 7; line 33 of MIO_P2_CUSTOM_MATCHING_DISCLOSURE_PROPOSAL_2026-11-07.md,
-     * sha256 6afbdb3f8f57a9e05122cb3a442a0837f82c3595ac225396bb8be3a84ed43816), word for word. Sentences 1 to 4 only: the fifth
-     * ("A monthly subscription often needs you to add it, and you can add its payments by hand.") appears only once the add-by-hand
-     * screens exist (the owner's D8 line).
+     * sha256 6afbdb3f8f57a9e05122cb3a442a0837f82c3595ac225396bb8be3a84ed43816), word for word. All five sentences (MB-2 E-14,
+     * RK-4): the fifth ("A monthly subscription often needs you to add it, and you can add its payments by hand.") was to appear only
+     * once the add-by-hand screens exist (the owner's D8 line), and MB-2 builds them (ui/mio/recurring/RecurringForms.kt).
      */
-    const val UNLISTED_MERCHANT_NOTE = "Riyo can only suggest what it has seen in alerts it still keeps. To match payments with your list, Riyo matches shop names after ignoring letter case and trimming or collapsing whitespace. Punctuation and company suffixes must match. Riyo has no list of well-known shop names and does not check who a shop is, so it may miss a payment or show the same shop twice when an alert writes its name differently."
+    const val UNLISTED_MERCHANT_NOTE = "Riyo can only suggest what it has seen in alerts it still keeps. To match payments with your list, Riyo matches shop names after ignoring letter case and trimming or collapsing whitespace. Punctuation and company suffixes must match. Riyo has no list of well-known shop names and does not check who a shop is, so it may miss a payment or show the same shop twice when an alert writes its name differently. A monthly subscription often needs you to add it, and you can add its payments by hand."
     /** Owner-approved wording D13, 23 Oct: the one-way code, as it really lives (the day is refreshed; at most 200 codes). */
     const val PRIVACY_ONE_WAY_CODE = "Riyo keeps only a one-way code of the shop and a day. The day is the day you removed it, refreshed each time Riyo would otherwise suggest that shop. Riyo deletes the code 180 days after that day, and keeps at most 200 such codes."
     const val PRIVACY_ONE_WAY_GUESS = "A one-way code can't be read back, but someone who can open Riyo's data on this phone could test a guessed shop name against it. Reset learning and Erase everything remove these codes; Delete history keeps them."
     const val NOT_A_SUBSCRIPTION_NOTE = "Riyo keeps a one-way code of this shop so it does not suggest it again. See Privacy for how long."
-    const val REMOVE_ALL_NOTE = "Riyo will not suggest those again until you reset learning."
+    /**
+     * MB-2 (K-4): W-91 replaces the approved D13 companion "Riyo will not suggest those again until you reset learning.", which is
+     * false because Remove all stores no code. UNAPPROVED (batch) until the owner's line names it.
+     */
+    val REMOVE_ALL_NOTE get() = RouteBWords.t("W-91")
     /** Owner-approved wording D3 (the A22 part), 23 Oct: what Delete history says about records. */
     const val DELETE_HISTORY_KEEPS_RECORDS = "Your subscription and AutoPay records are kept. You can remove them in Mio."
     /** Owner-approved wording 3.13 (23 Oct): the short linkage sentence on the confirmation sheet. */

@@ -20,15 +20,29 @@ class D8NoteTest {
     )
     private val fifth = "A monthly subscription often needs you to add it, and you can add its payments by hand."
 
-    @Test fun theNoteIsSentencesOneToFourWordForWord() {
-        assertEquals(approved.joinToString(" "), RecurringStrings.UNLISTED_MERCHANT_NOTE)
+    /**
+     * MB-2 pin P-20 (plan R5 section 4; RK-4 and the owner's D8 line: sentence 5 "only once the add-by-hand screens exist", which
+     * MB-2 builds, E-14). Was theNoteIsSentencesOneToFourWordForWord: assertEquals(approved.joinToString(" "), ...).
+     */
+    @Test fun theNoteIsAllFiveSentencesWordForWord() {
+        assertEquals((approved + fifth).joinToString(" "), RecurringStrings.UNLISTED_MERCHANT_NOTE)
     }
 
-    @Test fun theFifthSentenceIsWithheldUntilTheAddByHandScreensExist() {
-        assertFalse(RecurringStrings.UNLISTED_MERCHANT_NOTE.contains(fifth))
-        assertFalse(RecurringStrings.UNLISTED_MERCHANT_NOTE.contains("add it"))
-        // Negative control: the full approved text (with the fifth) is a different string.
-        assertTrue((approved + fifth).joinToString(" ") != RecurringStrings.UNLISTED_MERCHANT_NOTE)
+    /**
+     * MB-2 pin P-20. Was theFifthSentenceIsWithheldUntilTheAddByHandScreensExist (assertFalse(...contains(fifth)),
+     * assertFalse(...contains("add it")) and the negative control with the full text).
+     */
+    @Test fun theFifthSentenceIsShownOnlyBecauseTheAddByHandScreensExist() {
+        assertTrue(RecurringStrings.UNLISTED_MERCHANT_NOTE.endsWith(fifth))
+        // The condition of the fifth sentence: the add-by-hand screens exist and are reached from both sections (S-02 and S-04).
+        val ui = listOf(java.io.File("src/main/java/com/riyo/app/ui/mio/recurring"), java.io.File("app/src/main/java/com/riyo/app/ui/mio/recurring")).first { it.isDirectory }
+        val forms = java.io.File(ui, "RecurringForms.kt")
+        assertTrue("the add-by-hand screens exist", forms.isFile && forms.readText().contains("fun AddByHandForm("))
+        val screens = java.io.File(ui, "RecurringScreens.kt").readText()
+        assertTrue("Subscriptions offers Add by hand", screens.substringAfter("fun SubscriptionsContent(").substringBefore("\nfun ").contains("onAddByHand"))
+        assertTrue("AutoPay offers Add by hand", screens.substringAfter("fun AutopayContent(").substringBefore("\nfun ").contains("onAddByHand"))
+        // Negative control: sentences 1 to 4 alone are a different string.
+        assertTrue(approved.joinToString(" ") != RecurringStrings.UNLISTED_MERCHANT_NOTE)
     }
 
     @Test fun noOldD8SentenceRemains() {

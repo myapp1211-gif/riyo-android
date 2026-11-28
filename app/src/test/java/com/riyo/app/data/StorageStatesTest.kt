@@ -1261,4 +1261,3 @@ class StorageStatesTest {
         assertTrue("main first leaves an orphan", orphan())
     }
 }
-}

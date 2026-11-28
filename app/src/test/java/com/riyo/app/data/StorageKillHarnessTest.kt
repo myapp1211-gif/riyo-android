@@ -261,6 +261,8 @@ class StorageKillHarnessTest {
     }, originals = { emptyMap() }, pair = false, erase = true)
     private val sI1 = Scenario("S-i1", { plaintextAtDb(); sealKey() }, convertWal = convertFrames, fault = Fault.SI1, i5 = true)
     private val sI2 = Scenario("S-i2", { plaintextAtDb(); sealKey() }, fault = Fault.SI2)
+    /** W-6: S-i2's header allows an EMPTY .convert-wal; its cells are S-i2's (nothing with content moves, so every region ends Ready). */
+    private val sI2Empty = Scenario("S-i2 (an empty .convert-wal)", { plaintextAtDb(); sealKey() }, convertWal = ByteArray(0), fault = Fault.SI2)
     private val sB2 = Scenario("S-b2", { sB.setup(); f(".convert-wal").writeBytes(convertFrames) })
     private val sJ = Scenario("S-j", { plaintextAtDb(); sealKey() }, convertWal = convertFrames, i5 = true)
     private val sJRollback = Scenario("S-j (the forced failed rollback)", { plaintextAtDb(); sealKey() }, convertWal = convertFrames, i5 = true,
@@ -577,6 +579,7 @@ class StorageKillHarnessTest {
 
     @Test fun sI1_aContentConvertWal_andTheOneShotCheckFault() = sI(sI1)
     @Test fun sI2_noConvertWal_andTheOneShotCheckFault() = sI(sI2)
+    @Test fun sI2_anEmptyConvertWal_andTheOneShotCheckFault_W6() = sI(sI2Empty)
 
     /** S-j (R7, LOW-1): kills inside M1 (:357), inside F-7 (:362) and inside the retire (:379 -> :285); strict I-5 throughout. */
     @Test fun sJ_killsInsideM1_F7_andTheRetire_strictI5() {

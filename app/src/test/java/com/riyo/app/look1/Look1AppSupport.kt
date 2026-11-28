@@ -64,7 +64,7 @@ internal object Look1App {
             app.container.relationships.makeCircle("Look 1 sample")
             app.container.relationships.observeCircles().first().first().uid
         }
-        // Restated in the MB-2 build (MB-2 phase 0 R5 F-20, under the owner's standing build delegation (Master's pin P-23)): the Mio
+        // Restated in the MB-2 build (MB-2 phase 0 R5 F-20, under the owner's standing build delegation (Master's pin P-23 of the MB-2 plan)): the Mio
         // samples. loadDemoData seeds no subscription or AutoPay record, so one is made through the store, as the circle above is.
         val record = (runBlocking { app.container.mioRecurring.createByHand("Look 1 sample", 49_900L, com.riyo.app.domain.mio.recurring.RecurringInterval.MONTHLY, true,
             com.riyo.app.domain.mio.recurring.AutopayStatus.UNKNOWN, java.time.LocalDate.now()) } as com.riyo.app.data.repository.RecurringWrite.Ok).value.id

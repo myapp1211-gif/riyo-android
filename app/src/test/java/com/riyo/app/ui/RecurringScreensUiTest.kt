@@ -103,14 +103,14 @@ class RecurringScreensUiTest {
         register(listOf(hand, unsure), start = ShowAmounts.DEFAULT.reveal())
         assertTrue(has(RecurringStrings.YOU_ADDED_THIS)); assertTrue(has("Not sure"))
         assertFalse(has("per month")); assertFalse(has("Total"))
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-05) (K-3, OQ-2 a: no count, W-39). Was: assertTrue(has(RecurringUiStrings.keptCount(2)))
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-05 of the MB-2 plan) (K-3, OQ-2 a: no count, W-39). Was: assertTrue(has(RecurringUiStrings.keptCount(2)))
         assertTrue(has("Subscriptions you keep")); assertFalse(allText().any { it.contains("you keep") && it.any(Char::isDigit) })
     }
 
     @Test fun theCancelledSectionIsCollapsedByDefaultAndSaysKeptUntilYouRemoveIt() {
         register(listOf(a, cancelled), start = ShowAmounts.DEFAULT.reveal())
         scrollTo(RecurringStrings.SECTION_CANCELLED)
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-06) (no count on the header). Was: assertTrue(has("Cancelled (1)")) and a click on hasText("Cancelled (1)").
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-06 of the MB-2 plan) (no count on the header). Was: assertTrue(has("Cancelled (1)")) and a click on hasText("Cancelled (1)").
         assertTrue(has(RecurringStrings.SECTION_CANCELLED)); assertFalse(has("Cancelled (")); assertTrue(has(RecurringStrings.CANCELLED_KEPT))
         assertFalse("collapsed: the cancelled shop is not listed", has("Gym Club"))
         compose.onNode(hasText(RecurringStrings.SECTION_CANCELLED)).performClick(); compose.waitForIdle()
@@ -129,7 +129,7 @@ class RecurringScreensUiTest {
     @Test fun possibleSubscriptionsAreSuggestionsWithTheThreeButtonsAndHiddenNames() {
         val sug = RecurringSuggestions.compute(k.series("Streamflix", k.d(2026, 8, 23), k.d(2026, 9, 23), k.d(2026, 10, 23)), emptyList(), emptyList(), { false }, cfg, k.zone)
         register(emptyList(), sug)
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-07) (W-40, no count). Was: assertTrue(has(RecurringUiStrings.possibleSubscriptions(1)))
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-07 of the MB-2 plan) (W-40, no count). Was: assertTrue(has(RecurringUiStrings.possibleSubscriptions(1)))
         assertTrue(has("Possible subscriptions")); assertFalse(has("Possible subscriptions 1"))
         assertFalse(has("Streamflix")); assertTrue(has("23 Aug, 23 Sep, 23 Oct"))
         listOf(RecurringUiStrings.KEEP_THIS, RecurringUiStrings.NOT_A_SUBSCRIPTION, RecurringUiStrings.NOT_NOW).forEach { assertTrue(it, has(it)) }
@@ -143,7 +143,7 @@ class RecurringScreensUiTest {
 
     @Test fun theDetailAsksTheOwnersQuestionOnlyWhenThePaymentHasNotAppearedAfterTheGrace() {
         detail(a, k.d(2026, 11, 29))
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-08) (W-62 is the hidden form of W-18; the test passes explicit coverage, so this is the future open form).
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-08 of the MB-2 plan) (W-62 is the hidden form of W-18; the test passes explicit coverage, so this is the future open form).
         // Was: assertTrue(has("Did you cancel your Subscription 1 of 1 subscription?"))
         assertTrue(has("Did you cancel this subscription?")); assertFalse(has("Streamflix"))
         listOf("Yes, I cancelled it", "No, still subscribed", "Not sure").forEach { assertTrue(it, has(it)) }
@@ -162,7 +162,7 @@ class RecurringScreensUiTest {
         detail(yearly, k.d(2026, 6, 1))
         scrollTo(RecurringStrings.KEPT_BECAUSE)
         assertTrue(has(RecurringStrings.KEPT_BECAUSE)); assertTrue(has("Riyo keeps payments back to 9 Mar 2024"))
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-09) (W-56 drops the count). Was: assertTrue(has("Looks yearly, worked out from 3 payments you've kept"))
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-09 of the MB-2 plan) (W-56 drops the count). Was: assertTrue(has("Looks yearly, worked out from 3 payments you've kept"))
         assertTrue(has("Looks yearly, from the payments you've kept")); assertFalse(has("worked out from"))
         assertFalse("hidden amounts: no digit-bearing amount", allText().any { it.contains("₹") })
         assertTrue(has(RecurringUiStrings.HISTORY)); assertTrue(has(RecurringStrings.UNLISTED_MERCHANT_NOTE))
@@ -172,7 +172,7 @@ class RecurringScreensUiTest {
         val active = AutopayEvidence.setByOwner(a, AutopayStatus.ACTIVE, k.d(2026, 10, 24))
         val st = RecurringViews.autopay(listOf(active, b), 0, today, emptyList(), ShowAmounts.DEFAULT)
         compose.setContent { RiyoTheme(dark = false) { AutopayContent(st, emptyList(), ShowAmounts.DEFAULT, {}, {}, {}, {}, {}, {}, {}) } }
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-10) (W-39 no count; Q6-5 "AutoPay n of N"). Was: has(RecurringUiStrings.autopayCount(1)),
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-10 of the MB-2 plan) (W-39 no count; Q6-5 "AutoPay n of N"). Was: has(RecurringUiStrings.autopayCount(1)),
         // has("You have an active AutoPay for Subscription 1 of 1.") and assertFalse(has("Subscription 2")).
         assertTrue(has("AutoPays you keep")); assertTrue(has("AutoPay: Active (you confirmed 24 Oct)"))
         assertTrue(has("You have an active AutoPay for AutoPay 1 of 1."))
@@ -187,7 +187,7 @@ class RecurringScreensUiTest {
             RiyoTheme(dark = false) {
                 androidx.compose.foundation.layout.Column {
                     KeepSheetContent("Streamflix", "₹499", {}, {})
-                    // Restated at equal strength under the owner's standing build delegation (Master's pin P-11) (G-10: the button is "Remove all", W-47). Was: RemoveAllSheetContent(2, { removed++ }, {})
+                    // Restated at equal strength under the owner's standing build delegation (Master's pin P-11 of the MB-2 plan) (G-10: the button is "Remove all", W-47). Was: RemoveAllSheetContent(2, { removed++ }, {})
                     RemoveAllSheetContent({ removed++ }, {})
                     RemoveNowSheetContent(RecurringStrings.removeNow("Streamflix"), {}, {})
                 }
@@ -195,7 +195,7 @@ class RecurringScreensUiTest {
         }
         assertTrue(has("Keep Streamflix in your Subscriptions?")); assertTrue(has("₹499"))
         assertTrue(has(RecurringStrings.PRIVACY_RECORDS)); assertTrue(has(RecurringStrings.LINKAGE_TOTALS_SHORT)); assertTrue(has(RecurringStrings.DELETE_HISTORY_KEEPS_RECORDS))
-        // Restated at equal strength under the owner's standing build delegation (Master's pin P-11). Was: assertTrue(has("Remove 2 records")). REMOVE_ALL_NOTE now reads W-91 (K-4).
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-11 of the MB-2 plan). Was: assertTrue(has("Remove 2 records")). REMOVE_ALL_NOTE now reads W-91 (K-4).
         assertTrue(has("Remove all subscription and AutoPay records?")); assertTrue(has("Remove all"))
         assertFalse(allText().any { it.startsWith("Remove") && it.any(Char::isDigit) }); assertTrue(has(RecurringStrings.REMOVE_ALL_NOTE))
         assertTrue(has("Remove Streamflix from your list now?")); assertTrue(has("Keep as cancelled")); assertTrue(has(RecurringStrings.PRIVACY_ONE_WAY_CODE))
@@ -208,7 +208,7 @@ class RecurringScreensUiTest {
     private val ui: File get() = File("src/main/java/com/riyo/app/ui").absoluteFile.let { if (it.isDirectory) it else File("app/src/main/java/com/riyo/app/ui").absoluteFile }
 
     /**
-     * Restated at equal strength under the owner's standing build delegation (Master's pin P-01) (plan R5 section 4; K-1, Route B opens the tab, built under the delegation; the install line names it). Was
+     * Restated at equal strength under the owner's standing build delegation (Master's pin P-01 of the MB-2 plan) (plan R5 section 4; K-1, Route B opens the tab, built under the delegation; the install line names it). Was
      * noRouteReachesTheScreensAndTheMioTabStaysLocked: assertFalse(app.contains("recurring", ignoreCase = true) || ...), and no file
      * outside ui/mio/recurring named RecurringViewModel or SubscriptionsContent. Now: RiyoApp reaches the screens only through
      * mioGraph (its import line), LockedWorld.MIO is gone, and the one outside user is the factory line in ViewModels.kt.

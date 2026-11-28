@@ -182,7 +182,7 @@ internal object Look1Recorded {
         "light.tab4.label6.bounds" to "1058,2556,1112,2601",
         "light.tab4.label6.hash" to "6e67bf4c95c320de86179f8abd8d6a29365e357ec39eb5e94594d853363547c5",
         "light.tab4.label6.textCheck" to "OK",
-        // Restated in the MB-2 build (under the owner's standing build delegation (Master's pin P-24)): the Mio tab opens MIO Home, so the
+        // Restated in the MB-2 build (under the owner's standing build delegation (Master's pin P-24 of the MB-2 plan)): the Mio tab opens MIO Home, so the
         // mio words and bounds (known node "MIO Home", card node "Subscriptions") are recorded at the MB-2 base, 7aa1b6e6 plus MB-2, by the
         // temporary recorder (its source and output are in the MB-2 build evidence). The mio hash, ground and card lines are 180a4dcd's, unread for a Look 1 page.
         "light.mio.known.words" to "MIO Home",
@@ -479,7 +479,7 @@ internal object Look1Recorded {
         "dark.tab4.label6.bounds" to "1058,2556,1112,2601",
         "dark.tab4.label6.hash" to "f41f464ebb8848cf0655a9ecde3c8124eeea83a75028b6043c46b8533dde5131",
         "dark.tab4.label6.textCheck" to "OK",
-        // Restated in the MB-2 build (under the owner's standing build delegation (Master's pin P-24)): the Mio tab opens MIO Home, so the
+        // Restated in the MB-2 build (under the owner's standing build delegation (Master's pin P-24 of the MB-2 plan)): the Mio tab opens MIO Home, so the
         // mio words and bounds (known node "MIO Home", card node "Subscriptions") are recorded at the MB-2 base, 7aa1b6e6 plus MB-2, by the
         // temporary recorder (its source and output are in the MB-2 build evidence). The mio hash, ground and card lines are 180a4dcd's, unread for a Look 1 page.
         "dark.mio.known.words" to "MIO Home",

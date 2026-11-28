@@ -24,7 +24,7 @@ class Look1RouteTableTest {
         "rio/dates", "rio/people", "rio/people/add",
         // Restated in the circles build (circles phase 0 R4, under the owner's standing build delegation (Master's pin P-27)): circles' two routes.
         "rio/circles", "rio/circles/{circleUid}",
-        // Restated in the MB-2 build (MB-2 phase 0 R5 F-20, under the owner's standing build delegation (Master's pin P-21)): Mio's six inner routes.
+        // Restated in the MB-2 build (MB-2 phase 0 R5 F-20, under the owner's standing build delegation (Master's pin P-21 of the MB-2 plan)): Mio's six inner routes.
         "mio/subscriptions", "mio/autopay", "mio/record/{id}?from={list}", "mio/add/{list}", "mio/record/{id}/payment", "mio/record/{id}/edit",
     )
 

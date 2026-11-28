@@ -356,7 +356,7 @@ class RioCirclesScanTest {
 
     /**
      * Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's
-     * pin P-18; Master's recorded build order, CHOICE_LOG, 28 Nov 2026): MB-2 is 0.64.1/129 on circles' DB v33 (MB-2 takes no DB number).
+     * pin P-18 of the MB-2 plan; Master's recorded build order, CHOICE_LOG, 28 Nov 2026): MB-2 is 0.64.1/129 on circles' DB v33 (MB-2 takes no DB number).
      */
     @Test fun versionIs0_64_1_129_asMastersBuildOrderGives() {
         val gradle = File(app, "build.gradle.kts").readText()

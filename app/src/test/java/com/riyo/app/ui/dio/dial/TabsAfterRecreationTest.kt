@@ -103,7 +103,7 @@ class TabsAfterRecreationTest {
         val markers = mapOf(
             "Fio" to "How your attention moved today.",
             "Lio" to "Real-life moments, remembered only when you say so.",
-            "Mio" to "MIO Home",                                  // Restated at equal strength under the owner's standing build delegation (Master's pin P-03) (K-1). Was: "Mio" to "UNDER CONSTRUCTION"
+            "Mio" to "MIO Home",                                  // Restated at equal strength under the owner's standing build delegation (Master's pin P-03 of the MB-2 plan) (K-1). Was: "Mio" to "UNDER CONSTRUCTION"
         )
         listOf("Home", "Fio", "Lio", "Mio", "Dio", "Fio", "Home", "Lio", "Home", "Fio", "Fio", "Home", "Home").forEach { t ->
             tapTab(t)

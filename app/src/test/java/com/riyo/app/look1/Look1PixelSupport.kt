@@ -195,7 +195,7 @@ internal object Look1Pages {
     val look1 = listOf(
         Look1Page("lio", slot = 2, known = n("Real-life moments, remembered only when you say so."), ground = Look1Sample(n("Lio"), Look1Place.INSIDE_RIGHT)),
         Look1Page("rio", slot = 5, known = n("People in your life"), ground = Look1Sample(n("People in your life"), Look1Place.LEFT_OF)),
-        // Restated in the MB-2 build (MB-2 phase 0 R5; under the owner's standing build delegation (Master's pin P-24)): the Mio tab now
+        // Restated in the MB-2 build (MB-2 phase 0 R5; under the owner's standing build delegation (Master's pin P-24 of the MB-2 plan)): the Mio tab now
         // opens MIO Home, so its known node is the title W-06 "MIO Home" and its card node the Subscriptions tile W-04 (both approved and
         // always shown there). The same checks; the values are recorded at the MB-2 base (Look1Recorded, the mio entries).
         Look1Page("mio", slot = 4, known = n("MIO Home"), ground = Look1Sample(n("MIO Home"), Look1Place.LEFT_OF),

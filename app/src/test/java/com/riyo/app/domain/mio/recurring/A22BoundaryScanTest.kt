@@ -29,7 +29,7 @@ class A22BoundaryScanTest {
         val allowed = setOf(
             "RiyoApplication.kt", "data/repository/Retention.kt", "data/repository/NotificationRepository.kt", "data/local/RiyoDatabase.kt", "data/local/DataInventory.kt",
             "data/local/Daos.kt",
-            // Restated at equal strength under the owner's standing build delegation (Master's pin P-04) (plan R5 section 4; spec S-18 item 8, pack F-10): the Privacy page carries the S-15 and S-16 lines
+            // Restated at equal strength under the owner's standing build delegation (Master's pin P-04 of the MB-2 plan) (plan R5 section 4; spec S-18 item 8, pack F-10): the Privacy page carries the S-15 and S-16 lines
             // (RecurringStrings). This allow-list line is the only edit to this file: K-012 and every other test stay byte-unchanged.
             "ui/screens/PrivacyCenterScreen.kt",
         )

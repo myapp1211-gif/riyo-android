@@ -205,7 +205,7 @@ class RioPeopleScanTest {
         assertTrue("Room version: circles' v33 (N-03 itself changed none)", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 33"))
         val schemas = listOf(File(app, "schemas"), File("schemas")).first { it.isDirectory }.resolve("com.riyo.app.data.local.RiyoDatabase")
         assertEquals("no schema after circles' v33", 33, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
-        // Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's pin P-18; Master's recorded build order, 28 Nov 2026): 0.64.1/129, on circles 0.64.0/128.
+        // Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's pin P-18 of the MB-2 plan; Master's recorded build order, 28 Nov 2026): 0.64.1/129, on circles 0.64.0/128.
         val gradle = File(app, "build.gradle.kts").readText()
         assertTrue(gradle.contains("versionCode = 129")); assertTrue(gradle.contains("versionName = \"0.64.1\""))
         val application = src("RiyoApplication.kt")

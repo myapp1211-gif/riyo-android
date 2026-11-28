@@ -137,7 +137,7 @@ class RioDatesScanTest {
 
     /**
      * The MB-2 build (MB-2 phase 0 R5 section 8), restated at equal strength under the owner's standing build delegation (Master's
-     * pin P-18; Master's recorded build order, 28 Nov 2026): 0.64.1/129, DB v33, on circles (0.64.0/128), on Look 1 (0.63.6/127).
+     * pin P-18 of the MB-2 plan; Master's recorded build order, 28 Nov 2026): 0.64.1/129, DB v33, on circles (0.64.0/128), on Look 1 (0.63.6/127).
      */
     @Test fun versionIs0_64_1_129_asMastersBuildOrderGives() {
         val gradle = File(app, "build.gradle.kts").readText()

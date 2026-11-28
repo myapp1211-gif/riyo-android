@@ -140,7 +140,7 @@ class Look1WordsTest {
     )
 
     /**
-     * Restated in the MB-2 build (0.64.1/129; MB-2 phase 0 R5, under the owner's standing build delegation (Master's pin P-22); the
+     * Restated in the MB-2 build (0.64.1/129; MB-2 phase 0 R5, under the owner's standing build delegation (Master's pin P-22 of the MB-2 plan); the
      * Look 1 'later builds restate' item N10): every src/main literal MB-2 adds (225) and replaces (21), written out. Generated
      * against the circles tip 7aa1b6e6 with a port of Look1Source.literals(). The additions are the Route B words (RouteBWords: texts,
      * ids and part names), the Mio route patterns and the keys; the replacements are the counted forms, REMOVE_ALL_NOTE's old text,
@@ -407,7 +407,7 @@ class Look1WordsTest {
         // Restated in the circles build: circles' own literal changes are exactly the written-out sets above; the rest is 180a4dcd's.
         circlesAdded.forEach { assertTrue("circles adds '$it'", it in now) }
         circlesRemoved.forEach { assertTrue("circles replaces '$it'", it !in now) }
-        // Restated in the MB-2 build (Master's pin P-22): MB-2's own literal changes are exactly the written-out sets above.
+        // Restated in the MB-2 build (Master's pin P-22 of the MB-2 plan): MB-2's own literal changes are exactly the written-out sets above.
         mb2Added.forEach { assertTrue("MB-2 adds '$it'", it in now) }
         mb2Removed.forEach { assertTrue("MB-2 replaces '$it'", it !in now) }
         val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added + oldLine + circlesRemoved + mb2Removed).toSortedSet()

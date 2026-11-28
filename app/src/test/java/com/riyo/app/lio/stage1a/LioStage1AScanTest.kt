@@ -146,7 +146,8 @@ class LioStage1AScanTest {
 
     @Test fun identityTriggers_collectionIsLater_tablesUnchanged_andNothingInTheRulesBackup() {
         val triggers = src("data/local/IdentityTriggers.kt")
-        assertTrue(triggers.contains("val LATER = listOf(\"relationship_intentions\", \"relationship_anchors\", \"collection\")"))
+        // Restated at equal strength in the circles build (circles phase 0 R4 F-5), under the owner's standing build delegation (Master's pin P-29): rio_circles joins LATER after collection; Stage 1A's collection stays in it.
+        assertTrue(triggers.contains("val LATER = listOf(\"relationship_intentions\", \"relationship_anchors\", \"collection\", \"rio_circles\")"))
         assertTrue(triggers.contains("val TABLES = listOf(\"lio_memories\", \"user_labels\", \"people\", \"life_moments\", \"behaviour_goals\", \"behaviour_experiments\", \"rules\", \"reminders\")"))
         assertFalse("the rules backup holds no Stage 1A table or key", markers.containsMatchIn(code(src("data/repository/RulesBackup.kt"))))
         val export = src("data/repository/NotificationRepository.kt").lines().single { it.contains("fun exportSetup") }

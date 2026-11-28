@@ -908,7 +908,8 @@ private val draftSaver = listSaver<MutableState<List<String>>, String>(save = { 
 /**
  * The four steps as drawn. Step 1: the name (and, on Next, the same-name notice when someone who is not hidden has it, D-08 a
  * with a2). Step 2: up to 3 labels in the built form. Step 3: a day, typed in words (D-09 a) and read back. Step 4: the check
- * card. The close "x" or the phone's Back after anything was typed asks first (N03-10); with nothing typed it just closes.
+ * card. The top bar is as drawn (N03-4 to N03-10): the back arrow on the left, the title, the close "x" on the right. The back
+ * arrow, the "x" or the phone's Back after anything was typed asks first (N03-10); with nothing typed it just closes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -935,9 +936,10 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState())
         .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
-            RiyoIconButton(RiyoGlyphs.Close, RioPeopleWords.CLOSE_SPOKEN) { close() }
+            RiyoIconButton(RiyoGlyphs.Back, RioPeopleWords.BACK_SPOKEN) { close() }
             Text(RioPeopleWords.ADD_SOMEONE, style = MaterialTheme.typography.titleLarge, color = c.textPrimary,
-                modifier = Modifier.padding(start = RiyoSpacing.xxs).semantics { heading() })
+                modifier = Modifier.weight(1f).padding(start = RiyoSpacing.xxs).semantics { heading() })
+            RiyoIconButton(RiyoGlyphs.Close, RioPeopleWords.CLOSE_SPOKEN) { close() }
         }
         when (step) {
             1 -> {

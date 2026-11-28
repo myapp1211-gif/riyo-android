@@ -1,6 +1,7 @@
 package com.riyo.app.ui.mio
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -57,7 +58,11 @@ class RouteBSubscriptionsUiTest {
         assertFalse(has(RouteBWords.t("W-45")))
         assertTrue(has(RouteBWords.t("W-64")))
         assertTrue("the heading is present from the start", has("Subscriptions you keep"))
-        compose.onNode(hasText(RouteBWords.t("W-43", "add"))).assertIsNotEnabled()
+        // Restated at equal strength for the fix-and-screens re-check's M-2 (Master's choice, CHOICE_LOG, 29 Nov; spec S-02a "not
+        // offered until the kept part has loaded", drawing register(kept='loading')): Add by hand is not shown at all while the kept
+        // part loads, so it cannot be pressed. Was: compose.onNode(hasText(RouteBWords.t("W-43", "add"))).assertIsNotEnabled().
+        compose.onAllNodes(hasText(RouteBWords.t("W-43", "add"))).assertCountEquals(0)
+        assertFalse("no notes while the kept part loads", has(RecurringStrings.UNLISTED_MERCHANT_NOTE))
     }
 
     @Test fun s02b_W45OnlyWhenBothReadsSucceededWithNothing_noRemoveAll_andTheNotesWordForWord() {

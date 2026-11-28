@@ -166,4 +166,32 @@ class RouteBViewsTest {
         assertEquals(d(2026, 11, 5), ExpectedPayment.statusCycle(m5, d(2026, 11, 21), CFG))
         assertFalse(d(2026, 11, 1).isBefore(d(2026, 11, 5).minusDays(7)))
     }
+
+    /** The fix-and-screens re-check's H-2 (V-25): the Detail carries "You added this" for a hand-made record, and only for one. */
+    @Test fun h2_theDetailCarriesYouAddedThis_forAHandMadeRecordOnly() {
+        assertTrue(det(record("h", "Gym", d(2026, 10, 5)).copy(youAddedThis = true), d(2026, 10, 20)).youAddedThis)
+        assertFalse("negative control: a kept suggestion", det(record("k", "Gym", d(2026, 10, 5)), d(2026, 10, 20)).youAddedThis)
+    }
+
+    /** The re-check's M-5 (spec S-02c, S-04c): W-46 from the write's own rule and configured number, on both sections, only at the cap. */
+    @Test fun m5_theCapLineIsInTheStateExactlyAtTheCap_withTheConfiguredNumber() {
+        val two = CFG.copy(maxRecords = 2)
+        val a = record("a", "Gym", d(2026, 10, 5)); val b = record("b", "Pool", d(2026, 10, 6))
+        val line = "You've reached 2 kept records. Remove one to add another."
+        assertEquals(line, RecurringViews.register(listOf(a, b), 0, d(2026, 11, 1), emptyList(), hidden, null, two).capLine)
+        assertEquals(line, RecurringViews.autopay(listOf(a, b), 0, d(2026, 11, 1), emptyList(), hidden, null, two).capLine)
+        assertEquals(null, RecurringViews.register(listOf(a), 0, d(2026, 11, 1), emptyList(), hidden, null, two).capLine)
+        assertEquals("the same rule as the write", RecurringCaps.canAddRecord(1, two), RecurringViews.capLine(listOf(a), two) == null)
+        assertEquals("You've reached 50 kept records. Remove one to add another.", RecurringViews.capLine(List(50) { a.copy(id = "r$it") }))
+        assertEquals(null, RecurringViews.capLine(List(49) { a.copy(id = "r$it") }))
+    }
+
+    /** The re-check's M-16 (S-14): each payment's day, paired with its amount, for the Why sheet; masked amounts while hidden. */
+    @Test fun m16_theWhyRowsPairEachDayWithItsAmount() {
+        val sug = RecurringSuggestions.compute(series("Streamflix", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23)), emptyList(), emptyList(), { false }, CFG, zone)
+        val hiddenRow = RecurringViews.suggestionRows(sug, hidden).single()
+        assertEquals(listOf("23 Aug", "23 Sep", "23 Oct"), hiddenRow.whyDays)
+        assertEquals(List(3) { ShowAmounts.MASK }, hiddenRow.whyAmounts)
+        assertEquals(List(3) { "₹499" }, RecurringViews.suggestionRows(sug, shown).single().whyAmounts)
+    }
 }

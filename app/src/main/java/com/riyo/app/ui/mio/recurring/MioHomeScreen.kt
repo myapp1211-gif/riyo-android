@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,63 +33,69 @@ import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.Routes
 import com.riyo.app.ui.components.RiyoCard
+import com.riyo.app.ui.design.RiyoGlyph
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.design.RiyoIcon
+import com.riyo.app.ui.screens.RiyoGlyphButton
 import com.riyo.app.ui.screens.RiyoScaffold
+import com.riyo.app.ui.theme.RiyoIconSize
 import com.riyo.app.ui.theme.RiyoSpacing
 import com.riyo.app.ui.theme.RiyoTheme
 import java.time.LocalDate
 
 /*
  * MB-2 Route B (spec S-01, S-01a, S-01c and S-19): MIO Home, the landing of the Mio tab in its A22-only form, and the route-level
- * composables that wire the view model to the stateless screens. MIO Home shows the title W-06 with the Riyo glyph, Show amounts,
- * two tiles (Subscriptions, AutoPay) with no count, amount, badge or dot, and the day's-question slot, which on Route B always says
- * W-81 (no coverage source exists, Q6-1). Opening MIO Home reads NO Dio row and writes nothing (DM-4 (a)); it never surfaces a
- * question. Not shown: Spending, Received, Life Lenses, an insight card, a bell, an index, the "RIYO" wordmark or "MIO (Money)".
+ * composables that wire the view model to the stateless screens. MIO Home shows the title W-06 with the Riyo glyph button, which
+ * opens the Riyo Centre as on every other tab (V-04; re-check H-1), Show amounts, two tiles (Subscriptions, AutoPay) side by side
+ * with their icons and no count, amount, badge or dot (re-check M-1), and the day's-question slot, which on Route B always says W-81
+ * (no coverage source exists, Q6-1). Opening MIO Home reads NO Dio row and writes nothing (DM-4 (a)); it never surfaces a question.
+ * Not shown: Spending, Received, Life Lenses, an insight card, a bell, an index, the "RIYO" wordmark or "MIO (Money)".
  */
 
 /** S-01 / S-01a / S-01c. [slotLoading]: the kept records have not emitted yet (the re-key try counts as loading): W-64, never W-81. */
 @Composable
-fun MioHomeContent(show: ShowAmounts, onToggleShow: () -> Unit, slotLoading: Boolean, onSubscriptions: () -> Unit, onAutopay: () -> Unit) {
-    val c = RiyoTheme.colors
-    RiyoScaffold(title = MioNames.HOME, onBack = null, header = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) { RiyoIcon(RiyoGlyphs.Mio, c.textSecondary) }
-    }) {
+fun MioHomeContent(show: ShowAmounts, onToggleShow: () -> Unit, slotLoading: Boolean, onSubscriptions: () -> Unit, onAutopay: () -> Unit, onCentre: () -> Unit = {}) {
+    RiyoScaffold(title = MioNames.HOME, onBack = null, actions = { RiyoGlyphButton(false, onCentre) }) {
         item(key = "show") { ShowAmountsBar(show, onToggleShow) }
         item(key = "tiles") {
-            Column(verticalArrangement = Arrangement.spacedBy(RiyoSpacing.s)) {
-                Tile(RecurringStrings.SECTION_SUBSCRIPTIONS, onSubscriptions)
-                Tile(RecurringStrings.SECTION_AUTOPAY, onAutopay)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.s)) {
+                Tile(RecurringStrings.SECTION_SUBSCRIPTIONS, RiyoGlyphs.Calendar, onSubscriptions, Modifier.weight(1f))
+                Tile(RecurringStrings.SECTION_AUTOPAY, RiyoGlyphs.Undo, onAutopay, Modifier.weight(1f))
             }
         }
         item(key = "slot") {
             // One labelled group with no visible label (V-07); it holds no shop name or amount.
             RiyoCard(modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                if (slotLoading) StatusLine(RecurringUiStrings.LOADING) else Fact(RecurringStrings.SLOT_INERT)
+                if (slotLoading) LoadingLine(RecurringUiStrings.LOADING) else Fact(RecurringStrings.SLOT_INERT)
             }
         }
     }
 }
 
-/** A tile: words only, announced as a button with its own name. */
+/** A tile, as drawn: its icon above its word, centred; announced as a button with its own name (the icon is not read out). */
 @Composable
-private fun Tile(label: String, onClick: () -> Unit) {
-    RiyoCard(modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = RiyoTheme.colors.textPrimary)
+private fun Tile(label: String, glyph: RiyoGlyph, onClick: () -> Unit, modifier: Modifier) {
+    val c = RiyoTheme.colors
+    RiyoCard(modifier = modifier.clickable(role = Role.Button, onClick = onClick)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = RiyoSpacing.huge + RiyoSpacing.xxxl),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiyoSpacing.s, Alignment.CenterVertically)) {
+            RiyoIcon(glyph, c.textPrimary, size = RiyoIconSize.space)
+            Text(label, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        }
     }
 }
 
 /** MIO Home on the tab (S-19). It reads the kept records only (for the slot's loading state), never a Dio row. */
 @Composable
-fun MioHomeRoute(onSubscriptions: () -> Unit, onAutopay: () -> Unit, vm: RecurringViewModel = viewModel(factory = RiyoViewModels.Factory)) {
+fun MioHomeRoute(onSubscriptions: () -> Unit, onAutopay: () -> Unit, vm: RecurringViewModel = viewModel(factory = RiyoViewModels.Factory), onCentre: () -> Unit = {}) {
     val records by vm.records.collectAsStateWithLifecycle()
     val show by vm.show.collectAsStateWithLifecycle()
-    MioHomeContent(show, vm::toggleShow, slotLoading = records == null, onSubscriptions, onAutopay)
+    MioHomeContent(show, vm::toggleShow, slotLoading = records == null, onSubscriptions, onAutopay, onCentre)
 }
 
 @Composable
 private fun LoadingPage(title: String, onBack: () -> Unit) {
-    RiyoScaffold(title = title, onBack = onBack) { item(key = "loading") { StatusLine(RecurringUiStrings.LOADING) } }
+    RiyoScaffold(title = title, onBack = onBack) { item(key = "loading") { LoadingLine(RecurringUiStrings.LOADING) } }
 }
 
 /** What the open sheet on a section is. */
@@ -112,16 +119,18 @@ fun SubscriptionsRoute(onBack: () -> Unit, onOpen: (String) -> Unit, onAddByHand
     var refusal by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var capLine by remember { mutableStateOf<String?>(null) }
+    var notThisFailed by remember { mutableStateOf<Pair<Int, String>?>(null) }
     val out = notNow + answered
     val rows = vm.suggestionRows(read, out, show)
     SubscriptionsContent(
         vm.register(records.orEmpty(), read, show), rows, show, vm::toggleShow, onOpen, onAddByHand,
         onKeep = { ref -> sheet = SectionSheet.Keep(ref); chosen = vm.inferredInterval(ref); refusal = null },
-        onNotSubscription = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> if (o is WriteOutcome.Failed) { capLine = o.words } } } },
+        onNotSubscription = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> notThisFailed = (o as? WriteOutcome.Failed)?.let { ref to it.words } } } },
         onNotNow = { ref -> rows.getOrNull(ref)?.let(vm::putAside) },
         onRemoveAll = { sheet = SectionSheet.RemoveAll; refusal = null },
         onBack = onBack, recordsLoading = records == null, suggestionsLoading = read is SuggestionRead.Loading, suggestionsFault = read is SuggestionRead.Fault,
         twoPayments = vm.twoPaymentLines(read, out, show), onWhy = { sheet = SectionSheet.Why(it) }, capLine = capLine, answeredNote = answered.isNotEmpty(),
+        suggestionFailure = notThisFailed,
     )
     when (val s = sheet) {
         is SectionSheet.Keep -> {
@@ -166,16 +175,18 @@ fun AutopayRoute(onBack: () -> Unit, onOpen: (String) -> Unit, onAddByHand: () -
     var refusal by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var capLine by remember { mutableStateOf<String?>(null) }
+    var notThisFailed by remember { mutableStateOf<Pair<Int, String>?>(null) }
     val out = notNow + answered
     val rows = vm.autopayRows(read, out, show)
     AutopayContent(
         vm.autopay(records.orEmpty(), read, show), rows, show, vm::toggleShow, onOpen, onAddByHand,
         onYesKeep = { ref -> sheet = SectionSheet.Keep(ref); amountText = ""; refusal = null },
         onTurnedOff = { ref -> rows.getOrNull(ref)?.let(vm::putAside) },
-        onNotAnAutopay = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> if (o is WriteOutcome.Failed) { capLine = o.words } } } },
+        onNotAnAutopay = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> notThisFailed = (o as? WriteOutcome.Failed)?.let { ref to it.words } } } },
         onNotNow = { ref -> rows.getOrNull(ref)?.let(vm::putAside) },
         onBack = onBack, recordsLoading = records == null, suggestionsLoading = read is SuggestionRead.Loading, suggestionsFault = read is SuggestionRead.Fault,
         onWhy = { sheet = SectionSheet.Why(it) }, onRemoveAll = { sheet = SectionSheet.RemoveAll; refusal = null }, capLine = capLine, answeredNote = answered.isNotEmpty(),
+        suggestionFailure = notThisFailed,
     )
     when (val s = sheet) {
         is SectionSheet.Keep -> {
@@ -240,45 +251,57 @@ fun RecordRoute(
     if (statusSheet) RouteBSheet(onDismiss = { statusSheet = false }) {
         AutopayStatusSheetContent(r.inSubscriptions, onPick = { status ->
             vm.setAutopay(r.id, status) { o -> if (o == WriteOutcome.Done) { statusSheet = false } else { failure = (o as? WriteOutcome.Refused)?.words ?: (o as? WriteOutcome.Failed)?.words ?: RouteBWords.t("W-67") } }
-        }, failure = failure)
+        }, failure = failure, current = r.autopayStatus)
     }
 }
 
-/** S-07: Add by hand, the subscription form ([autopay] false) or the AutoPay form. */
+/**
+ * S-07: Add by hand, the subscription form ([autopay] false) or the AutoPay form. Before anything is written, a blank name and a
+ * missing amount are each refused at their own field, both at once (W-74 and W-76; re-check M-14); the write's own refusals are
+ * placed at their field too.
+ */
 @Composable
 fun AddRoute(autopay: Boolean, onDone: () -> Unit, vm: RecurringViewModel = viewModel(factory = RiyoViewModels.Factory)) {
-    var refusal by remember { mutableStateOf<String?>(null) }
+    var refusal by remember { mutableStateOf(FormRefusals()) }
     var busy by remember { mutableStateOf(false) }
     AddByHandForm(autopay, onSave = { name, amountText, interval, status ->
+        val paise = typedPaise(amountText)
+        val first = FormRefusals(name = RouteBWords.t("W-74").takeIf { name.isBlank() }, amount = RouteBWords.t("W-76").takeIf { paise == null })
+        if (first.any) { refusal = first; return@AddByHandForm }
         busy = true
-        vm.createByHand(name, typedPaise(amountText), interval, inSubscriptions = !autopay, autopay = if (autopay) status else AutopayStatus.UNKNOWN) { o ->
+        vm.createByHand(name, paise, interval, inSubscriptions = !autopay, autopay = if (autopay) status else AutopayStatus.UNKNOWN) { o ->
             busy = false
             when (o) {
                 WriteOutcome.Done, WriteOutcome.Gone -> { onDone() }
-                is WriteOutcome.Refused -> { refusal = o.words }
-                is WriteOutcome.Failed -> { refusal = o.words }
+                is WriteOutcome.Refused -> { refusal = FormRefusals.of(o.words) }
+                is WriteOutcome.Failed -> { refusal = FormRefusals.of(o.words) }
             }
         }
     }, onCancel = onDone, refusal = refusal, busy = busy)
 }
 
-/** S-08: Add a payment to a record. */
+/** S-08: Add a payment to a record. The typed Day is read here (H-3): an unreadable day or one after today is BD-01, at the Day. */
 @Composable
 fun AddPaymentRoute(id: String, onDone: () -> Unit, vm: RecurringViewModel = viewModel(factory = RiyoViewModels.Factory)) {
     val records by vm.records.collectAsStateWithLifecycle()
-    var refusal by remember { mutableStateOf<String?>(null) }
+    var refusal by remember { mutableStateOf(FormRefusals()) }
     var busy by remember { mutableStateOf(false) }
     val list = records ?: return LoadingPage(RecurringUiStrings.ADD_PAYMENT, onDone)
     if (list.none { it.id == id }) return RecordGoneContent(onDone)
-    AddPaymentForm(LocalDate.now(), onSave = { day, amountText ->
+    val today = LocalDate.now()
+    AddPaymentForm(today, onSave = { dayText, amountText ->
+        val day = typedDay(dayText, LocalDate.now())
+        val paise = typedPaise(amountText)
+        val first = FormRefusals(day = RouteBWords.t("BD-01").takeIf { day == null }, amount = RouteBWords.t("W-76").takeIf { paise == null })
+        if (first.any || day == null) { refusal = first; return@AddPaymentForm }
         busy = true
-        vm.addPayment(id, day, typedPaise(amountText)) { o ->
+        vm.addPayment(id, day, paise) { o ->
             busy = false
             when (o) {
                 WriteOutcome.Done -> { onDone() }
-                WriteOutcome.Gone -> { refusal = RouteBWords.t("W-67") }
-                is WriteOutcome.Refused -> { refusal = o.words }
-                is WriteOutcome.Failed -> { refusal = o.words }
+                WriteOutcome.Gone -> { refusal = FormRefusals(form = RouteBWords.t("W-67")) }
+                is WriteOutcome.Refused -> { refusal = FormRefusals.of(o.words) }
+                is WriteOutcome.Failed -> { refusal = FormRefusals.of(o.words) }
             }
         }
     }, onCancel = onDone, refusal = refusal, busy = busy)
@@ -290,7 +313,7 @@ fun EditRoute(id: String, fromAutopay: Boolean, onDone: () -> Unit, vm: Recurrin
     val records by vm.records.collectAsStateWithLifecycle()
     val read by vm.suggestions.collectAsStateWithLifecycle()
     val show by vm.show.collectAsStateWithLifecycle()
-    var refusal by remember { mutableStateOf<String?>(null) }
+    var refusal by remember { mutableStateOf(FormRefusals()) }
     var busy by remember { mutableStateOf(false) }
     val list = records ?: return LoadingPage(RecurringUiStrings.EDIT, onDone)
     val r = list.firstOrNull { it.id == id } ?: return RecordGoneContent(onDone)
@@ -299,15 +322,15 @@ fun EditRoute(id: String, fromAutopay: Boolean, onDone: () -> Unit, vm: Recurrin
     EditForm(start, hiddenName = vm.detail(r, list, fromAutopay, read, show).name, interval = r.interval, allowUnknown = !r.inSubscriptions,
         onSave = { name, amountText, interval ->
             val paise = amountText?.let(::typedPaise)
-            if (amountText != null && paise == null) { refusal = RouteBWords.t("W-76"); return@EditForm }
+            if (amountText != null && paise == null) { refusal = FormRefusals(amount = RouteBWords.t("W-76")); return@EditForm }
             busy = true
             vm.edit(r, name, paise, interval) { o ->
                 busy = false
                 when (o) {
                     WriteOutcome.Done -> { onDone() }
-                    WriteOutcome.Gone -> { refusal = RouteBWords.t("W-67") }
-                    is WriteOutcome.Refused -> { refusal = o.words }
-                    is WriteOutcome.Failed -> { refusal = o.words }
+                    WriteOutcome.Gone -> { refusal = FormRefusals(form = RouteBWords.t("W-67")) }
+                    is WriteOutcome.Refused -> { refusal = FormRefusals.of(o.words) }
+                    is WriteOutcome.Failed -> { refusal = FormRefusals.of(o.words) }
                 }
             }
         }, onCancel = onDone, refusal = refusal, busy = busy)
@@ -321,7 +344,9 @@ fun EditRoute(id: String, fromAutopay: Boolean, onDone: () -> Unit, vm: Recurrin
  * that run's composable(Routes.MIO) line. It needs the Look 1 build (127) underneath; here it sits on circles (128).
  */
 internal fun Look1Graph.mioGraph(nav: Nav) {
-    composable(Routes.MIO) { MioHomeRoute(onSubscriptions = { nav.to(Routes.MIO_SUBSCRIPTIONS) }, onAutopay = { nav.to(Routes.MIO_AUTOPAY) }) }
+    composable(Routes.MIO) {
+        MioHomeRoute(onSubscriptions = { nav.to(Routes.MIO_SUBSCRIPTIONS) }, onAutopay = { nav.to(Routes.MIO_AUTOPAY) }, onCentre = { nav.to(Routes.CENTRE) })
+    }
     composable(Routes.MIO_SUBSCRIPTIONS) {
         SubscriptionsRoute(onBack = nav::back, onOpen = { id -> nav.to(Routes.mioRecord(id, fromAutopay = false)) }, onAddByHand = { nav.to(Routes.mioAdd(autopay = false)) })
     }

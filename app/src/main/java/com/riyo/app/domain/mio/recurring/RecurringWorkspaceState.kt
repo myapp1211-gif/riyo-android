@@ -37,8 +37,14 @@ data class RegisterRow(
     val expectedLine: String, val autopayLabel: String, val youAddedThis: Boolean, val group: Int, val cantMatch: Boolean = false,
 )
 
-/** [cancelledCollapsed]: the Cancelled section is collapsed by default (A22 R3); rows with group 2 belong to it. */
-data class RegisterState(val rows: List<RegisterRow>, val possibleCount: Int, val addByHand: Boolean = true, val removeAllVisible: Boolean, val cancelledCollapsed: Boolean = true)
+/**
+ * [cancelledCollapsed]: the Cancelled section is collapsed by default (A22 R3); rows with group 2 belong to it. [capLine]: W-46 with
+ * the configured number while the records are at the cap, so the section says it as it opens (spec S-02c, re-check M-5).
+ */
+data class RegisterState(
+    val rows: List<RegisterRow>, val possibleCount: Int, val addByHand: Boolean = true, val removeAllVisible: Boolean, val cancelledCollapsed: Boolean = true,
+    val capLine: String? = null,
+)
 
 /** [seenInAlert]: W-89 on an observed entry (OQ-3 a). */
 data class HistoryLine(val day: String, val amount: String, val mayIncludeDuplicate: Boolean, val extra: Boolean, val youAddedThis: Boolean, val seenInAlert: Boolean = false)
@@ -54,11 +60,16 @@ data class DetailState(
     val canAnswer: Boolean, val question: String?, val keptBecause: String, val disclosures: List<String>,
     val noticeLine: String? = null, val amountChangeLine: String? = null, val afterCancelledLine: String? = null,
     val cancelledAutopayLine: String? = null, val fitsMoreThanOne: List<String> = emptyList(), val hasPayments: Boolean = true,
+    /** W-23 "You added this" after the status word, for a record the owner made by hand (V-25; re-check H-2). */
+    val youAddedThis: Boolean = false,
 )
 
 data class AutopayRow(val recordId: String, val name: String, val amount: String, val expectedLine: String?, val statusWord: String, val lastNoticeLine: String?)
-/** [removeAllVisible]: Remove all is offered whenever any A22 record exists (A22-32), even one only in Subscriptions. */
-data class AutopayState(val rows: List<AutopayRow>, val possibleCount: Int, val cannotActLine: String, val infoLines: List<String>, val removeAllVisible: Boolean = false)
+/** [removeAllVisible]: Remove all is offered whenever any A22 record exists (A22-32), even one only in Subscriptions. [capLine]: as on the Register (S-04c). */
+data class AutopayState(
+    val rows: List<AutopayRow>, val possibleCount: Int, val cannotActLine: String, val infoLines: List<String>, val removeAllVisible: Boolean = false,
+    val capLine: String? = null,
+)
 
 object RecurringViews {
     private fun name(r: RecurringRecord, ordinal: Int, total: Int, s: ShowAmounts, autopayList: Boolean = false) =
@@ -121,8 +132,15 @@ object RecurringViews {
                 expectedLine(r, today, notices, ctx).orEmpty(), RecurringStrings.autopayStatus(r.autopayStatus, r.autopayConfirmedDay), r.youAddedThis, group(r),
                 cantMatch = merchantKeyOf(r.displayName) == null)
         }
-        return RegisterState(rows, possibleCount, removeAllVisible = records.isNotEmpty())
+        return RegisterState(rows, possibleCount, removeAllVisible = records.isNotEmpty(), capLine = capLine(records, config))
     }
+
+    /**
+     * W-46 while every record slot is used (the write's own rule, RecurringCaps.canAddRecord over all records, and its configured
+     * number, never a literal; A22-R2-9 (a)); null below the cap. Spec S-02c / S-04c: it shows near the top of the section.
+     */
+    fun capLine(records: List<RecurringRecord>, config: RecurringConfig = RecurringConfig.INITIAL): String? =
+        if (RecurringCaps.canAddRecord(records.size, config)) null else RouteBWords.fill("W-46", "n" to "${config.maxRecords}")
 
     /** The Subscriptions list's one ordering (and so its one numbering, S-17 (a)): group, then the open cycle's day, then id. */
     fun subscriptionsOrder(records: List<RecurringRecord>, today: LocalDate, config: RecurringConfig = RecurringConfig.INITIAL): List<RecurringRecord> =
@@ -208,6 +226,7 @@ object RecurringViews {
             cancelledAutopayLine = cancelledAutopayLine,
             fitsMoreThanOne = fitsMoreThanOneDays.distinct().sortedBy { it.toEpochDay() }.map { RecurringStrings.fitsMoreThanOneOn(it) },
             hasPayments = r.payments.isNotEmpty(),
+            youAddedThis = r.youAddedThis,
         )
     }
 
@@ -227,7 +246,7 @@ object RecurringViews {
         }
         // "You have an active AutoPay for X": informational, only for an AutoPay the owner confirmed, and only behind Show amounts for the name.
         val info = ordered.mapIndexedNotNull { i, r -> if (r.autopayStatus == AutopayStatus.ACTIVE) RecurringStrings.autopayActive(name(r, i + 1, ordered.size, s, autopayList = true)) else null }
-        return AutopayState(rows, possibleCount, RecurringStrings.CANNOT_ACT, info, removeAllVisible = records.isNotEmpty())
+        return AutopayState(rows, possibleCount, RecurringStrings.CANNOT_ACT, info, removeAllVisible = records.isNotEmpty(), capLine = capLine(records, config))
     }
 
     /** A possible subscription as a row: the sentence and its evidence (days stay visible; amounts only behind Show amounts). In memory only. */
@@ -243,6 +262,7 @@ object RecurringViews {
                 why = RecurringStrings.whyPayments(x.days, noun),
                 whyAmounts = x.amountsMinor.map { s.display(rupees(it)) },
                 merchantKey = x.merchantKey,
+                whyDays = x.days.map { RecurringStrings.day(it) },
             )
         }
 
@@ -267,8 +287,9 @@ object RecurringViews {
  * A suggestion as shown. [evidence]: the days; [amount]: the last amount, masked while hidden; [label]: W-58 while hidden (null when
  * shown, because the sentence carries the name); [why]: W-78's evidence sentence; [whyAmounts]: each payment's amount, masked while
  * hidden; [merchantKey] is kept in memory only, so "Not now" can leave this suggestion out for the visit, and is never shown.
+ * [whyDays]: each payment's day, paired with [whyAmounts] row by row on the "Why am I seeing this?" sheet (S-14; re-check M-16).
  */
 data class SuggestionRow(
     val ref: Int, val line: String, val evidence: String, val amount: String = "", val label: String? = null, val why: String = "",
-    val whyAmounts: List<String> = emptyList(), val merchantKey: String = "",
+    val whyAmounts: List<String> = emptyList(), val merchantKey: String = "", val whyDays: List<String> = emptyList(),
 )

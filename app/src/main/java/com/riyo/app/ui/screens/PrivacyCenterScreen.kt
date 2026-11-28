@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -301,7 +302,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 }
             },
             confirmButton = {
-                if (!failed) TextButton(enabled = !deleting, onClick = { vm.deleteAllHistory() }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                if (!failed) DeleteHistoryConfirm(enabled = !deleting) { vm.deleteAllHistory() }
             },
             dismissButton = { TextButton(enabled = !deleting, onClick = { confirm = null; vm.deleteHistoryDismissed() }) { Text("Cancel") } },
         )
@@ -326,6 +327,16 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+}
+
+/**
+ * The Delete history dialog's confirm button (X-03 "Delete"): in the error colour while it can be pressed, and dimmed with Cancel
+ * while Delete history runs (drawing R3 S-15 records V-20 "buttons dimmed"; the 129 fix-and-screens re-check's C-1). The colour is
+ * the button's own content colour, so its disabled colour takes over; a colour set on the Text itself would never dim.
+ */
+@Composable
+internal fun DeleteHistoryConfirm(enabled: Boolean, onDelete: () -> Unit) {
+    TextButton(enabled = enabled, onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete") }
 }
 
 @Composable

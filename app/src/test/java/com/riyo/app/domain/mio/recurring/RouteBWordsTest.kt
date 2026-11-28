@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * Mio MB-2 T-18 (plan R5 section 3 and section 7): every visible Route B string comes from the RouteBWords table; the UNAPPROVED
- * set equals the plan's batch list exactly (62 items), so no unlisted word ships; every approved entry equals its approved text;
+ * set equals the plan's batch list exactly (62 items) plus BD-01, so no unlisted word ships; every approved entry equals its approved text;
  * the banned list holds over the table; no digit in a heading or button word.
  */
 class RouteBWordsTest {
@@ -19,13 +19,25 @@ class RouteBWordsTest {
             listOf(62, 63, 64, 65, 67, 68) + (70..85).toList() + (87..94).toList()                     // N (no W-66, W-69, W-86)
         ).map { "W-$it" }.toSet() + setOf("DR-01", "IN-1", "SL-07", "SL-09", "SL-14")
 
-    @Test fun theUnapprovedSetIsExactlyThePlansBatchOf62() {
+    /**
+     * The batch with the one word the fix-and-screens re-check added (Master's choice, CHOICE_LOG, 29 Nov: "any new word stays
+     * UNAPPROVED and goes in the batch"): BD-01, the Day's refusal on Add a payment once the Day is a text field (H-3, V-13). Was
+     * theUnapprovedSetIsExactlyThePlansBatchOf62 with assertEquals(62, batch.size) and assertEquals(batch, RouteBWords.unapprovedIds);
+     * the plan's 62 are checked exactly as before, and the 63rd is named.
+     */
+    private val batchWithBd01 = batch + "BD-01"
+
+    @Test fun theUnapprovedSetIsExactlyThePlansBatchOf62_plusBD01() {
         assertEquals(57, batch.count { it.startsWith("W-") })
         assertEquals(62, batch.size)
-        assertEquals(batch, RouteBWords.unapprovedIds)
+        assertEquals(63, batchWithBd01.size)
+        assertEquals(batchWithBd01, RouteBWords.unapprovedIds)
+        assertEquals(RouteBWords.Status.UNAPPROVED, RouteBWords.ALL.single { it.id == "BD-01" }.status)
+        assertEquals("Type a day such as 20 Nov, not after today.", RouteBWords.t("BD-01"))
         listOf("W-37", "W-50", "W-69", "W-86").forEach { id -> assertTrue("$id is not built", RouteBWords.ALL.none { it.id == id }) }
-        // Negative control: dropping one entry would make the sets differ.
-        assertTrue(batch - "W-91" != RouteBWords.unapprovedIds)
+        // Negative controls: dropping one entry, or leaving BD-01 out, would make the sets differ.
+        assertTrue(batchWithBd01 - "W-91" != RouteBWords.unapprovedIds)
+        assertTrue(batch != RouteBWords.unapprovedIds)
     }
 
     @Test fun everyApprovedEntryEqualsItsApprovedText() {

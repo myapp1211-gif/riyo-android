@@ -76,7 +76,8 @@ fun RiyoScaffold(
                     if (top != null) top()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            // An empty title draws nothing (Mio's Not found page has no title, V-11), never an empty heading.
+                            if (title.isNotEmpty()) Text(
                                 title,
                                 style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall,
                                 color = c.textPrimary,

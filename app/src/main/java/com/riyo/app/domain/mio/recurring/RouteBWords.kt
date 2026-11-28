@@ -5,7 +5,7 @@ package com.riyo.app.domain.mio.recurring
  * with its approval status. One table, so nothing unlisted ships (T-18) and the approval batch is exactly the plan's list.
  *
  *  - APPROVED: owner-approved words that Route B cites and does not re-ask (W-01 to W-32 and W-66; plan section 7).
- *  - UNAPPROVED: the batch of 62 items (57 W-ids, DR-01, IN-1 and the spoken labels SL-07, SL-09, SL-14). Each is built with the
+ *  - UNAPPROVED: the batch of 63 items (57 W-ids, DR-01, BD-01, IN-1 and the spoken labels SL-07, SL-09, SL-14). Each is built with the
  *    specification's words and is marked UNAPPROVED here until the owner's batch line names it. NOTHING is installed while any entry
  *    is UNAPPROVED (the install line and T-18).
  *
@@ -117,6 +117,9 @@ object RouteBWords {
         u("W-94", "one", "Riyo couldn't remove this. Nothing was deleted."), u("W-94", "all", "Riyo couldn't remove these records. Nothing was deleted."),
         // D: drawn
         u("DR-01", "", "To change the name or amount, go back and turn on Show amounts."),
+        // BD: drafted by the builder for a drawn element that has no words of its own (the fix-and-screens re-check, H-3: the Day of
+        // Add a payment is a text field, V-13, so an unreadable day or one after today needs a refusal; spec S-08 names none)
+        u("BD-01", "", "Type a day such as 20 Nov, not after today."),
         // IN: the gap nouns inside W-52, W-78 and W-83
         u("IN-1", "weekly", "week"), u("IN-1", "fortnightly", "fortnight"), u("IN-1", "monthly", "month"), u("IN-1", "quarterly", "quarter"), u("IN-1", "yearly", "year"),
         // SL: spoken only

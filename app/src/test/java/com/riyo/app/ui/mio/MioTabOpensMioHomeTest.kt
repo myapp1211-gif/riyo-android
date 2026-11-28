@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -85,6 +86,21 @@ class MioTabOpensMioHomeTest {
         assertFalse("leaving the Mio routes hides again", app.container.mioVisit.show.value.visible)
         tab("Mio"); compose.waitUntil(15_000) { has("MIO Home") }
         assertTrue(has("Show amounts"))
+    }
+
+    /**
+     * The fix-and-screens re-check's H-1 (V-04): MIO Home carries the Riyo glyph button, as every other tab does, and it opens the
+     * Riyo Centre, as the Mio tab did before MB-2 (LockedWorldScreen.kt:52).
+     */
+    @Test fun theRiyoGlyphOnMioHome_opensTheRiyoCentre() {
+        start()
+        tab("Mio"); compose.waitUntil(15_000) { has("MIO Home") }
+        assertTrue("MIO Home carries Riyo's glyph", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Riyo Centre", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        assertFalse("negative control: the Centre is not open yet", has("Dio Centre"))
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Riyo Centre", substring = true)).onFirst().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(15_000) { has("Dio Centre") }
+        assertFalse("the Centre replaced MIO Home", has("MIO Home"))
     }
 
     @Test fun lockedWorldHasNoOtherUse_andTheLabelIsStillMio() {

@@ -39,7 +39,7 @@ class Look1WordsTest {
      * (build condition 1, M-1 form (a)): BuildConfigInfoTest and the version pins hold the version. Later builds that add or
      * change a src/main literal restate this recorded set in their own pins.
      */
-    /** Restated in the circles build (0.64.0/128; circles phase 0 R4 under the owner's standing build delegation; the Look 1 'later builds restate' item N10): every src/main literal circles adds, written out (89) */
+    /** Restated in the circles build (0.64.0/128; circles phase 0 R4 under the owner's standing build delegation; the Look 1 'later builds restate' item N10): every src/main literal circles adds, written out (90) */
     private val circlesAdded: Set<String> = setOf(
         "\$circle, \${shownAToZ.joinToString(SEPARATOR)}. Opens its people, A to Z.",
         "\$circle. Opens its people, A to Z.",
@@ -94,6 +94,7 @@ class Look1WordsTest {
         "RIO: your circles: the name you typed and, if you moved it, its place in the RIO Circle picture (a layout choice only, never an order or a meaning); kept, empty, by Clear people and moments; removed by you or by Erase Everything",
         "Rename \$circle",
         "Riyo asks your keyboard not to learn the circle names you type. Some keyboards may not follow this.",
+        "RiyoDatabase.kt:RiyoDatabase::class.java, name)",
         "SELECT * FROM rio_circle_members",
         "SELECT * FROM rio_circles",
         "SELECT * FROM rio_circles WHERE place = :place",
@@ -131,10 +132,11 @@ class Look1WordsTest {
         "rio_circle_members",
         "rio_circles",
     )
-    /** Restated in the circles build: the src/main literals circles replaces (2): the Privacy Center paragraph before W-C32, and referencesTo's last line before the circles count */
+    /** Restated in the circles build: the src/main literals circles replaces (3): the Privacy Center paragraph before W-C32, referencesTo's last line before the circles count, and the data inventory's code token for the database builder line */
     private val circlesRemoved: Set<String> = setOf(
         "(SELECT COUNT(*) FROM relationship_suggestion_suppressions WHERE personUid = :uid)",
         "Plus what you add yourself: Moments, labels, collections and the people you link in Lio, people and remembered dates (a name, up to 3 labels and the relationship context you write, the date), the subscriptions and AutoPay records you keep, goals and experiments you chose, your intentions and Rituals, Mirror notes, and your name and birth date if you gave them. Riyo also keeps counts and times worked out from how you use your phone and, with your permission, steps from Health Connect. Riyo copies no phone numbers, email addresses or photos from your contacts. All of it stays on this phone.",
+        "RiyoDatabase.kt:NAME",
     )
 
     @Test fun noOtherWordingChange_theLiteralSetIs180a4dcds_withOnlyTheseChanges() {

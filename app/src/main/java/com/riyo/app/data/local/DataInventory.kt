@@ -265,7 +265,7 @@ object DataInventory {
     val preferencesAndFiles: List<Entry> = listOf(
         Entry(Kind.FILE, "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
             "The SQLCipher database holding every table above; each table keeps its own class",
-            code = listOf("RiyoDatabase.kt:NAME", "DatabaseStorage.kt:getDatabasePath(name)")),
+            code = listOf("RiyoDatabase.kt:RiyoDatabase::class.java, name)", "DatabaseStorage.kt:getDatabasePath(name)")),
         Entry(Kind.FILE, "files/riyo_db.key", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "Database key, sealed by the Android Keystore",
             code = listOf("DatabaseStorage.kt:keyFileName", "EraseEverything.kt:KEY_FILE")),
         Entry(Kind.FILE, "files/riyo_id_salt", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "IdHash salt (G-01), sealed by the Keystore",

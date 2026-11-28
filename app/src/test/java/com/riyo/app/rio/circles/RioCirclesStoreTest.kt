@@ -69,7 +69,7 @@ class RioCirclesStoreTest {
     private val w get() = db.openHelper.writableDatabase
     private fun count(sql: String) = w.query(sql).use { it.moveToFirst(); it.getInt(0) }
     private fun circleRows(): List<String> = w.query("SELECT uid, name, place, createdAt, updatedAt FROM rio_circles ORDER BY uid").use { c ->
-        generateSequence { if (c.moveToNext()) (0 until 5).joinToString("|") { c.getString(it).toString() } else null }.toList()
+        generateSequence { if (c.moveToNext()) (0 until 5).joinToString("|") { c.getString(it) ?: "null" } else null }.toList()
     }
     private fun memberRows(): List<String> = w.query("SELECT circleUid, personUid FROM rio_circle_members ORDER BY circleUid, personUid").use { c ->
         generateSequence { if (c.moveToNext()) "${c.getString(0)}|${c.getString(1)}" else null }.toList()

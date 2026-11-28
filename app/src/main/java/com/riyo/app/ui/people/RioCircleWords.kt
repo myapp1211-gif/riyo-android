@@ -5,8 +5,8 @@ package com.riyo.app.ui.people
  * This file names no relationship context and no label, and takes plain strings only.
  *
  * Three kinds of line, each marked:
- * - "owner-approved wording (L2492 item 5, Q-09)": the owner's 12 approved circle words, used unchanged ("Choose a drawing", the
- *   thirteenth, is not shown: drawings come later).
+ * - "owner-approved wording (L2492 item 5, Q-09)": the owner's 12 approved circle words, used unchanged (the thirteenth, the
+ *   drawing chooser, is not shown: drawings come later).
  * - "owner-approved wording (R5 line, L2498 item 3)": the R5 picture's spoken labels (W-C05 to W-C09), word for word.
  * - "DRAFT wording, not yet approved by name": the plan's draft words (W-C01 to W-C04, W-C10 to W-C38), built as drafted for the
  *   owner's batched words approval (circles line A). Any change the owner makes is a change here and in RioCirclesScanTest.

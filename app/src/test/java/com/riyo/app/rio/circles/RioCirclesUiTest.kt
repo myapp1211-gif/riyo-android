@@ -127,9 +127,14 @@ class RioCirclesUiTest {
     }
     private fun spoken(description: String) = click(hasContentDescription(description))
     private fun tap(words: String) = click(hasText(words) and hasClickAction())
-    /** Closes the open bottom sheet the way Back does (its onDismissRequest), through the sheet's own dismiss action. */
+    /**
+     * Closes the open bottom sheet the way Back does (its onDismissRequest), through the sheet's own dismiss action. A snackbar also
+     * carries a dismiss action, so a node that shows one of the circle failure lines is never the one chosen.
+     */
     private fun dismissSheet() {
-        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst().performSemanticsAction(SemanticsActions.Dismiss)
+        val snackbar = listOf(RioCircleWords.SAVE_FAILED, RioCircleWords.DELETE_FAILED)
+            .map { hasText(it) or androidx.compose.ui.test.hasAnyDescendant(hasText(it)) }.reduce { a, b -> a or b }
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss) and !snackbar).onFirst().performSemanticsAction(SemanticsActions.Dismiss)
         compose.waitForIdle()
     }
     /** setContent may run once per test: every screen is shown through one host whose content is swapped. */

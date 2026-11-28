@@ -408,6 +408,24 @@ class Look1WordsTest {
         "h-\$i",
     )
 
+    /**
+     * Restated in the WAL-KEEP build (0.64.2/130; WAL-KEEP phase 0 plan R7, under the owner's Continuous Development Directive as
+     * Master chose (CHOICE_LOG, the WAL-KEEP rows); the Look 1 'later builds restate' item N10): every src/main literal WAL-KEEP
+     * adds (4) and replaces (1), written out. Generated against the MB-2 tip 1a242fc1 with a port of Look1Source.literals() that
+     * reproduces Look1Recorded's count and hash at 180a4dcd. The additions are the kept-file infix, two log lines (names only,
+     * never shown) and the data inventory's database row, which is Master's Q-4 interim (a) ("WAL-KEEP plan R3 written" row):
+     * PROPOSED wording, owner approval pending. The replacement is that row's old text.
+     */
+    private val walKeepAdded: Set<String> = setOf(
+        ".kept-",
+        "Files left by an interrupted conversion can't be matched to their database safely; every file is kept",
+        "Set aside \${f.name} as \${kept.name}; nothing is deleted",
+        "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)",
+    )
+    private val walKeepRemoved: Set<String> = setOf(
+        "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)",
+    )
+
     @Test fun noOtherWordingChange_theLiteralSetIs180a4dcds_withOnlyTheseChanges() {
         val now = Look1Source.literals()
         val probeNames = setOf("RiyoProbeSite", "RiyoLook", "RiyoGround", "RiyoContentColor")
@@ -421,7 +439,10 @@ class Look1WordsTest {
         // Restated in the MB-2 build (Master's pin P-22 of the MB-2 plan): MB-2's own literal changes are exactly the written-out sets above.
         mb2Added.forEach { assertTrue("MB-2 adds '$it'", it in now) }
         mb2Removed.forEach { assertTrue("MB-2 replaces '$it'", it !in now) }
-        val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added + oldLine + circlesRemoved + mb2Removed).toSortedSet()
+        // Restated in the WAL-KEEP build: WAL-KEEP's own literal changes are exactly the written-out sets above.
+        walKeepAdded.forEach { assertTrue("WAL-KEEP adds '$it'", it in now) }
+        walKeepRemoved.forEach { assertTrue("WAL-KEEP replaces '$it'", it !in now) }
+        val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added - walKeepAdded + oldLine + circlesRemoved + mb2Removed + walKeepRemoved).toSortedSet()
         assertEquals(Look1Recorded.LITERALS_COUNT, asAtBase.size)
         assertEquals(Look1Recorded.LITERALS_SHA256, Look1Source.sha256(asAtBase.joinToString("\n")))
         assertTrue(expectedChange.isNotEmpty())

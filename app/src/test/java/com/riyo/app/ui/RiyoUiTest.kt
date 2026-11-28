@@ -149,11 +149,13 @@ class RiyoUiTest {
         // Owner decision F2 (Gate 3): Rio is the People Directory.
         tab("Rio"); runCatching { compose.waitUntil(5_000) { allText().contains("People in your life") } }
         assertTrue(allText().joinToString(" | "), allText().contains("People in your life") && !allText().contains("UNDER CONSTRUCTION"))
-        // Contract v1.6 #22: Mio is shown, calm and locked; no numbers, no money, nothing collected.
-        listOf("Mio" to "Money Intelligence").forEach { (t, kind) ->
+        // MB-2 pin P-02 (K-1: Route B opens the tab). Contract v1.6 #22 as Route B opens it: no numbers, no money.
+        // Was: listOf("Mio" to "Money Intelligence") with shown.contains(kind) && shown.contains("UNDER CONSTRUCTION").
+        listOf("Mio").forEach { t ->
             tab(t)
+            runCatching { compose.waitUntil(10_000) { allText().contains("MIO Home") } }
             val shown = allText()
-            assertTrue(shown.joinToString(" | "), shown.contains(kind) && shown.contains("UNDER CONSTRUCTION"))
+            assertTrue(shown.joinToString(" | "), shown.contains("MIO Home") && shown.contains("Subscriptions") && shown.contains("AutoPay") && !shown.contains("UNDER CONSTRUCTION"))
             assertFalse("$t shows a number: ${shown.joinToString(" | ")}", shown.any { s -> s.any(Char::isDigit) || s.contains("₹") })
         }
         // PAGES = EXPERIENCE, SETTINGS = CONTROL: no settings icon on any of the seven pages.

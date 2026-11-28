@@ -128,11 +128,15 @@ class RecurringViewModel(
 
     /** The Detail, numbered as on the list it came from (S-17 (a)); the alert facts from the visit's read (none while not Ready). */
     fun detail(r: RecurringRecord, list: List<RecurringRecord>, fromAutopay: Boolean, read: SuggestionRead, s: ShowAmounts): DetailState {
-        val order = if (fromAutopay) RecurringViews.autopayOrder(list, today(), config) else RecurringViews.subscriptionsOrder(list, today(), config)
-        val at = order.indexOfFirst { it.id == r.id }
+        fun order(autopay: Boolean) = if (autopay) RecurringViews.autopayOrder(list, today(), config) else RecurringViews.subscriptionsOrder(list, today(), config)
+        // The list it came from; a record that is not on that list (an AutoPay-only record opened by its id) takes the other list's number.
+        val asked = order(fromAutopay)
+        val onAutopay = if (asked.any { it.id == r.id }) fromAutopay else !fromAutopay
+        val used = order(onAutopay)
+        val at = used.indexOfFirst { it.id == r.id }
         val ok = ready(read)
-        return RecurringViews.detail(r, if (at < 0) 1 else at + 1, if (at < 0) 1 else order.size, today(), null, config,
-            ok?.notices.orEmpty(), emptyList(), s, ok?.windowStart, fromAutopay, ok?.fitsMoreThanOne?.get(r.id).orEmpty())
+        return RecurringViews.detail(r, if (at < 0) 1 else at + 1, if (at < 0) 1 else used.size, today(), null, config,
+            ok?.notices.orEmpty(), emptyList(), s, ok?.windowStart, onAutopay, ok?.fitsMoreThanOne?.get(r.id).orEmpty())
     }
 
     /** S-09: the Edit form's starting values while Show amounts is on; null while hidden (the form shows W-03 and DR-01 instead). */

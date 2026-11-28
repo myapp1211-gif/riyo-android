@@ -207,14 +207,21 @@ class RecurringScreensUiTest {
 
     private val ui: File get() = File("src/main/java/com/riyo/app/ui").absoluteFile.let { if (it.isDirectory) it else File("app/src/main/java/com/riyo/app/ui").absoluteFile }
 
-    @Test fun noRouteReachesTheScreensAndTheMioTabStaysLocked() {
+    /**
+     * MB-2 pin P-01 (plan R5 section 4; K-1, Route B opens the tab, built under the delegation; the install line names it). Was
+     * noRouteReachesTheScreensAndTheMioTabStaysLocked: assertFalse(app.contains("recurring", ignoreCase = true) || ...), and no file
+     * outside ui/mio/recurring named RecurringViewModel or SubscriptionsContent. Now: RiyoApp reaches the screens only through
+     * mioGraph (its import line), LockedWorld.MIO is gone, and the one outside user is the factory line in ViewModels.kt.
+     */
+    @Test fun theMioTabReachesTheScreensOnlyThroughTheMioGraph() {
         val app = File(ui, "RiyoApp.kt").readText()
-        assertFalse(app.contains("recurring", ignoreCase = true) || app.contains("SubscriptionsContent") || app.contains("RecurringViewModel"))
+        assertTrue(app.contains("com.riyo.app.ui.mio.recurring.mioGraph"))
+        assertFalse(app.contains("LockedWorld.MIO"))
+        assertFalse(app.contains("SubscriptionsContent") || app.contains("RecurringViewModel"))
         assertTrue(File(ui, "screens/LockedWorldScreen.kt").readText().contains("UNDER CONSTRUCTION"))
-        // Nothing in the app instantiates the view model or the screens: only tests do.
         val users = ui.parentFile.walkTopDown().filter { it.isFile && it.extension == "kt" && !it.path.replace('\\', '/').contains("/ui/mio/recurring/") }
-            .filter { f -> f.readText().let { it.contains("RecurringViewModel") || it.contains("SubscriptionsContent") } }.map { it.name }.toList()
-        assertTrue("reachable from: $users", users.isEmpty())
+            .filter { f -> f.readText().let { it.contains("RecurringViewModel") || it.contains("SubscriptionsContent") } }.map { it.name }.toSet()
+        assertEquals("reachable from exactly the one factory line", setOf("ViewModels.kt"), users)
     }
 
     @Test fun theScreensFormatNoMoneyAndPrintNoShopNameThemselves() {

@@ -110,6 +110,20 @@ class RouteBGuardsTest {
         tokens.filter { it.startsWith("remove") || it.startsWith("delete") || it == "mio_recurring" }.forEach { assertFalse("Retention names $it", retention.contains(it)) }
     }
 
+    // ---------------------------------------------------------------- OQ-10 a (with the navigation commit)
+
+    /** No other route or link into Mio (OQ-10 a): main sources only; test sources name the constants by design. */
+    @Test fun oq10_onlyUiMioAndRiyoAppNameMiosInnerRoutes_andOnlyUiMioNavigatesToThem() {
+        val names = Regex("""\b(MIO_SUBSCRIPTIONS|MIO_AUTOPAY|MIO_RECORD|MIO_ADD|MIO_PAYMENT|MIO_EDIT|mioRecord\(|mioAdd\(|mioPayment\(|mioEdit\()|"mio/""")
+        fun rel(f: File) = f.relativeTo(main).path.replace('\\', '/')
+        val naming = kt(main).filter { names.containsMatchIn(code(it)) }.map { rel(it) }
+        assertTrue("sanity: the constants exist and mioGraph names them", naming.containsAll(listOf("ui/RiyoApp.kt", "ui/mio/recurring/MioHomeScreen.kt")))
+        val allowedNaming = setOf("ui/RiyoApp.kt", "ui/RiyoLookRoutes.kt")
+        assertEquals("Mio's inner routes named outside ui/mio", emptyList<String>(), naming.filter { !it.startsWith("ui/mio/") && it !in allowedNaming })
+        val navigating = kt(main).filter { Regex("""\.(to|external|tab)\(\s*Routes\.(mio\w*\(|MIO_)""").containsMatchIn(code(it)) }.map { rel(it) }
+        assertEquals("navigates into Mio's inner pages from outside ui/mio", emptyList<String>(), navigating.filter { !it.startsWith("ui/mio/") && it != "ui/RiyoApp.kt" })
+    }
+
     // ---------------------------------------------------------------- O-3 (E-2)
 
     private val guarded = listOf("attachObserved", "reconcile", "suggestions", "dismiss", "removeCancelled", "ensureQiKeysTried", "onStored",

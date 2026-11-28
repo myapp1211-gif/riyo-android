@@ -59,6 +59,7 @@ import com.riyo.app.ui.dio.dioPrototypeGraph
 import com.riyo.app.ui.theme.RiyoLook
 import com.riyo.app.ui.theme.RiyoProbeSite
 import com.riyo.app.ui.theme.riyoLookProbe
+import com.riyo.app.ui.mio.recurring.mioGraph
 
 object Routes {
     const val ONBOARDING = "onboarding"
@@ -114,8 +115,22 @@ object Routes {
     fun lioPeriod(key: String) = "lio/period/" + android.net.Uri.encode(key)
     /** Phase 2C-1: the Life Mirror ("Your week"). */
     const val MIRROR = "mirror"
-    /** Contract v1.6: Mio (money) and Rio (relationships), shown and locked until built. */
+    /** Contract v1.6: Mio (money) and Rio (relationships). Mio MB-2 (Route B): the Mio tab opens MIO Home. */
     const val MIO = "mio"
+    /**
+     * Mio MB-2 Route B: Mio's inner pages (no bottom bar, as every inner page). Each is a Look 1 route, registered only through
+     * mioGraph (ui/mio/recurring/MioHomeScreen.kt); nothing outside ui/mio links to them (OQ-10 a). Ids are record ids (random).
+     */
+    const val MIO_SUBSCRIPTIONS = "mio/subscriptions"
+    const val MIO_AUTOPAY = "mio/autopay"
+    const val MIO_RECORD = "mio/record/{id}?from={list}"
+    fun mioRecord(id: String, fromAutopay: Boolean) = "mio/record/" + android.net.Uri.encode(id) + "?from=" + if (fromAutopay) "autopay" else "subscriptions"
+    const val MIO_ADD = "mio/add/{list}"
+    fun mioAdd(autopay: Boolean) = "mio/add/" + if (autopay) "autopay" else "subscriptions"
+    const val MIO_PAYMENT = "mio/record/{id}/payment"
+    fun mioPayment(id: String) = "mio/record/" + android.net.Uri.encode(id) + "/payment"
+    const val MIO_EDIT = "mio/record/{id}/edit"
+    fun mioEdit(id: String) = "mio/record/" + android.net.Uri.encode(id) + "/edit"
     const val RIO = "rio"
     /** Contract v1.9: your profile (name, date of birth, email) and birthday reminders. */
     const val ME = "me"
@@ -214,6 +229,9 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     val developerSurfaces = com.riyo.app.ui.dio.freeze.isDebuggableBuild(androidx.compose.ui.platform.LocalContext.current)
     // Pilot: which screens are visited (route patterns only).
     androidx.compose.runtime.LaunchedEffect(currentRoute) { com.riyo.app.service.PilotUsage.screen(currentRoute) }
+    // Mio MB-2 (S-17, G-1): leaving the Mio routes ends the Mio visit: names and amounts hidden again, "Not now" cleared. Memory only.
+    val mioVisit = (androidx.compose.ui.platform.LocalContext.current.applicationContext as com.riyo.app.RiyoApplication).container.mioVisit
+    androidx.compose.runtime.LaunchedEffect(currentRoute) { if (currentRoute != Routes.MIO && currentRoute?.startsWith("mio/") != true) mioVisit.leave() }
     // Opened from Riyo's own notification: go to that screen (after onboarding only).
     androidx.compose.runtime.LaunchedEffect(startAtHome) {
         if (startAtHome) LaunchRoute.pending.collect { r -> if (r != null) { LaunchRoute.pending.value = null; nav.external(r) } }
@@ -311,7 +329,8 @@ internal fun NavGraphBuilder.riyoGraph(nav: Nav, settingsVm: SettingsViewModel, 
     dioPrototypeGraph(nav)
     look1 {
         composable(Routes.ME) { YourProfileEditScreen(nav) }
-        composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
+        // Mio MB-2 (F-01; Look 1 plan R3 section 2.1): MIO Home and Mio's six inner pages, registered on Look 1's receiver.
+        mioGraph(nav)
     }
     // Owner decision F2 (RIO Domain Contract v2.0, Gate 3): the Rio tab is the Riyo Core People Directory.
     look1 {

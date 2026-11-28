@@ -1,0 +1,96 @@
+package com.riyo.app.ui.mio
+
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import com.riyo.app.ui.RiyoApp
+import com.riyo.app.ui.theme.RiyoTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * Mio MB-2 T-20 (plan R5 section 3; spec S-19): the Mio tab opens MIO Home (K-1, built under the delegation; the install line names
+ * it). NOT YET COMPILED: it runs on the navigation commit, after the rebase onto circles 128 (Look 1 underneath).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class MioTabOpensMioHomeTest {
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
+    private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
+    private fun has(t: String) = MioUiTestKit.has(compose, t)
+
+    private fun start() {
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "${app.packageName}/com.riyo.app.service.RiyoNotificationListener")
+        com.riyo.app.service.RiyoNotificationListener.markObservedForTests(true, System.currentTimeMillis())
+        runBlocking {
+            app.container.settings.setProcessingEnabled(true)
+            app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1))
+            kotlinx.coroutines.withTimeout(30_000) { app.container.settings.settings.first { it.processingEnabled } }
+        }
+        compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
+        compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("nav-slot-0")).fetchSemanticsNodes().isNotEmpty() }
+    }
+    private fun tab(label: String) { compose.onAllNodes(hasText(label)).onLast().performClick(); compose.mainClock.advanceTimeBy(1_500) }
+
+    @Test fun theMioTabShowsMioHome_isSelected_andKeepsItsLabel() {
+        start()
+        tab("Mio")
+        compose.waitUntil(15_000) { has("MIO Home") }
+        compose.onAllNodes(hasText("Mio") and isSelectable()).onLast().assertIsSelected()
+        assertFalse(has("UNDER CONSTRUCTION"))
+    }
+
+    @Test fun anInnerPageShowsNoBottomBar_andBackReturnsToMioHome() {
+        start()
+        tab("Mio"); compose.waitUntil(15_000) { has("MIO Home") }
+        compose.onAllNodes(hasText("Subscriptions")).onLast().performClick(); compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(15_000) { has("Subscriptions you keep") }
+        assertTrue("no bottom bar on an inner page", compose.onAllNodes(hasTestTag("nav-slot-0")).fetchSemanticsNodes().isEmpty())
+        com.riyo.app.ui.LaunchRoute.pending.value = null
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(15_000) { has("MIO Home") && !has("Subscriptions you keep") }
+    }
+
+    @Test fun switchingTabsAndBackShowsShowAmountsHidden() {
+        start()
+        tab("Mio"); compose.waitUntil(15_000) { has("MIO Home") }
+        app.container.mioVisit.toggleShow()
+        assertTrue(app.container.mioVisit.show.value.visible)
+        tab("Lio"); compose.waitUntil(15_000) { !has("MIO Home") }
+        assertFalse("leaving the Mio routes hides again", app.container.mioVisit.show.value.visible)
+        tab("Mio"); compose.waitUntil(15_000) { has("MIO Home") }
+        assertTrue(has("Show amounts"))
+    }
+
+    @Test fun lockedWorldHasNoOtherUse_andTheLabelIsStillMio() {
+        val main = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }.resolve("com/riyo/app")
+        val users = main.walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("LockedWorld.MIO") }.map { it.name }.toList()
+        assertTrue("LockedWorld.MIO is used only by its own file: $users", users.all { it == "LockedWorldScreen.kt" })
+        assertTrue(main.resolve("ui/RiyoApp.kt").readText().contains("RiyoNavItem(Routes.MIO, \"Mio\""))
+    }
+}

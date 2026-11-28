@@ -19,13 +19,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import com.riyo.app.domain.mio.MioNames
 import com.riyo.app.domain.mio.ShowAmounts
 import com.riyo.app.domain.mio.recurring.AutopayStatus
 import com.riyo.app.domain.mio.recurring.RecurringInterval
 import com.riyo.app.domain.mio.recurring.RecurringStrings
 import com.riyo.app.domain.mio.recurring.RouteBWords
+import com.riyo.app.ui.Look1Graph
+import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
+import com.riyo.app.ui.Routes
 import com.riyo.app.ui.components.RiyoCard
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.design.RiyoIcon
@@ -306,4 +311,39 @@ fun EditRoute(id: String, fromAutopay: Boolean, onDone: () -> Unit, vm: Recurrin
                 }
             }
         }, onCancel = onDone, refusal = refusal, busy = busy)
+}
+
+/**
+ * Mio MB-2 F-01 / N-01 (plan R5, R3 N-M4; Look 1 plan R3 section 2.1): MIO Home and Mio's six inner pages, registered on Look 1's
+ * receiver. It is declared on [Look1Graph], not on NavGraphBuilder, so every composable(...) here can only resolve to Look1Graph's
+ * own member, which records the route in Look1Registry and composes the page inside RiyoLookScope(LOOK1): Mio ships in the approved
+ * Look 1 colours. It opens no nested navigation graph. It is called by its simple name inside riyoGraph's look1 { } run, in place of
+ * that run's composable(Routes.MIO) line. NOT YET COMPILED: it needs the Look 1 build (127) underneath (apply after the rebase onto
+ * circles 128).
+ */
+internal fun Look1Graph.mioGraph(nav: Nav) {
+    composable(Routes.MIO) { MioHomeRoute(onSubscriptions = { nav.to(Routes.MIO_SUBSCRIPTIONS) }, onAutopay = { nav.to(Routes.MIO_AUTOPAY) }) }
+    composable(Routes.MIO_SUBSCRIPTIONS) {
+        SubscriptionsRoute(onBack = nav::back, onOpen = { id -> nav.to(Routes.mioRecord(id, fromAutopay = false)) }, onAddByHand = { nav.to(Routes.mioAdd(autopay = false)) })
+    }
+    composable(Routes.MIO_AUTOPAY) {
+        AutopayRoute(onBack = nav::back, onOpen = { id -> nav.to(Routes.mioRecord(id, fromAutopay = true)) }, onAddByHand = { nav.to(Routes.mioAdd(autopay = true)) })
+    }
+    composable(Routes.MIO_RECORD, arguments = listOf(
+        navArgument("id") { type = NavType.StringType },
+        navArgument("list") { type = NavType.StringType; defaultValue = "subscriptions" },
+    )) { e ->
+        val id = e.arguments?.getString("id").orEmpty()
+        RecordRoute(id, fromAutopay = e.arguments?.getString("list") == "autopay", onBack = nav::back,
+            onAddPayment = { nav.to(Routes.mioPayment(id)) }, onEdit = { nav.to(Routes.mioEdit(id)) })
+    }
+    composable(Routes.MIO_ADD, arguments = listOf(navArgument("list") { type = NavType.StringType })) { e ->
+        AddRoute(autopay = e.arguments?.getString("list") == "autopay", onDone = nav::back)
+    }
+    composable(Routes.MIO_PAYMENT, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+        AddPaymentRoute(e.arguments?.getString("id").orEmpty(), onDone = nav::back)
+    }
+    composable(Routes.MIO_EDIT, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+        EditRoute(e.arguments?.getString("id").orEmpty(), fromAutopay = false, onDone = nav::back)
+    }
 }

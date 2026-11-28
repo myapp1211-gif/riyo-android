@@ -114,6 +114,8 @@ object RiyoViewModels {
         initializer { LioViewModel(container()) }
         initializer { MirrorViewModel(container()) }
         initializer { YourProfileViewModel(container()) }
+        // Mio MB-2 (F-04): the Route B screens' view model (MIO Home, both sections, the Detail, the sheets and the forms).
+        initializer { com.riyo.app.ui.mio.recurring.RecurringViewModel(container()) }
     }
 
     /**

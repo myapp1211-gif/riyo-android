@@ -185,11 +185,12 @@ internal fun RioCircleCard(
         }
         CaptionRow(t, caption, showList = if (moving == null) onShowList else null)
         if (moving != null) {
-            // R4-L2: Cancel and Done in their own row below the caption, as R5 draws them (margin 4 14 12, gap 10). Each tap area is
-            // 48 tall around its 44-tall drawn button, so the row's own padding gives up the 2 dp above and below (R4, R3-L6).
-            Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CardButton(RioCircleWords.CANCEL, ground = t.muted, ink = t.t1, drawnTag = MOVE_CANCEL_DRAWN_TAG, onClick = onCancel)
-                CardButton(RioCircleWords.DONE, ground = t.brand, ink = t.onBrand, drawnTag = MOVE_DONE_DRAWN_TAG, onClick = onDone)
+            // R4-L2: Cancel and Done in their own row below the caption, as R5 draws them (margin 4 14 12, gap 10), equal halves across
+            // the card (R5 `.btns .btn{flex:1}`; M-7). Each tap area is 48 tall around its 44-tall drawn button, so the row's own padding
+            // gives up the 2 dp above and below (R4, R3-L6).
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CardButton(RioCircleWords.CANCEL, ground = t.muted, ink = t.t1, drawnTag = MOVE_CANCEL_DRAWN_TAG, onClick = onCancel, modifier = Modifier.weight(1f))
+                CardButton(RioCircleWords.DONE, ground = t.brand, ink = t.onBrand, drawnTag = MOVE_DONE_DRAWN_TAG, onClick = onDone, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -228,7 +229,9 @@ private fun CircleCardFrame(t: CircleCardTones, modifier: Modifier, content: @Co
 
 /**
  * R5 draws the card 12 from each edge; the Rio tab's list keeps the app's 20. The card takes 8 more on each side so it sits where
- * R5 puts it; nothing else on the page moves.
+ * R5 puts it. R5 also draws it 10 below the page head, where the Rio tab's list spaces its items 16 apart: the card is drawn 6
+ * higher and takes 6 less room, so it sits 10 below the item above it and the next item still follows its foot by 16 (L-8).
+ * Nothing else on the page moves.
  */
 private fun Modifier.heroBleed(): Modifier = layout { measurable, constraints ->
     if (!constraints.hasBoundedWidth) {
@@ -236,9 +239,10 @@ private fun Modifier.heroBleed(): Modifier = layout { measurable, constraints ->
         return@layout layout(p.width, p.height) { p.place(0, 0) }
     }
     val extra = 16.dp.roundToPx()
+    val lift = 6.dp.roundToPx()
     val wide = constraints.maxWidth + extra
     val p = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
-    layout(constraints.maxWidth, p.height) { p.place(-extra / 2, 0) }
+    layout(constraints.maxWidth, (p.height - lift).coerceAtLeast(0)) { p.place(-extra / 2, -lift) }
 }
 
 /** R5 `.movebar`: the info glyph and "Moving {circle}. Tap a free place." on the `tintAccent` ground. */
@@ -306,7 +310,7 @@ private fun CircleMarkSlot(t: CircleCardTones, circle: RioCircle, marks: RioCirc
         Column(Modifier.width(MARK).clickable(onClick = onTap), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(MARK)
                 .drawBehind { if (ringed) drawCircle(t.brand, radius = size.minDimension / 2 + 3.dp.toPx()) }
-                .cssShadows(t.markShadows, MARK / 2, t.card).clip(CircleShape).background(t.card).border(1.5.dp, t.outlineStrong, CircleShape),
+                .cssShadows(if (ringed) emptyList() else t.markShadows, MARK / 2, t.card).clip(CircleShape).background(t.card).border(1.5.dp, t.outlineStrong, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Row(horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
                     marks.first.forEach { p -> PersonToken(t, p.initial) }
@@ -368,14 +372,17 @@ private fun CaptionRow(t: CircleCardTones, caption: String, showList: (() -> Uni
 /**
  * R5's `.btn.sm`: fully round, 44 tall as drawn, 15 text at weight 700, 18 side padding; [plus]: R4.3's 18 plus icon, 2.2 stroke,
  * 8 before the words, in the words' colour (R4-L4 (i), currentColor). The tap area is at least 48 x 48 around it; the look is unchanged.
+ * Given a width through [modifier] (move mode's equal halves, M-7), the drawn button fills it with the words centred.
  */
 @Composable
-private fun CardButton(words: String, ground: Color, ink: Color, drawnTag: String, plus: Boolean = false, onClick: () -> Unit) {
+private fun CardButton(words: String, ground: Color, ink: Color, drawnTag: String, plus: Boolean = false, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
-    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
+    val filling = modifier != Modifier
+    Box(modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Row(Modifier.height(44.dp).testTag(drawnTag).clip(CircleShape).background(ground).indication(interaction, LocalIndication.current)
-            .padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row((if (filling) Modifier.fillMaxWidth() else Modifier).height(44.dp).testTag(drawnTag).clip(CircleShape).background(ground)
+            .indication(interaction, LocalIndication.current).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             if (plus) CircleStrokeGlyph(CircleGlyphs.PLUS, ink, Modifier.size(18.dp))
             Text(words, style = cardText(15, 20, FontWeight.Bold, ink), maxLines = 1)
         }

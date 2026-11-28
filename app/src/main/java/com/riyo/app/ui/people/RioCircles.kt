@@ -2,7 +2,10 @@ package com.riyo.app.ui.people
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +30,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,6 +60,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +82,8 @@ import com.riyo.app.ui.design.RiyoPrimaryButton
 import com.riyo.app.ui.design.RiyoSecondaryButton
 import com.riyo.app.ui.design.RiyoSkeleton
 import com.riyo.app.ui.screens.rememberSnackbar
+import com.riyo.app.ui.theme.RiyoColors
+import com.riyo.app.ui.theme.RiyoElevation
 import com.riyo.app.ui.theme.RiyoSpacing
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,11 +177,11 @@ internal fun RioCircleMoveBack() {
 @Composable
 internal fun RioCirclesEntry(onOpen: () -> Unit) {
     val c = RiyoTheme.colors
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).testTag(CIRCLES_ENTRY_TAG)
+    Box(Modifier.fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp)).testTag(CIRCLES_ENTRY_TAG)
         .clearAndSetSemantics { contentDescription = RioCircleWords.YOUR_CIRCLES_SPOKEN; role = Role.Button; onClick { onOpen(); true } }) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onOpen).padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(RioCircleWords.YOUR_CIRCLES, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+            Text(RioCircleWords.YOUR_CIRCLES, Modifier.weight(1f), style = rowName(), color = c.textPrimary)
             Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
         }
     }
@@ -202,7 +207,7 @@ internal fun RioCirclesOverflowList(ui: PeopleUi, onOpen: (String) -> Unit) {
 @Composable
 private fun CircleRows(circles: List<RioCircle>, ui: PeopleUi, onOpen: (String) -> Unit) {
     val c = RiyoTheme.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).border(1.dp, c.divider, RoundedCornerShape(20.dp))) {
+    Column(Modifier.fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp))) {
         circles.forEachIndexed { i, circle ->
             if (i > 0) Box(Modifier.padding(start = 68.dp, end = RiyoSpacing.m).fillMaxWidth().height(1.dp).background(c.divider))
             val shown = ui.shownMembers(circle).map { it.name }
@@ -228,7 +233,7 @@ private fun CircleRow(circle: RioCircle, spoken: String, name: AnnotatedString, 
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                Text(name, style = rowName(), color = c.textPrimary)
                 if (shown.isNotEmpty()) Text(shown.joinToString(RioCircleWords.SEPARATOR), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
             Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
@@ -252,29 +257,51 @@ private fun CircleTopBar(title: String, onBack: () -> Unit, plusSpoken: String? 
 @Composable
 private fun CircleSectionHeading(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = RiyoTheme.colors.textPrimary,
-        modifier = Modifier.padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.xl, bottom = RiyoSpacing.xs).semantics { heading() })
+        modifier = Modifier.padding(start = RiyoSpacing.m, end = RiyoSpacing.m, top = RiyoSpacing.xl, bottom = 10.dp).semantics { heading() })
 }
 
-/** R4.3 `.cap`: a caption line under a list. */
+/** R4.3 `.cap`: a caption line 8 below a list, in line with the cards at 16 (L-1). */
 @Composable
 private fun CircleCaption(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary,
-        modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xs))
+        modifier = Modifier.padding(start = RiyoSpacing.m, end = RiyoSpacing.m, top = RiyoSpacing.xs))
+}
+
+/** R4.3 `.rt>b`: a row's name, 16/22 at weight 700 (L-2). */
+@Composable
+private fun rowName(): androidx.compose.ui.text.TextStyle =
+    MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+
+/**
+ * R4.3 `.card`: Look 1's card elevation as RiyoCard draws it (the floating shadow in light, none in dark), the surface ground and,
+ * where [edge], the 1 divider edge (L-3).
+ */
+private fun Modifier.circleCard(c: RiyoColors, shape: Shape, edge: Boolean = true): Modifier {
+    val lifted = shadow(if (c.isDark) RiyoElevation.none else RiyoElevation.floating, shape,
+        ambientColor = c.brown.copy(alpha = RiyoElevation.shadowAlpha), spotColor = c.brown.copy(alpha = RiyoElevation.shadowAlpha))
+        .clip(shape).background(c.surface)
+    return if (edge) lifted.border(1.dp, c.divider, shape) else lifted
 }
 
 /**
- * R4.3's `.btn.sec2`, in the app's roles: the soft button ground (as the app's tertiary button: sandContainer, its own words colour),
- * with R4.3's plus where drawn. At least 48 tall.
+ * R4.3's `.btn.sec2`, in the app's roles (the secondary button's sandContainer ground and its own words colour), filling the width
+ * it is given. [large]: `.btn`, at least 52 tall, 16 at weight 700, 20 side padding, a 20 plus (RIO-05's "Make a circle", M-10).
+ * Otherwise `.btn.sm`: at least 44 tall, 15 at weight 700, 18 side padding, the words on up to two centred lines as drawn (RIO-06's
+ * two halves, M-3). The tap area is at least 48 tall around the drawn button (the owner's "48 dp everywhere"); the look is as drawn.
  */
 @Composable
-private fun CircleSoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, plus: Boolean = false) {
+private fun CircleSoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, plus: Boolean = false, large: Boolean = false) {
     val c = RiyoTheme.colors
     val ink = if (c.isDark) c.cream else c.brown
-    Button(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape, elevation = null,
-        colors = ButtonDefaults.buttonColors(containerColor = c.sandContainer, contentColor = ink),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = RiyoSpacing.l, vertical = RiyoSpacing.s)) {
-        if (plus) { CircleStrokeGlyph(CircleGlyphs.PLUS, ink, Modifier.size(18.dp)); Spacer(Modifier.width(RiyoSpacing.xs)) }
-        Text(text, style = MaterialTheme.typography.labelLarge)
+    val interaction = remember { MutableInteractionSource() }
+    Box(modifier.heightIn(min = 48.dp).clickable(interaction, indication = null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (large) 52.dp else 44.dp).clip(CircleShape).background(c.sandContainer)
+            .indication(interaction, LocalIndication.current).padding(horizontal = if (large) RiyoSpacing.l else 18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs, Alignment.CenterHorizontally)) {
+            if (plus) CircleStrokeGlyph(CircleGlyphs.PLUS, ink, Modifier.size(if (large) 20.dp else 18.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = (if (large) 16 else 15).sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp, textAlign = TextAlign.Center), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -316,7 +343,7 @@ fun RioCirclesScreen(nav: Nav) {
                 Box(Modifier.padding(horizontal = RiyoSpacing.m)) { CircleRows(RioCircleLayout.aToZ(ui.circles), ui) { nav.to(Routes.rioCircle(it)) } }
                 CircleCaption(RioCircleWords.LIST_FOOT)
             }
-            CircleSoftButton(RioCircleWords.MAKE_A_CIRCLE, { naming = true }, Modifier.fillMaxWidth().padding(RiyoSpacing.m), plus = true)
+            CircleSoftButton(RioCircleWords.MAKE_A_CIRCLE, { naming = true }, Modifier.fillMaxWidth().padding(RiyoSpacing.m), plus = true, large = true)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
@@ -358,8 +385,7 @@ fun RioCircleScreen(nav: Nav, circleUid: String) {
             val shown = ui.shownMembers(circle)
             CircleSectionHeading(RioCircleWords.peopleIn(circle.name))
             if (shown.isNotEmpty()) {
-                Column(Modifier.padding(horizontal = RiyoSpacing.m).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)
-                    .border(1.dp, c.divider, RoundedCornerShape(20.dp))) {
+                Column(Modifier.padding(horizontal = RiyoSpacing.m).fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp))) {
                     shown.forEachIndexed { i, p ->
                         if (i > 0) Box(Modifier.padding(start = 68.dp, end = RiyoSpacing.m).fillMaxWidth().height(1.dp).background(c.divider))
                         MemberRow(p) { nav.to(Routes.person(p.id)) }
@@ -367,22 +393,25 @@ fun RioCircleScreen(nav: Nav, circleUid: String) {
                 }
                 CircleCaption(RioCircleWords.LISTED_A_TO_Z)
             }
-            Row(Modifier.padding(horizontal = RiyoSpacing.m).padding(top = RiyoSpacing.s), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (ui.visible.isNotEmpty()) CircleSoftButton(RioCircleWords.ADD_OR_REMOVE, { picking = true })
-                CircleSoftButton(RioCircleWords.RENAME, { renaming = true })
+            // R4.3 `.btns`: equal halves across the row inside 16, 10 apart, the drawn buttons 14 below the caption (M-3, L-1): 12 to
+            // the 48 tap areas, whose 44 drawn buttons sit 2 inside them.
+            Row(Modifier.padding(horizontal = RiyoSpacing.m).padding(top = RiyoSpacing.s).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (ui.visible.isNotEmpty()) CircleSoftButton(RioCircleWords.ADD_OR_REMOVE, { picking = true }, Modifier.weight(1f))
+                CircleSoftButton(RioCircleWords.RENAME, { renaming = true }, Modifier.weight(1f))
             }
             val canMove = RioCircleLayout.canMove(ui.circles)
-            Column(Modifier.padding(horizontal = RiyoSpacing.m).padding(top = RiyoSpacing.m).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)
-                .border(1.dp, c.divider, RoundedCornerShape(20.dp))) {
+            Column(Modifier.padding(horizontal = RiyoSpacing.m).padding(top = RiyoSpacing.m).fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp))) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(CIRCLE_MOVE_ROW_TAG)
                     .clickable(enabled = canMove, role = Role.Button) { RioCircleMove.moving.value = circle.uid; nav.tab(Routes.RIO) }
                     .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.aquaContainer), contentAlignment = Alignment.Center) {
-                        Icon(RiyoGlyphs.Move.vector, null, Modifier.size(22.dp), tint = c.primary)
+                    // R4.3: the circles glyph at 20 in the accent tile (M-4, L-7). With every place taken: the plain tile (the muted
+                    // ground, a main-text glyph), "Move" in second text and no chevron (M-5).
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (canMove) c.aquaContainer else c.sandContainer), contentAlignment = Alignment.Center) {
+                        CircleStrokeGlyph(CircleGlyphs.CIRCLES, if (canMove) c.primary else c.textPrimary, Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(RioCircleWords.MOVE, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                        Text(RioCircleWords.MOVE, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (canMove) c.textPrimary else c.textSecondary)
                         Text(if (canMove) RioCircleWords.MOVE_LINE else RioCircleWords.NOT_AVAILABLE, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
                     if (canMove) Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
@@ -403,7 +432,7 @@ fun RioCircleScreen(nav: Nav, circleUid: String) {
     if (circle == null) return
     if (picking) ModalBottomSheet(onDismissRequest = { picking = false }) {
         TickSheet(RioCircleWords.whoIsIn(circle.name), RioCircleWords.PICKER_LINE,
-            ui.visible.map { p -> TickRow(p.name, p.uid in circle.memberUids) { on -> vm.setInCircle(circle, p, on, onFailed = { say(RioCircleWords.SAVE_FAILED) }) } },
+            ui.visible.map { p -> TickRow(p.name, p.initial, p.uid in circle.memberUids) { on -> vm.setInCircle(circle, p, on, onFailed = { say(RioCircleWords.SAVE_FAILED) }) } },
             onDone = { picking = false })
     }
     if (renaming) CircleNameSheet(RioCircleWords.renameTitle(circle.name), circle.name, onDismiss = { renaming = false },
@@ -417,7 +446,7 @@ fun RioCircleScreen(nav: Nav, circleUid: String) {
             androidx.compose.material3.TextButton(onClick = {
                 confirmDelete = false
                 vm.deleteCircle(circle, onDone = { leave() }, onFailed = { say(RioCircleWords.DELETE_FAILED) })
-            }) { Text(RioCircleWords.DELETE) }
+            }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = c.error)) { Text(RioCircleWords.DELETE) }
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(RioCircleWords.KEEP) } },
     )
@@ -431,34 +460,79 @@ private fun MemberRow(p: Person, onOpen: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onOpen).padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-                Text(p.initial, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = c.textPrimary)
+                Text(p.initial, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp), fontWeight = FontWeight.ExtraBold, color = c.textPrimary)
             }
             Spacer(Modifier.width(12.dp))
-            Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+            Text(p.name, Modifier.weight(1f), style = rowName(), color = c.textPrimary)
             Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
         }
     }
 }
 
-/** One tick row of a picker: the name (a person's or a circle's) and Android's own tick state; no new words. */
-private class TickRow(val name: String, val on: Boolean, val onChange: (Boolean) -> Unit)
+/**
+ * One tick row of a picker: the name (a person's or a circle's), its tick state, and what leads it: the person's [initial] (the
+ * picker), or the circle tile when [initial] is null ("Circles for {name}"). No new words.
+ */
+private class TickRow(val name: String, val initial: String?, val on: Boolean, val onChange: (Boolean) -> Unit)
 
-/** The picker and "Circles for {name}": a title, a line, tick rows A to Z, and Done (W-C04). Nothing is suggested. */
+/**
+ * The picker and "Circles for {name}" as R4.3 draws them (RIO-06 frames 7 and 8, RIO-03 frames 5 and 6; M-6): the title 20/26 at
+ * weight 800, the line, then rows A to Z (`.row.sm`: a 36 initial token or the accent circle tile, the name 15 at weight 700, the
+ * 24 tick box on the right), and Done (`.btn`, 52). Each row is one checkbox; the token, tile and box are drawings. Nothing is
+ * suggested.
+ */
 @Composable
 private fun TickSheet(title: String, line: String, rows: List<TickRow>, onDone: () -> Unit) {
     val c = RiyoTheme.colors
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
-        Text(line, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = RiyoSpacing.xxs, bottom = RiyoSpacing.s))
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold), color = c.textPrimary,
+            modifier = Modifier.padding(start = RiyoSpacing.m, end = RiyoSpacing.m, bottom = 2.dp).semantics { heading() })
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
+            modifier = Modifier.padding(start = RiyoSpacing.m, end = RiyoSpacing.m, bottom = RiyoSpacing.xs))
         rows.forEach { r ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = r.on, role = Role.Checkbox, onValueChange = r.onChange),
-                verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = r.on, onCheckedChange = null)
-                Spacer(Modifier.width(12.dp))
-                Text(r.name, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = r.on, role = Role.Checkbox, onValueChange = r.onChange)
+                .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (r.initial != null) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(c.surfaceMuted).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                        Text(r.initial, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), fontWeight = FontWeight.ExtraBold, color = c.textPrimary)
+                    }
+                } else {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.aquaContainer), contentAlignment = Alignment.Center) {
+                        CircleStrokeGlyph(CircleGlyphs.CIRCLES, c.primary, Modifier.size(20.dp))
+                    }
+                }
+                Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+                    color = c.textPrimary)
+                TickBox(r.on)
             }
         }
-        RiyoPrimaryButton(RioCircleWords.DONE, onDone, Modifier.fillMaxWidth().padding(top = RiyoSpacing.m))
+        CircleDoneButton(onDone, Modifier.fillMaxWidth().padding(RiyoSpacing.m))
+    }
+}
+
+/** R4.3 `.cb`: 24, 7 corners; ticked, the brand fill with the tick in its words colour; unticked, a 2 control edge. A drawing only. */
+@Composable
+private fun TickBox(on: Boolean) {
+    val c = RiyoTheme.colors
+    val shape = RoundedCornerShape(7.dp)
+    Box(Modifier.size(24.dp).clip(shape).then(if (on) Modifier.background(c.primary) else Modifier.border(2.dp, c.outline, shape)),
+        contentAlignment = Alignment.Center) {
+        if (on) Icon(RiyoGlyphs.Check.vector, null, Modifier.size(18.dp), tint = c.onPrimary)
+    }
+}
+
+/** R4.3 `.btn`: Done (W-C04), 52 tall, the brand ground, 16 at weight 700 in its words colour, in a tap area at least 48 tall. */
+@Composable
+private fun CircleDoneButton(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val c = RiyoTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    Box(modifier.heightIn(min = 48.dp).clickable(interaction, indication = null, role = Role.Button, onClick = onDone), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(c.primary).indication(interaction, LocalIndication.current)
+            .padding(horizontal = RiyoSpacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(RioCircleWords.DONE, style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp),
+                color = c.onPrimary, maxLines = 1)
+        }
     }
 }
 
@@ -508,7 +582,9 @@ internal fun PersonCirclesSection(p: Person, ui: PeopleUi, vm: PeopleViewModel, 
     val theirs = ui.circlesOf(p)
     Text(RioCircleWords.CIRCLES, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.textPrimary,
         modifier = Modifier.padding(bottom = RiyoSpacing.xs).semantics { heading() })
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.xs)) {
+    // R4.3 `.card.pad` (M-8): 16 all round, the edge and Look 1's card elevation (L-3). "+ Add to a circle" is on its own line at the
+    // chips' foot, as R4.3 renders it (`.lbls` is a block-level flex box and `.lnk` its sibling).
+    Column(Modifier.fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp)).padding(RiyoSpacing.m)) {
         if (theirs.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             theirs.forEach { circle -> CircleChip(circle) { onOpenCircle(circle.uid) } }
         }
@@ -518,7 +594,7 @@ internal fun PersonCirclesSection(p: Person, ui: PeopleUi, vm: PeopleViewModel, 
     }
     if (choosing) ModalBottomSheet(onDismissRequest = { choosing = false }) {
         TickSheet(RioCircleWords.circlesFor(p.name), RioCircleWords.circlesForLine(p.name),
-            RioCircleLayout.aToZ(ui.circles).map { circle -> TickRow(circle.name, p.uid in circle.memberUids) { on -> vm.setInCircle(circle, p, on, onFailed) } },
+            RioCircleLayout.aToZ(ui.circles).map { circle -> TickRow(circle.name, null, p.uid in circle.memberUids) { on -> vm.setInCircle(circle, p, on, onFailed) } },
             onDone = { choosing = false })
     }
 }
@@ -530,10 +606,11 @@ private fun CircleChip(circle: RioCircle, onOpen: () -> Unit) {
     Box(Modifier.testTag(circleChipTag(circle.uid))
         .clearAndSetSemantics { contentDescription = RioCircleWords.opens(circle.name); role = Role.Button; onClick { onOpen(); true } }) {
         Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(onClick = onOpen), contentAlignment = Alignment.Center) {
-            Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 14.dp),
+            Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(c.sandContainer).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CircleStrokeGlyph(CircleGlyphs.CIRCLES, c.textPrimary, Modifier.size(16.dp))
-                Text(circle.name, style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1, softWrap = false)
+                Text(circle.name, style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = c.textPrimary,
+                    maxLines = 1, softWrap = false)
             }
         }
     }

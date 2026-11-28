@@ -128,7 +128,7 @@ class DataInventoryTest {
         assertEquals(setOf("mio_recurring", "mio_recurring_payments", "mio_recurring_dismissed"),
             DataInventory.all.filter { it.owner == DataInventory.Owner.MIO }.map { it.name }.toSet())
         // Gate 3: RIO owns exactly its relationship context; the People Directory is Core's; remembered dates stay Lio's.
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line): plus signed A's circles. (P-17)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-17)): plus signed A's circles. (P-17)
         assertEquals(setOf("relationship_context", "relationship_intentions", "intention_people", "relationship_anchors", "anchor_people", "relationship_suggestion_suppressions",
             "rio_circles", "rio_circle_members"),
             DataInventory.all.filter { it.owner == DataInventory.Owner.RIO }.map { it.name }.toSet())

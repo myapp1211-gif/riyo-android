@@ -181,7 +181,7 @@ object DataInventory {
             Retention(RetentionRule.UNTIL_USER_DELETES, note = "Not now: physically removed on its date (dismissal day + 7); Not from this: until you undo it or the person, Intention or relationship context goes"), true,
             "RIO: your \"Not now\" / \"Not from this\" choices per person and Intention; no count, history or outcome. Suggestions themselves are never stored"),
         // Signed RIO Amendment A (circles) and the owner's C-Q11 "Class A, phone only": device only, never a sync candidate; T4; LOCAL_ONLY.
-        // DRAFT wording, not yet approved by name (circles phase 0 R4, W-C33 and W-C34; the owner's circles words line).
+        // DRAFT wording, not yet approved by name (circles phase 0 R4, W-C33 and W-C34; for the owner's approval by name in the batched words approval, plan R4 line A, still a draft).
         table("rio_circles", Owner.RIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
             "RIO: your circles: the name you typed and, if you moved it, its place in the RIO Circle picture (a layout choice only, never an order or a meaning); kept, empty, by Clear people and moments; removed by you or by Erase Everything"),
         table("rio_circle_members", Owner.RIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,

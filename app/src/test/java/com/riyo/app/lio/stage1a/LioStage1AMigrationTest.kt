@@ -55,11 +55,11 @@ class LioStage1AMigrationTest {
 
     @Test fun migrationFromBaseAddsOnlyTheStage1ATables() {
         // The constants: B labels ends at 31, Lio Stage 1A is the one step from 31 to the database version 32.
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): Lio Stage 1A still ends at the literal 32, and the next step
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-13); v33 adds a migration): Lio Stage 1A still ends at the literal 32, and the next step
         // (circles) starts there. The first two assertions are unchanged. (P-13)
         assertEquals(31, RIO_LABELS_TO); assertEquals(RIO_LABELS_TO, LIO_STAGE1A_FROM); assertEquals(32, LIO_STAGE1A_TO); assertEquals(LIO_STAGE1A_TO, RIO_CIRCLES_FROM)
         assertEquals(LIO_STAGE1A_FROM, RiyoDatabase.MIGRATION_LIO_STAGE1A.startVersion); assertEquals(LIO_STAGE1A_TO, RiyoDatabase.MIGRATION_LIO_STAGE1A.endVersion)
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration). (P-14)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-14); v33 adds a migration). (P-14)
         assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_LIO_STAGE1A)
         assertTrue(RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_RIO_CIRCLES)
         var before: List<String> = emptyList(); val content = HashMap<String, List<String>>()
@@ -111,7 +111,7 @@ class LioStage1AMigrationTest {
         assertTrue("the one unique index uid needs", text.contains("CREATE UNIQUE INDEX IF NOT EXISTS `index_collection_uid` ON `\${TABLE_NAME}` (`uid`)"))
         assertNotEquals("the identity hash moved", Regex("\"identityHash\": \"([^\"]+)\"").find(dir.resolve("31.json").readText())!!.groupValues[1],
             Regex("\"identityHash\": \"([^\"]+)\"").find(text)!!.groupValues[1])
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): v33 is circles' own (its content is checked by
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-15); v33 adds a migration): v33 is circles' own (its content is checked by
         // RioCirclesMigrationTest T-M3); nothing after v33. (P-15)
         assertTrue("v33 is circles' own", dir.resolve("${LIO_STAGE1A_TO + 1}.json").exists())
         assertFalse("no schema after v33", dir.resolve("${RIO_CIRCLES_TO + 1}.json").exists())

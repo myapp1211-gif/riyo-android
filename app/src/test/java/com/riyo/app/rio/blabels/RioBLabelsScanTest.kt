@@ -167,7 +167,7 @@ class RioBLabelsScanTest {
         val privacy = src("ui/screens/PrivacyCenterScreen.kt")
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026: "because my Stage 1A
         // wording line changes the Privacy Center paragraph"): the approved merged paragraph (LINE1), which keeps W-5b, exactly.
-        // Restated at equal strength in the circles build (circles phase 0 R4, P-19, under the owner's circles words and pins line): the
+        // Restated at equal strength in the circles build (circles phase 0 R4, under the owner's standing build delegation (Master's pin P-19)): the
         // merged paragraph naming circles (W-C32, a DRAFT for approval by name), exactly, and W-5b kept.
         assertTrue("the merged paragraph naming circles (circles phase 0, for approval by name) exactly", privacy.contains("Plus what you add yourself: Moments, labels, collections and the people you link in Lio, people and remembered dates (a name, up to 3 labels and the relationship context you write, the date), your circles (the name you give each, who is in it and, if you move it, its place in the RIO Circle picture), the subscriptions and AutoPay records you keep, goals and experiments you chose, your intentions and Rituals, Mirror notes, and your name and birth date if you gave them. Riyo also keeps counts and times worked out from how you use your phone and, with your permission, steps from Health Connect. Riyo copies no phone numbers, email addresses or photos from your contacts. All of it stays on this phone."))
         assertTrue("W-5b kept", privacy.contains("(a name, up to 3 labels and the relationship context you write, the date)"))

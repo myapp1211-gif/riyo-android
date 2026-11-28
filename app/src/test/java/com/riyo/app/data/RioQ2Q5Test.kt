@@ -130,7 +130,7 @@ class RioQ2Q5Test {
         // the only step after v30 is the B labels migration.
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): still a literal version
         // (Q2 changes no version); the steps after v30 are exactly B labels, then Lio Stage 1A.
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): still a literal version (Q2 changes no version);
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pins P-01 and P-02); v33 adds a migration): still a literal version (Q2 changes no version);
         // the steps after v30 are exactly B labels, then Lio Stage 1A, then circles. (P-01, P-02)
         assertEquals("Q2 changes no version; the database is circles' v33", 33, RIYO_DB_VERSION)
         assertEquals("the later steps are B labels, then Lio Stage 1A, then circles",

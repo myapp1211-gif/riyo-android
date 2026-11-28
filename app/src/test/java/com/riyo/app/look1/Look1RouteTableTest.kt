@@ -22,7 +22,7 @@ class Look1RouteTableTest {
         "people/{personId}", "people",
         "me", "profile", "settings", "settings/{section}", "privacy", "diagnostics", "modes", "modes/contacts-only/people", "apps", "learning", "access",
         "rio/dates", "rio/people", "rio/people/add",
-        // Restated in the circles build (circles phase 0 R4, P-27, under the owner's circles pins line): circles' two routes.
+        // Restated in the circles build (circles phase 0 R4, under the owner's standing build delegation (Master's pin P-27)): circles' two routes.
         "rio/circles", "rio/circles/{circleUid}",
     )
 

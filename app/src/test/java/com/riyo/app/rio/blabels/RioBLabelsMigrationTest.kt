@@ -53,13 +53,13 @@ class RioBLabelsMigrationTest {
     @Test fun t32_migration30to31_isAdditive_label1WordForWord_label2And3Null_everyOtherRowKept() {
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the B labels step ends where
         // the Lio Stage 1A step begins, and that one ends at the database version. The second assertion is unchanged.
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the Lio Stage 1A step ends where circles begins,
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-09); v33 adds a migration): the Lio Stage 1A step ends where circles begins,
         // and circles ends at the database version. The first and third assertions are unchanged. (P-09)
         assertEquals(LIO_STAGE1A_FROM, RIO_LABELS_TO); assertEquals(RIO_CIRCLES_FROM, LIO_STAGE1A_TO); assertEquals(RIYO_DB_VERSION, RIO_CIRCLES_TO)
         assertEquals(RIO_LABELS_FROM + 1, RIO_LABELS_TO)
         assertEquals(RIO_LABELS_FROM, RiyoDatabase.MIGRATION_RIO_LABELS.startVersion); assertEquals(RIO_LABELS_TO, RiyoDatabase.MIGRATION_RIO_LABELS.endVersion)
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration").
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration). (P-10, P-11)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pins P-10 and P-11); v33 adds a migration). (P-10, P-11)
         assertTrue("the step before Lio Stage 1A", RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 3] === RiyoDatabase.MIGRATION_RIO_LABELS)
         assertTrue("then Lio Stage 1A", RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_LIO_STAGE1A)
         assertTrue("then circles, last", RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_RIO_CIRCLES)
@@ -100,7 +100,7 @@ class RioBLabelsMigrationTest {
         assertEquals(LIO_STAGE1A_TO, RIO_LABELS_TO + 1)
         assertEquals("v32 is v31 plus only the four Lio Stage 1A tables", v31.keys + setOf("memory_star", "book_exclusion", "collection", "collection_member"), next.keys)
         assertEquals("relationship_context unchanged in v32", v31.getValue("relationship_context"), next.getValue("relationship_context"))
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): circles' v33 follows v32; nothing after v33. (P-12)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-12); v33 adds a migration): circles' v33 follows v32; nothing after v33. (P-12)
         assertEquals(RIO_CIRCLES_TO, LIO_STAGE1A_TO + 1)
         assertFalse("no exported schema after v33", dir.resolve("${RIO_CIRCLES_TO + 1}.json").exists())
     }

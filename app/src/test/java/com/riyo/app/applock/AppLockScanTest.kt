@@ -92,7 +92,7 @@ class AppLockScanTest {
         // No schema exists after v32, and 32.json is 31.json plus only Lio Stage 1A's four tables.
         fun createSql(n: Int) = Regex("\"tableName\": \"([^\"]+)\",\\s*\"createSql\": \"([^\"]*)\"")
             .findAll(File(schemaDir, "$n.json").readText()).associate { it.groupValues[1] to it.groupValues[2] }
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the lock still adds no schema. No schema exists
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-07); v33 adds a migration): the lock still adds no schema. No schema exists
         // after v33, and 33.json is 32.json plus only circles' two tables: 33 is circles' own. (P-07)
         assertFalse("no Room schema change", File(schemaDir, "34.json").exists())
         assertEquals("no Room schema change", createSql(32).keys + setOf("rio_circles", "rio_circle_members"), createSql(33).keys)

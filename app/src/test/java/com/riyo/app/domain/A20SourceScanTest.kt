@@ -154,7 +154,7 @@ class A20SourceScanTest {
         val schemaDir = File(appRoot, "schemas/com.riyo.app.data.local.RiyoDatabase")
         fun createSql(n: Int) = Regex("\"tableName\": \"([^\"]+)\",\\s*\"createSql\": \"([^\"]*)\"")
             .findAll(File(schemaDir, "$n.json").readText()).associate { it.groupValues[1] to it.groupValues[2] }
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): v33 is circles' own schema, so no version
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-08); v33 adds a migration): v33 is circles' own schema, so no version
         // beyond it exists, and 33.json is 32.json plus only circles' two tables. (P-08)
         assertFalse("an unexpected v34 schema appeared", schemas.any { it.endsWith("/34.json") })
         assertEquals("v33 adds only circles' two tables", createSql(32).keys + setOf("rio_circles", "rio_circle_members"), createSql(33).keys)

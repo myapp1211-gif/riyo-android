@@ -42,7 +42,7 @@ class MioRecurringMigrationTest {
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the B labels step ends where
         // the Lio Stage 1A step begins, and that step ends at the database version.
         assertEquals(LIO_STAGE1A_FROM, RIO_LABELS_TO)
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the Lio Stage 1A step ends where the
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-03); v33 adds a migration): the Lio Stage 1A step ends where the
         // circles step begins, and that step ends at the database version. (P-03)
         assertEquals(RIO_CIRCLES_FROM, LIO_STAGE1A_TO); assertEquals(RIYO_DB_VERSION, RIO_CIRCLES_TO)
         assertEquals(MIO_RECURRING_FROM, RiyoDatabase.MIGRATION_MIO_RECURRING.startVersion)
@@ -51,7 +51,7 @@ class MioRecurringMigrationTest {
         // Restated at equal strength (owner's typed MQ-1 line, 26 Nov 2026): v31 adds the B labels step after the Mio step.
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the Mio step, then B labels,
         // then Lio Stage 1A, last.
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the Mio step, then B labels, then Lio Stage 1A,
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pins P-04, P-05 and P-06); v33 adds a migration): the Mio step, then B labels, then Lio Stage 1A,
         // then circles, last. (P-04, P-05, P-06)
         assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 4] === RiyoDatabase.MIGRATION_MIO_RECURRING)
         assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 3] === RiyoDatabase.MIGRATION_RIO_LABELS)

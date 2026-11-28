@@ -17,8 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * only this branch's own tables. No other main file names a version number. (Test lines pin numbers on purpose: restated in the
  * B labels build under the owner's lines, again in the Lio Stage 1A build under the owner's Stage 1A pins line of 27 Nov 2026
  * (RioQ2Q5Test twice, MioRecurringMigrationTest three times, AppLockScanTest, A20SourceScanTest and RioBLabelsMigrationTest three
- * times), and again in the circles build (DB v33) under the owner's circles pins line: the sites P-01 to P-27 of the circles
- * phase 0 plan R4, section 5.)
+ * times), and again in the circles build (DB v33) under the owner's standing build delegation: Master's pins P-01 to P-29 of the circles
+ * phase 0 plan R4, section 5, with P-28 and P-29 added in its build.)
  */
 const val RIYO_DB_VERSION = 33
 /** The migration that adds the A22 tables: from the version `main` had when that branch started, to the version after it. */

@@ -174,7 +174,7 @@ class MioPhase2FoundationsTest {
         val entities = local.walkTopDown().filter { it.isFile && it.extension == "kt" && !it.name.startsWith("Mio") }.sumOf { f -> Regex("""@Entity\b""").findAll(f.readText()).count() }
         // Restated at equal strength in the Lio Stage 1A build (owner's typed "Stage 1A pins addition" line, 27 Nov 2026): 49 to 53,
         // the message naming exactly Lio Stage 1A's four tables.
-        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line): 53 to 55, the message also naming exactly circles' two tables. (P-16)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-16)): 53 to 55, the message also naming exactly circles' two tables. (P-16)
         assertEquals("the number of non-Mio Room entities is unchanged since M-A's base (main 9115dbd), plus exactly Lio Stage 1A's four tables (memory_star, book_exclusion, collection, collection_member)" +
             ", and exactly circles' two tables (rio_circles, rio_circle_members)", 55, entities)
         val mio = File(root, "com/riyo/app/domain/mio").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()

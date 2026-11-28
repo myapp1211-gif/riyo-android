@@ -176,6 +176,129 @@ val DarkRiyoColors = RiyoColors(
     onCommandMuted = Color(0xFFA9B8B4),
 )
 
+/*
+ * Look 1, the earth-and-terracotta colours, approved by name in the owner's f.1 line (the colour sheet
+ * LOOK1_COLOUR_SHEET_DRAFT_R4_2026-11-28.md, sha256 1a52901a..., section a.2 rows 1 to 46 and a.4.1). They sit BESIDE the
+ * sets above, which are the frozen set and never move. Only the Look 1 routes (ui/RiyoLookRoutes.kt) draw them.
+ */
+val Look1LightRiyoColors = RiyoColors(
+    isDark = false,
+    background = Color(0xFFFCF1E5),
+    backgroundSecondary = Color(0xFFF6E9DC),
+    surface = Color(0xFFFFF9F2),
+    surfaceElevated = Color(0xFFFFFCF8),
+    surfaceMuted = Color(0xFFF2E6D9),
+    sandContainer = Color(0xFFFBE6D0),
+    aquaContainer = Color(0xFFF1E2D5),
+    divider = Color(0xFFF0E0D0),
+    outline = Color(0xFF9A7A63),
+    sand = Color(0xFFF2DBC0),
+    cream = Color(0xFFFDF6EB),
+    aqua = Color(0xFFB96F55),
+    teal = Color(0xFF8A4418),
+    deepTeal = Color(0xFF5A1A0C),
+    olive = Color(0xFF7A6C64),
+    terracotta = Color(0xFFA9603F),
+    coral = Color(0xFFC25A44),
+    brown = Color(0xFF6B5742),
+    mist = Color(0xFFDBE2DB),
+    sun = Color(0xFFB27326),
+    primary = Color(0xFF9A5238),
+    onPrimary = Color(0xFFFFFFFF),
+    navSelected = Color(0xFF2E1A10),
+    navUnselected = Color(0xFF6E5547),
+    textPrimary = Color(0xFF2E1A10),
+    textSecondary = Color(0xFF6E5547),
+    textMuted = Color(0xFF76604F),
+    textOnPrimary = Color(0xFFFFFFFF),
+    attention = Color(0xFF9A4E30),
+    important = Color(0xFF5A1A0C),
+    safety = Color(0xFFB82A25),
+    success = Color(0xFF656B07),
+    warning = Color(0xFF825A22),
+    error = Color(0xFFB82A25),
+    chart = Color(0xFFB96F55),
+    chartSoft = Color(0xFFFBE6D0),
+    chartTrack = Color(0xFFE8E4DF),
+    command = Color(0xFF0F2B2C),
+    commandEnd = Color(0xFF17403F),
+    onCommand = Color(0xFFF3EBDD),
+    onCommandMuted = Color(0xFFB7C8C3),
+)
+
+val Look1DarkRiyoColors = RiyoColors(
+    isDark = true,
+    background = Color(0xFF1B1310),
+    backgroundSecondary = Color(0xFF211814),
+    surface = Color(0xFF271C16),
+    surfaceElevated = Color(0xFF2E221B),
+    surfaceMuted = Color(0xFF342B26),
+    sandContainer = Color(0xFF3A2A1F),
+    aquaContainer = Color(0xFF5C3626),
+    divider = Color(0xFF3A2A20),
+    outline = Color(0xFF8E735F),
+    sand = Color(0xFFE3C9A8),
+    cream = Color(0xFFF3E7DC),
+    aqua = Color(0xFFC27150),
+    teal = Color(0xFFE3A574),
+    deepTeal = Color(0xFFF4C9A6),
+    olive = Color(0xFFC3B2A4),
+    terracotta = Color(0xFFE0A286),
+    coral = Color(0xFFE58C78),
+    brown = Color(0xFFC7AE92),
+    mist = Color(0xFF8FA09A),
+    sun = Color(0xFFF2A860),
+    primary = Color(0xFFE3A574),
+    onPrimary = Color(0xFF1B1310),
+    navSelected = Color(0xFFF3E7DC),
+    navUnselected = Color(0xFFC4AE9C),
+    textPrimary = Color(0xFFF3E7DC),
+    textSecondary = Color(0xFFC4AE9C),
+    textMuted = Color(0xFFAE937F),
+    textOnPrimary = Color(0xFF1B1310),
+    attention = Color(0xFFE3A07F),
+    important = Color(0xFFF4C9A6),
+    safety = Color(0xFFFF8A80),
+    success = Color(0xFFADA96B),
+    warning = Color(0xFFE7B872),
+    error = Color(0xFFFF8A80),
+    chart = Color(0xFFC27150),
+    chartSoft = Color(0xFF3A2A1F),
+    chartTrack = Color(0xFF4A3C33),
+    command = Color(0xFF081213),
+    commandEnd = Color(0xFF10201F),
+    onCommand = Color(0xFFF3EBDD),
+    onCommandMuted = Color(0xFFA9B8B4),
+)
+
+/** A Look 1 value with its light and dark form. */
+@Immutable
+data class Look1Pair(val light: Color, val dark: Color) {
+    fun of(dark: Boolean): Color = if (dark) this.dark else light
+}
+
+/** Look 1's own values for the five Material roles that Theme.kt writes by hand (sheet a.2 rows 42 to 46). */
+object Look1MaterialRoles {
+    val tertiaryContainer = Look1Pair(Color(0xFFFBE6D0), Color(0xFF3A2A1F))
+    val onTertiaryContainer = Look1Pair(Color(0xFF2E1A10), Color(0xFFF3E7DC))
+    val errorContainer = Look1Pair(Color(0xFFF3DDD2), Color(0xFF45281F))
+    val onErrorContainer = Look1Pair(Color(0xFF6E2A1A), Color(0xFFF0B39C))
+    val scrim = Look1Pair(Color(0x66493F3A), Color(0x99000000))
+}
+
+/** The nine earth tones (sheet a.4.1): Space colours (a.4.2) and Rio's moment-kind dots (a.4.3), on Look 1 pages only. */
+object Look1Earth {
+    val Terracotta = Look1Pair(Color(0xFF7A4629), Color(0xFFB16E4C))
+    val Clay = Look1Pair(Color(0xFF845E57), Color(0xFFDCB2A6))
+    val Brick = Look1Pair(Color(0xFF6E1F19), Color(0xFFD1746E))
+    val Sienna = Look1Pair(Color(0xFFA16846), Color(0xFFBD864E))
+    val Ochre = Look1Pair(Color(0xFF9B7E25), Color(0xFFC29F46))
+    val Khaki = Look1Pair(Color(0xFF887E6B), Color(0xFFD2BF94))
+    val Olive = Look1Pair(Color(0xFF656B07), Color(0xFFADA96B))
+    val Umber = Look1Pair(Color(0xFF433430), Color(0xFF8F7D78))
+    val Stone = Look1Pair(Color(0xFF575452), Color(0xFF969490))
+}
+
 val LocalRiyoTokens = staticCompositionLocalOf { LightRiyoColors }
 
 /** Spacing scale (dp). Nothing else. */

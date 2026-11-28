@@ -21,9 +21,25 @@ import com.riyo.app.domain.model.PriorityLevel
  * mapped from them, so every Material component (and every existing screen) already speaks Riyo.
  */
 
+/**
+ * Which colour set a screen draws (the owner's f.1 line): TODAY is the frozen set, LOOK1 the approved earth-and-terracotta
+ * colours. The look is chosen from the route at composition time (ui/RiyoLookRoutes.kt) and never stored.
+ */
+enum class RiyoLook { TODAY, LOOK1 }
+
+/** The look in force; TODAY unless a Look 1 route's RiyoLookScope provides LOOK1. */
+val LocalRiyoLook = staticCompositionLocalOf { RiyoLook.TODAY }
+
+/** The colour set for a look and the light or dark flag. */
+fun riyoColorsFor(look: RiyoLook, dark: Boolean): RiyoColors = when (look) {
+    RiyoLook.TODAY -> if (dark) DarkRiyoColors else LightRiyoColors
+    RiyoLook.LOOK1 -> if (dark) Look1DarkRiyoColors else Look1LightRiyoColors
+}
+
 /** Material's roles, filled from Riyo's semantic tokens. */
-private fun RiyoColors.toMaterial(): ColorScheme {
+private fun RiyoColors.toMaterial(look: RiyoLook): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    val look1 = look == RiyoLook.LOOK1
     return base.copy(
         primary = primary,
         onPrimary = onPrimary,
@@ -36,8 +52,8 @@ private fun RiyoColors.toMaterial(): ColorScheme {
         onSecondaryContainer = if (isDark) cream else brown,
         tertiary = olive,
         onTertiary = if (isDark) background else Color.White,
-        tertiaryContainer = if (isDark) Color(0xFF2C3A24) else Color(0xFFE6EDDC),
-        onTertiaryContainer = if (isDark) cream else Color(0xFF3C4A2E),
+        tertiaryContainer = if (look1) Look1MaterialRoles.tertiaryContainer.of(isDark) else if (isDark) Color(0xFF2C3A24) else Color(0xFFE6EDDC),
+        onTertiaryContainer = if (look1) Look1MaterialRoles.onTertiaryContainer.of(isDark) else if (isDark) cream else Color(0xFF3C4A2E),
         background = background,
         onBackground = textPrimary,
         surface = background,
@@ -56,11 +72,11 @@ private fun RiyoColors.toMaterial(): ColorScheme {
         inverseOnSurface = if (isDark) background else cream,
         outline = outline,
         outlineVariant = divider,
-        scrim = Color(0x66101A1B),
+        scrim = if (look1) Look1MaterialRoles.scrim.of(isDark) else Color(0x66101A1B),
         error = error,
         onError = if (isDark) background else Color.White,
-        errorContainer = if (isDark) Color(0xFF4A2A22) else Color(0xFFF8E1D8),
-        onErrorContainer = if (isDark) cream else Color(0xFF6E2A1A),
+        errorContainer = if (look1) Look1MaterialRoles.errorContainer.of(isDark) else if (isDark) Color(0xFF4A2A22) else Color(0xFFF8E1D8),
+        onErrorContainer = if (look1) Look1MaterialRoles.onErrorContainer.of(isDark) else if (isDark) cream else Color(0xFF6E2A1A),
     )
 }
 
@@ -84,9 +100,10 @@ object RiyoTheme {
         @Composable @ReadOnlyComposable get() = LocalRiyoTokens.current
 }
 
+/** [look] defaults to TODAY, so every caller that names no look (MainActivity, the Dio gallery, every test) keeps today's colours. */
 @Composable
-fun RiyoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val tokens = if (dark) DarkRiyoColors else LightRiyoColors
+fun RiyoTheme(dark: Boolean = isSystemInDarkTheme(), look: RiyoLook = RiyoLook.TODAY, content: @Composable () -> Unit) {
+    val tokens = riyoColorsFor(look, dark)
     val levels = RiyoExtraColors(
         critical = tokens.safety,
         important = tokens.terracotta,
@@ -94,8 +111,8 @@ fun RiyoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> 
         low = tokens.mist,
         noise = if (dark) tokens.outline else Color(0xFFD5CCBF),
     )
-    CompositionLocalProvider(LocalRiyoTokens provides tokens, LocalRiyoColors provides levels) {
-        MaterialTheme(colorScheme = tokens.toMaterial(), typography = RiyoMaterialTypography, shapes = RiyoShapes, content = content)
+    CompositionLocalProvider(LocalRiyoTokens provides tokens, LocalRiyoColors provides levels, LocalRiyoLook provides look) {
+        MaterialTheme(colorScheme = tokens.toMaterial(look), typography = RiyoMaterialTypography, shapes = RiyoShapes, content = content)
     }
 }
 
@@ -123,4 +140,25 @@ fun Category.tint(): Color = when (this) {
     Category.CALENDAR -> RiyoPalette.Coral
     Category.NEWS -> RiyoPalette.Brown
     Category.OTHER -> RiyoPalette.Mist
+}
+
+/**
+ * Each Space's accent under a look: TODAY is exactly [tint]; LOOK1 is the earth tone the sheet's a.4.2 maps today's brand
+ * colour to (Sun to Ochre, Teal to Sienna, Coral to Clay, Olive to Olive, Terracotta to Terracotta, DeepTeal to Brick, Aqua to
+ * Khaki, Brown to Umber, Mist to Stone), so Spaces that share a colour today still share one.
+ */
+fun Category.tint(look: RiyoLook, dark: Boolean): Color = when (look) {
+    RiyoLook.TODAY -> tint()
+    RiyoLook.LOOK1 -> when (this) {
+        Category.FINANCE -> Look1Earth.Ochre
+        Category.WORK -> Look1Earth.Sienna
+        Category.PERSONAL -> Look1Earth.Clay
+        Category.SOCIAL -> Look1Earth.Olive
+        Category.SHOPPING -> Look1Earth.Terracotta
+        Category.ENTERTAINMENT -> Look1Earth.Brick
+        Category.TRAVEL_DELIVERY -> Look1Earth.Khaki
+        Category.CALENDAR -> Look1Earth.Clay
+        Category.NEWS -> Look1Earth.Umber
+        Category.OTHER -> Look1Earth.Stone
+    }.of(dark)
 }

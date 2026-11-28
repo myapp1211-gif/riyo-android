@@ -11,6 +11,8 @@ import com.riyo.app.domain.people.MomentView
 import com.riyo.app.domain.people.PeopleList
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.rio.RelationshipContext
+import com.riyo.app.domain.rio.RioCircle
+import com.riyo.app.domain.rio.RioCircleLayout
 import com.riyo.app.domain.rio.Season
 import com.riyo.app.domain.rio.SuggestionSetting
 import com.riyo.app.ui.people.RioBoundary
@@ -56,9 +58,20 @@ data class PeopleUi(
     val suppressions: List<com.riyo.app.domain.rio.SuggestionSuppression> = emptyList(),
     /** "Hide names" (Settings): a hidden person is not named on another person's detail (owner Q3). */
     val hideNames: Boolean = false,
+    /**
+     * Signed RIO Amendment A: your circles, after the Rio tab's boundary (sealed members already dropped; every circle kept).
+     * Screens show only who [shownMembers] gives; no count of anything is carried.
+     */
+    val circles: List<RioCircle> = emptyList(),
 ) {
     /** The People Directory: alphabetical by name only, hidden people apart. */
     val visible: List<Person> get() = PeopleList.visible(people)
+
+    /** A circle's members who are listed (active and not hidden), A to Z. */
+    fun shownMembers(circle: RioCircle): List<Person> = RioBoundary.shownMembers(circle, people)
+
+    /** The circles [person] is in, A to Z (their own page, hidden people included: C-Q7). */
+    fun circlesOf(person: Person): List<RioCircle> = RioCircleLayout.aToZ(circles.filter { person.uid.isNotBlank() && person.uid in it.memberUids })
 }
 
 /**
@@ -79,13 +92,15 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
         c.people.observePeople(), c.people.observeMoments(), c.settings.settings,
         combine(c.relationships.observe(), c.relationships.observeIntentions(), c.lio.observePeopleLinks(), c.relationships.observeRituals()) { ctx, ints, links, rituals ->
             RioState(ctx, ints, links, rituals)
-        }.let { rio -> combine(rio, c.relationships.observeSuggestionSuppressions()) { r, sup -> r.copy(suppressions = sup) } },
+        }.let { rio -> combine(rio, c.relationships.observeSuggestionSuppressions()) { r, sup -> r.copy(suppressions = sup) } }
+            // Signed RIO Amendment A: the circles join the same RIO read (the top-level combine stays at five flows).
+            .let { rio -> combine(rio, c.relationships.observeCircles()) { r, circles -> r.copy(circles = circles) } },
         combine(found, permitted, salt) { f, p, s -> Triple(f, p, s) },
     ) { people, moments, prefs, rio, (events, ok, s) ->
         val today = LocalDate.now(zone)
         // Sealed people leave RIO state here (the consumer boundary): a shared record keeps its survivor, the sealed one is absent.
         val active = people.mapTo(HashSet()) { it.uid }
-        val read = RioBoundary.forActivePeople(active, rio.context, rio.intentions, rio.rituals, rio.suppressions)
+        val read = RioBoundary.forActivePeople(active, rio.context, rio.intentions, rio.rituals, rio.suppressions, rio.circles)
         PeopleUi(
             loaded = true, people = people, moments = moments,
             upcoming = LifeMoments.upcoming(people, RioBoundary.rioTabMoments(people, moments), today),
@@ -93,6 +108,7 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
             contactsPermitted = ok, today = today, context = read.context, intentions = read.intentions, peopleWithMoments = RioBoundary.peopleWithMoments(rio.momentLinks, active),
             rituals = read.rituals, comingUpOn = prefs.ritualsComingUp,
             suggestionsOn = prefs.relationshipSuggestions, suppressions = read.suppressions, hideNames = prefs.hideNames,
+            circles = read.circles,
         )
     }.storageRead(c, "PeopleViewModel.ui").flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleUi())
 
@@ -132,7 +148,8 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
      * Rio N-03, Add someone: "Add {name}" (step 4) is the one place anything is saved. In one transaction: the person, by name
      * only (the shipped addPerson: the name rule, made by you, no legacy label); their labels in the order added (the shipped
      * addRelationshipLabel: each cleaned, up to 3, a repeat refused quietly); and the day, if one was read, for that person (as
-     * a person page adds one). [onDone] gets the new person's id. Nothing else is written; no circle exists.
+     * a person page adds one). [onDone] gets the new person's id. Nothing else is written: making a person never puts them in a
+     * circle (a separate step).
      */
     fun addSomeone(name: String, labels: List<String>, day: MomentParser.Parsed?, onDone: (Long) -> Unit) = viewModelScope.launch {
         val id = c.people.inOneWrite {
@@ -205,6 +222,26 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
     }
     private fun rio(p: Person, write: suspend (String) -> Unit) = viewModelScope.launch { if (p.uid.isNotBlank()) write(p.uid) }
 
+    // ---------------------------------------------------------------- RIO: circles (signed Amendment A; your taps only)
+    // Each is one user action and one row (Delete: one circle and its memberships). When the store says no (nothing applied, or
+    // the write failed and was rolled back), [onFailed] runs on the main thread and the screen says so (W-C37 / W-C38): never a
+    // silent no-op. Circles are reached only through c.relationships.
+
+    fun makeCircle(name: String, onDone: () -> Unit, onFailed: () -> Unit) = circleWrite({ c.relationships.makeCircle(name) }, onDone, onFailed)
+    fun renameCircle(circle: RioCircle, name: String, onDone: () -> Unit, onFailed: () -> Unit) =
+        circleWrite({ c.relationships.renameCircle(circle.uid, name) }, onDone, onFailed)
+    fun moveCircle(circle: RioCircle, place: Int, onDone: () -> Unit, onFailed: () -> Unit) =
+        circleWrite({ c.relationships.moveCircle(circle.uid, place) }, onDone, onFailed)
+    fun deleteCircle(circle: RioCircle, onDone: () -> Unit, onFailed: () -> Unit) = circleWrite({ c.relationships.deleteCircle(circle.uid) }, onDone, onFailed)
+    /** A tick ([on] true) or an untick in the picker or on "Circles for {name}": one membership row. */
+    fun setInCircle(circle: RioCircle, person: Person, on: Boolean, onFailed: () -> Unit) = circleWrite({
+        if (on) c.relationships.addToCircle(circle.uid, person.uid) else c.relationships.removeFromCircle(circle.uid, person.uid)
+    }, {}, onFailed)
+
+    private fun circleWrite(write: suspend () -> Boolean, onDone: () -> Unit, onFailed: () -> Unit) = viewModelScope.launch {
+        if (write()) onDone() else onFailed()
+    }
+
     // ---------------------------------------------------------------- Lio: remembered dates
 
     /** A moment for someone already in People, from a few words ("birthday 14 Nov"). */
@@ -229,4 +266,5 @@ private data class RioState(
     val momentLinks: Map<Long, Set<String>>,
     val rituals: List<com.riyo.app.domain.rio.Ritual>,
     val suppressions: List<com.riyo.app.domain.rio.SuggestionSuppression> = emptyList(),
+    val circles: List<RioCircle> = emptyList(),
 )

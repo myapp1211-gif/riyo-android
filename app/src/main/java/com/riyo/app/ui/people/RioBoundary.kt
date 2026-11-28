@@ -1,9 +1,11 @@
 package com.riyo.app.ui.people
 
 import com.riyo.app.domain.people.LifeMoment
+import com.riyo.app.domain.people.PeopleList
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.RelationshipIntention
+import com.riyo.app.domain.rio.RioCircle
 import com.riyo.app.domain.rio.Ritual
 import com.riyo.app.domain.rio.SuggestionSuppression
 
@@ -16,6 +18,8 @@ internal data class RioRead(
     val intentions: List<RelationshipIntention>,
     val rituals: List<Ritual>,
     val suppressions: List<SuggestionSuppression>,
+    /** Signed RIO Amendment A: every circle (kept even when nobody in it is active), with only its active members. */
+    val circles: List<RioCircle> = emptyList(),
 )
 
 /**
@@ -24,13 +28,22 @@ internal data class RioRead(
  */
 internal object RioBoundary {
     fun forActivePeople(activeUids: Set<String>, context: Map<String, RelationshipContext>, intentions: List<RelationshipIntention>,
-                        rituals: List<Ritual>, suppressions: List<SuggestionSuppression>): RioRead = RioRead(
+                        rituals: List<Ritual>, suppressions: List<SuggestionSuppression>, circles: List<RioCircle> = emptyList()): RioRead = RioRead(
         context = context.filterKeys { it in activeUids },
         // A sealed participant is simply absent; a record left with nobody (it was only theirs) is not shown. Shared records stay.
         intentions = intentions.mapNotNull { i -> i.personUids.filterTo(HashSet()) { it in activeUids }.takeIf { it.isNotEmpty() }?.let { i.copy(personUids = it) } },
         rituals = rituals.mapNotNull { r -> r.personUids.filterTo(HashSet()) { it in activeUids }.takeIf { it.isNotEmpty() }?.let { r.copy(personUids = it) } },
         suppressions = suppressions.filter { it.personUid in activeUids },
+        // Signed A (13): a sealed member is dropped from every circle at once; the circle itself always stays (its name and place).
+        circles = circles.map { c -> c.copy(memberUids = c.memberUids.filterTo(HashSet()) { it in activeUids }) },
     )
+
+    /**
+     * Signed A (13), C-Q7: who a circle shows: its members who are listed (active and not hidden), A to Z by name only (the
+     * shipped [PeopleList.visible]). A hidden member is kept but never shown or named here.
+     */
+    fun shownMembers(circle: RioCircle, people: List<Person>): List<Person> =
+        PeopleList.visible(people).filter { it.uid in circle.memberUids }
 
     /**
      * FD-1 c (CC-3, OD-06 a): the remembered days the Rio tab's year ring and upcoming rows may show. A hidden person's days

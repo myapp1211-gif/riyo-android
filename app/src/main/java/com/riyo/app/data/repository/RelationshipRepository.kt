@@ -7,11 +7,16 @@ import com.riyo.app.data.local.IntentionPersonEntity
 import com.riyo.app.data.local.RelationshipContextEntity
 import com.riyo.app.data.local.RelationshipIntentionEntity
 import com.riyo.app.data.local.RelationshipSuggestionSuppressionEntity
+import com.riyo.app.data.local.RioCircleEntity
+import com.riyo.app.data.local.RioCircleMemberEntity
 import com.riyo.app.data.local.RiyoDatabase
+import com.riyo.app.domain.rio.CircleNames
 import com.riyo.app.domain.rio.RelationshipContext
 import com.riyo.app.domain.rio.RelationshipIntention
 import com.riyo.app.domain.rio.RelationshipLabels
 import com.riyo.app.domain.rio.RelationshipSuggestions
+import com.riyo.app.domain.rio.RioCircle
+import com.riyo.app.domain.rio.RioCircleLayout
 import com.riyo.app.domain.rio.SuggestionSuppression
 import com.riyo.app.domain.rio.SuggestionSuppressionKind
 import com.riyo.app.domain.rio.Rhythm
@@ -24,8 +29,9 @@ import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 /**
- * RIO (RIO Domain Contract v2.0, Gate 3): the only writer of relationship context. Every write is an explicit user
- * action on a Person, keyed by the Core Person's uid; nothing here infers, counts or changes anything on its own.
+ * RIO (RIO Domain Contract v2.0, Gate 3): the only writer of relationship context, and (signed RIO Amendment A) of your
+ * circles and their memberships. Every write is an explicit user action on a Person or a circle, keyed by the Core Person's
+ * uid or the circle's uid; nothing here infers, counts or changes anything on its own.
  * RIO owns no person identity: Core's [PersonPurge] calls [purgeFor] when a person is deleted.
  */
 class RelationshipRepository(private val db: RiyoDatabase) {
@@ -89,12 +95,24 @@ class RelationshipRepository(private val db: RiyoDatabase) {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }   // rolled back: nothing was changed
     }
 
-    /** Core's purge only (inside its transaction): everything RIO holds about this person, in the contract's order. */
-    internal suspend fun purgeFor(uid: String) { dao.deleteSuggestionSuppressionsOfPerson(uid); dropIntentionsOf(uid); dropRitualsOf(uid); dao.delete(uid) }
+    /**
+     * Core's purge only (inside its transaction): everything RIO holds about this person, in the contract's order: D2 (6), then
+     * (6A) the person's circle memberships (signed RIO Amendment A with the owner's D2 Option 3 line, L2498 item 3). The circle
+     * itself, its name and its place stay (clause (4)). PersonPurge.kt's own step comment (`:13-15`) does not name (6A) and stays
+     * so while that file is held.
+     */
+    internal suspend fun purgeFor(uid: String) {
+        dao.deleteSuggestionSuppressionsOfPerson(uid); dropIntentionsOf(uid); dropRitualsOf(uid); dao.delete(uid)
+        dao.deleteCircleMembershipsOfPerson(uid)
+    }
 
-    /** Forget all People: every relationship context, Intention and Ritual. */
+    /**
+     * Forget all People: every relationship context, Intention and Ritual, and every circle membership. The circles themselves
+     * are kept, with their names and places, empty (the owner's C-Q6).
+     */
     internal suspend fun clearAll() {
         dao.clearSuggestionSuppressions(); dao.clearIntentionLinks(); dao.clearIntentions(); dao.clearAnchorLinks(); dao.clearAnchors(); dao.clear()
+        dao.clearCircleMemberships()
     }
 
     private suspend fun dropIntentionsOf(uid: String) {
@@ -110,6 +128,90 @@ class RelationshipRepository(private val db: RiyoDatabase) {
             if (dao.anchorPeopleCount(id) <= 1) { dao.deleteAnchorLinks(id); dao.deleteAnchor(id) } else dao.unlinkAnchor(id, uid)
         }
     }
+
+    // ---------------------------------------------------------------- Signed RIO Amendment A: circles (clauses (1) to (16))
+    // Your circles, by name only: Rio is their only writer. Every write is one explicit user action on one row (Delete: one circle
+    // and its memberships), in its own transaction. Each returns true when the one row changed, and false, with nothing changed,
+    // when the write does not apply (a blank name, a place outside 1 to 6 or no longer free, a circle that no longer exists) or
+    // when it fails (a unique-index clash or any storage error): never a silent no-op and never a crash (circles phase 0 R4, L-9).
+    // Every write except make reads its rule check inside that same transaction. Nothing here orders, counts or ranks a circle.
+    //
+    // CARRIED, STATED (owner's C-Q3 'Carry the gap, stated (as labels)'; Option 3 line L2498 item 3): like every Rio write except
+    // removeContext, circle membership writes do not check that the person is still ACTIVE. A write racing a seal reaches the
+    // row, which the purge then removes; one landing after the purge leaves a row naming a uid that no longer exists, shown nowhere
+    // (every reader joins to ACTIVE people), until Clear people and moments or Erase Everything. The fix needs its own owner line
+    // (RG-6 a; RD-6 a, FD-13). RioCirclesStoreTest pins this gap on purpose.
+
+    /** Every circle with its members (uids only, sealed ones included: the Rio tab's boundary drops them). */
+    fun observeCircles(): Flow<List<RioCircle>> =
+        kotlinx.coroutines.flow.combine(dao.observeCircles(), dao.observeCircleMembers()) { rows, members ->
+            val who = members.groupBy({ it.circleUid }, { it.personUid })
+            rows.map { RioCircle(it.uid, it.name, it.place, who[it.uid].orEmpty().toSet()) }
+        }
+
+    /** A new circle with the name you typed (signed A (6)): never a preset or a suggestion. It starts with nobody and no place. */
+    suspend fun makeCircle(name: String?, now: Long = System.currentTimeMillis()): Boolean {
+        val n = CircleNames.clean(name) ?: return false
+        return circleWrite { dao.insertCircle(RioCircleEntity(name = n, createdAt = now, updatedAt = now)) > 0 }
+    }
+
+    /** Rename keeps the circle's place and its people. */
+    suspend fun renameCircle(circleUid: String, name: String?, now: Long = System.currentTimeMillis()): Boolean {
+        val n = CircleNames.clean(name) ?: return false
+        if (circleUid.isBlank()) return false
+        return circleWrite {
+            if (dao.circle(circleUid) == null) return@circleWrite false
+            dao.renameCircle(circleUid, n, now) == 1
+        }
+    }
+
+    /** Move (the owner's Q-06 a): the circle takes [place] (1..6) only while no other circle has that place. */
+    suspend fun moveCircle(circleUid: String, place: Int, now: Long = System.currentTimeMillis()): Boolean {
+        if (circleUid.isBlank() || place !in 1..RioCircleLayout.PLACES) return false
+        return circleWrite {
+            if (dao.circle(circleUid) == null) return@circleWrite false
+            val there = dao.circleAt(place)
+            if (there != null && there.uid != circleUid) return@circleWrite false
+            dao.setCirclePlace(circleUid, place, now) == 1
+        }
+    }
+
+    /** Delete a circle: the circle and its memberships only. Never a person, a date, context, an Intention or a Ritual (A (2)). */
+    suspend fun deleteCircle(circleUid: String): Boolean {
+        if (circleUid.isBlank()) return false
+        return circleWrite {
+            if (dao.circle(circleUid) == null) return@circleWrite false
+            dao.deleteMembersOfCircle(circleUid)
+            dao.deleteCircle(circleUid) == 1
+        }
+    }
+
+    /** You put one person in one circle (one row; a second add of the same pair is that same row). */
+    suspend fun addToCircle(circleUid: String, personUid: String): Boolean {
+        if (circleUid.isBlank() || personUid.isBlank()) return false
+        return circleWrite {
+            if (dao.circle(circleUid) == null) return@circleWrite false
+            dao.addToCircle(RioCircleMemberEntity(circleUid, personUid))
+            dao.isInCircle(circleUid, personUid) == 1
+        }
+    }
+
+    /** You take one person out of one circle (one row). */
+    suspend fun removeFromCircle(circleUid: String, personUid: String): Boolean {
+        if (circleUid.isBlank() || personUid.isBlank()) return false
+        return circleWrite {
+            if (dao.circle(circleUid) == null) return@circleWrite false
+            dao.removeFromCircle(circleUid, personUid) == 1
+        }
+    }
+
+    /** One circle write in its own transaction; any failure rolls it back and gives false (as [removeContext]). */
+    private suspend fun circleWrite(block: suspend () -> Boolean): Boolean = try {
+        db.withTransaction { if (block()) true else throw NotApplied() }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }   // rolled back: nothing was changed
+
+    /** Thrown inside [circleWrite] so a write that does not apply rolls back whatever it touched. */
+    private class NotApplied : Exception()
 
     // ---------------------------------------------------------------- Rituals (docs/RIO_RITUALS_CONTRACT.md)
     // Passive relationship context, never tasks. Every write is your own action; nothing records whether one happened.

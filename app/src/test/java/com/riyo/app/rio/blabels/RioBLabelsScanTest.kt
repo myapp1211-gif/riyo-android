@@ -26,13 +26,18 @@ class RioBLabelsScanTest {
     /** Anything that names Rio's relationship context or its labels. */
     private val markers = Regex("RelationshipContext|relationship_context|RelationshipRepository|domain\\.rio|label2|label3|RelationshipLabels|RioLabelWords|RelationshipLabelsEditor")
 
-    /** Every file allowed to name them (gate review section 3 at da0b4317, re-read at d5c9203c, plus this build's two new files). */
+    /**
+     * Every file allowed to name them (gate review section 3 at da0b4317, re-read at d5c9203c, plus this build's two new files).
+     * Restated in the circles build (circles phase 0 R4, P-18; the owner's Q-R3b "widened by named files"): the same 19 plus exactly
+     * the new circle files that name a marker (RioCircleWords.kt stays marker-free and unlisted).
+     */
     private val allowed = setOf(
         "RiyoApplication.kt", "data/local/Daos.kt", "data/local/DataInventory.kt", "data/local/Entities.kt", "data/local/RiyoDatabase.kt",
         "data/repository/PeopleRepository.kt", "data/repository/PersonPurge.kt", "data/repository/RelationshipRepository.kt",
         "domain/rio/RelationshipSuggestions.kt", "domain/rio/Relationships.kt", "domain/rio/Rituals.kt",
         "ui/PeopleViewModel.kt", "ui/people/NoKeyboardLearning.kt", "ui/people/PeopleScreen.kt", "ui/people/RelationshipSuggestionsUi.kt",
         "ui/people/RioBoundary.kt", "ui/people/RioLabelWords.kt", "ui/people/RitualsUi.kt", "ui/screens/SettingsScreen.kt",
+        "domain/rio/Circles.kt",
     )
 
     // ------------------------------------------------------------------ clause (3), G1-Q7: never anywhere else

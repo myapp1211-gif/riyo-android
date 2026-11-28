@@ -220,6 +220,14 @@ object RiyoGlyphs {
     val Delete = g("delete", L("M5 7H19"), L("M10 4.5H14"), L("M7 7L7.8 18.2C7.9 19.2 8.7 20 9.7 20H14.3C15.3 20 16.1 19.2 16.2 18.2L17 7"))
     val Reveal = g("reveal", L(EYE), L("M12 9.3A2.7 2.7 0 1 1 12 14.7A2.7 2.7 0 1 1 12 9.3Z"))
     val Hide = g("hide", L(EYE), L("M4 4L20 20"))
+
+    // ---- Rio N-02 (Birthdays and dates, mockups_rio_n01_n03_r2_1127): the kind marks drawn beside a row's kind.
+    /** A cake with one candle: a birthday. */
+    val Cake = g("cake", L("M5 20.5H19V13A1.5 1.5 0 0 0 17.5 11.5H6.5A1.5 1.5 0 0 0 5 13Z"),
+        L("M5 15.5C6.4 16.5 7.8 16.5 9.2 15.5S12 14.5 13.4 15.5S16.2 16.5 17.6 15.5"), L("M12 11.5V8.5"),
+        L("M12 4.5C12.9 5.4 12.9 6.5 12 7.1C11.1 6.5 11.1 5.4 12 4.5Z"))
+    /** A star: any other kind of day. */
+    val Star = g("star", L("M12 4.5L14.2 9.1L19.2 9.8L15.6 13.3L16.5 18.3L12 15.9L7.5 18.3L8.4 13.3L4.8 9.8L9.8 9.1Z"))
 }
 
 /**

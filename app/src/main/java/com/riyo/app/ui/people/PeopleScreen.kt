@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -147,9 +151,21 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
     }
     // Contacts access is given only on the Riyo access screen; look again whenever you come back.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.refreshContacts(); onPauseOrDispose { } }
+    // Rio N-02 "Add a day": Birthdays and dates came back here asking for Tell Riyo; bring it into view and put the cursor in
+    // its field. In memory only; nothing is saved until Remember is tapped, as always.
+    val list = rememberLazyListState()
+    val tellField = remember { FocusRequester() }
+    val tellAsked by RioAddADay.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(tellAsked, ui.loaded) {
+        if (tellAsked && ui.loaded) {
+            if (list.scrollToKey("tell")) runCatching { tellField.requestFocus() }
+            // Cleared after the scroll: clearing it first would restart (and so cancel) this effect.
+            RioAddADay.asked.value = false
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -166,7 +182,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
             if (ui.upcoming.isNotEmpty()) {
                 item(key = "year") {
                     Column {
-                        RiyoSectionHeader("The year ahead")
+                        // Rio N-02 (D-01 c): "See all" opens Birthdays and dates.
+                        RiyoSectionHeader("The year ahead", trailing = { SeeAllDatesLink { nav.to(com.riyo.app.ui.Routes.RIO_DATES) } })
                         YearOfMoments(ui.upcoming, Modifier.fillMaxWidth().height(240.dp)) { v -> v.person?.let { open = it.id } }
                     }
                 }
@@ -192,7 +209,7 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
                     onRemember = { vm.remember(cand) { undo -> say("Riyo will remember ${cand.name}'s ${cand.kind.label.lowercase()}", undo) } },
                     onNotNow = { vm.decline(cand.key) })
             }
-            item(key = "tell") { TellRiyo(vm, ui) { msg, undo -> say(msg, undo) } }
+            item(key = "tell") { TellRiyo(vm, ui, tellField) { msg, undo -> say(msg, undo) } }
             // Everyone: alphabetical by name only. Hidden people live in Settings → People & privacy.
             val everyone = ui.visible
             if (everyone.isNotEmpty()) {
@@ -324,7 +341,7 @@ private fun FoundMoment(cand: MomentCandidate, onRemember: () -> Unit, onNotNow:
 // ============================================================== tell Riyo
 
 @Composable
-private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, say: (String, (() -> Unit)?) -> Unit) {
+private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, field: FocusRequester, say: (String, (() -> Unit)?) -> Unit) {
     val c = RiyoTheme.colors
     var text by rememberSaveable { mutableStateOf("") }
     val result = remember(text) { if (text.isBlank()) null else vm.preview(text) }
@@ -340,7 +357,7 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, say: (String, (() -> Uni
         Text("Tell Riyo", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
         Text("A birthday, an anniversary, a day that matters. In your own words.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(text, { text = it.take(120) }, Modifier.fillMaxWidth(), placeholder = { Text("Mom's birthday is November 14") }, singleLine = true,
+        OutlinedTextField(text, { text = it.take(120) }, Modifier.fillMaxWidth().focusRequester(field), placeholder = { Text("Mom's birthday is November 14") }, singleLine = true,
             // Owner Q4: nothing is saved (and no person matched by name) until the Remember button is tapped; the keyboard's Done key only closes the keyboard.
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done))
         AnimatedVisibility(result != null) {

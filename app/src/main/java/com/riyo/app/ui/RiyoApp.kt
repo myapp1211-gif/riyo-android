@@ -90,6 +90,8 @@ object Routes {
     /** Gate 7A: one person's detail opened directly (Settings → Hidden people); opening never unhides them. */
     const val PERSON = "people/{personId}"
     fun person(id: Long) = "people/$id"
+    /** Rio N-02: Birthdays and dates, opened from "See all" on "The year ahead" (an inner page: no bottom bar). */
+    const val RIO_DATES = "rio/dates"
     const val LIO = "lio"
     /** Signed Lio Stage 1A R7: Lio's inner pages (no bottom bar, as on every inner page). Patterns only reach the debug route log. */
     const val LIO_COLLECTION = "lio/collection/{id}"
@@ -273,6 +275,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
             composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
             composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
             composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
+            composable(Routes.RIO_DATES) { com.riyo.app.ui.people.BirthdaysAndDatesScreen(nav) }
             composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.LongType })) { e ->
                 com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
             }

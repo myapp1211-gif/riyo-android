@@ -110,6 +110,7 @@ object RiyoViewModels {
         initializer { LedgerViewModel(container()) }
         initializer { TrioViewModel(container()) }
         initializer { PeopleViewModel(container()) }
+        initializer { RioDatesViewModel(container()) }
         initializer { LioViewModel(container()) }
         initializer { MirrorViewModel(container()) }
         initializer { YourProfileViewModel(container()) }

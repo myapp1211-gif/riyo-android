@@ -1,0 +1,211 @@
+package com.riyo.app.look1
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.AnnotatedString
+import androidx.test.core.app.ApplicationProvider
+import com.riyo.app.RiyoApplication
+import com.riyo.app.ui.Routes
+import com.riyo.app.ui.design.LiveHomeScene
+import com.riyo.app.ui.design.RiyoAmbient
+import com.riyo.app.ui.design.RiyoBottomNav
+import com.riyo.app.ui.design.RiyoGlyphs
+import com.riyo.app.ui.design.RiyoNavItem
+import com.riyo.app.ui.design.SceneStyle
+import com.riyo.app.ui.theme.DarkRiyoColors
+import com.riyo.app.ui.theme.LightRiyoColors
+import com.riyo.app.ui.theme.Look1DarkRiyoColors
+import com.riyo.app.ui.theme.Look1LightRiyoColors
+import com.riyo.app.ui.theme.RiyoTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * N6 (plan R3; sheet e.9; the clock recipe of R4 re-check LOW 2). Capture: the decor view drawn into a bitmap under native
+ * graphics (captureToImage times out here; base run 00a). A canary comes first and is an assertion, never an Assume. Frozen
+ * pages are required to equal what 180a4dcd drew (Look1Recorded); Look 1 pages draw the approved values; the scene is drawn
+ * with a given hour (Q5 (a)) and required to equal the base.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class Look1PixelTest {
+    val compose = createAndroidComposeRule<ComponentActivity>()
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
+    private val tz = java.util.TimeZone.getDefault()
+    private val dp = 3f
+    @Before fun before() { RiyoAmbient.enabled = false; java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC")) }
+    @After fun after() { RiyoAmbient.enabled = true; java.util.TimeZone.setDefault(tz) }
+
+    private fun px(b: Bitmap, p: Pair<Int, Int>) = Look1Pixels.argb(b.getPixel(p.first, p.second))
+
+    /** Samples one page: frozen pages against the base, Look 1 pages against the approved values and the base layout. */
+    private fun page(m: String, p: Look1Page, look1: Boolean, b: Bitmap) {
+        val l1 = if (m == "dark") Look1DarkRiyoColors else Look1LightRiyoColors
+        val k = p.known.find(compose)!!
+        val words = k.words() ?: k.config.getOrNull(SemanticsProperties.ContentDescription)
+        assertEquals("$m ${p.name}: the named node's words", Look1Recorded.of("$m.${p.name}.known.words"), words.toString())
+        p.ground?.let { s ->
+            val got = px(b, s.place.at(s.node.find(compose)!!.boundsInWindow, dp))
+            assertEquals("$m ${p.name} ground", if (look1) Look1Pixels.argb(l1.background.toArgb()) else Look1Recorded.of("$m.${p.name}.ground").substringAfter(' '), got)
+        }
+        p.card?.let { s ->
+            val got = px(b, s.place.at(s.node.find(compose)!!.boundsInWindow, dp))
+            assertEquals("$m ${p.name} card", if (look1) Look1Pixels.argb(l1.surface.toArgb()) else Look1Recorded.of("$m.${p.name}.card").substringAfter(' '), got)
+        }
+        fun r(x: Rect) = "${x.left.toInt()},${x.top.toInt()},${x.right.toInt()},${x.bottom.toInt()}"
+        if (look1) {
+            // The layout baseline (R2, L4): the layout-neutral box moved nothing.
+            assertEquals("$m ${p.name}: known node bounds as at 180a4dcd", Look1Recorded.of("$m.${p.name}.known.boundsInRoot"), r(k.boundsInRoot))
+            p.cardNode?.let { c -> assertEquals("$m ${p.name}: ${p.cardNodeKey} bounds as at 180a4dcd", Look1Recorded.of("$m.${p.name}.${p.cardNodeKey}.boundsInRoot"), r(c.find(compose)!!.boundsInRoot)) }
+        } else {
+            // The named clock-free line, pixel for pixel as at 180a4dcd.
+            assertEquals("$m ${p.name}: the named line's pixels", Look1Recorded.of("$m.${p.name}.known.hash"), Look1Pixels.regionHash(b, k.boundsInWindow))
+        }
+    }
+
+    /** Material switches by their bounds (52 x 32 dp): on, thumb 16 dp in from the right and track 42 dp in; off, thumb 36 dp in and track 12 dp in. */
+    private fun switches(m: String, b: Bitmap, look1: Boolean, recordedPage: String?) {
+        val l1 = if (m == "dark") Look1DarkRiyoColors else Look1LightRiyoColors
+        val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { it.boundsInWindow.width > 0 && it.boundsInWindow.bottom <= b.height }
+        assertTrue("$m: a switch is drawn", nodes.isNotEmpty())
+        nodes.forEachIndexed { i, n ->
+            val w = n.boundsInWindow; val cy = ((w.top + w.bottom) / 2).toInt()
+            val on = n.config.getOrNull(SemanticsProperties.ToggleableState) == androidx.compose.ui.state.ToggleableState.On
+            val thumb = px(b, (w.right - (if (on) 16 else 36) * dp).toInt() to cy)
+            val track = px(b, (w.right - (if (on) 42 else 12) * dp).toInt() to cy)
+            if (look1) {
+                assertEquals("$m switch $i thumb", Look1Pixels.argb((if (on) l1.onPrimary else l1.outline).toArgb()), thumb)
+                assertEquals("$m switch $i track", Look1Pixels.argb((if (on) l1.primary else l1.surfaceMuted).toArgb()), track)
+            } else {
+                val rec = Look1Recorded.of("$m.$recordedPage.toggle$i")
+                assertEquals("$m switch $i thumb as at 180a4dcd", rec.substringAfter(if (on) "R-16=" else "R-36=").take(8), thumb)
+                assertEquals("$m switch $i track as at 180a4dcd", rec.substringAfter(if (on) "R-42=" else "R-12=").take(8), track)
+                val today = if (m == "dark") DarkRiyoColors else LightRiyoColors
+                assertEquals(Look1Pixels.argb((if (on) today.onPrimary else today.outline).toArgb()), thumb)
+            }
+        }
+    }
+
+    private fun realApp(dark: Boolean) {
+        val m = if (dark) "dark" else "light"
+        Look1App.start(compose, dark)
+        // The canary: a flat page-ground pixel on a frozen page must equal today's ground exactly, or capture is not working.
+        val history = Look1Pages.frozen.first { it.name == "history" }
+        Look1App.open(compose, Routes.HISTORY) { history.known.shown(compose) }
+        val canary = Look1Pixels.capture(compose)
+        val g = history.ground!!
+        assertEquals("canary: pixel capture works (history ground)", Look1Pixels.argb((if (dark) DarkRiyoColors else LightRiyoColors).background.toArgb()),
+            px(canary, g.place.at(g.node.find(compose)!!.boundsInWindow, dp)))
+        // Back to Home, then the seven tabs.
+        Look1App.open(compose, Routes.HOME) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("nav-slot-0")).fetchSemanticsNodes().isNotEmpty() && Look1App.frozenShown(compose) }
+        val tabPages = (Look1Pages.frozen + Look1Pages.look1).filter { it.slot != null }.associateBy { it.slot!! }
+        for (i in 0..6) {
+            compose.look1Resume()
+            compose.onNodeWithTag("nav-slot-$i").performClick()
+            val p = tabPages.getValue(i)
+            compose.look1Settle(p.known)
+            page(m, p, i in setOf(2, 4, 5), Look1Pixels.stableCapture(compose))
+        }
+        for (p in (Look1Pages.frozen + Look1Pages.look1).filter { it.route != null }) {
+            val look1 = p in Look1Pages.look1
+            // A page of the other look first, so the page below is proved to be the new one (its look flips).
+            if (look1) Look1App.open(compose, Routes.HISTORY) { Look1App.frozenShown(compose) } else Look1App.open(compose, Routes.SETTINGS) { Look1App.look1Shown(compose) }
+            Look1App.open(compose, p.route!!.invoke()) { p.known.shown(compose) && (if (look1) Look1App.look1Shown(compose) else Look1App.frozenShown(compose)) }
+            val b = Look1Pixels.stableCapture(compose)
+            page(m, p, look1, b)
+            if (p.name == "behaviour") switches(m, b, false, "behaviour")
+        }
+        // Privacy Center (Look 1): its switch rows, scrolled into view; Behaviour (frozen): as at 180a4dcd.
+        for ((route, look1, rec) in listOf(Triple(Routes.PRIVACY, true, null), Triple(Routes.BEHAVIOUR, false, "behaviour.scrolled"))) {
+            val p = (Look1Pages.frozen + Look1Pages.look1).first { it.route?.invoke() == route }
+            Look1App.open(compose, Routes.HISTORY) { Look1App.frozenShown(compose) && Look1Pages.frozen.first { it.name == "history" }.known.shown(compose) }
+            Look1App.open(compose, route) { p.known.shown(compose) }
+            compose.look1Resume()
+            compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState))
+            compose.mainClock.advanceTimeBy(1_000); compose.mainClock.autoAdvance = false; compose.mainClock.advanceTimeBy(400); compose.waitForIdle()
+            switches(m, Look1Pixels.stableCapture(compose), look1, rec)
+        }
+    }
+
+    @Test fun realApp_light() = realApp(false)
+    @Test fun realApp_dark() = realApp(true)
+
+    /** N6 point 1: the scene drawn with a given hour, and the bar over it, composed directly; every pixel as at 180a4dcd. */
+    @Test fun theBarOverTheScene_givenHours_asAt180a4dcd() {
+        // The same seven items, labels and glyphs as ui/RiyoApp.kt:120-128 (private there); the source check pins the copy.
+        val items = listOf(
+            RiyoNavItem(Routes.SPIO, "Dio", RiyoGlyphs.Spaces), RiyoNavItem(Routes.SRIO, "Fio", RiyoGlyphs.Srio),
+            RiyoNavItem(Routes.LIO, "Lio", RiyoGlyphs.Lio), RiyoNavItem(Routes.HOME, "Home", RiyoGlyphs.Home),
+            RiyoNavItem(Routes.MIO, "Mio", RiyoGlyphs.Mio), RiyoNavItem(Routes.RIO, "Rio", RiyoGlyphs.Personal),
+            RiyoNavItem(Routes.TRIO, "Tio", RiyoGlyphs.Tree))
+        val app = Look1Source.src("ui/RiyoApp.kt")
+        listOf("SPIO, \"Dio\", com.riyo.app.ui.design.RiyoGlyphs.Spaces", "SRIO, \"Fio\", com.riyo.app.ui.design.RiyoGlyphs.Srio", "LIO, \"Lio\", com.riyo.app.ui.design.RiyoGlyphs.Lio",
+            "HOME, \"Home\", com.riyo.app.ui.design.RiyoGlyphs.Home", "MIO, \"Mio\", com.riyo.app.ui.design.RiyoGlyphs.Mio", "RIO, \"Rio\", com.riyo.app.ui.design.RiyoGlyphs.Personal",
+            "TRIO, \"Tio\", com.riyo.app.ui.design.RiyoGlyphs.Tree").forEach { assertTrue(it, app.contains("com.riyo.app.ui.design.RiyoNavItem(Routes.$it)")) }
+        data class Combo(val dark: Boolean, val style: SceneStyle, val hour: Float)
+        val combos = listOf(false, true).flatMap { d -> listOf(SceneStyle.HOME, SceneStyle.DIO).flatMap { s -> listOf(3f, 6.5f, 12f, 18.5f).map { Combo(d, s, it) } } }
+        val state = mutableStateOf(combos.first())
+        compose.setContent {
+            val c by state
+            RiyoTheme(dark = c.dark) {
+                Box(Modifier.fillMaxSize()) {
+                    LiveHomeScene(hour = c.hour, dark = c.dark, animate = false, style = c.style)
+                    Box(Modifier.align(Alignment.BottomCenter)) {
+                        RiyoBottomNav(items, if (c.style == SceneStyle.HOME) Routes.HOME else Routes.SPIO, onSelect = {}, modifier = Modifier.testTag("look1-bar"), overScene = true)
+                    }
+                }
+            }
+        }
+        for (c in combos) {
+            compose.runOnIdle { state.value = c }
+            compose.waitForIdle(); compose.mainClock.advanceTimeBy(400); compose.waitForIdle()
+            val b = Look1Pixels.capture(compose)
+            val k = "scene.${if (c.dark) "dark" else "light"}.${c.style}.${c.hour}"
+            val bar = compose.onNodeWithTag("look1-bar").fetchSemanticsNode().boundsInWindow
+            assertEquals("$k bar (fade, wave, orbs, labels)", Look1Recorded.of("$k.bar.hash"), Look1Pixels.regionHash(b, bar))
+            assertEquals("$k whole screen", Look1Recorded.of("$k.screen.hash"), Look1Pixels.regionHash(b, Rect(0f, 0f, b.width.toFloat(), b.height.toFloat())))
+            val s0 = compose.onNodeWithTag("nav-slot-0").fetchSemanticsNode().boundsInWindow
+            val s6 = compose.onNodeWithTag("nav-slot-6").fetchSemanticsNode().boundsInWindow
+            assertEquals("$k fade", Look1Recorded.of("$k.fade"), px(b, (s0.left + 2 * dp).toInt() to (s0.top - 6 * dp).toInt()))
+            assertEquals("$k wave", Look1Recorded.of("$k.wave"), px(b, (s6.right - 2 * dp).toInt() to (s6.top + 2 * dp).toInt()))
+            Look1Pages.labels.forEachIndexed { j, l ->
+                val n = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(l))), useUnmergedTree = true).fetchSemanticsNodes().first()
+                assertEquals("$k label $l", Look1Recorded.of("$k.label$j.hash"), Look1Pixels.regionHash(b, n.boundsInWindow))
+            }
+        }
+    }
+}

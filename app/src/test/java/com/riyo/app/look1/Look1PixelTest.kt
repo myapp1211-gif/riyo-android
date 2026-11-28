@@ -27,8 +27,6 @@ import com.riyo.app.ui.Routes
 import com.riyo.app.ui.design.LiveHomeScene
 import com.riyo.app.ui.design.RiyoAmbient
 import com.riyo.app.ui.design.RiyoBottomNav
-import com.riyo.app.ui.design.RiyoGlyphs
-import com.riyo.app.ui.design.RiyoNavItem
 import com.riyo.app.ui.design.SceneStyle
 import com.riyo.app.ui.theme.DarkRiyoColors
 import com.riyo.app.ui.theme.LightRiyoColors
@@ -164,18 +162,26 @@ class Look1PixelTest {
     @Test fun realApp_light() = realApp(false)
     @Test fun realApp_dark() = realApp(true)
 
-    /** N6 point 1: the scene drawn with a given hour, and the bar over it, composed directly; every pixel as at 180a4dcd. */
-    @Test fun theBarOverTheScene_givenHours_asAt180a4dcd() {
-        // The same seven items, labels and glyphs as ui/RiyoApp.kt:120-128 (private there); the source check pins the copy.
-        val items = listOf(
-            RiyoNavItem(Routes.SPIO, "Dio", RiyoGlyphs.Spaces), RiyoNavItem(Routes.SRIO, "Fio", RiyoGlyphs.Srio),
-            RiyoNavItem(Routes.LIO, "Lio", RiyoGlyphs.Lio), RiyoNavItem(Routes.HOME, "Home", RiyoGlyphs.Home),
-            RiyoNavItem(Routes.MIO, "Mio", RiyoGlyphs.Mio), RiyoNavItem(Routes.RIO, "Rio", RiyoGlyphs.Personal),
-            RiyoNavItem(Routes.TRIO, "Tio", RiyoGlyphs.Tree))
+    /**
+     * N6 point 1: the scene drawn with a given hour, and the bar over it, composed directly. Restated in the Look 2 build (Look 2
+     * plan R5 P-41 (1) and (2), named in the plan's pins draft as a forced restatement): (1) the copy is the Look 2 items, and
+     * the source check matches C-21's seven texts exactly; (2) the scene above H - 120 dp (above both the old and the new bar)
+     * equals its hash recorded at the Look 2 base; the bar region is checked by values written here (each label's ink, the
+     * icons' ink, the underline on the selected slot only, the disc); the fade and the wave are checked as source, because their
+     * pixel positions move with the bar's height: RiyoComponents.kt's fade-and-wave block is byte-identical to the base's.
+     * The old label hashes become colour-presence checks; that is the plan's named exception, forced by the new bar (C-3).
+     */
+    @Test fun theBarOverTheScene_givenHours_asLook2Draws() {
+        val items = com.riyo.app.look2.LOOK2_ITEMS
         val app = Look1Source.src("ui/RiyoApp.kt")
-        listOf("SPIO, \"Dio\", com.riyo.app.ui.design.RiyoGlyphs.Spaces", "SRIO, \"Fio\", com.riyo.app.ui.design.RiyoGlyphs.Srio", "LIO, \"Lio\", com.riyo.app.ui.design.RiyoGlyphs.Lio",
-            "HOME, \"Home\", com.riyo.app.ui.design.RiyoGlyphs.Home", "MIO, \"Mio\", com.riyo.app.ui.design.RiyoGlyphs.Mio", "RIO, \"Rio\", com.riyo.app.ui.design.RiyoGlyphs.Personal",
-            "TRIO, \"Tio\", com.riyo.app.ui.design.RiyoGlyphs.Tree").forEach { assertTrue(it, app.contains("com.riyo.app.ui.design.RiyoNavItem(Routes.$it)")) }
+        listOf("SPIO, \"DIO\", com.riyo.app.ui.design.RiyoLucide.BellRing, spoken = \"Dio\"", "SRIO, \"FIO\", com.riyo.app.ui.design.RiyoLucide.Focus, spoken = \"Fio\"",
+            "LIO, \"LIO\", com.riyo.app.ui.design.RiyoLucide.Sun, spoken = \"Lio\"", "HOME, \"Home\", com.riyo.app.ui.design.RiyoLucide.House, spoken = \"Home\"",
+            "MIO, \"MIO\", com.riyo.app.ui.design.RiyoLucide.Wallet, spoken = \"Mio\"", "RIO, \"RIO\", com.riyo.app.ui.design.RiyoLucide.Users, spoken = \"Rio\"",
+            "TRIO, \"TIO\", com.riyo.app.ui.design.RiyoLucide.Network, spoken = \"Tio\"").forEach { assertTrue(it, app.contains("com.riyo.app.ui.design.RiyoNavItem(Routes.$it)")) }
+        // The fade and the wave as source (OC-13 (a)): byte-identical to the base's RiyoComponents.kt:446-461.
+        val base = com.riyo.app.look2.Look2Source.resource("base_RiyoComponents_446-461.txt")
+        assertEquals("87bf7966221ac4c343d07240c8bfe47a9e38b76e0fb9e86b944e6c96c731e367", Look1Source.sha256(base))
+        assertTrue("the fade and the wave are the base's, byte for byte", Look1Source.src("ui/design/RiyoComponents.kt").contains(base.readText()))
         data class Combo(val dark: Boolean, val style: SceneStyle, val hour: Float)
         val combos = listOf(false, true).flatMap { d -> listOf(SceneStyle.HOME, SceneStyle.DIO).flatMap { s -> listOf(3f, 6.5f, 12f, 18.5f).map { Combo(d, s, it) } } }
         val state = mutableStateOf(combos.first())
@@ -195,17 +201,23 @@ class Look1PixelTest {
             compose.waitForIdle(); compose.mainClock.advanceTimeBy(400); compose.waitForIdle()
             val b = Look1Pixels.capture(compose)
             val k = "scene.${if (c.dark) "dark" else "light"}.${c.style}.${c.hour}"
-            val bar = compose.onNodeWithTag("look1-bar").fetchSemanticsNode().boundsInWindow
-            assertEquals("$k bar (fade, wave, orbs, labels)", Look1Recorded.of("$k.bar.hash"), Look1Pixels.regionHash(b, bar))
-            assertEquals("$k whole screen", Look1Recorded.of("$k.screen.hash"), Look1Pixels.regionHash(b, Rect(0f, 0f, b.width.toFloat(), b.height.toFloat())))
-            val s0 = compose.onNodeWithTag("nav-slot-0").fetchSemanticsNode().boundsInWindow
-            val s6 = compose.onNodeWithTag("nav-slot-6").fetchSemanticsNode().boundsInWindow
-            assertEquals("$k fade", Look1Recorded.of("$k.fade"), px(b, (s0.left + 2 * dp).toInt() to (s0.top - 6 * dp).toInt()))
-            assertEquals("$k wave", Look1Recorded.of("$k.wave"), px(b, (s6.right - 2 * dp).toInt() to (s6.top + 2 * dp).toInt()))
-            Look1Pages.labels.forEachIndexed { j, l ->
-                val n = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(l))), useUnmergedTree = true).fetchSemanticsNodes().first()
-                assertEquals("$k label $l", Look1Recorded.of("$k.label$j.hash"), Look1Pixels.regionHash(b, n.boundsInWindow))
+            val above = Rect(0f, 0f, b.width.toFloat(), b.height - 120 * dp)
+            assertEquals("$k: the scene above the bar, as at the Look 2 base", com.riyo.app.look2.Look2Recorded.of("$k.aboveBar.hash"), Look1Pixels.regionHash(b, above))
+            val pal = com.riyo.app.ui.theme.RiyoBarPalette.look2(c.dark)
+            val sel = if (c.style == SceneStyle.HOME) 3 else 0
+            for (j in 0..6) {
+                val label = compose.onAllNodes(SemanticsMatcher.expectValue(com.riyo.app.ui.theme.RiyoBarLabelKey, Look1Pages.labels[j]), useUnmergedTree = true).fetchSemanticsNodes().first().boundsInWindow
+                val ink = when { j == sel -> pal.selected; j == 3 -> pal.homeLabel; else -> pal.unselected }
+                assertTrue("$k label $j ink", ink.toArgb() in Look1Pixels.colours(b, label))
+                val icon = compose.onNodeWithTag("nav-icon-$j", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+                val iconInk = when { j == 3 -> pal.house; j == sel -> pal.selected; else -> pal.unselected }
+                assertTrue("$k icon $j ink", iconInk.toArgb() in Look1Pixels.colours(b, icon))
+                val u = compose.onNodeWithTag("nav-underline-$j", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+                val uPx = b.getPixel(((u.left + u.right) / 2).toInt(), ((u.top + u.bottom) / 2).toInt())
+                assertEquals("$k underline $j only on the selected slot", j == sel, uPx == pal.underline.toArgb())
             }
+            val disc = compose.onNodeWithTag("nav-disc", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+            assertEquals("$k disc", Look1Pixels.argb(pal.disc.toArgb()), px(b, (disc.left + 4 * dp).toInt() to ((disc.top + disc.bottom) / 2).toInt()))
         }
     }
 }

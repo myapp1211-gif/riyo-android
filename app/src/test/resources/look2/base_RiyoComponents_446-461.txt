@@ -1,0 +1,16 @@
+    val fade = Brush.verticalGradient(0f to Color.Transparent, 0.30f to c.background.copy(alpha = 0.94f), 1f to c.background.copy(alpha = 0.99f))
+    // Over the scene the row also lies on a soft blue wave (the mockup's), drawn behind the orbs.
+    val wave = if (c.isDark) Color(0xFF2A4658) else Color(0xFFBFD8F2)
+    Column(
+        modifier.fillMaxWidth().then(
+            if (overScene) Modifier.background(fade).drawBehind {
+                val w = size.width; val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, h * 0.42f)
+                    cubicTo(w * 0.25f, h * 0.18f, w * 0.40f, h * 0.55f, w * 0.60f, h * 0.30f)
+                    cubicTo(w * 0.78f, h * 0.10f, w * 0.90f, h * 0.35f, w, h * 0.22f)
+                    lineTo(w, h); lineTo(0f, h); close()
+                }
+                drawPath(path, Brush.verticalGradient(listOf(wave.copy(alpha = if (c.isDark) 0.42f else 0.55f), Color.Transparent), startY = h * 0.1f, endY = h))
+            }.padding(top = 20.dp) else Modifier.background(c.background),
+        ),

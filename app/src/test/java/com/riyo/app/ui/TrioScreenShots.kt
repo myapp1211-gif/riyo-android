@@ -54,7 +54,7 @@ open class TrioScreenShots {
         runBlocking { app.container.settings.setOnboardingDone(true); app.container.profile.save("Test", java.time.LocalDate.of(1990, 1, 1)) }
         compose.setContent { RiyoTheme(dark = dark) { RiyoApp() } }
         compose.mainClock.advanceTimeBy(1_500)
-        compose.onAllNodes(hasText("Tio")).onLast().performClick()
+        com.riyo.app.look2.Look2Bar.tap(compose, "Tio") // Look 2 plan R5 P-07
         compose.mainClock.advanceTimeBy(2_000)
         shot("trio_empty_" + if (dark) "dark" else "light")
         compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()

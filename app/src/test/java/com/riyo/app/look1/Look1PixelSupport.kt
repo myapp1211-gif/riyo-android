@@ -210,8 +210,10 @@ internal object Look1Pages {
             card = Look1Sample(n("notifications stored on this phone"), Look1Place.LEFT_OF), cardNode = n("notifications stored on this phone")),
     )
 
-    /** The seven tab labels, in slot order (ui/RiyoApp.kt:120-128). */
-    val labels = listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio")
+    /** The seven visible tab labels, in slot order (ui/RiyoApp.kt topLevel). Restated in the Look 2 build (plan R5 P-39 (7)): the capitals (OC-09 (a)). */
+    val labels = listOf("DIO", "FIO", "LIO", "Home", "MIO", "RIO", "TIO")
+    /** The seven spoken names, in slot order (OC-10 (a)). */
+    val spoken = listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio")
 }
 
 /** The clock recipe (plan N6 point 2): wait with autoAdvance on, then pause and advance 400 ms, then idle. */

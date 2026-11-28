@@ -85,8 +85,12 @@ class TabsAfterRecreationTest {
         w(r)
     }.take(50).joinToString(" | ")
 
+    // Restated in the Look 2 build (Look 2 plan R5 P-06): the slot by tag, spoken name and selectability.
+    private fun bar(label: String) = androidx.compose.ui.test.hasTestTag("nav-slot-${com.riyo.app.look2.Look2Bar.index(label)}") and
+        androidx.compose.ui.test.hasContentDescription(label) and isSelectable()
+
     private fun tapTab(label: String) {
-        compose.onAllNodes(hasText(label) and isSelectable()).onLast().performClick()
+        compose.onAllNodes(bar(label)).onLast().performClick()
         settle()
     }
 
@@ -107,7 +111,7 @@ class TabsAfterRecreationTest {
         )
         listOf("Home", "Fio", "Lio", "Mio", "Dio", "Fio", "Home", "Lio", "Home", "Fio", "Fio", "Home", "Home").forEach { t ->
             tapTab(t)
-            compose.onAllNodes(hasText(t) and isSelectable()).onLast().assertIsSelected()
+            compose.onAllNodes(bar(t)).onLast().assertIsSelected()
             markers.forEach { (tab, text) ->
                 if (tab == t) assertTrue("$note: $t shows its own screen", has(text))
                 else assertTrue("$note: $t must not show $tab's screen", !has(text))

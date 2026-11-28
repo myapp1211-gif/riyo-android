@@ -22,8 +22,9 @@ class Look1SourceScanTest {
         return sb.toString()
     }
 
+    // Look 2 plan R5 P-34: N7's list gains the Look 2 symbols RiyoBarPalette and RiyoDomain, banned in the same frozen files (stronger).
     private val symbols = listOf("Look1LightRiyoColors", "Look1DarkRiyoColors", "Look1Earth", "Look1MaterialRoles", "RiyoLook.LOOK1", "RiyoLookScope",
-        "LOOK1_ROUTES", "look1 {", "lookFor(", "riyoLookProbe", "LocalRiyoLook")
+        "LOOK1_ROUTES", "look1 {", "lookFor(", "riyoLookProbe", "LocalRiyoLook", "RiyoBarPalette", "RiyoDomain")
     /** The look-aware overloads take a look argument: tint(look, dark), spaceAccent(key, look, dark), momentAccent(tone, look, dark). */
     private val overloads = Regex("""\btint\([^)]*RiyoLook|spaceAccent\([^)]*,[^)]*,|momentAccent\([^)]*,[^)]*,""")
 
@@ -65,7 +66,9 @@ class Look1SourceScanTest {
         // The bar: RiyoLookScope only on the LOOK1 branch; the else branch is today's call, exactly.
         val bar = app.substring(app.indexOf("bottomBar = {"), app.indexOf(") { padding ->"))
         assertTrue(bar.contains("if (lookFor(currentRoute) == RiyoLook.LOOK1) com.riyo.app.ui.theme.RiyoLookScope(RiyoLook.LOOK1) {"))
-        assertTrue(bar.contains("else com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, overScene = onScene)"))
+        // Restated in the Look 2 build (Look 2 plan R5 P-34): the same exact text with the bar tab (OC-12 (a)) and the owner's own
+        // clause OC-02 (a) (the same accents on every tab; LOOK2_APPROVAL_LINE_PASTED.txt, sha256 8d37eb6d80e8f776...).
+        assertTrue(bar.contains("else com.riyo.app.ui.design.RiyoBottomNav(topLevel, barTab, onSelect = { nav.tab(it) }, overScene = onScene, colors = com.riyo.app.ui.theme.RiyoBarPalette.look2(com.riyo.app.ui.theme.RiyoTheme.colors.isDark))"))
         assertEquals(1, Regex("RiyoLookScope").findAll(bar).count())
         // Every frozen registration lies outside every look1 { } block (W1).
         val graph = app.substring(app.indexOf("internal fun NavGraphBuilder.riyoGraph("))

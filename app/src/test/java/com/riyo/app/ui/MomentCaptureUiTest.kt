@@ -59,8 +59,8 @@ class MomentCaptureUiTest {
         compose.mainClock.advanceTimeBy(1_500)
         // The first frame is blank until settings and the profile load on real background threads; on a cold or busy
         // run that takes longer than the virtual 1.5 s above. Wait for the bottom bar instead of assuming it is there.
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Lio")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasText("Lio")).onLast().performClick()
+        com.riyo.app.look2.Look2Bar.waitFor(compose, "Lio", 10_000) // Look 2 plan R5 P-20: by the Lio slot's tag and spoken name
+        com.riyo.app.look2.Look2Bar.tap(compose, "Lio")
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(8_000) { allText().contains("Log a moment") }
         assertTrue("an inviting empty state", allText().contains("Your life is just getting started here."))

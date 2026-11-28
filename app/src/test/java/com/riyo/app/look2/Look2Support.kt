@@ -33,6 +33,18 @@ internal object Look2Source {
     fun rel(f: File) = f.relativeTo(main).invariantSeparatorsPath
 }
 
+/** The bar label's width as the test's own TextMeasurer gives it: Manrope 12 sp, 700 when selected and 500 otherwise, one line. */
+internal object Look2Text {
+    fun labelWidthPx(word: String, bold: Boolean, density: Float, fontScale: Float = 1f): Int {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val measurer = androidx.compose.ui.text.TextMeasurer(androidx.compose.ui.text.font.createFontFamilyResolver(ctx),
+            androidx.compose.ui.unit.Density(density, fontScale), androidx.compose.ui.unit.LayoutDirection.Ltr)
+        val style = com.riyo.app.ui.theme.RiyoType.navLabel.copy(
+            fontWeight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
+        return measurer.measure(word, style, maxLines = 1, softWrap = false).size.width
+    }
+}
+
 /** One `icon("name", "path", circle(…), …)` declaration: its Kotlin name, its icon name and its exact argument text. */
 internal data class Look2IconDecl(val member: String, val name: String, val args: String)
 

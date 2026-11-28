@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -97,17 +98,17 @@ object Routes {
     /** Gate 7A: one person's detail opened directly (Settings → Hidden people); opening never unhides them. */
     const val PERSON = "people/{personId}"
     fun person(id: Long) = "people/$id"
-    /** Rio N-02: Birthdays and dates, opened from "See all" on "The year ahead" (an inner page: no bottom bar). */
+    /** Rio N-02: Birthdays and dates, opened from "See all" on "The year ahead" (an inner page; with Look 2 the bar shows, Rio selected). */
     const val RIO_DATES = "rio/dates"
-    /** Rio N-03: People, opened from "See all" on "Everyone", and Add someone, opened from People (inner pages: no bottom bar). */
+    /** Rio N-03: People, opened from "See all" on "Everyone", and Add someone, opened from People (inner pages; with Look 2 the bar shows, Rio selected). */
     const val RIO_PEOPLE = "rio/people"
     const val RIO_ADD_SOMEONE = "rio/people/add"
-    /** Signed RIO Amendment A: the Circles list (RIO-05) and one circle (RIO-06), inner pages (no bottom bar). */
+    /** Signed RIO Amendment A: the Circles list (RIO-05) and one circle (RIO-06), inner pages (with Look 2 the bar shows, Rio selected). */
     const val RIO_CIRCLES = "rio/circles"
     const val RIO_CIRCLE = "rio/circles/{circleUid}"
     fun rioCircle(uid: String) = "rio/circles/$uid"
     const val LIO = "lio"
-    /** Signed Lio Stage 1A R7: Lio's inner pages (no bottom bar, as on every inner page). Patterns only reach the debug route log. */
+    /** Signed Lio Stage 1A R7: Lio's inner pages (with Look 2 the bar shows, Lio selected). Patterns only reach the debug route log. */
     const val LIO_COLLECTION = "lio/collection/{id}"
     fun lioCollection(id: Long) = "lio/collection/$id"
     const val LIO_LEFT_OUT = "lio/left-out"
@@ -118,7 +119,7 @@ object Routes {
     /** Contract v1.6: Mio (money) and Rio (relationships). Mio MB-2 (Route B): the Mio tab opens MIO Home. */
     const val MIO = "mio"
     /**
-     * Mio MB-2 Route B: Mio's inner pages (no bottom bar, as every inner page). Each is a Look 1 route, registered only through
+     * Mio MB-2 Route B: Mio's inner pages (with Look 2 the bar shows, Mio selected). Each is a Look 1 route, registered only through
      * mioGraph (ui/mio/recurring/MioHomeScreen.kt); nothing outside ui/mio links to them (OQ-10 a). Ids are record ids (random).
      */
     const val MIO_SUBSCRIPTIONS = "mio/subscriptions"
@@ -141,15 +142,17 @@ object Routes {
 }
 
 // Contract v1.6 #21: DIO · FIO · LIO · HOME · MIO · RIO · TIO, Home in the middle. Internal routes keep their earlier
-// names (spio = Dio, srio = Fio, trio = Tio); only what the user sees changed.
+// names (spio = Dio, srio = Fio, trio = Tio); only what the user sees changed. Look 2 (the owner's Look 2 approval line, sha256
+// 8d37eb6d80e8f7761aaf03aefdf5f816d386c4b814db79c02c7ae4988146e463): the visible labels in the preview's case (OC-09 (a)), the
+// spoken names as today (OC-10 (a)), and the preview's Lucide icons on the bar (OC-11 (a)).
 private val topLevel = listOf(
-    com.riyo.app.ui.design.RiyoNavItem(Routes.SPIO, "Dio", com.riyo.app.ui.design.RiyoGlyphs.Spaces),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "Fio", com.riyo.app.ui.design.RiyoGlyphs.Srio),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.LIO, "Lio", com.riyo.app.ui.design.RiyoGlyphs.Lio),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoGlyphs.Home),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.MIO, "Mio", com.riyo.app.ui.design.RiyoGlyphs.Mio),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.RIO, "Rio", com.riyo.app.ui.design.RiyoGlyphs.Personal),
-    com.riyo.app.ui.design.RiyoNavItem(Routes.TRIO, "Tio", com.riyo.app.ui.design.RiyoGlyphs.Tree),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SPIO, "DIO", com.riyo.app.ui.design.RiyoLucide.BellRing, spoken = "Dio"),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.SRIO, "FIO", com.riyo.app.ui.design.RiyoLucide.Focus, spoken = "Fio"),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.LIO, "LIO", com.riyo.app.ui.design.RiyoLucide.Sun, spoken = "Lio"),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.HOME, "Home", com.riyo.app.ui.design.RiyoLucide.House, spoken = "Home"),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.MIO, "MIO", com.riyo.app.ui.design.RiyoLucide.Wallet, spoken = "Mio"),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.RIO, "RIO", com.riyo.app.ui.design.RiyoLucide.Users, spoken = "Rio"),
+    com.riyo.app.ui.design.RiyoNavItem(Routes.TRIO, "TIO", com.riyo.app.ui.design.RiyoLucide.Network, spoken = "Tio"),
 )
 
 /** Simple navigation actions passed to screens so they stay free of NavController. */
@@ -165,9 +168,14 @@ class Nav(private val controller: NavHostController) {
      * current tab returns to its root.
      */
     fun tab(route: String) {
-        // The tab bar shows only on a tab's root, so the current destination is the selected tab.
-        val onTab = controller.currentBackStackEntry?.destination?.route?.takeIf { r -> topLevel.any { it.route == r } }
-        if (onTab == route) { controller.popBackStack(route, inclusive = false); return }
+        // Look 2 (OC-12 (a)): the bar also shows on Lio's, Rio's and Mio's inner pages; their tab is the page's own domain.
+        val current = controller.currentBackStackEntry?.destination?.route
+        val onTab = barTabFor(current)
+        if (onTab == route) {
+            if (current == route) { controller.popBackStack(route, inclusive = false); return } // today's reselect, unchanged
+            if (controller.popBackStack(route, inclusive = false)) return                       // an inner page: back to its root
+        }
+        // A person page opened from Settings (no Rio root on the stack) falls through to here.
         controller.navigate(route) {
             popUpTo(controller.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
@@ -236,7 +244,13 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     androidx.compose.runtime.LaunchedEffect(startAtHome) {
         if (startAtHome) LaunchRoute.pending.collect { r -> if (r != null) { LaunchRoute.pending.value = null; nav.external(r) } }
     }
-    val showBar = topLevel.any { it.route == currentRoute }
+    // Look 2 (OC-12 (a); plan R5 C-26): the bar shows on the tab roots and on Lio's, Rio's and Mio's inner pages, with the page's
+    // own tab selected, unless a reason hides it: Moment capture (LY-02) or, on the listed pages, the keyboard (Master's Q-N4 (a)).
+    val barTab = barTabFor(currentRoute)
+    val barHide = remember { RiyoBarHide() }
+    val ime = LocalRiyoImeOverride.current ?: imeVisible()
+    androidx.compose.runtime.SideEffect { barHide.set(RiyoBarHideReason.KEYBOARD, ime && currentRoute in KEYBOARD_HIDES_BAR) }
+    val showBar = barTab != null && barHide.reasons.isEmpty()
 
     // The Home tab's live scene sits behind the whole screen (status bar to the gesture bar, and behind the icon row).
     // It is on only while the Calm Home publishes its clock and the Home route is current; elsewhere nothing changes.
@@ -267,15 +281,17 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
         contentColor = if (look1Colors != null) look1Colors.textPrimary else contentColorFor(container),
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            // The bar follows the tab: Look 1 on the Lio, Rio and Mio tabs; on Dio, Fio, Tio and Home today's call, with no wrapper.
+            // The bar's ground and hairline follow the tab: Look 1 on the Lio, Rio and Mio tabs; on Dio, Fio, Tio and Home the
+            // frozen ground, with no wrapper. Its accents are Look 2's on every tab (the owner's own clause OC-02 (a)).
             if (showBar) {
                 if (lookFor(currentRoute) == RiyoLook.LOOK1) com.riyo.app.ui.theme.RiyoLookScope(RiyoLook.LOOK1) {
-                    com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) },
+                    val bar = com.riyo.app.ui.theme.RiyoBarPalette.look2(com.riyo.app.ui.theme.RiyoTheme.colors.isDark)
+                    com.riyo.app.ui.design.RiyoBottomNav(topLevel, barTab, onSelect = { nav.tab(it) },
                         modifier = Modifier.riyoLookProbe(RiyoProbeSite.BAR, look = com.riyo.app.ui.theme.LocalRiyoLook.current,
-                            ground = com.riyo.app.ui.theme.RiyoTheme.colors.background, content = LocalContentColor.current),
-                        overScene = onScene)
+                            ground = com.riyo.app.ui.theme.RiyoTheme.colors.background, content = LocalContentColor.current, bar = bar),
+                        overScene = onScene, colors = bar)
                 }
-                else com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, overScene = onScene)
+                else com.riyo.app.ui.design.RiyoBottomNav(topLevel, barTab, onSelect = { nav.tab(it) }, overScene = onScene, colors = com.riyo.app.ui.theme.RiyoBarPalette.look2(com.riyo.app.ui.theme.RiyoTheme.colors.isDark))
             }
         },
     ) { padding ->
@@ -283,7 +299,7 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
         // its own last item through LocalBottomBarHeight). Every other screen keeps its content above the row, as before.
         val barHeight = padding.calculateBottomPadding()
         val bottomPad by androidx.compose.animation.core.animateDpAsState(if (onScene) 0.dp else barHeight, tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM), label = "homeBottom")
-        androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.design.LocalBottomBarHeight provides barHeight) {
+        androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.design.LocalBottomBarHeight provides barHeight, LocalRiyoBarHide provides barHide) {
         NavHost(
             navController = controller,
             startDestination = start,
@@ -397,3 +413,8 @@ internal fun NavGraphBuilder.riyoGraph(nav: Nav, settingsVm: SettingsViewModel, 
     composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
     composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
 }
+
+/** The keyboard's visibility, for Master's Q-N4 (a) (plan R5 C-26); only the shell reads it. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun imeVisible(): Boolean = WindowInsets.isImeVisible

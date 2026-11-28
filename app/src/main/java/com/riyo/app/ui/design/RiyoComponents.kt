@@ -81,6 +81,17 @@ import com.riyo.app.ui.theme.RiyoSpacing
 import com.riyo.app.ui.theme.RiyoTheme
 import com.riyo.app.ui.theme.RiyoType
 import com.riyo.app.ui.theme.color
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import com.riyo.app.ui.theme.RiyoBarColors
+import com.riyo.app.ui.theme.RiyoBarLabelKey
+import com.riyo.app.ui.theme.RiyoBarPalette
 
 /*
  * Riyo component library (Phase 3D; docs/RIYO_COMPONENT_LIBRARY.md). Screens compose these; they
@@ -431,15 +442,26 @@ fun RiyoToggleRow(title: String, body: String, checked: Boolean, onChange: (Bool
 
 // ====================================================================== navigation
 
-class RiyoNavItem(val route: String, val label: String, val glyph: RiyoGlyph)
+/**
+ * One bar slot (Look 2; the owner's Look 2 approval line, sha256 8d37eb6d80e8f7761aaf03aefdf5f816d386c4b814db79c02c7ae4988146e463):
+ * its route, its visible label (DIO, FIO, LIO, Home, MIO, RIO, TIO; OC-09 (a)), its Lucide icon (OC-11 (a)) and its spoken name
+ * (Dio … Tio, Home; OC-10 (a)).
+ */
+class RiyoNavItem(val route: String, val label: String, val icon: ImageVector, val spoken: String = label) {
+    /** Today's form (a glyph), kept so callers that pass a glyph compile unchanged (plan R5 C-1a); spoken = the label. */
+    constructor(route: String, label: String, glyph: RiyoGlyph) : this(route, label, glyph.vector, label)
+}
 
 /**
- * Riyo's bottom navigation: a tidy row of seven round tinted orbs on one baseline (the same on every tab). Over the Home
- * tab's live scene ([overScene]) there is no bar behind it; on every other tab it sits on a calm solid ground (the page
- * colour) with a hairline above. Labelled, `Role.Tab`, 48dp+ targets.
+ * Riyo's bottom navigation, the Look 2 bar (sheet R10 section 4.1; plan R5 section 3.3): seven equal slots, 24 dp Lucide icons,
+ * 12 sp labels, a 40 dp Home disc, an 18 x 2 dp underline on the selected slot, a 48 x 34 dp pressed pill and no ripple; 70 dp
+ * plus the navigation-bar inset, growing only as large text needs (Master's Q-N3 (a)). Over the Home and Dio live scenes
+ * ([overScene]) it lies on today's fade and wave (OC-13 (a)); elsewhere on the tab's own page colour, with the tab's divider as
+ * a 1 dp hairline inside its top (OC-03 (a)). [colors] are the bar's accents (RiyoBarPalette.look2, OC-02 (a)).
  */
 @Composable
-fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, overScene: Boolean = false) {
+fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, overScene: Boolean = false,
+                  colors: RiyoBarColors = RiyoBarPalette.look2(RiyoTheme.colors.isDark)) {
     val c = RiyoTheme.colors
     // Over the scene the list scrolls behind the row, so the row sits on a soft fade (clear at the top, nearly the page colour
     // where the labels are): text passing behind never collides with an orb or a label.
@@ -460,65 +482,57 @@ fun RiyoBottomNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (S
             }.padding(top = 20.dp) else Modifier.background(c.background),
         ),
     ) {
-        if (!overScene) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
-        RiyoOrbNav(items, selectedRoute, onSelect, Modifier)
+        RiyoBarRow(items, selectedRoute, onSelect, colors, hairline = if (overScene) null else c.divider)
     }
 }
 
 /**
- * The row of orbs over the Home tab's live scene: the same seven peers, labels, order and tab semantics as
- * [RiyoBottomNav], with no bar behind them (the scene shows through). Tidy by design: every item sits on ONE shared
- * baseline, with equal width and equal hit areas (>= 48dp), orbs of one size and labels on one line at one height.
- * Home, in the middle, is the same orb 6dp larger, grown symmetrically about the same centre line (nothing moves).
- * The selected tab is shown by a soft ring and a stronger tint, never by moving or resizing the item.
+ * The row of seven slots (the preview's BottomBar, PreviewApp.kt:411-468 at 897ea51, with the owner's sizes). Each slot is one
+ * merged node: Role.Tab, its selected state and its spoken name; the visible label's own semantics are cleared, so the name is
+ * read once (R10:876, B-19). The whole slot is the target (B-20).
  */
 @Composable
-private fun RiyoOrbNav(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, modifier: Modifier) {
-    val c = RiyoTheme.colors
-    Row(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = RiyoSpacing.xxs).padding(top = 4.dp, bottom = 4.dp)) {
+private fun RiyoBarRow(items: List<RiyoNavItem>, selectedRoute: String?, onSelect: (String) -> Unit, colors: RiyoBarColors, hairline: Color?) {
+    Row(
+        Modifier.fillMaxWidth().testTag("nav-row")
+            .drawBehind { if (hairline != null) drawRect(hairline, size = Size(size.width, 1.dp.toPx())) }
+            // D-04 and Master's Q-N3 (a): exactly 70 dp at font scale 1, taller only as larger text needs, never the whole host.
+            .navigationBarsPadding().heightIn(min = 70.dp).height(IntrinsicSize.Min),
+    ) {
         items.forEachIndexed { i, item ->
             val on = item.route == selectedRoute
-            val d = if (i == 3) LiveHomeOrbs.CENTRE_SIZE else LiveHomeOrbs.SIZE
-            // The slot is NOT clipped (0.57.1): Home's halo and rays overflow it, and a clip here cut the top of the sun. The
-            // rounded press ripple lives on a clipped sibling layer that covers only the hit area; the halo is draw-only (no
-            // pointer input) and, for Home, sits behind the neighbours' orbs (zIndex), so it never paints over or blocks them.
+            val home = i == 3
             val press = remember { MutableInteractionSource() }
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).zIndex(if (i == 3) -1f else 0f).testTag("nav-slot-$i")
-                    .selectable(on, interactionSource = press, indication = null, onClick = { onSelect(item.route) }, role = Role.Tab),
-            ) {
-            Box(Modifier.matchParentSize().clip(RoundedCornerShape(RiyoRadius.medium)).indication(press, ripple()))
+            val pressed by press.collectIsPressedAsState()
+            val tint = if (on) colors.selected else colors.unselected // one tint for icon and label (OC-04 (a))
             Column(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                Modifier.weight(1f).fillMaxHeight().testTag("nav-slot-$i")
+                    .selectable(on, interactionSource = press, indication = null, role = Role.Tab) { onSelect(item.route) }
+                    .semantics(mergeDescendants = true) { contentDescription = item.spoken },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top,
             ) {
-                val fill = LiveHomeOrbs.fill(i, c.isDark)
-                // One slot height for every orb, so the orbs share a centre line and the labels share a y. Home, the sun in the
-                // middle, is larger and glows (a radial gold halo and soft rays); it overflows the slot instead of growing the row.
-                Box(Modifier.fillMaxWidth().height(LiveHomeOrbs.SLOT), contentAlignment = Alignment.Center) {
-                    val sun = i == 3
-                    Box(
-                        (if (sun) Modifier.requiredSize(d).drawBehind {
-                            val r = size.width / 2f
-                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD36B).copy(alpha = if (c.isDark) 0.35f else 0.65f), Color.Transparent), center = center, radius = r * LiveHomeOrbs.HALO), radius = r * LiveHomeOrbs.HALO)
-                            for (k in 0 until 12) {
-                                val a = k * (Math.PI.toFloat() / 6f)
-                                val cx = kotlin.math.cos(a); val cy = kotlin.math.sin(a)
-                                drawLine(Color(0xFFFFC94A).copy(alpha = if (c.isDark) 0.35f else 0.60f), center + Offset(cx * r * 1.12f, cy * r * 1.12f), center + Offset(cx * r * 1.45f, cy * r * 1.45f), strokeWidth = 1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                            }
-                        } else Modifier.size(d)).clip(CircleShape)
-                            .background(Brush.radialGradient(listOf(fill.copy(alpha = (fill.alpha + 0.12f).coerceAtMost(1f)), fill)))
-                            .border(2.dp, if (on) LiveHomeOrbs.ring(i, c.isDark) else Color.Transparent, CircleShape),
+                Box(Modifier.padding(top = 6.dp).height(40.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (home) Box(
+                        Modifier.testTag("nav-disc").size(40.dp).background(if (pressed) colors.pressedDisc else colors.disc, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.material3.Icon(item.glyph.vector, null, tint = LiveHomeOrbs.glyph(i, c.isDark), modifier = Modifier.size(if (sun) 30.dp else 20.dp))
+                        androidx.compose.material3.Icon(item.icon, null, tint = if (pressed) colors.pressedHouse else colors.house,
+                            modifier = Modifier.testTag("nav-icon-$i").size(24.dp))
+                    } else Box(
+                        Modifier.testTag("nav-pill-$i").size(48.dp, 34.dp)
+                            .background(if (pressed) colors.pressedPill else Color.Transparent, RoundedCornerShape(17.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(item.icon, null, tint = tint, modifier = Modifier.testTag("nav-icon-$i").size(24.dp))
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (on) c.textPrimary else c.textSecondary,
-                    maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
+                Spacer(Modifier.height(2.dp))
+                Text(item.label, style = RiyoType.navLabel.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                    color = if (home && !on) colors.homeLabel else tint, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                    // The label's own semantics are cleared (read once); its tag and visible text ride on test-only properties.
+                    modifier = Modifier.clearAndSetSemantics { testTag = "nav-label-$i"; this[RiyoBarLabelKey] = item.label })
+                Box(Modifier.padding(top = 3.dp).size(18.dp, 2.dp).testTag("nav-underline-$i")
+                    .background(if (on) colors.underline else Color.Transparent, RoundedCornerShape(1.dp)))
             }
         }
     }

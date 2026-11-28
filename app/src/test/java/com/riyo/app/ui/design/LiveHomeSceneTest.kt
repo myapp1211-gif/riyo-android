@@ -172,10 +172,10 @@ class LiveHomeSceneUiTest {
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(30_000) { HomeSceneHost.hour != null }
         assertNotNull("Calm Home publishes its clock to the scene", HomeSceneHost.hour)
-        // The bottom row keeps every label (the same orb row on every tab).
-        listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio").forEach { l ->
-            compose.waitUntil(30_000) { compose.onAllNodes(hasText(l)).fetchSemanticsNodes().isNotEmpty() }
-        }
+        // The bottom row keeps every label. Restated in the Look 2 build (Look 2 plan R5 P-03): each slot by its tag and spoken name,
+        // and each slot's visible label is the capital form (OC-09 (a)); text could meet a Home glimpse.
+        listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio").forEach { l -> com.riyo.app.look2.Look2Bar.waitFor(compose, l) }
+        org.junit.Assert.assertEquals(com.riyo.app.look2.Look2Bar.visible, com.riyo.app.look2.Look2Bar.visibleLabels(compose))
         // The hero headline (same words as before: "N things need you" / blocked or recovered text) is still on Home.
         compose.waitUntil(60_000) { compose.onAllNodes(hasText("need", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         // The list is reachable to its last item, which sits above the row (the signed-Home way-back link).

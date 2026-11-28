@@ -16,6 +16,9 @@ import com.riyo.app.ui.RiyoApp
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,13 +58,17 @@ class MioTabOpensMioHomeTest {
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("nav-slot-0")).fetchSemanticsNodes().isNotEmpty() }
     }
-    private fun tab(label: String) { compose.onAllNodes(hasText(label)).onLast().performClick(); compose.mainClock.advanceTimeBy(1_500) }
+    // Restated in the Look 2 build, stronger (Look 2 plan R5 P-43; the owner's Look 2 approval line, sha256 8d37eb6d80e8f776...): the
+    // visible label is MIO (OC-09 (a)) and the bar shows on Mio's inner pages (OC-12 (a)), so every tab is tapped by its slot's
+    // tag after its spoken name is checked.
+    private fun tab(label: String) { com.riyo.app.look2.Look2Bar.tap(compose, label); compose.mainClock.advanceTimeBy(1_500) }
 
     @Test fun theMioTabShowsMioHome_isSelected_andKeepsItsLabel() {
         start()
         tab("Mio")
         compose.waitUntil(15_000) { has("MIO Home") }
-        compose.onAllNodes(hasText("Mio") and isSelectable()).onLast().assertIsSelected()
+        compose.onNodeWithTag("nav-slot-4").assertIsSelected().assertContentDescriptionEquals("Mio")
+        assertEquals("MIO", com.riyo.app.look2.Look2Bar.visibleLabels(compose)[4])
         assertFalse(has("UNDER CONSTRUCTION"))
     }
 
@@ -70,7 +77,8 @@ class MioTabOpensMioHomeTest {
         tab("Mio"); compose.waitUntil(15_000) { has("MIO Home") }
         compose.onAllNodes(hasText("Subscriptions")).onLast().performClick(); compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(15_000) { has("Subscriptions you keep") }
-        assertTrue("no bottom bar on an inner page", compose.onAllNodes(hasTestTag("nav-slot-0")).fetchSemanticsNodes().isEmpty())
+        assertTrue("on the inner page the bar shows, all seven slots", com.riyo.app.look2.Look2Bar.allSlots(compose))
+        compose.onNodeWithTag("nav-slot-4").assertIsSelected()
         com.riyo.app.ui.LaunchRoute.pending.value = null
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.mainClock.advanceTimeBy(1_500)
@@ -107,6 +115,6 @@ class MioTabOpensMioHomeTest {
         val main = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }.resolve("com/riyo/app")
         val users = main.walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("LockedWorld.MIO") }.map { it.name }.toList()
         assertTrue("LockedWorld.MIO is used only by its own file: $users", users.all { it == "LockedWorldScreen.kt" })
-        assertTrue(main.resolve("ui/RiyoApp.kt").readText().contains("RiyoNavItem(Routes.MIO, \"Mio\""))
+        assertTrue(main.resolve("ui/RiyoApp.kt").readText().contains("RiyoNavItem(Routes.MIO, \"MIO\", com.riyo.app.ui.design.RiyoLucide.Wallet, spoken = \"Mio\")"))
     }
 }

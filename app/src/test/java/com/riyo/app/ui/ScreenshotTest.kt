@@ -123,7 +123,9 @@ class ScreenshotTest {
     }
 
     private fun tab(label: String) {
-        runCatching { compose.onAllNodes(hasText(label)).onLast().performClick() }
+        // Look 2 plan R5 P-07: a bar tab by its tag and spoken name; anything else (a chip) by its text, as before.
+        if (label in com.riyo.app.look2.Look2Bar.spoken) runCatching { com.riyo.app.look2.Look2Bar.tap(compose, label) }
+        else runCatching { compose.onAllNodes(hasText(label)).onLast().performClick() }
         compose.mainClock.advanceTimeBy(1_500)
     }
 

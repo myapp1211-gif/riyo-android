@@ -21,7 +21,11 @@ class CanonicalNamesTest {
         val app = sources().first { it.name == "RiyoApp.kt" }.readText()
         val bar = app.substringAfter("private val topLevel = listOf(").substringBefore("\n)")
         val labels = Regex("RiyoNavItem\\([^,]+, \"([^\"]+)\"").findAll(bar).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio"), labels)
+        // Restated in the Look 2 build (Look 2 plan R5 P-01; the owner's Look 2 approval line, sha256 8d37eb6d80e8f776...: visible
+        // DIO … TIO and Home, OC-09 (a); spoken Dio … Tio, OC-10 (a)): the visible labels exactly, and the spoken names exactly.
+        assertEquals(listOf("DIO", "FIO", "LIO", "Home", "MIO", "RIO", "TIO"), labels)
+        val spoken = Regex("spoken = \"([^\"]+)\"").findAll(bar).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio"), spoken)
     }
 
     @Test fun lockedWorldsReadNoDataAndShowNoNumbersOrMoney() {

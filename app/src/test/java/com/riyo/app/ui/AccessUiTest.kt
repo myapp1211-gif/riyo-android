@@ -62,7 +62,7 @@ class AccessUiTest {
     }
 
     private fun homeShown(): Boolean =
-        compose.onAllNodes(hasText("Home")).fetchSemanticsNodes().isNotEmpty() &&
+        com.riyo.app.look2.Look2Bar.shown(compose, "Home") && // Look 2 plan R5 P-18: the Home slot by tag and spoken name
             compose.onAllNodes(hasContentDescription("Riyo Centre", substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     /** Home shows access is off: its access card (shown exactly when access is not granted) or the blind headline. The
@@ -91,8 +91,9 @@ class AccessUiTest {
         start()
         // RiyoApp shows a blank screen until settings and the profile load; start()'s fixed step does not wait for that.
         // Wait, bounded, for the bottom navigation (its "Tio" tab) before tapping it.
-        runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasText("Tio")).fetchSemanticsNodes().isNotEmpty() } }
-        compose.onAllNodes(hasText("Tio")).onLast().performClick()
+        // Look 2 plan R5 P-18: the Tio slot (nav-slot-6) by tag and spoken name.
+        runCatching { com.riyo.app.look2.Look2Bar.waitFor(compose, "Tio", 10_000) }
+        com.riyo.app.look2.Look2Bar.tap(compose, "Tio")
         compose.mainClock.advanceTimeBy(2_000)
         runCatching { compose.waitUntil(10_000) { allText().contains("Grow your Tio") } }
         val t = allText()

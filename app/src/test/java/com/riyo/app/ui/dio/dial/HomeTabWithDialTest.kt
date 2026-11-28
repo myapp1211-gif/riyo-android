@@ -72,8 +72,8 @@ class HomeTabWithDialTest {
 
     private fun tab(label: String) {
         // The bottom bar may not be composed yet right after start() under load: wait for it (bounded) instead of a fixed advance.
-        compose.waitUntil(30_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasText(label)).onLast().performClick()
+        // Restated in the Look 2 build (Look 2 plan R5 P-05): by the slot's tag and spoken name (the bounded wait is kept).
+        com.riyo.app.look2.Look2Bar.tap(compose, label)
         compose.mainClock.advanceTimeBy(1_500)
     }
 

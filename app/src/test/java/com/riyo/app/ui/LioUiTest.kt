@@ -77,7 +77,7 @@ class LioUiTest {
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
         // Home (the signed Home under Robolectric): wait for the shell, then let Home's flows settle.
-        compose.waitUntil(15_000) { allText().any { it == "Lio" } }
+        com.riyo.app.look2.Look2Bar.waitFor(compose, "Lio", 15_000) // Look 2 plan R5 P-19: the shell, by the Lio slot
         compose.mainClock.advanceTimeBy(3_000)
         compose.waitForIdle()
         // S6a: Home asks nothing, although one question is open: no card, no "How was it?", no "to confirm" count.
@@ -89,7 +89,7 @@ class LioUiTest {
         assertTrue("Contract v4 Decision 10: never a merchant name on Home", home.none { it.contains("Lantern", ignoreCase = true) })
         assertEquals("the question is still open, unanswered", 1, runBlocking { app.container.lio.observeOpen().first() }.size)
         // The Lio screen asks it, once.
-        compose.onAllNodes(hasText("Lio")).onLast().performClick()
+        com.riyo.app.look2.Look2Bar.tap(compose, "Lio")
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(15_000) { allText().any { it == "Was this a coffee break?" } }
         val lio = allText()

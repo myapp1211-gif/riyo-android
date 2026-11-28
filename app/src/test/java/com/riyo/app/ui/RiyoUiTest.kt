@@ -92,8 +92,9 @@ class RiyoUiTest {
         assertFalse("$where shows a full phone number", Regex("""\+\d{2} ?\d{5} ?\d{5}""").containsMatchIn(shown))
     }
 
+    // Restated in the Look 2 build (Look 2 plan R5 P-04): the slot by its tag after checking its spoken name is [label].
     private fun tab(label: String) {
-        compose.onAllNodes(hasText(label)).onLast().performClick()
+        com.riyo.app.look2.Look2Bar.tap(compose, label)
         compose.mainClock.advanceTimeBy(1_500)
     }
 

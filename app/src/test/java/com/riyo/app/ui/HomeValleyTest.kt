@@ -76,8 +76,11 @@ class HomeValleyTest {
         )
         approved.forEach { (g, d) -> assertTrue("${g.name} draws the approved sign", g.layers.any { it.d == d || it.d.startsWith(d) }) }
         val nav = main.resolve("ui/RiyoApp.kt").readText()
-        assertTrue(nav.contains("RiyoNavItem(Routes.MIO, \"Mio\", com.riyo.app.ui.design.RiyoGlyphs.Mio)"))
-        assertTrue("Rio keeps its current icon (owner, Gate 8)", nav.contains("RiyoNavItem(Routes.RIO, \"Rio\", com.riyo.app.ui.design.RiyoGlyphs.Personal)"))
+        // Restated in the Look 2 build (Look 2 plan R5 P-02): on the bar the owner's Look 2 approval line (sha256 8d37eb6d80e8f776...,
+        // OC-11 (a)) replaces the Gate 8 world signs and, separately, Rio's Gate 8 icon with the preview's Lucide wallet and users.
+        // The signs above stay on Home's Valley, Dio, Fio, Tio and the Centre.
+        assertTrue(nav.contains("RiyoNavItem(Routes.MIO, \"MIO\", com.riyo.app.ui.design.RiyoLucide.Wallet, spoken = \"Mio\")"))
+        assertTrue("Rio's bar icon is the Lucide users (the owner's Look 2 line)", nav.contains("RiyoNavItem(Routes.RIO, \"RIO\", com.riyo.app.ui.design.RiyoLucide.Users, spoken = \"Rio\")"))
     }
 
     @Test fun theValleyReadsNothingAboutTheUser_andChangesNoData() {

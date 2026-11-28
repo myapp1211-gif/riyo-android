@@ -63,7 +63,7 @@ class PeopleUiTest {
         compose.onAllNodes(hasText("Later")).onFirst().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(5_000) { allText().none { it == "SOMEONE IN YOUR WORLD HAS A MOMENT TODAY" } }
-        compose.onAllNodes(hasText("Tio")).onLast().performClick()
+        com.riyo.app.look2.Look2Bar.tap(compose, "Tio") // Look 2 plan R5 P-21: nav-slot-6 by tag and spoken name
         compose.mainClock.advanceTimeBy(1_500)
         // People is reached from Read your tree (the tree page has no control icons).
         compose.onAllNodes(hasText("Read your tree")).onFirst().performClick()

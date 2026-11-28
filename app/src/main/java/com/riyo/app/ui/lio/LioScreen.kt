@@ -111,6 +111,13 @@ fun LioScreen(nav: Nav) {
     var open by remember { mutableStateOf<Pair<Long, SheetFrom>?>(null) }
     var rateFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var capturing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Look 2 (sheet R10 LY-02; plan R5 C-26): no bar on full-screen Moment capture. This screen writes only the CAPTURE reason,
+    // so closing capture or leaving Lio never clears another reason.
+    val barHide = com.riyo.app.ui.LocalRiyoBarHide.current
+    androidx.compose.runtime.DisposableEffect(capturing) {
+        barHide.set(com.riyo.app.ui.RiyoBarHideReason.CAPTURE, capturing)
+        onDispose { barHide.set(com.riyo.app.ui.RiyoBarHideReason.CAPTURE, false) }
+    }
     // Signed Lio Stage 1A R7: OD-15 "Long press" starts choosing several Moments; null when not choosing.
     var choosing by remember { mutableStateOf<Set<Long>?>(null) }
     var addFor by remember { mutableStateOf<List<String>?>(null) }

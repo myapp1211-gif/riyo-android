@@ -87,9 +87,10 @@ class LioStage1AUiTest {
             c.lioCentre.add(col, listOf(ms.single { it.id == b }.uid))
         }
         compose.setContent { RiyoTheme(dark = false) { RiyoApp() } }
-        compose.waitUntil(15_000) { texts().any { it == "Lio" } }
+        // Restated in the Look 2 build (Look 2 plan R5 P-15): wait for and tap the bar's Lio slot by its tag and spoken name.
+        com.riyo.app.look2.Look2Bar.waitFor(compose, "Lio", 15_000)
         compose.mainClock.advanceTimeBy(2_000); compose.waitForIdle()
-        compose.onAllNodes(hasText("Lio")).onLast().performClick()
+        com.riyo.app.look2.Look2Bar.tap(compose, "Lio")
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitUntil(15_000) { texts().contains("Real-life moments, remembered only when you say so.") }
         return "Synthetic swim"
@@ -98,7 +99,10 @@ class LioStage1AUiTest {
     @Test fun lioCentreShowsOnlyAreasThatCanHoldSomething_bottomBarUnchanged() {
         openLio()
         val bar = listOf("Dio", "Fio", "Lio", "Home", "Mio", "Rio", "Tio")
-        assertTrue("today's bar shows on the Lio tab", texts().containsAll(bar))
+        // Restated in the Look 2 build (Look 2 plan R5 P-16): the seven slots' spoken names, their visible capitals, Lio selected.
+        assertEquals("the bar shows on the Lio tab, Lio selected", bar, com.riyo.app.look2.Look2Bar.spokenNames(compose))
+        assertEquals(com.riyo.app.look2.Look2Bar.visible, com.riyo.app.look2.Look2Bar.visibleLabels(compose))
+        assertEquals(2, com.riyo.app.look2.Look2Bar.selected(compose))
         scrollTo(LioCentreWords.EXPERIENCE_BOOK)
         assertTrue(texts().contains(LioCentreWords.EXPERIENCE_BOOK))
         scrollTo(LioCentreWords.NEW_COLLECTION)
@@ -107,11 +111,13 @@ class LioStage1AUiTest {
         assertTrue("no 'LIO Centre' title on screen", all.none { it.contains("LIO Centre", ignoreCase = true) })
         assertTrue("no locked or empty area for books, plans, places or people", all.none { Regex("(?i)preserv|\\bplans?\\b|calendar|zone tile|meet\\b").containsMatchIn(it) && it != LioCentreWords.FALLBACK && it != LioCentreWords.FALLBACK_HELP })
         assertFalse("no left-out row when there are none", texts().contains(LioCentreWords.LEFT_OUT_EARLIER))
-        // An inner page has no bar, as today.
+        // Restated in the Look 2 build, stronger (Look 2 plan R5 P-17; OC-12 (a)): the inner page shows the bar with Lio selected.
         val row = node("Synthetic collection" + LioCentreWords.COLLECTION_SUFFIX)
         compose.onAllNodes(hasContentDescription("Synthetic collection" + LioCentreWords.COLLECTION_SUFFIX)).onFirst().performClick(); idle()
         compose.waitUntil(5_000) { descriptions().contains(LioCentreWords.MORE_OPTIONS) }
-        assertTrue("no bar on the inner page", texts().none { it in setOf("Dio", "Fio", "Mio", "Rio", "Tio") })
+        assertTrue("the inner page shows all seven slots", com.riyo.app.look2.Look2Bar.allSlots(compose))
+        assertEquals("the inner page's bar has Lio selected", 2, com.riyo.app.look2.Look2Bar.selected(compose))
+        assertEquals("the bar sits below the page's last item", emptyList<String>(), com.riyo.app.look2.Look2Bar.pageEndsAboveBar(compose))
         assertEquals(Role.Button, row.config.getOrNull(SemanticsProperties.Role))
     }
 

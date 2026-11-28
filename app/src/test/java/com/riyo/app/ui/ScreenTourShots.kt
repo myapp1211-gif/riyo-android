@@ -66,7 +66,9 @@ abstract class ScreenTour {
     }
 
     fun tab(name: String) {
-        compose.onAllNodes(hasText(name)).onLast().performClick()
+        // Look 2 plan R5 P-07: a bar tab by its tag and spoken name; anything else by its text, as before.
+        if (name in com.riyo.app.look2.Look2Bar.spoken) com.riyo.app.look2.Look2Bar.tap(compose, name)
+        else compose.onAllNodes(hasText(name)).onLast().performClick()
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
     }

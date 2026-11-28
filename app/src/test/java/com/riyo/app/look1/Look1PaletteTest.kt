@@ -166,9 +166,18 @@ class Look1PaletteTest {
             need("$m onTertiary on the stone fill", if (d) k.background else Color.White, k.olive, 4.5)
             need("$m snackbar text", if (d) k.background else k.cream, if (d) k.cream else k.textPrimary, 4.5)
             if (d) { need("dark accent text on a card", k.aqua, k.surface, 4.5); need("dark Reveal in the accent on the page", k.aqua, k.background, 4.5) }
-            // The Look 1 bar labels on the bar ground (the page colour of the tab's set).
-            need("$m bar selected label", k.textPrimary, k.background, 4.5)
-            need("$m bar other labels", k.textSecondary, k.background, 4.5)
+            // Restated in the Look 2 build (Look 2 plan R5 P-38): the Look 2 bar's pairs on the Look 1 bar ground (the tab's page colour),
+            // at the same marks; text 4.5, icons and marks 3.0 (sheet R10 section 4.1).
+            val bar = com.riyo.app.ui.theme.RiyoBarPalette.look2(d)
+            need("$m bar selected icon and label", bar.selected, k.background, 4.5)
+            need("$m bar other icons and labels", bar.unselected, k.background, 4.5)
+            need("$m bar Home label", bar.homeLabel, k.background, 4.5)
+            need("$m bar underline", bar.underline, k.background, 3.0)
+            need("$m bar Home disc on the ground", bar.disc, k.background, 3.0)
+            need("$m bar house on the disc", bar.house, bar.disc, 3.0)
+            need("$m bar house on the pressed disc", bar.pressedHouse, bar.pressedDisc, 3.0)
+            need("$m bar selected icon on the pressed pill", bar.selected, bar.pressedPill, 3.0)
+            need("$m bar other icons on the pressed pill", bar.unselected, bar.pressedPill, 3.0)
             // Settings row icons: the glyph in its tint on a tile of the same tint over the card.
             listOf("teal" to k.teal, "aqua" to k.aqua, "deepTeal" to k.deepTeal, "terracotta" to k.terracotta, "sun" to k.sun,
                 "coral" to k.coral, "olive" to k.olive, "brown" to k.brown).forEach { (n, t) -> need("$m Settings row icon $n on its tile", t, SheetColour.tile(t, k.surface, d), 3.0) }

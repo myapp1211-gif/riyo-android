@@ -32,9 +32,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * N8 (plan R3; sheet e.3; f.1 "the bar follows the tab"; Q6): on Lio, Rio and Mio the bar is Look 1 (probe, ground pixel, label
- * pixels) and the dark Lio-tab seam is gone; on Dio, Fio, Tio and Home the bar has no RiyoLookScope and its look is its label
- * pixels as at 180a4dcd. Over the scene, hook values and alpha only (Look1GroundTest). Orbs are today's on every tab.
+ * N8 (plan R3; sheet e.3; f.1 "the bar follows the tab"; Q6), restated in the Look 2 build (plan R5 P-39): on Lio, Rio and Mio the
+ * bar is Look 1 (probe, ground and hairline pixels) and the dark Lio-tab seam is gone; on Dio, Fio, Tio and Home the bar has no
+ * RiyoLookScope and its ground and hairline are the frozen set's. Its accents are Look 2's on every tab (OC-02 (a)). Over the
+ * scene, hook values and alpha only (Look1GroundTest). The orb literals stay true (LiveHomeOrbs is unchanged in its frozen file).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -55,58 +56,74 @@ class Look1BarFollowsTabTest {
     private val look1Tabs = setOf(2, 4, 5)
     private val tabRoutes = listOf(Routes.SPIO, Routes.SRIO, Routes.LIO, Routes.HOME, Routes.MIO, Routes.RIO, Routes.TRIO)
 
+    /*
+     * Restated in the Look 2 build (Look 2 plan R5 P-39; the owner's Look 2 approval line, sha256 8d37eb6d80e8f776..., with its own
+     * clause OC-02 (a)): one assertion for each of the old ones, written from sheet R10 section 4.1 (never recorded from the build).
+     * (1) The new row draws its hairline inside its own top 1 dp, so the hairline is the band [top, top + 1 dp) and the ground is
+     * sampled 1 dp below it, on every tab, against the tab look's divider and background. (2) The dark Lio seam. (3) Labels are
+     * found by their visible capital (RiyoBarLabelKey), since their text is cleared from semantics. (4) Label bounds from the
+     * geometry, the same under both OC-02 branches. (5) Label pixels in the branch's ink, Home's label now checked too. (6) The
+     * probe checks and the frozen tabs' "no probe, no look key" checks are unchanged.
+     */
     private fun tabs(dark: Boolean) {
         val m = if (dark) "dark" else "light"
         val l1 = if (dark) Look1DarkRiyoColors else Look1LightRiyoColors
+        val frozenSet = if (dark) com.riyo.app.ui.theme.DarkRiyoColors else com.riyo.app.ui.theme.LightRiyoColors
+        val pal = com.riyo.app.ui.theme.RiyoBarPalette.look2(dark)
         Look1App.start(compose, dark)
+        val d = compose.density.density
         val known = (Look1Pages.frozen + Look1Pages.look1).filter { it.slot != null }.associateBy { it.slot!! }
         for (i in 0..6) {
             compose.look1Resume()
             compose.onNodeWithTag("nav-slot-$i").performClick()
             compose.look1Settle(known.getValue(i).known)
             val look1 = i in look1Tabs
+            val look = if (look1) l1 else frozenSet
             Look1App.checkShown(compose, tabRoutes[i], look1, dark)
             val b = Look1Pixels.capture(compose)
+            val row = compose.onNodeWithTag("nav-row", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
             val slot0 = compose.onNodeWithTag("nav-slot-0").fetchSemanticsNode().boundsInWindow
-            val x = (slot0.left + 6).toInt(); val top = slot0.top.toInt()
+            val x = (slot0.left + 6).toInt(); val top = row.top.toInt()
+            // (1) The hairline band and the ground below it, at the same exact argb equality.
+            assertEquals("$m tab $i: hairline (pixel, inside the row's top 1 dp)", Look1Pixels.argb(look.divider.toArgb()), Look1Pixels.argb(b.getPixel(x, top + kotlin.math.floor(d / 2).toInt())))
+            assertEquals("$m tab $i: bar ground (pixel, 1 dp below the hairline)", Look1Pixels.argb(look.background.toArgb()), Look1Pixels.argb(b.getPixel(x, top + (2 * d).toInt())))
             val bar = compose.probes(RiyoProbeSite.BAR)
             if (look1) {
+                // (6) unchanged: the Look 1 probe, its ground and content keys.
                 assertEquals("$m tab $i: one Look 1 bar probe", 1, bar.size)
                 assertEquals(RiyoLook.LOOK1, bar.single().lookKey())
                 assertEquals("$m tab $i: bar ground (probe)", l1.background, bar.single().groundKey())
                 assertEquals("$m tab $i: bar content colour", l1.textPrimary, bar.single().contentKey())
-                assertEquals("$m tab $i: bar ground (pixel)", Look1Pixels.argb(l1.background.toArgb()), Look1Pixels.argb(b.getPixel(x, top + 6)))
-                assertEquals("$m tab $i: hairline (pixel)", Look1Pixels.argb(l1.divider.toArgb()), Look1Pixels.argb(b.getPixel(x, top - 14)))
-                // Label pixels: the selected label in the Look 1 main text, the others in the second text (RiyoComponents.kt:519);
-                // the Home label sits in the sun's halo (orbs wait for Look 2), so its pixels are not a text check.
-                Look1Pages.labels.forEachIndexed { j, l ->
-                    if (j == 3) return@forEachIndexed
-                    val r = label(l, slot0.top)
-                    val err = Look1Pixels.textCheck(b, r, l1.background.toArgb(), (if (i == j) l1.textPrimary else l1.textSecondary).toArgb())
-                    assertNull("$m tab $i label $l: $err", err)
-                }
                 if (dark && i == 2) {
-                    // The Lio-tab seam goes (Q6): a page pixel just above the hairline and a bar pixel just below are both Lio's page.
-                    assertEquals("dark Lio: page above the hairline", "FF1B1310", Look1Pixels.argb(b.getPixel(x, top - 18)))
-                    assertEquals("dark Lio: bar below the hairline", "FF1B1310", Look1Pixels.argb(b.getPixel(x, top - 9)))
+                    // (2) The Lio-tab seam stays gone (Q6): the page just above the hairline and the bar below it are both Lio's page.
+                    assertEquals("dark Lio: page above the hairline", "FF1B1310", Look1Pixels.argb(b.getPixel(x, top - (3 * d).toInt())))
+                    assertEquals("dark Lio: bar below the hairline", "FF1B1310", Look1Pixels.argb(b.getPixel(x, top + (2 * d).toInt())))
                     assertEquals("at 180a4dcd the bar below was today's #0E1B1C", "FF0E1B1C", Look1Recorded.of("dark.tab2.belowHairline"))
                 }
             } else {
+                // (6) unchanged: no RiyoLookScope and no look key on the frozen bar.
                 assertTrue("$m tab $i: no RiyoLookScope in the bar", bar.isEmpty())
                 assertTrue("$m tab $i: no node carries a look", compose.onAllNodes(SemanticsMatcher.keyIsDefined(com.riyo.app.ui.theme.RiyoLookKey), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-                assertEquals("$m tab $i: bar ground as at 180a4dcd", Look1Recorded.of("$m.tab$i.barGround"), Look1Pixels.argb(b.getPixel(x, top + 6)))
-                assertEquals("$m tab $i: hairline as at 180a4dcd", Look1Recorded.of("$m.tab$i.hairline"), Look1Pixels.argb(b.getPixel(x, top - 14)))
-                // The frozen bar's look: every label's pixels exactly as recorded at 180a4dcd (R2, M2).
-                Look1Pages.labels.forEachIndexed { j, l ->
-                    val r = label(l, slot0.top)
-                    assertEquals("$m tab $i label $l bounds", Look1Recorded.of("$m.tab$i.label$j.bounds"), "${r.left.toInt()},${r.top.toInt()},${r.right.toInt()},${r.bottom.toInt()}")
-                    assertEquals("$m tab $i label $l pixels", Look1Recorded.of("$m.tab$i.label$j.hash"), Look1Pixels.regionHash(b, r))
-                }
+            }
+            Look1Pages.labels.forEachIndexed { j, l ->
+                // (3) by the visible capital, at or below the row's top.
+                val r = label(l, row.top)
+                // (4) bounds from the geometry (6 + 40 + 2 dp below the row's top, a 15 sp line, centred in slot j, the measured width).
+                val slot = compose.onNodeWithTag("nav-slot-$j").fetchSemanticsNode().boundsInWindow
+                assertEquals("$m tab $i label $l top", row.top + 48 * d, r.top, 1f)
+                assertEquals("$m tab $i label $l bottom", row.top + 63 * d, r.bottom, 1f)
+                assertEquals("$m tab $i label $l centre", (slot.left + slot.right) / 2, (r.left + r.right) / 2, 1f)
+                assertEquals("$m tab $i label $l width", com.riyo.app.look2.Look2Text.labelWidthPx(l, i == j, d).toFloat(), r.width, 1f)
+                // (5) the ink the branch gives (OC-02 (a): look2's on every tab); the Home label is now checked too (no halo).
+                val ink = when { i == j -> pal.selected; j == 3 -> pal.homeLabel; else -> pal.unselected }
+                val err = Look1Pixels.textCheck(b, r, look.background.toArgb(), ink.toArgb())
+                assertNull("$m tab $i label $l: $err", err)
             }
         }
     }
 
-    private fun label(l: String, barTop: Float) = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(l))), useUnmergedTree = true)
+    /** A bar label by its visible text (Look 2 plan R5 P-39 (3)): the test-only RiyoBarLabelKey, in the unmerged tree. */
+    private fun label(l: String, barTop: Float) = compose.onAllNodes(SemanticsMatcher.expectValue(com.riyo.app.ui.theme.RiyoBarLabelKey, l), useUnmergedTree = true)
         .fetchSemanticsNodes().first { it.boundsInWindow.top >= barTop }.boundsInWindow
 
     @Test fun light() = tabs(false)

@@ -97,7 +97,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 // wording line of 27 Nov 2026 (LINE1, approved by name): their row 20 b merged with the labels wording W-5b, exactly as
                 // approved, so it names collections (Lio Stage 1A) and keeps "(a name, up to 3 labels and the relationship context you write, the date)".
                 // Signed RIO Amendment A (circles phase 0 R4, W-C32; Q-R3): the same paragraph with the circles clause after the remembered dates.
-                // DRAFT wording, not yet approved by name: it comes for the owner's approval by name in the batched words approval (plan R4 line A, still a draft).
+                // DRAFT wording, not yet approved by name: it awaits the owner's approval by name (plan R4 line A, still draft).
                 Text(
                     "For each notification: the app, title, text, time, and Riyo's reading of it (area, priority, event such as amount or due date). " +
                         "Plus what you taught it: rules, reminders, your “more / less like this” feedback, and counts of what you opened or swiped away. " +

@@ -75,6 +75,7 @@ import com.riyo.app.ui.LioViewModel
 import com.riyo.app.ui.Nav
 import com.riyo.app.ui.RiyoViewModels
 import com.riyo.app.ui.design.RiyoGlyphs
+import com.riyo.app.ui.design.riyoDialogEdge
 import com.riyo.app.ui.design.RiyoIconButton
 import com.riyo.app.ui.design.RiyoPrimaryButton
 import com.riyo.app.ui.design.RiyoSectionHeader
@@ -363,8 +364,10 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
         // K-4 (W-N17, W-N23): Forget now asks first, naming what goes with the Moment; Undo stays.
         LioOutlinePill("Forget this moment", l.danger, onClick = { confirmForget = true }, modifier = Modifier.fillMaxWidth())
     }
+    // Look 2 (plan R5 C-28; E-24): the 20 dp card with its edge; the inline title 17 / 800; the body as it was (builder condition C-4).
     if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false }, containerColor = l.card,
-        title = { Text(LioCentreWords.FORGET_ONE_TITLE, color = l.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) },
+        shape = com.riyo.app.ui.design.RiyoDialogShape, modifier = Modifier.riyoDialogEdge(),
+        title = { Text(LioCentreWords.FORGET_ONE_TITLE, color = l.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold) },
         text = { Text(LioCentreWords.FORGET_ONE_BODY, color = l.text2, fontSize = 14.5.sp, lineHeight = 21.sp) },
         confirmButton = { TextButton(onClick = { confirmForget = false; onForget() }) { Text(LioCentreWords.FORGET, color = l.danger, fontWeight = FontWeight.ExtraBold) } },
         dismissButton = { TextButton(onClick = { confirmForget = false }) { Text(LioCentreWords.CANCEL, color = l.link, fontWeight = FontWeight.ExtraBold) } })
@@ -539,10 +542,14 @@ fun LioSettingsScreen(nav: Nav) {
             }
         }
     }
-    if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false },
+    // Look 2 (plan R5 C-28, P-45; E-24, D-10): styled through the frame only, so the title and body lambdas stay as signed; the
+    // destructive confirm is a filled pill in errorContainer with its words in onErrorContainer, an outlined Cancel beside it.
+    if (confirmForget) com.riyo.app.ui.design.RiyoDialogTheme { AlertDialog(onDismissRequest = { confirmForget = false },
+        shape = com.riyo.app.ui.design.RiyoDialogShape, modifier = Modifier.riyoDialogEdge(), containerColor = lioLook().card,
         title = { Text("Forget all Lio moments?") },
         // Signed Lio Stage 1A R7: the body is W-N22 (sheet row 22), approved by name; title and buttons unchanged; "This can't be undone." stays held (row 4).
         text = { Text(LioCentreWords.FORGET_ALL_BODY) },
-        confirmButton = { TextButton(onClick = { confirmForget = false; vm.forgetAll() }) { Text("Forget all", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
+        confirmButton = { androidx.compose.material3.Button(onClick = { confirmForget = false; vm.forgetAll() },
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) { Text("Forget all", color = MaterialTheme.colorScheme.onErrorContainer) } },
+        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { confirmForget = false }) { Text("Cancel") } }) }
 }

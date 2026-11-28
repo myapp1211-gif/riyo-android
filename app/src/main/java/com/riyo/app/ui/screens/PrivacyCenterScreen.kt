@@ -347,7 +347,7 @@ fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        com.riyo.app.ui.design.RiyoDomainSwitch(checked = checked, onChange = onChange) // Look 2 (E-21): 44 x 26
     }
 }
 

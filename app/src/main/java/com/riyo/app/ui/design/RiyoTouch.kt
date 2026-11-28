@@ -98,3 +98,14 @@ fun RiyoSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, domain: RiyoDom
             .background(if (checked) checkedThumb ?: c.onPrimary else uncheckedThumb ?: c.textMuted, CircleShape))
     }
 }
+
+/**
+ * Plan R5 section 3.5 rule 3: the switch a Look 1 page draws. On a Look 1 route (a domain with metrics) the custom [RiyoSwitch] at
+ * the domain's size with Compose's 48 dp widening; on a frozen (TODAY) route Material's Switch exactly as today.
+ */
+@Composable
+fun RiyoDomainSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val d = com.riyo.app.ui.theme.LocalRiyoDomain.current
+    if (d == RiyoDomain.TODAY) androidx.compose.material3.Switch(checked, onChange, modifier, enabled = enabled)
+    else RiyoSwitch(checked, onChange, d, modifier, enabled)
+}

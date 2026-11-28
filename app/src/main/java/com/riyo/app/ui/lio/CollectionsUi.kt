@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.riyo.app.ui.design.riyoDialogEdge
 import androidx.compose.ui.zIndex
 import com.riyo.app.domain.lio.LioCollection
 import com.riyo.app.domain.lio.LioCollections
@@ -122,8 +123,11 @@ internal fun CollectionNameDialog(title: String, initial: String, onDismiss: () 
     val w = LioCentreWords
     var text by remember { mutableStateOf(LioCollections.capName(initial)) }
     val ok = LioCollections.cleanName(text) != null
-    AlertDialog(onDismissRequest = onDismiss, containerColor = l.card,
-        title = { Text(title, color = l.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) },
+    // Look 2 (plan R5 C-28; builder condition C-4): only the title changes, to 17 / 800; the 13 sp label, the field and the 14 sp
+    // warning stay. The frame is E-24's 20 dp card with its edge.
+    AlertDialog(onDismissRequest = onDismiss, containerColor = l.card, shape = com.riyo.app.ui.design.RiyoDialogShape,
+        modifier = Modifier.riyoDialogEdge(),
+        title = { Text(title, color = l.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold) },
         text = {
             Column {
                 Text(w.NAME, color = l.ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
@@ -146,8 +150,10 @@ internal fun CollectionNameDialog(title: String, initial: String, onDismiss: () 
 internal fun DeleteCollectionDialog(onDismiss: () -> Unit, onDelete: () -> Unit) {
     val l = lioLook()
     val w = LioCentreWords
-    AlertDialog(onDismissRequest = onDismiss, containerColor = l.card,
-        title = { Text(w.DELETE_COLLECTION_TITLE, color = l.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) },
+    // Look 2 (plan R5 C-28; builder condition C-4): the title 17 / 800; the 14.5 sp body stays.
+    AlertDialog(onDismissRequest = onDismiss, containerColor = l.card, shape = com.riyo.app.ui.design.RiyoDialogShape,
+        modifier = Modifier.riyoDialogEdge(),
+        title = { Text(w.DELETE_COLLECTION_TITLE, color = l.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold) },
         text = { Text(w.DELETE_COLLECTION_BODY, color = l.text2, fontSize = 14.5.sp, lineHeight = 21.sp) },
         confirmButton = { TextButton(onClick = onDelete) { Text(w.DELETE, color = l.danger, fontWeight = FontWeight.ExtraBold) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(w.CANCEL, color = l.link, fontWeight = FontWeight.ExtraBold) } })

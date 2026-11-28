@@ -107,7 +107,7 @@ fun ContactsOnlyCard(model: ContactsOnlyCardModel, actions: ContactsOnlyActions)
         Row(Modifier.fillMaxWidth().heightIn(min = MIN_TARGET).toggleable(value = model.includeStarred, role = Role.Switch, onValueChange = { actions.setStarred(it) }),
             verticalAlignment = Alignment.CenterVertically) {
             Text(ContactsOnlyCopy.STARRED, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = model.includeStarred, onCheckedChange = null)
+            com.riyo.app.ui.design.RiyoDomainSwitch(checked = model.includeStarred, onChange = null) // Look 2 (E-21)
         }
         Row(Modifier.fillMaxWidth().heightIn(min = MIN_TARGET).clickable(onClick = actions::choosePeople), verticalAlignment = Alignment.CenterVertically) {
             Text(ContactsOnlyCopy.CHOOSE, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))

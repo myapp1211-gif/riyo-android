@@ -170,3 +170,28 @@ fun RiyoDomainEmptyState(title: String, body: String, secondText: Color, modifie
 fun RiyoDomainWell(m: RiyoMetrics, fill: Color, content: @Composable () -> Unit) {
     Box(Modifier.size(m.well).background(fill, if (m.wellCircle) CircleShape else RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { content() }
 }
+
+/**
+ * C-28 (E-24, D-10; plan R5 N3-L2): a dialog on a Look 1 route. Material 3's AlertDialog gives its title slot headlineSmall and its
+ * text slot bodyMedium itself, so the title is styled through a typography wrapper (17 / 800); the body keeps the theme's
+ * bodyMedium (E-24 sets no body size). The frame is a 20 dp card with a 1 dp divider edge ([RiyoDialogShape], [riyoDialogEdge]).
+ * Material's dialog padding is internal and cannot be set to E-24's 20 here (listed for the owner's batch).
+ */
+@Composable
+fun RiyoDialogTheme(content: @Composable () -> Unit) {
+    val t = androidx.compose.material3.MaterialTheme.typography
+    androidx.compose.material3.MaterialTheme(
+        colorScheme = androidx.compose.material3.MaterialTheme.colorScheme,
+        typography = t.copy(headlineSmall = TextStyle(fontFamily = com.riyo.app.ui.theme.Manrope, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp)),
+        shapes = androidx.compose.material3.MaterialTheme.shapes,
+        content = content,
+    )
+}
+
+/** E-24: the dialog card's corners. */
+val RiyoDialogShape = RoundedCornerShape(20.dp)
+
+/** E-24: the dialog card's 1 dp edge in the page's divider. */
+@Composable
+fun Modifier.riyoDialogEdge(): Modifier = this.border(1.dp, RiyoTheme.colors.divider, RiyoDialogShape)
+

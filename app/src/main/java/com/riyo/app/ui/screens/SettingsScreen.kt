@@ -339,7 +339,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                                     Text("${if (p.group) "Group · " else ""}${p.appName} · ${p.count} in 30 days" + (if (p.engaged > 0) " · you opened ${p.engaged}" else ""),
                                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                                 }
-                                androidx.compose.material3.Switch(p.priority, { v -> vm.setPriority(p, v) },
+                                com.riyo.app.ui.design.RiyoDomainSwitch(p.priority, { v -> vm.setPriority(p, v) }, // Look 2 (E-21)
                                     modifier = Modifier.semantics { contentDescription = priorityRowDescription(p.name) })
                             }
                         }

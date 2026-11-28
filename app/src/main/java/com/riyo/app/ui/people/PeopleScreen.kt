@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.riyo.app.ui.design.riyoDomainCard
+import com.riyo.app.ui.design.riyoDialogEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -542,7 +543,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
                             style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                         Text(dateText(m) + (v?.let { " · ${it.whenText.lowercase()}" } ?: " · passed"), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
-                    Switch(m.remind, { vm.setRemind(m, it) }, Modifier.semantics { contentDescription = "Remind me on the day" })
+                    com.riyo.app.ui.design.RiyoDomainSwitch(m.remind, { vm.setRemind(m, it) }, Modifier.semantics { contentDescription = "Remind me on the day" }) // Look 2 (E-21)
                     RiyoIconButton(RiyoGlyphs.Delete, "Remove this moment") { vm.deleteMoment(m) { undo -> say("Moment removed", undo) } }
                 }
             }
@@ -590,7 +591,9 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
     }
     var alsoMoments by remember(p.id) { mutableStateOf(false) }
     val onlyTheirs = p.uid in ui.peopleWithMoments
+    // Look 2 (plan R5 C-28; E-24): the 20 dp card with its edge; words unchanged.
     if (confirmDelete) androidx.compose.material3.AlertDialog(
+        shape = com.riyo.app.ui.design.RiyoDialogShape, modifier = Modifier.riyoDialogEdge(),
         onDismissRequest = { confirmDelete = false },
         title = { Text("Remove ${p.name}?") },
         text = {
@@ -776,7 +779,7 @@ private fun ToggleLine(title: String, body: String, checked: Boolean, onChange: 
             Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
             Text(body, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
-        Switch(checked, onChange)
+        com.riyo.app.ui.design.RiyoDomainSwitch(checked, onChange) // Look 2 (E-21): Rio 40 x 23
     }
 }
 
@@ -1121,14 +1124,16 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
             }
         }
     }
-    if (leaving) androidx.compose.material3.AlertDialog(
+    // Look 2 (plan R5 C-28; E-24): the frame; "Leave" deletes no stored data, so it is not drawn destructive.
+    if (leaving) com.riyo.app.ui.design.RiyoDialogTheme { androidx.compose.material3.AlertDialog(
         onDismissRequest = { leaving = false },
-        modifier = Modifier.semantics { paneTitle = RioPeopleWords.leave(clean) },
+        shape = com.riyo.app.ui.design.RiyoDialogShape,
+        modifier = Modifier.semantics { paneTitle = RioPeopleWords.leave(clean) }.riyoDialogEdge(),
         title = { Text(RioPeopleWords.leave(clean)) },
         text = { Text(RioPeopleWords.LEAVE_LINE) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { leaving = false; onClose() }) { Text(RioPeopleWords.LEAVE) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { leaving = false }) { Text(RioPeopleWords.KEEP_GOING) } },
-    )
+    ) }
 }
 
 /** What Riyo read from the typed day: the shipped "{Kind} · {date line}" of a person page (B-35). */

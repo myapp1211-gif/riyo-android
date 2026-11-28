@@ -156,7 +156,7 @@ fun YourProfileEditScreen(nav: Nav) {
                     Text("Birthday reminders", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     Text("The night before at 9 pm, and on the day at 9 am.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 }
-                androidx.compose.material3.Switch(reminders, vm::setReminders)
+                com.riyo.app.ui.design.RiyoDomainSwitch(reminders, vm::setReminders) // Look 2 (E-21): 44 x 26 on shared pages
             }
         }
         // Gate C: your own card, shared only where you choose; and reading a card someone sent you.

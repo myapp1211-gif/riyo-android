@@ -77,7 +77,7 @@ fun ProfileScreen(nav: Nav) {
                         Text(priorityRowName(person.name), style = MaterialTheme.typography.bodyLarge)
                         Text(person.appName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = person.prioritized, onCheckedChange = { vm.togglePerson(person) })
+                    com.riyo.app.ui.design.RiyoDomainSwitch(checked = person.prioritized, onChange = { vm.togglePerson(person) }) // Look 2 (E-21)
                 }
             }
         }
@@ -92,10 +92,10 @@ fun ProfileScreen(nav: Nav) {
                         Text(app.appName, style = MaterialTheme.typography.bodyLarge)
                         Text(app.attention.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(
+                    com.riyo.app.ui.design.RiyoDomainSwitch( // Look 2 (E-21): 44 x 26 on shared pages
                         checked = app.attention == AppAttention.PRIORITY,
                         enabled = app.collect && (app.attention == AppAttention.PRIORITY || app.attention == AppAttention.NORMAL),
-                        onCheckedChange = { vm.toggleApp(app) },
+                        onChange = { vm.toggleApp(app) },
                     )
                 }
             }

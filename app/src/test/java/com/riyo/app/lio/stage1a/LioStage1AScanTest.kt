@@ -141,7 +141,12 @@ class LioStage1AScanTest {
         val screen = src("ui/lio/LioScreen.kt")
         assertTrue(screen.contains("text = { Text(LioCentreWords.FORGET_ALL_BODY) }"))
         assertTrue(screen.contains("title = { Text(\"Forget all Lio moments?\") }"))
-        assertTrue(screen.contains("Text(\"Forget all\", color = MaterialTheme.colorScheme.error)") && screen.contains("{ Text(\"Cancel\") }"))
+        // Restated in the Look 2 build, stronger (Look 2 plan R5 P-45; C-28, E-24, D-10): the Forget all confirm is the destructive
+        // pill, its words in onErrorContainer on an errorContainer fill (the fill pinned too, in the same dialog); the title and body
+        // lines above are unchanged, and "This can't be undone." stays held.
+        val dialog = screen.substring(screen.indexOf("title = { Text(\"Forget all Lio moments?\") }")).substringBefore("dismissButton")
+        assertTrue(screen.contains("Text(\"Forget all\", color = MaterialTheme.colorScheme.onErrorContainer)") && screen.contains("{ Text(\"Cancel\") }"))
+        assertTrue(dialog.contains("containerColor = MaterialTheme.colorScheme.errorContainer"))
     }
 
     @Test fun identityTriggers_collectionIsLater_tablesUnchanged_andNothingInTheRulesBackup() {

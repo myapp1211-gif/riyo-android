@@ -137,7 +137,8 @@ fun LioScreen(nav: Nav) {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Row 21 (LQ-03): the screen is titled "Lio"; no "LIO Centre" title appears anywhere.
                     Text("Lio", color = l.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semantics { heading() })
-                    com.riyo.app.ui.screens.RiyoGlyphButton(false) { nav.to(com.riyo.app.ui.Routes.CENTRE) }
+                    // Look 2 (OC-20 (a); plan R5 C-10): the Riyo glyph bare in its 48 dp box.
+                    com.riyo.app.ui.design.RiyoGlyphButtonBare(false) { nav.to(com.riyo.app.ui.Routes.CENTRE) }
                 }
             }
             // G3 "Keep it": the decorative landscape, carrying today's line.
@@ -237,7 +238,7 @@ private fun SignalLine(title: String, body: String, on: Boolean, enabled: Boolea
             Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
             Text(body, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
-        Switch(on, onChange, enabled = enabled)
+        com.riyo.app.ui.design.RiyoSwitch(on, onChange, com.riyo.app.ui.theme.RiyoDomain.LIO, enabled = enabled) // Look 2 (E-21): 42 x 25
     }
 }
 
@@ -496,7 +497,8 @@ fun LioSettingsScreen(nav: Nav) {
                             "Only what you confirm is remembered. Health places and online shopping are never asked about, amounts are never shown.",
                             style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
-                    Switch(ui.enabled, { vm.enable(it) }, modifier = Modifier.semantics { contentDescription = "Lio's questions" })
+                    com.riyo.app.ui.design.RiyoSwitch(ui.enabled, { vm.enable(it) }, com.riyo.app.ui.theme.RiyoDomain.LIO, // Look 2 (E-21): 42 x 25
+                        modifier = Modifier.semantics { contentDescription = "Lio's questions" })
                 }
             }
         }

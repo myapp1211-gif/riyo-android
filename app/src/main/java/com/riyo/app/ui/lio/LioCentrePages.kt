@@ -53,9 +53,9 @@ import com.riyo.app.ui.theme.RiyoSpacing
 import kotlinx.coroutines.launch
 
 /*
- * Signed Lio Stage 1A R7: the three inner pages (G3 LIO-03, LIO-07, LIO-11, LIO-14, LIO-18). Each is its own route, so today's
- * bottom bar does not show on them, as on every inner page today (owner's G3 answer "No bar on inner pages"; RiyoApp.showBar
- * is unchanged). Each opens the same Moment sheet as the Lio screen.
+ * Signed Lio Stage 1A R7: the three inner pages (G3 LIO-03, LIO-07, LIO-11, LIO-14, LIO-18). Each is its own route. With Look 2
+ * (the owner's Look 2 approval line, sha256 8d37eb6d80e8f776..., which replaces the G3 answer on inner-page bars, LY-02) the bar
+ * shows on them with Lio selected. Each opens the same Moment sheet as the Lio screen.
  */
 
 /** An inner page's top bar: Back, the page's title (a level-1 heading), and an optional menu. */
@@ -65,7 +65,8 @@ private fun LioTopBar(title: String, onBack: () -> Unit, menu: (@Composable () -
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         LioIconButton(LioIcons.Back, "Back", l.text, onBack)
         Spacer(Modifier.width(4.dp))
-        Text(title, color = l.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semanticsHeading())
+        Text(title, color = l.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.1).sp, // Look 2 C-11 (L-07)
+            modifier = Modifier.weight(1f).semanticsHeading())
         menu?.invoke()
     }
 }

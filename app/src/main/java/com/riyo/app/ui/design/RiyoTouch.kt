@@ -79,10 +79,11 @@ internal object RiyoTouchProbe {
  * the checked thumb is `onPrimary`. When [onChange] is null the switch draws only (its row is the toggleable node).
  */
 @Composable
-fun RiyoSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, domain: RiyoDomain, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun RiyoSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, domain: RiyoDomain, modifier: Modifier = Modifier, enabled: Boolean = true,
+               checkedTrack: Color? = null, checkedThumb: Color? = null, uncheckedTrack: Color? = null, uncheckedThumb: Color? = null) {
     val c = RiyoTheme.colors
     val m = RiyoMetricsFor(domain) ?: RiyoMetricsFor(RiyoDomain.SHARED)!!
-    val track by animateColorAsState(if (checked) c.primary else c.surfaceMuted, tween(RiyoMotion.SHORT), label = "switchTrack")
+    val track by animateColorAsState(if (checked) checkedTrack ?: c.primary else uncheckedTrack ?: c.surfaceMuted, tween(RiyoMotion.SHORT), label = "switchTrack")
     val thumbSize = m.switchHeight - 6.dp
     val travel = m.switchWidth - thumbSize - 6.dp
     val x by animateDpAsState(if (checked) travel else 0.dp, tween(RiyoMotion.SHORT), label = "switchThumb")
@@ -93,6 +94,7 @@ fun RiyoSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, domain: RiyoDom
             .then(if (onChange != null) Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange) else Modifier),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.padding(start = 3.dp).offset(x = x).size(thumbSize).background(if (checked) c.onPrimary else c.textMuted, CircleShape))
+        Box(Modifier.padding(start = 3.dp).offset(x = x).size(thumbSize)
+            .background(if (checked) checkedThumb ?: c.onPrimary else uncheckedThumb ?: c.textMuted, CircleShape))
     }
 }

@@ -169,7 +169,7 @@ internal fun ExperienceBookSection(memories: List<LioMemory>, centre: LioCentreU
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(ExperienceBook.dates(shown), color = l.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 2.dp).semanticsHeading())
             if (range != null) LioIconButton(LioIcons.CalendarRange, w.CHANGE_DATES, l.text, { picking = true })
-            else Box(Modifier.size(44.dp).clip(CircleShape).background(if (starredOnly) l.well else Color.Transparent)
+            else Box(Modifier.size(44.dp).background(if (starredOnly) l.well else Color.Transparent, CircleShape) // Look 2 C-12: no clip (48 dp touch)
                 .toggleable(starredOnly, role = Role.Switch) { starredOnly = it }.semantics { contentDescription = w.STARRED_ONLY },
                 contentAlignment = Alignment.Center) { LioIcon(if (starredOnly) LioIcons.StarFilled else LioIcons.Star, l.icon, 22.dp) }
         }
@@ -188,7 +188,8 @@ internal fun ExperienceBookSection(memories: List<LioMemory>, centre: LioCentreU
 private fun PeriodChip(text: String, selected: Boolean, onClick: () -> Unit) {
     val l = lioLook()
     val shape = RoundedCornerShape(999.dp)
-    Row(Modifier.heightIn(min = 40.dp).clip(shape).then(if (selected) Modifier.background(LioFill(l)) else Modifier.background(l.tile).border(1.dp, l.cardEdge, shape))
+    // Look 2 (plan R5 C-12): not E-18's chip (the signed Period group keeps min 40 and its tick); no clip, so its touch area is 48 dp.
+    Row(Modifier.heightIn(min = 40.dp).then(if (selected) Modifier.background(LioFill(l), shape) else Modifier.background(l.tile, shape).border(1.dp, l.cardEdge, shape))
         .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (selected) { LioIcon(LioIcons.Check, Color.White, 16.dp); Spacer(Modifier.width(4.dp)) }
         Text(text, color = if (selected) Color.White else l.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
@@ -210,8 +211,9 @@ private fun BookSettings(centre: LioCentreUi, vm: LioViewModel) {
                 Text(w.SHOW_FINISHED_HELP, color = l.text2, fontSize = 12.5.sp, lineHeight = 17.sp)
             }
             Spacer(Modifier.width(10.dp))
-            Switch(centre.scheduleOn, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = l.accent, checkedThumbColor = Color.White,
-                uncheckedTrackColor = l.track, uncheckedThumbColor = l.text3, uncheckedBorderColor = l.text3))
+            // Look 2 (plan R5 C-12; E-21): Lio's own switch, 42 x 25, Lio's accent kept; the row is the toggleable node.
+            com.riyo.app.ui.design.RiyoSwitch(centre.scheduleOn, onChange = null, domain = com.riyo.app.ui.theme.RiyoDomain.LIO,
+                checkedTrack = l.accent, checkedThumb = Color.White, uncheckedTrack = l.track, uncheckedThumb = l.text3)
         }
         if (centre.cadence.usesStartMonth) {
             LioDivider()

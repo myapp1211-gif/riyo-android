@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.riyo.app.ui.design.riyoCardShadow
+import com.riyo.app.ui.design.riyoPressable
 import com.riyo.app.ui.design.Layer
 import com.riyo.app.ui.design.RiyoGlyph
 import com.riyo.app.ui.design.RiyoGlyphs
@@ -127,16 +129,21 @@ internal fun LioWell(glyph: RiyoGlyph, filled: Boolean = false, outlined: Boolea
             outlined -> Modifier.border(1.5.dp, l.outline, shape)
             else -> Modifier.background(l.well)
         }), contentAlignment = Alignment.Center) {
-        LioIcon(glyph, if (filled) Color.White else if (outlined) l.text2 else l.icon, 20.dp)
+        LioIcon(glyph, if (filled) Color.White else if (outlined) l.text2 else l.icon, 22.dp) // Look 2 C-9 (E-14): icon 22
     }
 }
 
-/** A card: 16 dp corners, a hairline edge. Rows inside are separated by a hairline divider. */
+/**
+ * A card: 16 dp corners, a hairline edge (Lio's cardEdge, E-04, kept). Rows inside are separated by a hairline divider. Look 2
+ * (plan R5 C-9; OC-31 (a), D-14): the two-layer shadow in brown, drawn behind the clip; the clip stays because rows' pressed fills
+ * reach the corners (plan R5 section 3.5 rule 2).
+ */
 @Composable
 internal fun LioCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val l = lioLook()
     val shape = RoundedCornerShape(16.dp)
-    Column(modifier.fillMaxWidth().clip(shape).background(l.card).border(1.dp, l.cardEdge, shape), content = content)
+    Column(modifier.fillMaxWidth().riyoCardShadow(shape, com.riyo.app.ui.theme.RiyoDomainMetrics.LIO.cardShadow, l.dark)
+        .clip(shape).background(l.card).border(1.dp, l.cardEdge, shape), content = content)
 }
 
 @Composable
@@ -147,11 +154,12 @@ internal fun LioDivider() = HorizontalDivider(color = lioLook().divider, thickne
 internal fun LioRowContent(title: String, modifier: Modifier = Modifier, sub: String? = null, titleColor: Color? = null,
                            leading: (@Composable () -> Unit)? = null, trailing: (@Composable RowScope.() -> Unit)? = null) {
     val l = lioLook()
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Look 2 (plan R5 C-9; L-10, section 4.3): rows 12 x 14, the line 12.5 / 500 at line height 1.4.
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (leading != null) { leading(); Spacer(Modifier.width(12.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, color = titleColor ?: l.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
-            if (sub != null) Text(sub, color = l.text2, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp)
+            if (sub != null) Text(sub, color = l.text2, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.5.sp)
         }
         if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
     }
@@ -160,7 +168,8 @@ internal fun LioRowContent(title: String, modifier: Modifier = Modifier, sub: St
 /** A section title inside Lio (18 sp, ink), a heading for screen readers. */
 @Composable
 internal fun LioSectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = lioLook().ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = modifier.padding(start = 2.dp).semanticsHeading())
+    Text(text, color = lioLook().ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.1).sp, // Look 2 C-9 (E-11)
+        modifier = modifier.padding(start = 2.dp).semanticsHeading())
 }
 
 internal fun Modifier.semanticsHeading(): Modifier = this.semantics { heading() }
@@ -187,7 +196,7 @@ internal fun LioHero(gutter: Dp, line: String) {
         val extra = (gutter * 2).roundToPx()
         val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
         layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
-    }.height(168.dp)) {
+    }.height(196.dp).clip(RoundedCornerShape(16.dp))) { // Look 2 (plan R5 C-9; L-02, LY-04): 196 dp, 16 dp corners
         Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
             val w = size.width; val h = size.height
             val sx = w / 400f; val sy = h / 240f
@@ -222,17 +231,22 @@ internal fun LioHero(gutter: Dp, line: String) {
             drawRect(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0x9E280F05)))
         }
         // Today's line, read as text after the "Lio" heading (G3 ACCESSIBILITY.md, change (6)).
-        Text(line, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp,
+        // Look 2 (OC-18 (a)): today's line in the 14 / 600 style, at left 18; bottom 16, as no top-navigation row shows (OC-17).
+        Text(line, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp,
             style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99280F05), Offset(0f, 1f), 6f)),
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = gutter + 4.dp, end = gutter + 4.dp, bottom = 16.dp))
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = 16.dp))
     }
 }
 
 /** A round icon button (44 dp) with its spoken label. */
 @Composable
 internal fun LioIconButton(glyph: RiyoGlyph, label: String, tint: Color, onClick: () -> Unit, size: Dp = 22.dp, background: Color = Color.Transparent) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(background)
-        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = label },
+    // Look 2 (plan R5 C-9; LY-07, E-09): the 44 dp box stays, its pointer node has no clip, so Compose widens it to 48 dp; the
+    // pressed circle is aquaContainer light, surfaceMuted dark.
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    Box(Modifier.size(44.dp).background(background, CircleShape)
+        .riyoPressable(androidx.compose.ui.semantics.Role.Button, onClick, CircleShape, if (c.isDark) c.surfaceMuted else c.aquaContainer, "lio-icon-button")
+        .semantics { contentDescription = label },
         contentAlignment = Alignment.Center) { LioIcon(glyph, tint, size) }
 }
 
@@ -241,11 +255,13 @@ internal fun LioIconButton(glyph: RiyoGlyph, label: String, tint: Color, onClick
 internal fun LioOutlinePill(text: String, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier, glyph: RiyoGlyph? = null, small: Boolean = false) {
     val l = lioLook()
     val shape = RoundedCornerShape(999.dp)
-    Row(modifier.heightIn(min = if (small) 40.dp else 48.dp).clip(shape).background(l.card).border(1.5.dp, l.outline, shape)
-        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+    val c = com.riyo.app.ui.theme.RiyoTheme.colors
+    // Look 2 (plan R5 C-9; L-08): no clip, so the small form's 40 dp keeps a 48 dp touch area; the pressed fill inside the pill.
+    Row(modifier.heightIn(min = if (small) 40.dp else 48.dp).background(l.card, shape).border(1.5.dp, l.outline, shape)
+        .riyoPressable(androidx.compose.ui.semantics.Role.Button, onClick, shape, if (c.isDark) c.surfaceMuted else c.aquaContainer, "lio-outline-pill")
         .padding(horizontal = if (small) 12.dp else 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (glyph != null) { LioIcon(glyph, color, if (small) 16.dp else 18.dp); Spacer(Modifier.width(6.dp)) }
-        Text(text, color = color, fontSize = if (small) 13.5.sp else 15.5.sp, fontWeight = FontWeight.ExtraBold)
+        Text(text, color = color, fontSize = if (small) 13.5.sp else 16.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -254,10 +270,14 @@ internal fun LioOutlinePill(text: String, color: Color, onClick: () -> Unit, mod
 internal fun LioFilledButton(text: String, enabled: Boolean = true, glyph: RiyoGlyph? = null, onClick: () -> Unit) {
     val l = lioLook()
     val shape = RoundedCornerShape(999.dp)
-    Row(Modifier.heightIn(min = 48.dp).clip(shape).then(if (enabled) Modifier.background(LioFill(l)) else Modifier.background(l.tile))
+    Row(Modifier.heightIn(min = 48.dp).then(if (enabled) Modifier.riyoCardShadow(shape, LIO_BUTTON_SHADOW, l.dark) else Modifier)
+        .clip(shape).then(if (enabled) Modifier.background(LioFill(l)) else Modifier.background(l.tile))
         .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
         .padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         if (glyph != null) { LioIcon(glyph, if (enabled) Color.White else l.text3, 18.dp); Spacer(Modifier.width(6.dp)) }
-        Text(text, color = if (enabled) Color.White else l.text3, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        Text(text, color = if (enabled) Color.White else l.text3, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
+
+/** D-14: Lio's filled-button shadow, `0 4 10` in brown at .22 (the preview's core.py:194); one dark layer in dark. */
+private val LIO_BUTTON_SHADOW = com.riyo.app.ui.theme.RiyoShadow(listOf(com.riyo.app.ui.theme.RiyoShadowLayer(4.dp, 10.dp, 0.22f)), lioTint = true)

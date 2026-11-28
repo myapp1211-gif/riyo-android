@@ -44,9 +44,25 @@ class Look1LioAccentTest {
         assertEquals("every read of the accent is made in composition (lioLook())", 3, Regex("""val accent = lioLook\(\)\.accent""").findAll(capture).count())
     }
 
-    @Test fun lioLook_isByteIdenticalTo180a4dcd() {
-        assertEquals(Look1Recorded.LIOLOOK_KT_SHA256, Look1Source.sha256(java.io.File(Look1Source.main, "ui/lio/LioLook.kt")))
+    /**
+     * Restated in the Look 2 build (Look 2 plan R5 P-37), in two parts. (1) The colour sets, lioLook() and LioFill (from
+     * `data class LioLookColors(` to the LioFill line) are byte-identical to 180a4dcd, by that region's sha256. (2) The whole file
+     * equals the Look 2 tip's text, whose diff against 180a4dcd is listed in the build report and re-checked (the Look 2 hunks
+     * only: the well icon, the card and button shadows, the row padding, the section title's tracking, the hero, and the
+     * pointer nodes outside the clip). 180a4dcd's whole-file sha256 is kept as a record.
+     */
+    @Test fun lioLook_colourRegionIsByteIdenticalTo180a4dcd_andTheFileIsTheLook2Tips() {
+        val t = Look1Source.src("ui/lio/LioLook.kt")
+        val a = t.indexOf("@Immutable
+data class LioLookColors("); val b = t.indexOf("
+", t.indexOf("internal val LioFill:")) + 1
+        assertTrue(a >= 0 && b > a)
+        assertEquals("the colour sets, lioLook and LioFill, as at 180a4dcd", "3a31b85aa3e3f76b811c08b75c032f3c6f080acb110b879b172d007deb4ffd90", Look1Source.sha256(t.substring(a, b)))
+        assertEquals("the whole file, as at the Look 2 tip", LIOLOOK_KT_SHA256_LOOK2, Look1Source.sha256(java.io.File(Look1Source.main, "ui/lio/LioLook.kt")))
+        assertEquals("a81d05fa2bf581c5c5b0e56df62ee6bd3f13fd7232a39c4b392874f44ec6aec6", Look1Recorded.LIOLOOK_KT_SHA256)
     }
+
+    private val LIOLOOK_KT_SHA256_LOOK2 = "LOOK2-TIP-SHA256"
 }
 
 /**

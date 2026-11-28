@@ -95,13 +95,16 @@ class RouteBWordsTest {
         val literal = Regex("\"(?:[^\"\\\\\\n]|\\\\.)*\"")
         val files = listOf("RecurringScreens.kt", "MioHomeScreen.kt", "RecurringSheets.kt", "RecurringForms.kt").map { File(ui, it) }
         files.forEach { assertTrue("${it.name} exists", it.isFile) }
-        // Allowed: keys and test tags (lowercase words and hyphens, with templates removed), separators, and W-50 (not shown on
-        // Route B after OQ-5 a; kept only because A22R2AddendumTest.kt:175 names it).
-        val allowed = setOf("\" · \"", "\"\"", "\"Not matched\"")
+        // Allowed, with templates removed: keys, test tags and part names (lowercase words and hyphens), the table's own ids (the
+        // words are looked up by id), separators, and W-50 (not shown on Route B after OQ-5 a; kept only because
+        // A22R2AddendumTest.kt:175 names it).
+        val allowed = setOf("\" · \"", "\"\"", "\"Not matched\"", "\".\"")
+        val ids = RouteBWords.ALL.map { "\"${it.id}\"" }.toSet()
         val hits = files.flatMap { f ->
             f.readLines().filter { l -> val t = l.trimStart(); !t.startsWith("*") && !t.startsWith("//") && !t.startsWith("/*") }
                 .flatMap { l -> literal.findAll(l).map { it.value }.toList() }
-                .filter { lit -> lit !in allowed && !Regex("^\"[a-z0-9-]*\"$").matches(lit.replace(Regex("""\$\{[^}]*\}"""), "").replace(Regex("""\$[a-zA-Z]+"""), "")) }
+                .map { lit -> lit.replace(Regex("""\$\{[^}]*\}"""), "").replace(Regex("""\$[a-zA-Z]+"""), "") }
+                .filter { lit -> lit !in allowed && lit !in ids && !Regex("^\"[a-z0-9-]*\"$").matches(lit) }
                 .map { "${f.name}: $it" }
         }
         assertTrue("word literals outside RouteBWords: $hits", hits.isEmpty())

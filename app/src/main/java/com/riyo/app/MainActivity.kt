@@ -79,6 +79,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         com.riyo.app.service.PilotUsage.stopped(); com.riyo.app.service.AppForeground.visible = false
         com.riyo.app.service.AppLockScreens.stopped(this)
+        // Mio MB-2 (S-17, G-1): going to the background and the screen locking both stop the activity; the Mio visit ends, so
+        // names and amounts are hidden again and the visit's "Not now" set is cleared. Memory only.
+        (application as RiyoApplication).container.mioVisit.leave()
         super.onStop()
     }
 }

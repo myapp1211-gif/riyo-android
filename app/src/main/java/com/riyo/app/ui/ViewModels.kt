@@ -1137,7 +1137,17 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         c.retention.run()
     }
 
-    fun deleteAllHistory() = viewModelScope.launch { c.repository.deleteAllHistory() }
+    /**
+     * Delete history (Mio MB-2 E-13, spec S-15, signed M4 DH-B): IDLE, DELETING while the one transaction runs (no result is claimed
+     * before the commit), FAILED when it did not commit (nothing changed: the dialog says W-80, Cancel only), DONE when it did. No count.
+     */
+    enum class DeleteHistoryState { IDLE, DELETING, FAILED, DONE }
+    val deleteHistory = MutableStateFlow(DeleteHistoryState.IDLE)
+    fun deleteAllHistory() = viewModelScope.launch {
+        deleteHistory.value = DeleteHistoryState.DELETING
+        deleteHistory.value = if (c.repository.deleteAllHistory()) DeleteHistoryState.DONE else DeleteHistoryState.FAILED
+    }
+    fun deleteHistoryDismissed() { deleteHistory.value = DeleteHistoryState.IDLE }
     /** Decision 6: a true reset, verified, then Riyo restarts at first run with capture locked until onboarding. */
     fun resetEverything() = c.appScope.launch {
         val app = c.appContext

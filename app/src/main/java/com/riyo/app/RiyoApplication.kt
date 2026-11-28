@@ -86,6 +86,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val retention by lazy { com.riyo.app.data.repository.Retention(database, settings, repository, mioRecurring) }
     /** A22: the subscription and AutoPay records the owner chose to keep. Nothing is stored unless the owner says so. */
     val mioRecurring by lazy { com.riyo.app.data.repository.MioRecurringRepository(database) }
+    /** Mio MB-2 (S-17): the one in-memory Mio visit (Show amounts, the visit's "Not now", the last section read). Never saved. */
+    val mioVisit = com.riyo.app.ui.mio.recurring.MioVisit()
     /** Contract v4 Decision 9: liveness, unobserved intervals, the one trust notification per loss. */
     val visibility = com.riyo.app.data.repository.VisibilityRepository(database,
         notify = { p -> com.riyo.app.service.TrustNotice.post(context.applicationContext, p) },

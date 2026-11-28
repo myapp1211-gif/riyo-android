@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyo.app.domain.engine.RetentionPolicy
@@ -104,6 +107,21 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                         "Plus what you add yourself: Moments, labels, collections and the people you link in Lio, people and remembered dates (a name, up to 3 labels and the relationship context you write, the date), your circles (the name you give each, who is in it and, if you move it, its place in the RIO Circle picture), the subscriptions and AutoPay records you keep, goals and experiments you chose, your intentions and Rituals, Mirror notes, and your name and birth date if you gave them. Riyo also keeps counts and times worked out from how you use your phone and, with your permission, steps from Health Connect. Riyo copies no phone numbers, email addresses or photos from your contacts. All of it stays on this phone.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        // Mio MB-2 S-16 (A22-30, A22-33, A22-R2-4 (b), R3C (2), (3)): one card, no heading (V-21), after the "What Riyo stores" block.
+        // W-29, W-28, W-31 (the code and guess sentences) and W-87 (UNAPPROVED, batch). W-86 is NOT built (flagged: its first clause is
+        // not checked against every store, spec section 11 item 16).
+        item {
+            RiyoCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        com.riyo.app.domain.mio.recurring.RecurringStrings.PRIVACY_RECORDS, com.riyo.app.domain.mio.recurring.RecurringStrings.PRIVACY_PAYMENTS_KEPT,
+                        com.riyo.app.domain.mio.recurring.RecurringStrings.PRIVACY_ONE_WAY_CODE, com.riyo.app.domain.mio.recurring.RecurringStrings.PRIVACY_ONE_WAY_GUESS,
+                        com.riyo.app.domain.mio.recurring.RecurringStrings.PRIVACY_CANCELLED_KEPT,
+                    ).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
         }
 
@@ -252,20 +270,50 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
     )
 
-    confirm?.takeIf { it == "history" || it == "everything" }?.let { which ->
+    // Mio MB-2 S-15 (signed M4 DH-B, DH-C; Q7): Delete history says W-92 (no count, V-18) and then W-33, runs as ONE transaction with a
+    // "Deleting" state (SL-14) and no result claimed before the commit, and on failure says W-80 with Cancel only (V-19). The words
+    // W-92, W-33, W-80 and SL-14 are UNAPPROVED (batch). X-01 to X-04 ("Privacy Center", "Delete all history?", "Delete", "Cancel") stay.
+    val deleteState by vm.deleteHistory.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(deleteState) {
+        if (deleteState == SettingsViewModel.DeleteHistoryState.DONE) { confirm = null; vm.deleteHistoryDismissed() }
+    }
+    if (confirm == "history") {
+        val words = com.riyo.app.domain.mio.recurring.RouteBWords
+        val deleting = deleteState == SettingsViewModel.DeleteHistoryState.DELETING
+        val failed = deleteState == SettingsViewModel.DeleteHistoryState.FAILED
+        AlertDialog(
+            onDismissRequest = { if (!deleting) { confirm = null; vm.deleteHistoryDismissed() } },
+            title = { Text("Delete all history?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (failed) Text(words.t("W-80"))
+                    else {
+                        Text(words.t("W-92"))
+                        Text(com.riyo.app.domain.mio.recurring.RecurringStrings.DELETE_HISTORY_KEEPS_RECORDS)
+                        if (deleting) Text(words.t("SL-14"), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                }
+            },
+            confirmButton = {
+                if (!failed) TextButton(enabled = !deleting, onClick = { vm.deleteAllHistory() }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !deleting, onClick = { confirm = null; vm.deleteHistoryDismissed() }) { Text("Cancel") } },
+        )
+    }
+
+    confirm?.takeIf { it == "everything" }?.let { _ ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(if (which == "history") "Delete all history?" else "Erase everything?") },
+            title = { Text("Erase everything?") },
             text = {
                 Text(
-                    if (which == "history") "All $stored stored notifications are permanently deleted from this phone. Rules and learning are kept."
-                    else "Everything Riyo stores is permanently deleted from this phone: notification history, people and moments, Lio memories, Fio history, what Riyo learned, rules, settings and diagnostics. " +
+                    "Everything Riyo stores is permanently deleted from this phone: notification history, people and moments, Lio memories, Fio history, what Riyo learned, rules, settings and diagnostics. " +
                         "Riyo restarts at the beginning and won't read notifications until you set it up again. Your calendar and Health Connect data are not touched."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (which == "history") vm.deleteAllHistory() else vm.resetEverything()
+                    vm.resetEverything()
                     confirm = null
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },

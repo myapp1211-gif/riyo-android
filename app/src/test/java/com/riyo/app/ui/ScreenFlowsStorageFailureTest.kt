@@ -158,7 +158,13 @@ class ScreenFlowsStorageFailureTest(private val case: Case) {
             c("DioSituationsViewModel.state") { com.riyo.app.ui.dio.situations.DioSituationsViewModel(it).state },
             c("DioSituationDetailViewModel.state") { com.riyo.app.ui.dio.situations.DioSituationDetailViewModel(it, "k").state },
             c("DioThreadsViewModel.state") { com.riyo.app.ui.dio.threads.DioThreadsViewModel(it).state },
-            c("RecurringViewModel.records") { com.riyo.app.ui.mio.recurring.RecurringViewModel(it).records },
+            // MB-2 pin P-19 (additions only): the records' failed read is no stand-in (still loading, never an empty list), and the
+            // section read is recorded as the app-wide state with no Ready stand-in. MIO Home's slot reads these same records.
+            // Was: c("RecurringViewModel.records") { ... .records }
+            c("RecurringViewModel.records", { it == null }) { com.riyo.app.ui.mio.recurring.RecurringViewModel(it).records },
+            c("RecurringViewModel.suggestions", { it !is com.riyo.app.ui.mio.recurring.SuggestionRead.Ready }) {
+                com.riyo.app.ui.mio.recurring.RecurringViewModel(it).also { vm -> vm.refresh() }.suggestions
+            },
         ).map { arrayOf<Any>(it) }
 
         /** What a case's recorded name may be: its own flow, or (for a derived flow, or a ViewModel whose init reads first) its source. */

@@ -204,10 +204,10 @@ class RioPeopleScanTest {
         assertTrue("Room version unchanged", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 32"))
         val schemas = listOf(File(app, "schemas"), File("schemas")).first { it.isDirectory }.resolve("com.riyo.app.data.local.RiyoDatabase")
         assertEquals("no new schema", 32, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
-        // The version the owner's N-03 and N-01 build line gives (28 Nov 2026): 0.63.5/126.
+        // The version the Look 1 build gives (28 Nov 2026, Master under the owner's standing build delegation): 0.63.6/127.
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 126")); assertTrue(gradle.contains("versionName = \"0.63.5\""))
+        assertTrue(gradle.contains("versionCode = 127")); assertTrue(gradle.contains("versionName = \"0.63.6\""))
         val application = src("RiyoApplication.kt")
-        assertTrue(application.contains("const val VERSION = \"0.63.5\"")); assertTrue(application.contains("const val VERSION_CODE = 126"))
+        assertTrue(application.contains("const val VERSION = \"0.63.6\"")); assertTrue(application.contains("const val VERSION_CODE = 127"))
     }
 }

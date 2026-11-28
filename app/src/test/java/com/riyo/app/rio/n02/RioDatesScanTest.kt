@@ -135,9 +135,9 @@ class RioDatesScanTest {
         assertTrue(screen.contains("onAddADay = { RioAddADay.asked.value = true; nav.back() }"))
     }
 
-    /** The owner's N-03 and N-01 build and pins lines of 28 Nov 2026: 0.63.5/126, on 227cdab0 (N-01 on N-03, on 125's 1f58afd9). */
-    @Test fun versionIs0_63_5_126_asTheOwnersN03N01BuildLineGives() {
+    /** The Look 1 build of 28 Nov 2026 (Master, under the owner's standing build delegation): 0.63.6/127, on 180a4dcd (N-03 and N-01, 0.63.5/126). */
+    @Test fun versionIs0_63_6_127_asTheOwnersLook1BuildLineGives() {
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 126")); assertTrue(gradle.contains("versionName = \"0.63.5\""))
+        assertTrue(gradle.contains("versionCode = 127")); assertTrue(gradle.contains("versionName = \"0.63.6\""))
     }
 }

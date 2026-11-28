@@ -84,12 +84,12 @@ private fun FormNotes() {
     Note(RecurringStrings.DELETE_HISTORY_KEEPS_RECORDS)
 }
 
-/** A text field with its refusal under it, in the error colour, tied to the field (S-07 accessibility). */
+/** A text field with its refusal under it, in the error colour, tied to the field (S-07 accessibility); its spoken error is the refusal (N-2). */
 @Composable
 private fun Field(value: String, onValue: (String) -> Unit, label: String, error: String?, decimal: Boolean = false) {
-    OutlinedTextField(value, onValue, label = { Text(label) }, singleLine = true, isError = error != null,
+    OutlinedTextField(value, onValue, label = { Text(label) }, singleLine = true, colors = refusedFieldColors(error != null),
         supportingText = if (error != null) { { ErrorLine(error) } } else null,
-        keyboardOptions = if (decimal) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default, modifier = Modifier.fillMaxWidth())
+        keyboardOptions = if (decimal) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default, modifier = Modifier.fillMaxWidth().refusedAs(error))
 }
 
 @Composable

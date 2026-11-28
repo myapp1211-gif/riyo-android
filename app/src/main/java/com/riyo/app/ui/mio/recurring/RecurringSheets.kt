@@ -78,9 +78,9 @@ fun AutopayConsentSheetContent(
     val atAmount = refusal == RouteBWords.t("W-76")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
         SheetTitle(RouteBWords.fill("W-70", "name" to name))
-        OutlinedTextField(amountText, { onAmount(it) }, label = { Text(RouteBWords.t("W-71", "amount")) }, singleLine = true, isError = atAmount,
+        OutlinedTextField(amountText, { onAmount(it) }, label = { Text(RouteBWords.t("W-71", "amount")) }, singleLine = true, colors = refusedFieldColors(atAmount),
             supportingText = if (atAmount && refusal != null) { { ErrorLine(refusal) } } else null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().refusedAs(refusal?.takeIf { atAmount }))
         refusal?.takeIf { !atAmount }?.let { ErrorLine(it) }
         Text(RecurringStrings.PRIVACY_RECORDS, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Text(RecurringStrings.PRIVACY_PAYMENTS_KEPT, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)

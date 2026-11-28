@@ -411,6 +411,83 @@ class RouteBDrawnScreensUiTest {
         assertEquals(ok, runBlocking { c.mioRecurring.record(made.value.id) }!!.payments.single().day)
     }
 
+    // ------------------------------------------------------------------ the 09d1018b re-check: N-1 and N-2
+
+    /**
+     * N-1 (Master's choice: key the failure by the row's merchantKey and clear it when that row leaves): "Not a subscription" fails
+     * on the second of three suggestions, then the owner puts that suggestion aside with Not now. The card that moves into its
+     * place says no W-84. Negative control: the old position-keyed failure (ref 1) would have landed on that other shop's card.
+     */
+    @Test fun n1_aFailedNotASubscriptionStaysWithItsShop_andNeverMovesToTheCardThatTakesItsPlace() {
+        val w84 = RouteBWords.t("W-84")
+        val three = RecurringSuggestions.compute(
+            k.series("Streamflix", k.d(2026, 8, 23), k.d(2026, 9, 23), k.d(2026, 10, 23)) + k.series("Musicbox", k.d(2026, 8, 24), k.d(2026, 9, 24), k.d(2026, 10, 24)) +
+                k.series("Primeshop", k.d(2026, 8, 25), k.d(2026, 9, 25), k.d(2026, 10, 25)),
+            emptyList(), emptyList(), { false }, k.CFG, k.zone)
+        val rows = RecurringViews.suggestionRows(three, ShowAmounts.DEFAULT)
+        assertEquals("three suggestions", 3, rows.size)
+        val failed = rows[1].merchantKey to w84
+        assertEquals("said on the card that failed", 1 to w84, com.riyo.app.ui.mio.recurring.failureOn(rows, failed))
+        subscriptions(emptyList(), three, failure = com.riyo.app.ui.mio.recurring.failureOn(rows, failed))
+        assertEquals(1, nodes(w84).size)
+        // Not now on that suggestion: it leaves the list for the visit and the third moves into its place (ref 1).
+        val after = Suggestions(three.subscriptions.filter { it.merchantKey != failed.first }, three.insufficient, three.autopay)
+        val rows2 = RecurringViews.suggestionRows(after, ShowAmounts.DEFAULT)
+        assertTrue("another shop is now at ref 1", rows2[1].merchantKey != failed.first)
+        assertEquals("no failure on any card once that suggestion has left", null, com.riyo.app.ui.mio.recurring.failureOn(rows2, failed))
+        subscriptions(emptyList(), after, failure = com.riyo.app.ui.mio.recurring.failureOn(rows2, failed))
+        assertTrue("the card that moved into its place says no W-84", nodes(w84).isEmpty())
+        // Negative control: the 09d1018b keying by position would have said W-84 on that other card.
+        subscriptions(emptyList(), after, failure = 1 to w84)
+        assertEquals(1, nodes(w84).size)
+        // The routes remember the shop key, map it through failureOn, and clear it when the row leaves.
+        val src = File(listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }, "com/riyo/app/ui/mio/recurring/MioHomeScreen.kt").readText()
+        assertEquals(2, Regex("""notThisFailed = \(o as\? WriteOutcome\.Failed\)\?\.let \{ row\.merchantKey to it\.words \}""").findAll(src).count())
+        assertEquals(2, Regex("""suggestionFailure = failureOn\(rows, notThisFailed\)""").findAll(src).count())
+        assertEquals(2, Regex("""LaunchedEffect\(rows\.map \{ it\.merchantKey \}\)""").findAll(src).count())
+        assertFalse(src.contains("?.let { ref to it.words }"))
+    }
+
+    /** Every node's spoken error (SemanticsProperties.Error), across the whole tree. */
+    private fun errors(): List<String> = compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { root ->
+        fun walk(n: SemanticsNode): List<String> = listOfNotNull(n.config.getOrNull(SemanticsProperties.Error)) + n.children.flatMap(::walk)
+        walk(root)
+    }
+    private fun fieldError(label: String): String? =
+        compose.onNode(hasText(label) and hasSetTextAction()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+
+    /**
+     * N-2 (Master's choice: each refused field's spoken error is the refusal's own listed words): on every refused field, the
+     * Error semantics is the refusal (W-74, W-76, BD-01), and no node anywhere says the library's "Invalid input". Negative
+     * control: a field with no refusal has no spoken error.
+     */
+    @Test fun n2_eachRefusedFieldSpeaksItsOwnRefusal_neverInvalidInput() {
+        val w74 = RouteBWords.t("W-74"); val w76 = RouteBWords.t("W-76"); val bd01 = RouteBWords.t("BD-01")
+        val name = RouteBWords.t("W-71", "name"); val amount = RouteBWords.t("W-71", "amount"); val day = RouteBWords.t("W-71", "day")
+        show { AddByHandForm(false, { _, _, _, _ -> }, {}, refusal = FormRefusals(name = w74, amount = w76)) }
+        assertEquals(w74, fieldError(name)); assertEquals(w76, fieldError(amount))
+        assertFalse("no Invalid input", errors().any { it.contains("Invalid input") })
+        show { AddPaymentForm(LocalDate.of(2026, 11, 29), { _, _ -> }, {}, refusal = FormRefusals(day = bd01)) }
+        assertEquals(bd01, fieldError(day))
+        assertEquals("negative control: the Amount was not refused", null, fieldError(amount))
+        assertFalse(errors().any { it.contains("Invalid input") })
+        show { AutopayConsentSheetContent("Insurer", "", {}, {}, {}, refusal = w76) }
+        assertEquals(w76, fieldError(amount))
+        assertFalse(errors().any { it.contains("Invalid input") })
+        // A refusal that is not about the field leaves the field with no spoken error.
+        show { AutopayConsentSheetContent("Insurer", "", {}, {}, {}, refusal = RouteBWords.t("W-84")) }
+        assertEquals(null, fieldError(amount))
+        show { EditForm(Pair("Gym", "499"), hiddenName = "Subscription 1 of 1", interval = RecurringInterval.MONTHLY, allowUnknown = false,
+            onSave = { _, _, _ -> }, onCancel = {}, refusal = FormRefusals(name = RouteBWords.t("W-75"))) }
+        assertEquals(RouteBWords.t("W-75"), fieldError(name))
+        assertFalse(errors().any { it.contains("Invalid input") })
+        // No form or sheet sets Material's isError, which is what brings "Invalid input".
+        val dir = File(listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }, "com/riyo/app/ui/mio/recurring")
+        dir.listFiles()!!.filter { it.extension == "kt" }.forEach { f ->
+            assertFalse(f.name, f.readLines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") }.any { it.contains("isError") })
+        }
+    }
+
     private fun liveRegion(t: String): LiveRegionMode? {
         // The text's own node or the merged line it sits in.
         val n = node(t)

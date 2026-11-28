@@ -22,8 +22,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -156,6 +159,21 @@ internal fun ErrorLine(text: String, modifier: Modifier = Modifier) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = cs.onErrorContainer)
     }
 }
+
+/**
+ * A refused text field (the 09d1018b re-check's N-2): the error colour on its border and label, as drawn (.field.bad), without
+ * Material's isError, which would give the field the library's own spoken error "Invalid input", a word in neither the table nor
+ * the batch. The field's spoken error is the refusal's own words instead ([refusedAs]).
+ */
+@Composable
+internal fun refusedFieldColors(refused: Boolean): TextFieldColors {
+    val e = RiyoTheme.colors.error
+    return if (refused) OutlinedTextFieldDefaults.colors(focusedBorderColor = e, unfocusedBorderColor = e, focusedLabelColor = e, unfocusedLabelColor = e)
+    else OutlinedTextFieldDefaults.colors()
+}
+
+/** The refused field's spoken error: the refusal's own words (W-73 to W-76, BD-01), never "Invalid input" (N-2). */
+internal fun Modifier.refusedAs(words: String?): Modifier = if (words == null) this else semantics { error(words) }
 
 /** The cap line (W-46) and the read fault (W-65): the drawn info line with an info icon (.capline, .fault), announced politely. */
 @Composable

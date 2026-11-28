@@ -122,7 +122,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
                     Spacer(Modifier.width(com.riyo.app.ui.theme.RiyoSpacing.m))
                     Column {
                         Text("Theme", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text("Warm light, deep-teal dark, or follow your phone", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        Text("Light, dark, or follow your phone", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
                 }
                 Spacer(Modifier.height(com.riyo.app.ui.theme.RiyoSpacing.s))

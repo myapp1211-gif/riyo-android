@@ -7,6 +7,9 @@ import com.riyo.app.data.local.DatabaseCensus
 import com.riyo.app.data.local.DatabaseConverter
 import com.riyo.app.data.local.DatabaseStorage
 import com.riyo.app.data.local.MemoryCipher
+import com.riyo.app.data.local.RiyoDatabase
+import com.riyo.app.service.EraseEverything
+import androidx.room.Room
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -186,5 +189,97 @@ class DatabaseConversionTest {
     @Test fun eraseCoversEveryConversionFile() {
         val names = storage(FakeSqlCipher()).files().map { it.name }.toSet()
         listOf("", "-wal", "-shm", ".source", ".source-wal", ".convert", ".convert-wal", ".previous", ".previous-wal", ".previous-shm").forEach { assertTrue(it, "$name$it" in names) }
+    }
+
+    // ------------------------------------------------------------ WAL-KEEP (phase 0 plan R7 sections 5.1 and 4.7b): additions only
+    //
+    // Built under the owner's Continuous Development Directive, as Master chose (CHOICE_LOG, the WAL-KEEP rows). The real-WAL
+    // variants ("r"): 10 rows checkpointed and 15 only in the WAL, so a conversion that keeps the WAL counts 25 and one that loses
+    // it counts 10 (the negative control: red at 180a4dcd, 10).
+
+    private val keyFile get() = File(context.filesDir, "conversion-test.key")
+
+    /** A real plaintext v16 database: 10 notifications checkpointed into the main file, 15 more only in its WAL. */
+    private fun plaintext10Plus15() {
+        db.parentFile?.mkdirs()
+        val live = SQLiteDatabase.openOrCreateDatabase(db, null)
+        live.enableWriteAheadLogging()
+        live.rawQuery("PRAGMA wal_autocheckpoint = 0", null).use { it.moveToFirst() }
+        live.execSQL("CREATE TABLE notifications (id INTEGER PRIMARY KEY, title TEXT)")
+        live.execSQL("CREATE TABLE rules (id INTEGER PRIMARY KEY)")
+        repeat(10) { live.execSQL("INSERT INTO notifications (title) VALUES ('synthetic $it')") }
+        repeat(3) { live.execSQL("INSERT INTO rules DEFAULT VALUES") }
+        live.execSQL("PRAGMA user_version = 16")
+        live.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        repeat(15) { live.execSQL("INSERT INTO notifications (title) VALUES ('in the WAL only $it')") }
+        // Copy the files while the connection is open, so the copy's newest rows live only in its WAL.
+        val snap = File(db.path + ".snap").also { it.delete() }
+        listOf("", "-wal", "-shm").forEach { s -> File(db.path + s).takeIf { it.exists() }?.copyTo(File(snap.path + s), overwrite = true) }
+        live.close()
+        listOf("", "-wal", "-shm").forEach { s -> File(db.path + s).delete(); File(snap.path + s).takeIf { it.exists() }?.renameTo(File(db.path + s)) }
+        check(f("-wal").length() > 0) { "the starting state must have rows in its WAL" }
+    }
+
+    private fun lostKey() { keyFile.writeBytes(ByteArray(10) { 1 }) }
+    private fun okKey() { keyFile.writeBytes(MemoryCipher().seal("a".repeat(64).toByteArray())) }
+    private fun census(conv: FakeSqlCipher, r: DatabaseStorage.Opened) = conv.verify(db, String((r as DatabaseStorage.Opened.Ready).passphrase)).rows["notifications"]
+
+    /** T-1r: f7 + Lost with a real WAL: census 25. Negative control: red at 180a4dcd (10; :297 deletes the stray WAL). */
+    @Test fun walKeep_T1r_f7_keyLost_realWal_census25() {
+        plaintext10Plus15()
+        f("").renameTo(f(".previous"))                                         // M1 killed after the main rename: f7
+        f(".convert").writeText("ENCRYPTED-FAKE::${"b".repeat(64)}::16::notifications=25,rules=3")
+        lostKey()
+        val conv = FakeSqlCipher()
+        val r = storage(conv).open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals(25L, census(conv, r))
+    }
+
+    /** T-2r: M4 + OK with a real WAL: census 25. Negative control: red at 180a4dcd (10). */
+    @Test fun walKeep_T2r_m4_keyOk_realWal_census25() {
+        plaintext10Plus15()
+        f("-wal").renameTo(f(".previous-wal")); f("-shm").takeIf { it.exists() }?.renameTo(f(".previous-shm"))
+        okKey()
+        val conv = FakeSqlCipher()
+        val r = storage(conv).open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals(25L, census(conv, r))
+    }
+
+    /** T-3r: M3 + Lost with a real WAL: census 25. Negative control: red at 180a4dcd (10; :265 deletes the stray WAL). */
+    @Test fun walKeep_T3r_m3_keyLost_realWal_census25() {
+        plaintext10Plus15()
+        f("-wal").renameTo(f(".previous-wal")); f("-shm").takeIf { it.exists() }?.renameTo(f(".previous-shm"))
+        f(".convert").writeText("ENCRYPTED-FAKE::${"b".repeat(64)}::16::notifications=25,rules=3")
+        lostKey()
+        val conv = FakeSqlCipher()
+        val r = storage(conv).open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals(25L, census(conv, r))
+    }
+
+    /**
+     * T-12 (R3, F-8): files() lists kept files, and both of the user's erase actions remove them: discardAndStartFresh and
+     * EraseEverything.defaultDelete. Negative control: a files() without the kept pattern leaves them, and this test sees it.
+     */
+    @Test fun walKeep_T12_eraseCoversKeptFiles() {
+        val kept = listOf("-shm.kept-1764331200000", ".kept-1764331200001", ".convert-wal.kept-1764331200002").map { f(it) }
+        val appKept = File(context.getDatabasePath(RiyoDatabase.NAME).path + "-shm" + DatabaseStorage.KEPT + "1764331200003")
+        try {
+            kept.forEach { it.parentFile?.mkdirs(); it.writeBytes(ByteArray(4) { 5 }) }
+            val s = storage(FakeSqlCipher())
+            assertTrue("files() lists them before the erase", s.files().map { it.name }.containsAll(kept.map { it.name }))
+            // The control: the mutant files() (without the kept pattern) leaves every kept file behind.
+            s.files().filterNot { it.name.contains(DatabaseStorage.KEPT) }.forEach { it.delete() }
+            assertTrue("the mutant would leave them", kept.all { it.exists() })
+            s.discardAndStartFresh()
+            assertTrue("discardAndStartFresh removed every kept file", kept.none { it.exists() })
+            appKept.parentFile?.mkdirs(); appKept.writeBytes(ByteArray(4) { 6 })
+            val room = Room.inMemoryDatabaseBuilder(context, RiyoDatabase::class.java).allowMainThreadQueries().build()
+            val left = EraseEverything.defaultDelete(context, room)
+            assertFalse("Erase everything removed the kept file", appKept.exists())
+            assertTrue("nothing left: $left", left.none { it.contains(appKept.name) })
+        } finally { kept.forEach { it.delete() }; appKept.delete() }
     }
 }

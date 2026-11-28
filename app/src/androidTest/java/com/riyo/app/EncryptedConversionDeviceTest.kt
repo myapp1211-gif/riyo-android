@@ -215,6 +215,118 @@ class EncryptedConversionDeviceTest {
         assertEquals("the checked copy was moved in", behavior, SqlCipherConverter.verify(db, pass).rows["behavior"])
     }
 
+    // ------------------------------------------------------------ WAL-KEEP device checks (phase 0 plan R7 section 5.6): additions only
+    //
+    // SCRATCH EMULATOR ONLY, never phone a5bce632: connectedDebugAndroidTest uninstalls the app. Built under the owner's
+    // Continuous Development Directive, as Master chose (CHOICE_LOG, the WAL-KEEP rows). D-3 (power-cut ordering) can't be
+    // established on an emulator and has no test here (risk R-4); D-4 is a read of the libraries' source; D-5 is answered.
+
+    private fun copySet(from: File, to: File) = listOf("", "-wal", "-shm").forEach { s -> File(from.path + s).takeIf { it.exists() }?.copyTo(File(to.path + s), overwrite = true) }
+    private fun deleteSet(f: File) = listOf("", "-wal", "-shm", "-journal").forEach { File(f.path + it).delete() }
+
+    /** D-1, gate A9: f7 (M1 killed after the main rename) + a truncated key, real SQLCipher: all 75 rows, 25 of them from the WAL. Control: 50 on a 126 build. */
+    @Test fun gateA9_walKeep_f7_truncatedKey_keepsTheWalRows() {
+        val (behavior, _) = plaintextV16WithWal()
+        val src = File(db.path + ".d1src").also { deleteSet(it) }
+        copySet(db, src)
+        SqlCipherConverter.export(src, File(db.path + ".convert"), "f".repeat(64))           // the encrypted copy, under a key now lost
+        deleteSet(src)
+        assertTrue(File(db.path).renameTo(File(db.path + ".previous")))                     // the WAL stays at the main name
+        keyFile.writeBytes(ByteArray(10) { 1 })
+        val r = storage().open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals("75 rows, 25 of them only in the WAL", behavior, SqlCipherConverter.verify(db, String((r as DatabaseStorage.Opened.Ready).passphrase)).rows["behavior"])
+    }
+
+    /** D-1, gate A10: M4 (the plaintext main back in place, its WAL left as .previous-wal) + key OK, real SQLCipher: 75 rows. Control: 50 on 126. */
+    @Test fun gateA10_walKeep_m4_keyOk_keepsTheWalRows() {
+        val (behavior, _) = plaintextV16WithWal()
+        assertTrue(File(db.path + "-wal").renameTo(File(db.path + ".previous-wal")))
+        File(db.path + "-shm").takeIf { it.exists() }?.renameTo(File(db.path + ".previous-shm"))
+        keyFile.writeBytes(MemoryCipher().seal("a1".repeat(32).toByteArray()))
+        val r = storage().open()
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        assertEquals(behavior, SqlCipherConverter.verify(db, String((r as DatabaseStorage.Opened.Ready).passphrase)).rows["behavior"])
+    }
+
+    /**
+     * D-2 (a measurement for the build re-check; it decides how real L-1 and R-3 (i) are): does SQLCipher's export, or its read-only
+     * verify, probe or userVersion, leave a -wal (with frames, for export) or a -shm? The sizes are printed; the test asserts only
+     * that the conversion finishes with nothing left at .convert*.
+     */
+    @Test fun d2_measure_whatSqlCipherLeavesBesideTheFiles() {
+        plaintextV16WithWal()
+        val seen = ArrayList<String>()
+        fun note(step: String, f: File) = listOf("-wal", "-shm", "-journal").forEach { s ->
+            val x = File(f.path + s)
+            seen += step + " " + x.name + ": " + (if (x.exists()) x.length().toString() + " bytes" else "absent")
+        }
+        val measuring = object : com.riyo.app.data.local.DatabaseConverter {
+            override fun export(source: File, target: File, passphrase: String) = SqlCipherConverter.export(source, target, passphrase).also { note("after export", target) }
+            override fun verify(target: File, passphrase: String) = SqlCipherConverter.verify(target, passphrase).also { note("after verify", target) }
+            override fun probe(target: File, passphrase: String) { SqlCipherConverter.probe(target, passphrase); note("after probe", target) }
+            override fun userVersion(target: File, passphrase: String) = SqlCipherConverter.userVersion(target, passphrase).also { note("after userVersion", target) }
+        }
+        val r = DatabaseStorage(context, MemoryCipher(), measuring, name = NAME, keyFileName = KEY).open()
+        seen.forEach { println("WAL-KEEP D-2: $it") }
+        assertTrue("$r", r is DatabaseStorage.Opened.Ready)
+        listOf("", "-wal", "-shm", "-journal").forEach { assertFalse(".convert$it is left", File(db.path + ".convert" + it).exists()) }
+    }
+
+    /**
+     * D-6 (L-6, adjusted in R3): a WAL-mode encrypted database whose -shm was renamed aside reopens through SQLCipher with every
+     * committed frame; SQLite never opens, locks or alters a *.kept-* file beside it (byte-identical after a Room open and close);
+     * a converted database opens normally with kept files present.
+     */
+    @Test fun d6_walKeep_aShmSetAside_andKeptFilesBesideTheDatabase_areHarmless() {
+        val pass = convertedOnce()
+        fun room() = Room.databaseBuilder(context, RiyoDatabase::class.java, NAME)
+            .openHelperFactory(net.zetetic.database.sqlcipher.SupportOpenHelperFactory(pass.toByteArray()))
+            .addMigrations(*RiyoDatabase.ALL_MIGRATIONS).allowMainThreadQueries().build()
+        val snap = File(db.path + ".d6snap").also { deleteSet(it) }
+        val writer = room()
+        try {
+            val sql = writer.openHelper.writableDatabase
+            sql.query("PRAGMA wal_autocheckpoint = 0").use { it.moveToFirst() }
+            sql.execSQL("CREATE TABLE IF NOT EXISTS d6_probe (x INTEGER)")
+            repeat(5) { sql.execSQL("INSERT INTO d6_probe VALUES ($it)") }
+            copySet(db, snap)                                                                // committed frames only in the WAL
+        } finally { writer.close() }
+        deleteSet(db); listOf("", "-wal", "-shm").forEach { s -> File(snap.path + s).takeIf { it.exists() }?.renameTo(File(db.path + s)) }
+        assertTrue("the starting state has frames in its WAL", File(db.path + "-wal").length() > 0)
+        val kept = File(db.path + "-shm" + DatabaseStorage.KEPT + "1764331200000")
+        File(db.path + "-shm").takeIf { it.exists() }?.renameTo(kept)
+        val other = File(db.path + DatabaseStorage.KEPT + "1764331200001").apply { writeBytes(ByteArray(0)) }
+        try {
+            val keptBytes = kept.takeIf { it.exists() }?.readBytes()
+            assertEquals("every committed frame, read with the -shm set aside", 5L, SqlCipherConverter.verify(db, pass).rows["d6_probe"])
+            val reader = room()
+            try { reader.openHelper.readableDatabase.query("SELECT COUNT(*) FROM d6_probe").use { it.moveToFirst(); assertEquals(5L, it.getLong(0)) } } finally { reader.close() }
+            if (keptBytes != null) assertTrue("the kept -shm is byte-identical", keptBytes.contentEquals(kept.readBytes()))
+            assertEquals("the other kept file is untouched", 0L, other.length())
+            assertTrue(storage().open() is DatabaseStorage.Opened.Ready)
+        } finally { kept.delete(); other.delete() }
+    }
+
+    /**
+     * D-7 (R-3; a measurement for the build re-check): does SQLite replay a FOREIGN WAL (another database's) into a plaintext
+     * .source copy, and would the census or the in-place check notice? The outcome is printed; nothing is asserted about it.
+     */
+    @Test fun d7_measure_aForeignWalBesideAPlaintextCopy() {
+        plaintextV16WithWal()                                                                  // its WAL holds 25 behavior rows
+        val other = NAME + ".d7other"
+        helper.createDatabase(other, 16).close()                                               // another database, empty, no WAL
+        val src = File(db.path + ".d7src").also { deleteSet(it) }
+        context.getDatabasePath(other).copyTo(src, overwrite = true)
+        File(db.path + "-wal").copyTo(File(src.path + "-wal"), overwrite = true)               // the foreign WAL beside the copy
+        val out = File(db.path + ".d7out").also { deleteSet(it) }
+        val result = runCatching { SqlCipherConverter.export(src, out, "d".repeat(64)) }
+        val exported = result.map { "census " + it.rows["behavior"] + " behavior rows" }.getOrElse { "failed: $it" }
+        println("WAL-KEEP D-7: export with a foreign WAL -> $exported")
+        if (result.isSuccess) println("WAL-KEEP D-7: the check of the copy -> " + runCatching { SqlCipherConverter.verify(out, "d".repeat(64)).rows["behavior"] })
+        deleteSet(src); deleteSet(out); deleteSet(context.getDatabasePath(other))
+    }
+
     companion object {
         const val NAME = "riyo-conversion-device-test.db"
         const val KEY = "riyo-conversion-device-test.key"

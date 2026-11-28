@@ -263,7 +263,8 @@ object DataInventory {
     ).map { it.copy(code = listOf("SettingsRepository.kt:\"riyo_settings\"")) }
 
     val preferencesAndFiles: List<Entry> = listOf(
-        Entry(Kind.FILE, "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
+        // WAL-KEEP Q-4 interim (a) (Master, CHOICE_LOG, the "WAL-KEEP plan R3 written" row): PROPOSED wording, owner approval pending
+        Entry(Kind.FILE, "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
             "The SQLCipher database holding every table above; each table keeps its own class",
             code = listOf("RiyoDatabase.kt:RiyoDatabase::class.java, name)", "DatabaseStorage.kt:getDatabasePath(name)")),
         Entry(Kind.FILE, "files/riyo_db.key", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "Database key, sealed by the Android Keystore",
@@ -346,7 +347,8 @@ object DataInventory {
         "riyo_settings: installation identifiers" to Tier.T1_OPERATIONAL, "riyo_settings: your preferences" to Tier.T3_PERSONAL_CONTENT,
         "riyo_settings: operational state" to Tier.T2_BEHAVIOURAL,
         "riyo_settings: Contacts-only list" to Tier.T4_HIGHEST,
-        "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
+        // WAL-KEEP Q-4 interim (a): the same text as the database row above. PROPOSED wording, owner approval pending
+        "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
         "files/riyo_id_salt" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
         "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/liveness.log" to Tier.T1_OPERATIONAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,
         "cache/cards/riyo-birthday-card.png" to Tier.T3_PERSONAL_CONTENT,

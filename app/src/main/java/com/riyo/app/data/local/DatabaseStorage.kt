@@ -70,6 +70,13 @@ class DatabaseStorage(
     private val freeSpace: (File) -> Long = { it.usableSpace },
     /** Deletes one file (injectable so a test can make a delete fail). */
     private val deleteFile: (File) -> Boolean = { it.delete() },
+    /**
+     * WAL-KEEP F-6 (phase 0 plan R7 §4.7): renames one file (injectable so a test can make a rename fail, or record it). Every
+     * rename of a database file goes through here; the default is the only production behaviour.
+     */
+    private val renameFile: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
+    /** WAL-KEEP F-6: the clock that names a set-aside file `<name>.kept-<epochMs>` (injectable so a test can force a name collision). */
+    private val now: () -> Long = { System.currentTimeMillis() },
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val dbFile: File get() = context.getDatabasePath(name)
@@ -98,8 +105,8 @@ class DatabaseStorage(
      */
     @android.annotation.SuppressLint("ApplySharedPref")                  // synchronous on purpose: Riyo restarts right after
     fun discardAndStartFresh(afterKeyLoss: Boolean = false) {
-        files().forEach { it.delete() }
-        keyFile.delete()
+        files().forEach { deleteFile(it) }                                   // WAL-KEEP F-6 / F-8: through the seam; kept files included
+        deleteFile(keyFile)
         DurableFiles.discardLeftover(keyFile)
         val e = prefs.edit().remove(STUCK_SINCE)
         if (afterKeyLoss) e.putLong(KEY_LOST, System.currentTimeMillis())          // X2 b: the time only, content-free
@@ -259,13 +266,20 @@ class DatabaseStorage(
      */
     private fun keyLost(why: String): Boolean {
         Log.w(TAG, "Database key lost: $why")
-        if (keyFile.delete()) note(context, DB_KEY_FILE_DISCARDED)            // S2: Riyo discarding its own key file is recorded
+        // WAL-KEEP F-3 (plan R7 §4.4): the stray rule runs first; on a refusal nothing more is touched, the key file included.
+        if (!strayPlanHolds()) return false
+        // WAL-KEEP F-3 (MED-4): an ENCRYPTED .previous beside a plaintext <db> is kept, never deleted; Riyo stops before :262.
+        if (isPlaintextDb(dbFile) && isEncryptedDb(previous)) return false
+        // WAL-KEEP F-3 (R3): an OTHER main (under 16 bytes) with no data side file is set aside, never deleted, before :262.
+        if (isPlaintextDb(dbFile) && mainKind(previous) == MainKind.OTHER && !setAsideOtherMain(previous)) return false
+        if (isPlaintextDb(previous) && mainKind(dbFile) == MainKind.OTHER && !setAsideOtherMain(dbFile)) return false
+        if (deleteFile(keyFile)) note(context, DB_KEY_FILE_DISCARDED)         // S2: Riyo discarding its own key file is recorded
         deleteWithWal(snapshot)
-        deleteWithWal(tmp)                                                  // only ever encrypted with the lost key
-        if (isPlaintextDb(dbFile)) { if (isPlaintextDb(previous)) Unit else deleteWithWal(previous); return true }
+        if (tmp.exists()) deleteWithWalSidesFirst(tmp)                      // only ever encrypted with the lost key (P-9, side files first)
+        if (isPlaintextDb(dbFile)) return true                              // WAL-KEEP F-3 (MED-4): :265 deletes nothing
         if (isPlaintextDb(previous)) {
             // Interrupted swap: the plaintext original is the data; the encrypted copy can't be read any more.
-            if (dbFile.exists()) deleteWithWal(dbFile)
+            if (isEncryptedDb(dbFile)) deleteWithWal(dbFile)                // P-5b: only the ENCRYPTED copy (SD-6 0.36.0 note, X4 build)
             return moveWithWal(previous, dbFile)
         }
         // SD-6 (2026-10-04): Riyo never destroys data on its own diagnosis. Encrypted-only data is the caller's to stop on
@@ -275,10 +289,24 @@ class DatabaseStorage(
 
     private fun hasEncryptedData() = isEncryptedDb(dbFile) || isEncryptedDb(tmp) || isEncryptedDb(previous)
 
-    /** Every file of the database (for erase and key loss), including a conversion's working and set-aside files. */
-    fun files(): List<File> = listOf("", SOURCE, CONVERT, PREVIOUS).flatMap { base -> SIDE.map { File(dbFile.path + base + it) } }
+    /**
+     * Every file of the database (for erase and key loss), including a conversion's working and set-aside files. WAL-KEEP F-8
+     * (plan R7 §4.7b): also every kept file (`<name>….kept-<epochMs>`) beside it, so only the user's own erase removes them.
+     */
+    fun files(): List<File> = listOf("", SOURCE, CONVERT, PREVIOUS).flatMap { base -> SIDE.map { File(dbFile.path + base + it) } } + keptFiles()
+
+    /** WAL-KEEP F-8: the kept files in the database's folder; none when the folder is absent (listFiles() is null). */
+    private fun keptFiles(): List<File> =
+        dbFile.parentFile?.listFiles()?.filter { it.name.startsWith(dbFile.name) && it.name.contains(KEPT) }?.sortedBy { it.name }.orEmpty()
 
     private fun deleteWithWal(f: File) { SIDE.forEach { deleteFile(File(f.path + it)) } }
+
+    /**
+     * WAL-KEEP §4.9b (plan R7, MED-1 (c)): the same approved P-9 deletion of the working copy, in the safer order: side files
+     * first, the main file last, so a kill can never leave a side file without its main. Used only where that copy can never be
+     * adopted later (a database main file is present, or the key is gone).
+     */
+    private fun deleteWithWalSidesFirst(f: File) { SIDE.asReversed().forEach { deleteFile(File(f.path + it)) } }
 
     /** X4: the unencrypted original goes once the encrypted copy is verified in place. If it doesn't, that is recorded, never silent. */
     private fun retireOriginal() {
@@ -292,16 +320,108 @@ class DatabaseStorage(
     /**
      * Moves a database together with its WAL, shared-memory and journal files, so it stays a consistent set. If any part
      * can't move, the parts already moved go back and the result is false. The directory is synced afterwards.
+     *
+     * WAL-KEEP F-1 (plan R7 §4.2): it never deletes or overwrites. If a destination name exists, nothing moves and the result
+     * is false; each rename (and each rollback rename) checks its own target again first, because rename(2) replaces silently.
+     * [ownNamesOnly] (F-7, :408): only the names [from] itself has are checked, so unrelated strays keep P-6's shipped behaviour.
      */
-    private fun moveWithWal(from: File, to: File): Boolean {
-        deleteWithWal(to)
+    private fun moveWithWal(from: File, to: File, ownNamesOnly: Boolean = false): Boolean {
+        if (SIDE.any { s -> File(to.path + s).exists() && (!ownNamesOnly || File(from.path + s).exists()) }) return false
         val moved = ArrayList<String>()
         for (s in SIDE) {
             val src = File(from.path + s)
             if (!src.exists()) continue
-            if (src.renameTo(File(to.path + s))) moved += s
-            else { moved.forEach { m -> File(to.path + m).renameTo(File(from.path + m)) }; return false }
+            val dst = File(to.path + s)
+            if (!dst.exists() && renameFile(src, dst)) moved += s
+            else {
+                moved.forEach { m -> val back = File(from.path + m); if (!back.exists()) renameFile(File(to.path + m), back) }
+                return false
+            }
         }
+        DurableFiles.syncDirectory(dbFile.parentFile)
+        return true
+    }
+
+    // ------------------------------------------------------------ WAL-KEEP F-2: the stray rule (plan R7 §4.3)
+
+    private fun mainKind(f: File): MainKind = when {
+        !f.exists() -> MainKind.ABSENT
+        isPlaintextDb(f) -> MainKind.PLAINTEXT
+        isEncryptedDb(f) -> MainKind.ENCRYPTED
+        else -> MainKind.OTHER
+    }
+
+    private fun sideKinds(main: File): List<SideKind> = SIDE.drop(1).map { s ->
+        val f = File(main.path + s)
+        when { !f.exists() -> SideKind.ABSENT; f.length() == 0L -> SideKind.EMPTY; else -> SideKind.CONTENT }
+    }
+
+    private fun view(keptTaken: Boolean) = StrayView(mainKind(dbFile), mainKind(previous), mainKind(tmp),
+        sideKinds(dbFile), sideKinds(previous), sideKinds(tmp), encryptedInUse(), keptTaken)
+
+    private fun fileOf(slot: StraySlot): File = File(when (slot.base) {
+        StrayBase.DB -> dbFile
+        StrayBase.PREVIOUS -> previous
+        StrayBase.CONVERT -> tmp
+    }.path + SIDE[slot.side])
+
+    private fun keptName(f: File, t: Long) = File(f.path + KEPT + t)
+
+    /** A -wal or -journal of [main] with content (a possible committed frame); a -shm or a zero-length file is not. */
+    private fun hasDataSideFile(main: File): Boolean =
+        listOf(StrayPlanner.WAL, StrayPlanner.JOURNAL).any { File(main.path + SIDE[it]).length() > 0L }
+
+    /**
+     * F-2's thin wrapper: reads the view, applies [StrayPlanner.plan] through the seams, syncs the folder. False means Refuse:
+     * Riyo stops with every file kept. Nothing here deletes (Master's ruling (2), CHOICE_LOG "WAL-KEEP plan R2 written").
+     * One now() serves the pre-check and every set-aside of the plan (F-2.2); every target is checked again right before its rename.
+     */
+    private fun strayPlanHolds(): Boolean {
+        var plan = StrayPlanner.plan(view(keptTaken = false))
+        val t = if (plan is StrayPlan.Moves && plan.setAsides.isNotEmpty()) now() else 0L
+        // A kept name already taken: the one-bit model's keptTaken (plan R7 §4.3), so the plan refuses, or A′ leaves its strays.
+        if (plan is StrayPlan.Moves && plan.setAsides.any { keptName(fileOf(it), t).exists() }) plan = StrayPlanner.plan(view(keptTaken = true))
+        return when (plan) {
+            is StrayPlan.Refuse -> refuseStrays()
+            is StrayPlan.Moves -> applyMoves(plan, t) || refuseStrays()
+            is StrayPlan.None -> true
+        }
+    }
+
+    private fun applyMoves(plan: StrayPlan.Moves, t: Long): Boolean {
+        for (s in plan.setAsides) if (!setAside(fileOf(s), t)) return false
+        for (f in plan.folds) {
+            val to = fileOf(f.to)
+            if (to.exists() || !renameFile(fileOf(f.from), to)) return false
+        }
+        DurableFiles.syncDirectory(dbFile.parentFile)
+        return true
+    }
+
+    private fun refuseStrays(): Boolean {
+        Log.w(TAG, "Files left by an interrupted conversion can't be matched to their database safely; every file is kept")
+        return false
+    }
+
+    /** F-2.2: one rename to `<name>.kept-<t>` in the same folder. Refuses if that name exists; nothing is ever overwritten or deleted. */
+    private fun setAside(f: File, t: Long): Boolean {
+        val kept = keptName(f, t)
+        if (kept.exists() || !renameFile(f, kept)) return false
+        Log.w(TAG, "Set aside ${f.name} as ${kept.name}; nothing is deleted")                     // names only, never shown
+        return true
+    }
+
+    /**
+     * F-3 / F-5 (plan R7 §4.4, §4.6): an OTHER main file (a zero-length or short file) is set aside with its -shm and its
+     * zero-length side files, never deleted. Every kept name is checked first with one now(); a data side file (-wal or
+     * -journal with content) or an existing kept name means false, with nothing renamed.
+     */
+    private fun setAsideOtherMain(main: File): Boolean {
+        val parts = SIDE.indices.map { i -> i to File(main.path + SIDE[i]) }.filter { it.second.exists() }
+        if (parts.any { (i, f) -> (i == StrayPlanner.WAL || i == StrayPlanner.JOURNAL) && f.length() > 0L }) return false
+        val t = now()
+        if (parts.any { keptName(it.second, t).exists() }) return false
+        for (p in parts) if (!setAside(p.second, t)) return false
         DurableFiles.syncDirectory(dbFile.parentFile)
         return true
     }
@@ -324,7 +444,7 @@ class DatabaseStorage(
      * A failure before the copy is in place leaves the original exactly as it was.
      */
     private fun encryptExisting(pass: String): Opened.Failed? {
-        deleteWithWal(tmp)
+        if (tmp.exists()) deleteWithWalSidesFirst(tmp)                      // WAL-KEEP §4.9b: P-9, guarded, side files first
         deleteWithWal(snapshot)
         if (freeSpace(dbFile.parentFile ?: dbFile) < neededBytes()) {
             Log.w(TAG, "Not enough free space to encrypt the database; the original is untouched")
@@ -337,7 +457,7 @@ class DatabaseStorage(
             check(verified(tmp, pass, census)) { "the encrypted copy failed its check" }
         } catch (t: Throwable) {
             Log.w(TAG, "Encrypting the existing database failed; the original is untouched and Riyo will not open it unencrypted", t)
-            deleteWithWal(tmp)
+            if (tmp.exists()) deleteWithWalSidesFirst(tmp)                  // WAL-KEEP §4.9b: P-9, guarded, side files first
             return if (isNoSpace(t)) Opened.Failed(StorageFailure.INSUFFICIENT_STORAGE, "Riyo needs more free space to encrypt your data. Your data is safe and unchanged.", shortfall())
             else Opened.Failed(StorageFailure.CONVERSION_FAILED, "Riyo couldn't encrypt your data. It is safe and unchanged, and Riyo won't use it unencrypted.")
         } finally {
@@ -356,16 +476,17 @@ class DatabaseStorage(
     private fun promote(pass: String): Boolean {
         if (!moveWithWal(dbFile, previous)) {
             Log.w(TAG, "Could not set the plaintext database aside; nothing changed")
-            deleteWithWal(tmp)
+            // WAL-KEEP §4.9b: P-9, guarded; side files first while <db> exists, main first only in the double fault (<db> absent).
+            if (tmp.exists()) { if (dbFile.exists()) deleteWithWalSidesFirst(tmp) else deleteWithWal(tmp) }
             return false
         }
-        if (!tmp.renameTo(dbFile)) {
+        if (!moveWithWal(tmp, dbFile)) {                                    // WAL-KEEP F-7: .convert moves with its side files
             Log.w(TAG, "Could not move the encrypted database in place; restoring the original")
             moveWithWal(previous, dbFile)
-            deleteWithWal(tmp)
+            if (tmp.exists()) { if (dbFile.exists()) deleteWithWalSidesFirst(tmp) else deleteWithWal(tmp) }
             return false
         }
-        deleteWithWal(tmp)                                                  // the copy's own side files, if any
+        // WAL-KEEP F-7: no delete follows the move; nothing is left at .convert*.
         DurableFiles.syncDirectory(dbFile.parentFile)
         // The key Riyo will use from now on is the one on disk: read it back through the normal path, and it must open
         // and verify the database in place before the plaintext goes.
@@ -391,6 +512,9 @@ class DatabaseStorage(
      */
     private fun recoverInterruptedConversion(pass: String): Opened.Failed? {
         deleteWithWal(snapshot)
+        // WAL-KEEP F-4 / F-5 (plan R7 §4.5, §4.6): the stray rule, once, before anything reads or moves a database file. Case B
+        // restores <db>'s WAL before :406 and :217; case A replaces the old :415-418; case H folds a half-done F-7 move back.
+        if (!strayPlanHolds()) return interrupted()
         // Y4: beside an encrypted database Riyo has already used, a set-aside plaintext file is a leftover, not an interrupted
         // conversion (SD-4: it should have gone after the in-place check). It goes only once the database opens now, with the same
         // light check as every start; if it doesn't, Riyo stops with every file kept. Never CONVERSION_INTERRUPTED, never the clock.
@@ -399,31 +523,33 @@ class DatabaseStorage(
                 Log.w(TAG, "The encrypted database can't be opened right now; the older unencrypted copy is kept too", t)
                 return Opened.Failed(StorageFailure.ENCRYPTED_UNAVAILABLE, "Riyo can't open its encrypted storage right now. Nothing was deleted.")
             }
-            retireOriginal(); deleteWithWal(tmp)                                     // X4: checked, recorded if it can't go
+            retireOriginal(); if (tmp.exists()) deleteWithWalSidesFirst(tmp)       // X4: checked, recorded if it can't go
             return null
         }
         if (!previous.exists()) {
             if (!dbFile.exists() && verified(tmp, pass)) {
                 Log.w(TAG, "Only the checked encrypted copy exists; using it")
-                if (!tmp.renameTo(dbFile)) return interrupted()
-                deleteWithWal(tmp); DurableFiles.syncDirectory(dbFile.parentFile); return null
+                // WAL-KEEP F-7: .convert moves with its own side files; a collision with one of them refuses (N-4).
+                if (!moveWithWal(tmp, dbFile, ownNamesOnly = true)) return interrupted()
+                DurableFiles.syncDirectory(dbFile.parentFile); return null
             }
-            deleteWithWal(tmp)
+            // WAL-KEEP §4.9b: P-9, guarded; side files first while <db> exists, main first only where <db> is absent.
+            if (tmp.exists()) { if (dbFile.exists()) deleteWithWalSidesFirst(tmp) else deleteWithWal(tmp) }
             return null
         }
         Log.w(TAG, "Recovering an interrupted database conversion")
-        if (!dbFile.exists()) SIDE.drop(1).forEach { s ->
-            val stray = File(dbFile.path + s)
-            if (stray.exists() && !File(previous.path + s).exists()) stray.renameTo(File(previous.path + s))
-        }
-        if (dbFile.exists() && dbFile.length() == 0L) dbFile.delete()
+        // WAL-KEEP F-5 (R3): a zero-length <db> is set aside with its -shm and empty side files, never deleted. With a data side
+        // file it stays (case F has refused, or the state is N-2 and ends at interrupted()).
+        if (dbFile.exists() && dbFile.length() == 0L && !hasDataSideFile(dbFile) && !setAsideOtherMain(dbFile)) return interrupted()
         return when {
             !dbFile.exists() && verified(tmp, pass) -> {
-                if (!tmp.renameTo(dbFile)) interrupted()
-                else { deleteWithWal(tmp); deleteWithWal(previous); DurableFiles.syncDirectory(dbFile.parentFile); null }
+                // WAL-KEEP F-5 (MED-3): :423 deletes only a PLAINTEXT .previous; with any other kind nothing moves (N-3).
+                if (!isPlaintextDb(previous)) interrupted()
+                else if (!moveWithWal(tmp, dbFile)) interrupted()                   // WAL-KEEP F-7: .convert moves as a set
+                else { deleteWithWal(previous); DurableFiles.syncDirectory(dbFile.parentFile); null }
             }
-            !dbFile.exists() -> { deleteWithWal(tmp); if (moveWithWal(previous, dbFile)) null else interrupted() }
-            isEncryptedDb(dbFile) && verified(dbFile, pass) -> { retireOriginal(); deleteWithWal(tmp); null }
+            !dbFile.exists() -> { if (tmp.exists()) deleteWithWal(tmp); if (moveWithWal(previous, dbFile)) null else interrupted() }
+            isEncryptedDb(dbFile) && verified(dbFile, pass) -> { retireOriginal(); if (tmp.exists()) deleteWithWalSidesFirst(tmp); null }
             else -> interrupted()
         }
     }
@@ -461,6 +587,8 @@ class DatabaseStorage(
         const val CONVERT = ".convert"
         const val PREVIOUS = ".previous"
         const val SOURCE = ".source"
+        /** WAL-KEEP F-2.2: the infix of a set-aside file, `<name>.kept-<epochMs>`. SQLite never opens such a name. */
+        const val KEPT = ".kept-"
         /** IV (12) + GCM tag (16) + at least one byte: anything shorter can't be a sealed key. */
         private const val SEALED_MIN = 29
         private const val PASS_HEX_LEN = 64
@@ -482,5 +610,139 @@ class DatabaseStorage(
         fun isPlaintextDb(file: File): Boolean = file.exists() && file.length() >= HEADER.size && isPlaintextSqlite(file)
         /** A file that is long enough to be a database and is not plaintext SQLite. */
         fun isEncryptedDb(file: File): Boolean = file.exists() && file.length() >= HEADER.size && !isPlaintextSqlite(file)
+    }
+}
+
+// ------------------------------------------------------------ WAL-KEEP F-2: strayPlan, pure (plan R7 §4.3)
+//
+// Built under the owner's Continuous Development Directive, as Master chose (CHOICE_LOG, the WAL-KEEP rows): in the paths
+// WAL-KEEP touches, Riyo deletes no file on its own diagnosis. A side file that may hold a committed frame goes back to the
+// main file it provably belongs to, or Riyo stops with every file kept.
+
+/** The kind of a main file: ABSENT, PLAINTEXT, ENCRYPTED, or OTHER (it exists but is zero-length or shorter than 16 bytes). */
+internal enum class MainKind { ABSENT, PLAINTEXT, ENCRYPTED, OTHER }
+
+/** The kind of a side file: ABSENT, EMPTY (zero length) or CONTENT. */
+internal enum class SideKind { ABSENT, EMPTY, CONTENT }
+
+/** Which database name a file belongs to: `<db>`, `<db>.previous` or `<db>.convert`. */
+internal enum class StrayBase { DB, PREVIOUS, CONVERT }
+
+/** One file of the view: [side] is its index in the SIDE order (0 the main file, 1 -wal, 2 -shm, 3 -journal). */
+internal data class StraySlot(val base: StrayBase, val side: Int)
+
+/** One rename of a side file onto the same side of another main file. */
+internal data class StrayFold(val from: StraySlot, val to: StraySlot)
+
+/**
+ * What strayPlan sees. Each side list holds -wal, -shm and -journal, in that order. [inUse] is encryptedInUse() (:128).
+ * [keptTaken] is the one-bit model (plan R7 §4.3): true means the kept name of every file in the view already exists.
+ */
+internal class StrayView(
+    val db: MainKind, val previous: MainKind, val convert: MainKind,
+    val dbSide: List<SideKind>, val previousSide: List<SideKind>, val convertSide: List<SideKind>,
+    val inUse: Boolean, val keptTaken: Boolean,
+)
+
+/** strayPlan's output. It has no removals field: nothing in a plan deletes. */
+internal sealed class StrayPlan {
+    /** Nothing to move. */
+    object None : StrayPlan()
+    /** Stop with every file kept (CONVERSION_INTERRUPTED). */
+    object Refuse : StrayPlan()
+    /** Set-asides (each to `<name>.kept-<t>`) first, then folds. */
+    data class Moves(val setAsides: List<StraySlot>, val folds: List<StrayFold>) : StrayPlan()
+}
+
+/**
+ * The ownership rule for stray side files (WAL-KEEP F-2, plan R7 F-2.1 and F-2.2). Two components, in this order: the
+ * `.convert` component (case H), then the main component (cases F, A, A-prime, B, C, E, D, G; the first match wins). The
+ * result is Refuse if either component refuses; otherwise the union of both plans (their targets are disjoint).
+ */
+internal object StrayPlanner {
+    const val WAL = 1
+    const val SHM = 2
+    const val JOURNAL = 3
+
+    private class Part(val setAsides: List<StraySlot>, val folds: List<StrayFold>)
+    private val NO_PART = Part(emptyList(), emptyList())
+
+    fun plan(v: StrayView): StrayPlan {
+        val h = convertComponent(v) ?: return StrayPlan.Refuse
+        val m = mainComponent(v) ?: return StrayPlan.Refuse
+        if (h.setAsides.isEmpty() && h.folds.isEmpty() && m.setAsides.isEmpty() && m.folds.isEmpty()) return StrayPlan.None
+        return StrayPlan.Moves(h.setAsides + m.setAsides, h.folds + m.folds)
+    }
+
+    /** A -wal or -journal with content: a possible committed frame. A -shm (a rebuildable index) never counts. */
+    private fun data(sides: List<SideKind>) = sides[WAL - 1] == SideKind.CONTENT || sides[JOURNAL - 1] == SideKind.CONTENT
+    private fun present(sides: List<SideKind>) = sides.any { it != SideKind.ABSENT }
+
+    /** With keptTaken every set-aside would collide, so a component with one refuses (F-2.2). */
+    private fun kept(v: StrayView, p: Part?): Part? = if (p != null && v.keptTaken && p.setAsides.isNotEmpty()) null else p
+
+    /** Case H: an orphaned `.convert-*` (its main file absent). Null = Refuse. */
+    private fun convertComponent(v: StrayView): Part? {
+        if (v.convert != MainKind.ABSENT || !present(v.convertSide)) return NO_PART
+        // The F-7 move that a kill or a failed rollback left half-done: back into an ENCRYPTED <db> that is not in use.
+        if (v.db == MainKind.ENCRYPTED && !v.inUse) return kept(v, fold(StrayBase.CONVERT, v.convertSide, StrayBase.DB, v.dbSide))
+        if (data(v.convertSide)) return null
+        return kept(v, setAsideAll(StrayBase.CONVERT, v.convertSide))
+    }
+
+    /** Cases F, A, A-prime, B, C, E, D, G, in that order. Null = Refuse. */
+    private fun mainComponent(v: StrayView): Part? {
+        // F (M-1: evaluated before D): an OTHER main with a data side file beside a plaintext partner; its owner can't be proved.
+        if (v.db == MainKind.OTHER && data(v.dbSide) && v.previous == MainKind.PLAINTEXT) return null
+        if (v.previous == MainKind.OTHER && data(v.previousSide) && v.db == MainKind.PLAINTEXT) return null
+        // A: <db> absent, a plaintext .previous, <db>-* strays.
+        if (v.db == MainKind.ABSENT && v.previous == MainKind.PLAINTEXT && present(v.dbSide)) {
+            if (v.convert == MainKind.ENCRYPTED) return kept(v, fold(StrayBase.DB, v.dbSide, StrayBase.PREVIOUS, v.previousSide))
+            // M-3 / MED-2: without an encrypted .convert a stray may be foreign: a data stray refuses, the rest is set aside.
+            if (data(v.dbSide)) return null
+            return kept(v, setAsideAll(StrayBase.DB, v.dbSide))
+        }
+        // A-prime: <db> absent, an ENCRYPTED or OTHER .previous, <db>-* strays. A data stray stays where it is (F-1 at :425
+        // then refuses, N-1); with keptTaken nothing is set aside. A-prime itself never refuses.
+        if (v.db == MainKind.ABSENT && (v.previous == MainKind.ENCRYPTED || v.previous == MainKind.OTHER) && present(v.dbSide)) {
+            if (v.keptTaken) return NO_PART
+            val loose = (WAL..JOURNAL).filter { s -> v.dbSide[s - 1] == SideKind.EMPTY || (s == SHM && v.dbSide[s - 1] == SideKind.CONTENT) }
+            return Part(loose.map { StraySlot(StrayBase.DB, it) }, emptyList())
+        }
+        // B: a plaintext <db>, .previous absent, .previous-* strays: they go back to <db>.
+        if (v.db == MainKind.PLAINTEXT && v.previous == MainKind.ABSENT && present(v.previousSide))
+            return kept(v, fold(StrayBase.PREVIOUS, v.previousSide, StrayBase.DB, v.dbSide))
+        // C (an ENCRYPTED <db> with a .previous-* residue: never fold into it), E (both mains absent), D (both present, not F), G.
+        return NO_PART
+    }
+
+    /** Every existing side of [base] is set aside; the caller has already refused on a data side, so each is a -shm or EMPTY. */
+    private fun setAsideAll(base: StrayBase, sides: List<SideKind>): Part =
+        Part((WAL..JOURNAL).filter { sides[it - 1] != SideKind.ABSENT }.map { StraySlot(base, it) }, emptyList())
+
+    /**
+     * Folds each existing side of [from] onto the same side of [to] (F-2.2). A -shm conflict sets both -shm files aside. A
+     * conflict where at least one file is zero-length sets every zero-length file of the pair aside, and a CONTENT file then
+     * folds into the freed name. A conflict between two CONTENT files refuses (null).
+     */
+    private fun fold(from: StrayBase, fromSide: List<SideKind>, to: StrayBase, toSide: List<SideKind>): Part? {
+        val setAsides = ArrayList<StraySlot>()
+        val folds = ArrayList<StrayFold>()
+        for (s in WAL..JOURNAL) {
+            val a = fromSide[s - 1]
+            if (a == SideKind.ABSENT) continue
+            val b = toSide[s - 1]
+            when {
+                b == SideKind.ABSENT -> folds += StrayFold(StraySlot(from, s), StraySlot(to, s))
+                s == SHM -> { setAsides += StraySlot(from, s); setAsides += StraySlot(to, s) }
+                a == SideKind.CONTENT && b == SideKind.CONTENT -> return null
+                else -> {
+                    if (a == SideKind.EMPTY) setAsides += StraySlot(from, s)
+                    if (b == SideKind.EMPTY) setAsides += StraySlot(to, s)
+                    if (a == SideKind.CONTENT) folds += StrayFold(StraySlot(from, s), StraySlot(to, s))
+                }
+            }
+        }
+        return Part(setAsides, folds)
     }
 }

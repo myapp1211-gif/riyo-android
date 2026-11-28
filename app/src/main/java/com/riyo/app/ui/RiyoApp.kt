@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -53,6 +56,9 @@ import com.riyo.app.ui.screens.SettingsScreen
 import com.riyo.app.ui.screens.SpaceDetailScreen
 import com.riyo.app.ui.screens.SpioScreen
 import com.riyo.app.ui.dio.dioPrototypeGraph
+import com.riyo.app.ui.theme.RiyoLook
+import com.riyo.app.ui.theme.RiyoProbeSite
+import com.riyo.app.ui.theme.riyoLookProbe
 
 object Routes {
     const val ONBOARDING = "onboarding"
@@ -223,17 +229,31 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
     val onScene = onHomeScene || onDioScene
     val sceneAlpha by androidx.compose.animation.core.animateFloatAsState(
         if (onScene) 1f else 0f, tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM), label = "homeScene")
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Look 1 (the owner's f.1 line): the ground is the current route's page colour, so today's dark teal never shows behind a Look 1
+    // page while pages fade. On a frozen (TODAY) route it is today's expression, value for value.
+    val look1Colors = if (lookFor(currentRoute) == RiyoLook.LOOK1) com.riyo.app.ui.theme.riyoColorsFor(RiyoLook.LOOK1, com.riyo.app.ui.theme.RiyoTheme.colors.isDark) else null
+    val ground = look1Colors?.background ?: MaterialTheme.colorScheme.background
+    val container = ground.copy(alpha = 1f - sceneAlpha)
+    Box(Modifier.fillMaxSize().background(ground).riyoLookProbe(RiyoProbeSite.ROOT, ground = ground)) {
     if (sceneAlpha > 0f) {
         com.riyo.app.ui.design.LiveHomeScene(lastSceneHour, com.riyo.app.ui.theme.RiyoTheme.colors.isDark,
             Modifier.graphicsLayer { alpha = sceneAlpha }, style = lastSceneStyle)
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background.copy(alpha = 1f - sceneAlpha),
+        modifier = Modifier.riyoLookProbe(RiyoProbeSite.SCAFFOLD, ground = container),
+        containerColor = container,
+        contentColor = if (look1Colors != null) look1Colors.textPrimary else contentColorFor(container),
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
+            // The bar follows the tab: Look 1 on the Lio, Rio and Mio tabs; on Dio, Fio, Tio and Home today's call, with no wrapper.
             if (showBar) {
-                com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, overScene = onScene)
+                if (lookFor(currentRoute) == RiyoLook.LOOK1) com.riyo.app.ui.theme.RiyoLookScope(RiyoLook.LOOK1) {
+                    com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) },
+                        modifier = Modifier.riyoLookProbe(RiyoProbeSite.BAR, look = com.riyo.app.ui.theme.LocalRiyoLook.current,
+                            ground = com.riyo.app.ui.theme.RiyoTheme.colors.background, content = LocalContentColor.current),
+                        overScene = onScene)
+                }
+                else com.riyo.app.ui.design.RiyoBottomNav(topLevel, currentRoute, onSelect = { nav.tab(it) }, overScene = onScene)
             }
         },
     ) { padding ->
@@ -245,84 +265,106 @@ private fun RiyoNavigation(settingsVm: SettingsViewModel, startAtHome: Boolean) 
         NavHost(
             navController = controller,
             startDestination = start,
-            modifier = Modifier.padding(androidx.compose.foundation.layout.PaddingValues(bottom = bottomPad)).consumeWindowInsets(padding),
+            modifier = Modifier.padding(androidx.compose.foundation.layout.PaddingValues(bottom = bottomPad)).consumeWindowInsets(padding)
+                .riyoLookProbe(RiyoProbeSite.NAVHOST, content = LocalContentColor.current),
             // Calm: a fade with a small rise, never a slide or a bounce. Android's "remove animations" makes these instant.
             enterTransition = { fadeIn(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) + androidx.compose.animation.slideInVertically(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) { it / 40 } },
             exitTransition = { fadeOut(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) },
             popEnterTransition = { fadeIn(tween(com.riyo.app.ui.theme.RiyoMotion.MEDIUM)) },
             popExitTransition = { fadeOut(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) + androidx.compose.animation.slideOutVertically(tween(com.riyo.app.ui.theme.RiyoMotion.SHORT)) { it / 40 } },
         ) {
-            composable(Routes.ONBOARDING) {
-                OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)
-            }
-            composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
-            // HOME TAB: PrototypeHomeEntry. On a device or emulator it is the Calm Home (owner decision, see
-            // docs/master/DECISION_LEDGER.md), with a way-back link to the signed Home (rev 2.6); under Robolectric
-            // (Build.FINGERPRINT "robolectric") it keeps the signed Home, which RiyoUiTest pins. Every Dio prototype route
-            // is registered once by dioPrototypeGraph; the rev 2.6 Dio screen stays at dio/classic.
-            composable(Routes.HOME) { com.riyo.app.ui.dio.home.PrototypeHomeEntry(nav) }
-            composable(Routes.SPIO) {
-                when {
-                    !com.riyo.app.ui.dio.DioPrototype.LANDING_ENABLED -> SpioScreen(nav)
-                    com.riyo.app.ui.dio.home.PrototypeHome.defaultOn() -> com.riyo.app.ui.dio.dial.home.DialHome(nav)
-                    else -> com.riyo.app.ui.dio.DioLandingScreen(nav)
-                }
-            }
-            dioPrototypeGraph(nav)
-            composable(Routes.ME) { YourProfileEditScreen(nav) }
-            composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
-            // Owner decision F2 (RIO Domain Contract v2.0, Gate 3): the Rio tab is the Riyo Core People Directory.
-            composable(Routes.RIO) { com.riyo.app.ui.people.PeopleScreen(nav, asTab = true) }
-            composable(Routes.HISTORY) { HistoryScreen(nav) }
-            composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
-            composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
-            composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
-            composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
-            composable(Routes.RIO_DATES) { com.riyo.app.ui.people.BirthdaysAndDatesScreen(nav) }
-            composable(Routes.RIO_PEOPLE) { com.riyo.app.ui.people.RioPeopleScreen(nav) }
-            composable(Routes.RIO_ADD_SOMEONE) { com.riyo.app.ui.people.AddSomeoneScreen(nav) }
-            composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.LongType })) { e ->
-                com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
-            }
-            composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
-            composable(Routes.LIO_COLLECTION, arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
-                com.riyo.app.ui.lio.LioCollectionPage(nav, e.arguments?.getLong("id") ?: -1L)
-            }
-            composable(Routes.LIO_LEFT_OUT) { com.riyo.app.ui.lio.LioLeftOutPage(nav) }
-            composable(Routes.LIO_PERIOD, arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
-                com.riyo.app.ui.lio.LioPeriodPage(nav, e.arguments?.getString("key").orEmpty())
-            }
-            composable(Routes.MIRROR) { com.riyo.app.ui.mirror.MirrorScreen(nav) }
-            if (developerSurfaces) composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
-            composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
-                SpaceDetailScreen(nav)
-            }
-            composable(Routes.NOTIFICATION, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
-                NotificationDetailScreen(nav)
-            }
-            composable(Routes.LEARNING) { LearningScreen(nav) }
-            composable(Routes.APPS) { AppRulesScreen(nav) }
-            composable(Routes.PRIVACY) { PrivacyCenterScreen(nav, settingsVm) }
-            composable(Routes.SETTINGS) { SettingsScreen(nav, settingsVm) }
-            composable(Routes.SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { e ->
-                SettingsScreen(nav, settingsVm, runCatching { com.riyo.app.ui.screens.SettingsSection.valueOf(e.arguments?.getString("section").orEmpty()) }.getOrNull())
-            }
-            composable(Routes.LIO_SETTINGS) { com.riyo.app.ui.lio.LioSettingsScreen(nav) }
-            composable(Routes.TRIO_SETTINGS) { com.riyo.app.ui.life.TrioSettingsScreen(nav) }
-            composable(Routes.MODES) { ModesScreen(nav) }
-            composable(Routes.CONTACTS_ONLY_PEOPLE) { com.riyo.app.ui.screens.ContactsOnlyPeopleScreen(nav) }
-            composable(Routes.PROFILE) { ProfileScreen(nav) }
-            composable(Routes.SRIO) { SrioScreen(nav) }
-            composable(Routes.SPIO_SIGNAL) { com.riyo.app.ui.screens.SpioSignalScreen(nav) }
-            composable(Routes.LEARNED) { com.riyo.app.ui.screens.LearnedScreen(nav) }
-            // The Riyo glyph, Riyo's relay notification and old deep links all land on the one Centre (DIO-owned, ui/dio/centre).
-            composable(Routes.CENTRE) { com.riyo.app.ui.dio.centre.CentreHome(nav) }
-            composable(Routes.SRIO_EXPERIMENTS) { com.riyo.app.ui.screens.SrioExperimentsScreen(nav) }
-            composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
-            composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
-            composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
+            riyoGraph(nav, settingsVm, developerSurfaces)
         }
         }
     }
     }
+}
+
+/**
+ * The app's graph, moved out of the NavHost line for line (plan R3 M5, R2 L7) so the NavGraph walk test can build it
+ * without composing RiyoApp. The Look 1 routes are registered inside `look1 { }` runs (Look1Graph, ui/RiyoLookRoutes.kt);
+ * every frozen route, and dioPrototypeGraph, outside them.
+ */
+internal fun NavGraphBuilder.riyoGraph(nav: Nav, settingsVm: SettingsViewModel, developerSurfaces: Boolean) {
+    composable(Routes.ONBOARDING) {
+        OnboardingScreen(settingsVm, onDone = nav::finishOnboarding)
+    }
+    look1 {
+        composable(Routes.ACCESS) { com.riyo.app.ui.screens.RiyoAccessScreen(nav, settingsVm) }
+    }
+    // HOME TAB: PrototypeHomeEntry. On a device or emulator it is the Calm Home (owner decision, see
+    // docs/master/DECISION_LEDGER.md), with a way-back link to the signed Home (rev 2.6); under Robolectric
+    // (Build.FINGERPRINT "robolectric") it keeps the signed Home, which RiyoUiTest pins. Every Dio prototype route
+    // is registered once by dioPrototypeGraph; the rev 2.6 Dio screen stays at dio/classic.
+    composable(Routes.HOME) { com.riyo.app.ui.dio.home.PrototypeHomeEntry(nav) }
+    composable(Routes.SPIO) {
+        when {
+            !com.riyo.app.ui.dio.DioPrototype.LANDING_ENABLED -> SpioScreen(nav)
+            com.riyo.app.ui.dio.home.PrototypeHome.defaultOn() -> com.riyo.app.ui.dio.dial.home.DialHome(nav)
+            else -> com.riyo.app.ui.dio.DioLandingScreen(nav)
+        }
+    }
+    dioPrototypeGraph(nav)
+    look1 {
+        composable(Routes.ME) { YourProfileEditScreen(nav) }
+        composable(Routes.MIO) { com.riyo.app.ui.screens.LockedWorldScreen(com.riyo.app.ui.screens.LockedWorld.MIO, nav) }
+    }
+    // Owner decision F2 (RIO Domain Contract v2.0, Gate 3): the Rio tab is the Riyo Core People Directory.
+    look1 {
+        composable(Routes.RIO) { com.riyo.app.ui.people.PeopleScreen(nav, asTab = true) }
+    }
+    composable(Routes.HISTORY) { HistoryScreen(nav) }
+    composable(Routes.WORTH) { com.riyo.app.ui.screens.WorthItScreen(nav) }
+    composable(Routes.LEDGER) { com.riyo.app.ui.screens.LifeLedgerScreen(nav) }
+    composable(Routes.TRIO) { com.riyo.app.ui.life.TrioScreen(nav) }
+    look1 {
+        composable(Routes.PEOPLE) { com.riyo.app.ui.people.PeopleScreen(nav) }
+        composable(Routes.RIO_DATES) { com.riyo.app.ui.people.BirthdaysAndDatesScreen(nav) }
+        composable(Routes.RIO_PEOPLE) { com.riyo.app.ui.people.RioPeopleScreen(nav) }
+        composable(Routes.RIO_ADD_SOMEONE) { com.riyo.app.ui.people.AddSomeoneScreen(nav) }
+        composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.LongType })) { e ->
+            com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
+        }
+        composable(Routes.LIO) { com.riyo.app.ui.lio.LioScreen(nav) }
+        composable(Routes.LIO_COLLECTION, arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
+            com.riyo.app.ui.lio.LioCollectionPage(nav, e.arguments?.getLong("id") ?: -1L)
+        }
+        composable(Routes.LIO_LEFT_OUT) { com.riyo.app.ui.lio.LioLeftOutPage(nav) }
+        composable(Routes.LIO_PERIOD, arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
+            com.riyo.app.ui.lio.LioPeriodPage(nav, e.arguments?.getString("key").orEmpty())
+        }
+        composable(Routes.MIRROR) { com.riyo.app.ui.mirror.MirrorScreen(nav) }
+        if (developerSurfaces) composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
+    }
+    composable(Routes.SPACE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
+        SpaceDetailScreen(nav)
+    }
+    composable(Routes.NOTIFICATION, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+        NotificationDetailScreen(nav)
+    }
+    look1 {
+        composable(Routes.LEARNING) { LearningScreen(nav) }
+        composable(Routes.APPS) { AppRulesScreen(nav) }
+        composable(Routes.PRIVACY) { PrivacyCenterScreen(nav, settingsVm) }
+        composable(Routes.SETTINGS) { SettingsScreen(nav, settingsVm) }
+        composable(Routes.SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { e ->
+            SettingsScreen(nav, settingsVm, runCatching { com.riyo.app.ui.screens.SettingsSection.valueOf(e.arguments?.getString("section").orEmpty()) }.getOrNull())
+        }
+        composable(Routes.LIO_SETTINGS) { com.riyo.app.ui.lio.LioSettingsScreen(nav) }
+    }
+    composable(Routes.TRIO_SETTINGS) { com.riyo.app.ui.life.TrioSettingsScreen(nav) }
+    look1 {
+        composable(Routes.MODES) { ModesScreen(nav) }
+        composable(Routes.CONTACTS_ONLY_PEOPLE) { com.riyo.app.ui.screens.ContactsOnlyPeopleScreen(nav) }
+        composable(Routes.PROFILE) { ProfileScreen(nav) }
+    }
+    composable(Routes.SRIO) { SrioScreen(nav) }
+    composable(Routes.SPIO_SIGNAL) { com.riyo.app.ui.screens.SpioSignalScreen(nav) }
+    composable(Routes.LEARNED) { com.riyo.app.ui.screens.LearnedScreen(nav) }
+    // The Riyo glyph, Riyo's relay notification and old deep links all land on the one Centre (DIO-owned, ui/dio/centre).
+    composable(Routes.CENTRE) { com.riyo.app.ui.dio.centre.CentreHome(nav) }
+    composable(Routes.SRIO_EXPERIMENTS) { com.riyo.app.ui.screens.SrioExperimentsScreen(nav) }
+    composable(Routes.SRIO_NOTICED) { com.riyo.app.ui.screens.SrioNoticedScreen(nav) }
+    composable(Routes.THREAD, arguments = listOf(navArgument("tid") { type = NavType.StringType })) { ThreadScreen(nav) }
+    composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
 }

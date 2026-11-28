@@ -1,0 +1,75 @@
+package com.riyo.app.ui
+
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestinationDsl
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
+import com.riyo.app.ui.theme.LocalRiyoLook
+import com.riyo.app.ui.theme.RiyoLook
+import com.riyo.app.ui.theme.RiyoLookScope
+import com.riyo.app.ui.theme.RiyoProbeSite
+import com.riyo.app.ui.theme.RiyoTheme
+import com.riyo.app.ui.theme.riyoLookProbe
+
+/*
+ * Look 1's routes (the owner's f.1 line, the sheet's a.0.2 as answered in Q1 to Q3 and Q9 (a), and Master's Q2 choice: Rio's
+ * Birthdays and dates, People and Add someone). Built from Routes constants only. Every other route, null and every dio/ route
+ * are frozen (TODAY). The look is chosen here at composition time and never stored.
+ */
+val LOOK1_ROUTES: Set<String> = setOf(
+    Routes.ACCESS, Routes.ME, Routes.MIO, Routes.RIO, Routes.PEOPLE, Routes.PERSON,
+    Routes.RIO_DATES, Routes.RIO_PEOPLE, Routes.RIO_ADD_SOMEONE,
+    Routes.LIO, Routes.LIO_COLLECTION, Routes.LIO_LEFT_OUT, Routes.LIO_PERIOD, Routes.MIRROR,
+    Routes.DIAGNOSTICS, Routes.LEARNING, Routes.APPS, Routes.PRIVACY, Routes.SETTINGS, Routes.SETTINGS_SECTION, Routes.LIO_SETTINGS,
+    Routes.MODES, Routes.CONTACTS_ONLY_PEOPLE, Routes.PROFILE,
+)
+
+/** LOOK1 only for a listed route pattern; TODAY for everything else (unknown, null and every dio/ route included). */
+fun lookFor(route: String?): RiyoLook = if (route != null && route in LOOK1_ROUTES) RiyoLook.LOOK1 else RiyoLook.TODAY
+
+/**
+ * Every route registered through [Look1Graph], recorded when the graph is built. Route patterns only (the Routes constants):
+ * nothing a person typed, nothing shown and nothing stored. The NavGraph walk test ties it to [lookFor].
+ */
+internal object Look1Registry {
+    private val routes = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+    val registered: Set<String> get() = synchronized(routes) { routes.toSet() }
+    internal fun record(route: String) { routes += route }
+    /** Tests only. */
+    internal fun reset() { routes.clear() }
+}
+
+/**
+ * The Look 1 receiver (plan R3 section 2.1, W1): it wraps a [NavGraphBuilder] and is not one, so inside a `look1 { }` block
+ * `composable(...)` resolves to this one member. Each destination still lands in the same flat graph under the same route; its
+ * content is composed inside [RiyoLookScope] (LOOK1) on one layout-neutral box that carries the test probe.
+ */
+@NavDestinationDsl
+internal class Look1Graph internal constructor(private val builder: NavGraphBuilder) {
+    fun composable(
+        route: String,
+        arguments: List<NamedNavArgument> = emptyList(),
+        content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+    ) {
+        Look1Registry.record(route)
+        builder.composable(route, arguments) { entry ->
+            val scope = this
+            RiyoLookScope(RiyoLook.LOOK1) {
+                Box(
+                    Modifier.riyoLookProbe(RiyoProbeSite.DESTINATION, look = LocalRiyoLook.current,
+                        ground = RiyoTheme.colors.background, content = LocalContentColor.current),
+                    propagateMinConstraints = true,
+                ) { scope.content(entry) }
+            }
+        }
+    }
+}
+
+/** Registers the block's destinations through [Look1Graph]; it opens no nested navigation graph. */
+internal inline fun NavGraphBuilder.look1(block: Look1Graph.() -> Unit) { Look1Graph(this).block() }

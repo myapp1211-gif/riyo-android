@@ -426,6 +426,110 @@ class Look1WordsTest {
         "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source)",
     )
 
+
+    /**
+     * Restated in the Look 2 build (Look 2 plan R5 P-40 and L2-T14; the owner's Look 2 approval line, sha256 8d37eb6d80e8f776...: "No word
+     * changes except the bar labels' case"): the literal set is the base's (MB-2's tip 7d6cb79d), plus exactly the six visible capitals
+     * (Home exists), plus only these non-shown names, written out (93): the 23 Lucide paths and names with the preview's circle()
+     * builder text, test tags, probe names and semantics key names. Nothing is removed (the spoken Dio ... Tio stay literals).
+     */
+    private val look2Visible: Set<String> = setOf("DIO", "FIO", "LIO", "MIO", "RIO", "TIO")
+    private val look2NotShown: Set<String> = setOf(
+        "M\${cx - r} \${cy}a\$r \$r 0 1 0 \${2 * r} 0a\$r \$r 0 1 0 \${-2 * r} 0",
+        "M10 11v6",
+        "M10 9H8",
+        "M10.268 21a2 2 0 0 0 3.464 0",
+        "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z",
+        "M12 16v-4",
+        "M12 19l-7-7l7-7",
+        "M12 20v2",
+        "M12 2v2",
+        "M12 5l7 7l-7 7",
+        "M12 5v14",
+        "M12 8h.01",
+        "M12 8v4",
+        "M14 11v6",
+        "M14 2v4a2 2 0 0 0 2 2h4",
+        "M15 12l-8.373 8.373a1 1 0 1 1-3-3L12 9",
+        "M15 18l-6-6l6-6",
+        "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8",
+        "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+        "M15 5l4 4",
+        "M16 13H8",
+        "M16 17H8",
+        "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+        "M16 3.13a4 4 0 0 1 0 7.75",
+        "M17 3h2a2 2 0 0 1 2 2v2",
+        "M17.66 17.66l1.41 1.41",
+        "M18 15l4-4",
+        "M18 6L6 18",
+        "M19 12H5",
+        "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",
+        "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1",
+        "M19.07 4.93l-1.41 1.41",
+        "M2 12h2",
+        "M20 12h2",
+        "M20 6L9 17l-5-5",
+        "M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
+        "M21 17v2a2 2 0 0 1-2 2h-2",
+        "M21 21l-4.3-4.3",
+        "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+        "M21.5 11.5l-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5",
+        "M22 21v-2a4 4 0 0 0-3-3.87",
+        "M22 8c0-2.3-.8-4.3-2-6",
+        "M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+        "M3 12h.01",
+        "M3 18h.01",
+        "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4",
+        "M3 6h.01",
+        "M3 6h18",
+        "M3 7V5a2 2 0 0 1 2-2h2",
+        "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326",
+        "M4 2C2.8 3.7 2 5.7 2 8",
+        "M4.93 4.93l1.41 1.41",
+        "M5 12h14",
+        "M5 16v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M6 6l12 12",
+        "M6.34 17.66l-1.41 1.41",
+        "M7 21H5a2 2 0 0 1-2-2v-2",
+        "M8 12h13",
+        "M8 18h13",
+        "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2",
+        "M8 6h13",
+        "M9 18l6-6l-6-6",
+        "RiyoBarColors",
+        "RiyoBarLabel",
+        "RiyoDomain",
+        "arrow-left",
+        "arrow-right",
+        "bell-ring",
+        "chevron-left",
+        "chevron-right",
+        "domain-button",
+        "file-text",
+        "hammer",
+        "icon-button",
+        "image",
+        "info",
+        "lio-icon-button",
+        "lio-outline-pill",
+        "nav-disc",
+        "nav-icon-\$i",
+        "nav-label-\$i",
+        "nav-pill-\$i",
+        "nav-row",
+        "nav-underline-\$i",
+        "network",
+        "riyo-glyph",
+        "sun",
+        "switchThumb",
+        "switchTrack",
+        "top-back",
+        "trash-2",
+        "users",
+    )
+
     @Test fun noOtherWordingChange_theLiteralSetIs180a4dcds_withOnlyTheseChanges() {
         val now = Look1Source.literals()
         val probeNames = setOf("RiyoProbeSite", "RiyoLook", "RiyoGround", "RiyoContentColor")
@@ -442,7 +546,9 @@ class Look1WordsTest {
         // Restated in the WAL-KEEP build: WAL-KEEP's own literal changes are exactly the written-out sets above.
         walKeepAdded.forEach { assertTrue("WAL-KEEP adds '$it'", it in now) }
         walKeepRemoved.forEach { assertTrue("WAL-KEEP replaces '$it'", it !in now) }
-        val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added - walKeepAdded + oldLine + circlesRemoved + mb2Removed + walKeepRemoved).toSortedSet()
+        // Look 2 (P-40): its own literal changes are exactly the two written-out sets above.
+        (look2Visible + look2NotShown).forEach { assertTrue("Look 2 adds '$it'", it in now) }
+        val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added - walKeepAdded - look2Visible - look2NotShown + oldLine + circlesRemoved + mb2Removed + walKeepRemoved).toSortedSet()
         assertEquals(Look1Recorded.LITERALS_COUNT, asAtBase.size)
         assertEquals(Look1Recorded.LITERALS_SHA256, Look1Source.sha256(asAtBase.joinToString("\n")))
         assertTrue(expectedChange.isNotEmpty())

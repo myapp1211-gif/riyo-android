@@ -83,16 +83,22 @@ class Look1SourceScanTest {
         assertFalse("dioPrototypeGraph stays outside", inside.contains("dioPrototypeGraph"))
     }
 
-    /** The hand-written colour scan (sheet e.6): per-file counts outside ui/theme as at 180a4dcd (175 lines in 11 files). */
+    /**
+     * The hand-written colour scan (sheet e.6): per-file counts outside ui/theme as at 180a4dcd (175 lines in 11 files). Restated in
+     * the Look 2 build (Look 2 plan R5 P-35), the same exact map at the Look 2 tip: RiyoComponents.kt 3 -> 1 (the orb row's halo
+     * line `Color(0xFFFFD36B)` and rays line `Color(0xFFFFC94A)` go with RiyoOrbNav; the wave line stays, OC-13 (a));
+     * PeopleScreen.kt stays 4 (PersonPill's `Color(0xFF1B2433)` line goes and EveryoneRow's same navy initial line comes);
+     * LioLook.kt stays 18; 173 lines in 11 files. The hex-number and hex-string counts are unchanged.
+     */
     @Test fun handWrittenColours_outsideUiTheme_asAt180a4dcd() {
-        val expected = mapOf("ui/design/LiveHomeScene.kt" to 7, "ui/design/RiyoComponents.kt" to 3, "ui/design/RiyoSky.kt" to 11, "ui/design/ValleyScene.kt" to 2,
+        val expected = mapOf("ui/design/LiveHomeScene.kt" to 7, "ui/design/RiyoComponents.kt" to 1, "ui/design/RiyoSky.kt" to 11, "ui/design/ValleyScene.kt" to 2,
             "ui/dio/dial/home/DioLookParts.kt" to 48, "ui/dio/freeze/DioFreezeTheme.kt" to 70, "ui/lio/LioCards.kt" to 1, "ui/lio/LioLook.kt" to 18,
             "ui/people/MomentCard.kt" to 10, "ui/people/PeopleScreen.kt" to 4, "ui/screens/HomeSurface.kt" to 1)
         val all = main.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         val outside = all.filter { !it.invariantSeparatorsPath.contains("/ui/theme/") }
         val counts = outside.associate { it.relativeTo(main).invariantSeparatorsPath to it.readLines().count { l -> l.contains("Color(0x") } }.filterValues { it > 0 }
         assertEquals(expected, counts)
-        assertEquals(175, counts.values.sum())
+        assertEquals(173, counts.values.sum())
         // No new 0xFF...... number or #RRGGBB string outside ui/theme beyond those lines.
         val hexNumber = Regex("""0x[Ff][Ff][0-9A-Fa-f]{6}\b""")
         val hexString = Regex(""""#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"""")

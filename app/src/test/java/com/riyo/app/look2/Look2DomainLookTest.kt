@@ -11,6 +11,8 @@ import androidx.navigation.compose.DialogNavigator
 import androidx.navigation.createGraph
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
+import com.riyo.app.look1.probes
+import androidx.compose.ui.semantics.getOrNull
 import com.riyo.app.ui.LOOK1_ROUTES
 import com.riyo.app.ui.Look1Registry
 import com.riyo.app.ui.Nav
@@ -175,5 +177,35 @@ class Look2DomainLookTest {
     @Test fun control_aPlanted20dpGutterAtOneSite_fails() {
         val t = Look2Source.src("ui/lio/LioScreen.kt")
         assertEquals(1, bareGutterReads(t + "\nprivate val planted = Modifier.padding(horizontal = RiyoSpacing.gutter)\n"))
+    }
+}
+
+/** L2-T7, composed half: at every destination of N3 layer 2's sample, the destination probe carries its route's domain; frozen pages none. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+@org.robolectric.annotation.Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")
+class Look2DomainLookUiTest {
+    val compose = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private val settle = object : org.junit.rules.ExternalResource() {
+        override fun after() {
+            runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            Thread.sleep(600)
+        }
+    }
+    @get:org.junit.Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(settle).around(compose)
+
+    @Test fun everyComposedDestination_carriesItsDomain() {
+        com.riyo.app.ui.design.RiyoAmbient.enabled = false
+        try {
+            com.riyo.app.look1.Look1App.start(compose, dark = false)
+            for (r in com.riyo.app.look1.Look1App.look1Sample()) {
+                com.riyo.app.look1.Look1App.open(compose, r) { com.riyo.app.look1.Look1App.look1Shown(compose) }
+                val probe = compose.probes(com.riyo.app.ui.theme.RiyoProbeSite.DESTINATION).single()
+                assertEquals("$r: its domain", domainFor(Look2Routes.patternOf(r)), probe.config.getOrNull(com.riyo.app.ui.theme.RiyoDomainKey))
+                com.riyo.app.look1.Look1App.open(compose, Routes.HISTORY) { com.riyo.app.look1.Look1App.frozenShown(compose) }
+                assertTrue("a frozen page has no destination probe, so LocalRiyoDomain is TODAY there",
+                    compose.probes(com.riyo.app.ui.theme.RiyoProbeSite.DESTINATION).isEmpty())
+            }
+        } finally { com.riyo.app.ui.design.RiyoAmbient.enabled = true }
     }
 }

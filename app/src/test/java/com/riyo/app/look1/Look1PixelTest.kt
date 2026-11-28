@@ -85,9 +85,27 @@ class Look1PixelTest {
         }
         fun r(x: Rect) = "${x.left.toInt()},${x.top.toInt()},${x.right.toInt()},${x.bottom.toInt()}"
         if (look1) {
-            // The layout baseline (R2, L4): the layout-neutral box moved nothing.
-            assertEquals("$m ${p.name}: known node bounds as at 180a4dcd", Look1Recorded.of("$m.${p.name}.known.boundsInRoot"), r(k.boundsInRoot))
-            p.cardNode?.let { c -> assertEquals("$m ${p.name}: ${p.cardNodeKey} bounds as at 180a4dcd", Look1Recorded.of("$m.${p.name}.${p.cardNodeKey}.boundsInRoot"), r(c.find(compose)!!.boundsInRoot)) }
+            // Restated in the Look 2 build (Look 2 plan R5 P-41 (3)): the sampled elements' places from sheet R10 section 4.3, written
+            // here (the 16 dp gutter, Lio's hero line at 18 dp, centred one-row titles), never recorded from the build. 180a4dcd's
+            // exact bounds no longer hold, because the gutters, type and hero change by design.
+            assertEquals("$m ${p.name}: ${Look2Places.errors(p.name, k.boundsInRoot, c = null, width = b.width.toFloat(), dp = dp)}", emptyList<String>(),
+                Look2Places.errors(p.name, k.boundsInRoot, c = null, width = b.width.toFloat(), dp = dp))
+            p.cardNode?.let { c -> assertEquals("$m ${p.name}: ${p.cardNodeKey}", emptyList<String>(),
+                Look2Places.errors(p.name + "." + p.cardNodeKey, c.find(compose)!!.boundsInRoot, c = null, width = b.width.toFloat(), dp = dp)) }
+        } else if (p.name == "tio") {
+            // Restated in the Look 2 build (Look 2 plan R5 P-41 (5); the pins draft names it): the new bar is 5 dp shorter, so the Tio
+            // line sits exactly 5 dp (15 px) lower. Its words (above), its base bounds shifted by 15 px, its frozen ink present, and
+            // the exact places of its fully covered ink pixels as recorded at the Look 2 base (count and mask hash). This is equal
+            // on those pixels and drops the soft edge pixels and the ground, which the old hash held and which cannot survive the move.
+            val base = Look1Recorded.of("$m.tio.known.boundsInRoot").split(',').map { it.toFloat() }
+            val got = k.boundsInRoot
+            assertEquals("$m tio left", base[0], got.left, 1f); assertEquals("$m tio top", base[1] + 15f, got.top, 1f)
+            assertEquals("$m tio right", base[2], got.right, 1f); assertEquals("$m tio bottom", base[3] + 15f, got.bottom, 1f)
+            val ink = (if (m == "dark") DarkRiyoColors else LightRiyoColors).textPrimary.toArgb()
+            assertTrue("$m tio: the frozen ink is present", ink in Look1Pixels.colours(b, k.boundsInWindow))
+            val mask = com.riyo.app.look2.Look2Mask.of(b, k.boundsInWindow, ink)
+            assertEquals("$m tio: ink-mask count, as at the Look 2 base", com.riyo.app.look2.Look2Recorded.of("$m.tio.mask.count"), mask.first.toString())
+            assertEquals("$m tio: ink-mask hash, as at the Look 2 base", com.riyo.app.look2.Look2Recorded.of("$m.tio.mask.hash"), mask.second)
         } else {
             // The named clock-free line, pixel for pixel as at 180a4dcd.
             assertEquals("$m ${p.name}: the named line's pixels", Look1Recorded.of("$m.${p.name}.known.hash"), Look1Pixels.regionHash(b, k.boundsInWindow))
@@ -221,3 +239,29 @@ class Look1PixelTest {
         }
     }
 }
+
+
+/**
+ * Look 2 plan R5 P-41 (3): where sheet R10 section 4.3 puts each sampled element, horizontally, at 3 px per dp on the 393 dp test
+ * screen. Start-aligned elements sit on the 16 dp gutter (Lio's hero line 18 dp from the screen edge, inside the full-bleed hero);
+ * one-row titles are centred (those with today's 4 dp start padding beside a 44 dp back box sit 2 dp right of centre).
+ */
+internal object Look2Places {
+    fun errors(name: String, x: Rect, c: Any?, width: Float, dp: Float): List<String> {
+        val out = mutableListOf<String>()
+        fun left(wantDp: Float) { if (kotlin.math.abs(x.left - wantDp * dp) > 1f) out += "left ${x.left / dp} dp, wants $wantDp" }
+        fun centre(offsetDp: Float) { val cx = (x.left + x.right) / 2; if (kotlin.math.abs(cx - (width / 2 + offsetDp * dp)) > 1.5f) out += "centre ${cx / dp} dp, wants ${width / 2 / dp + offsetDp}" }
+        when (name) {
+            "lio" -> left(18f)
+            "rio" -> left(16f)
+            "mio" -> left(16f)
+            "rio-dates", "rio-people", "rio-add" -> centre(2f)
+            "settings", "privacy" -> centre(0f)
+            "mio.cardNode" -> left(16f + 16f)
+            "rio-add.cardNode" -> left(16f)
+            else -> if (x.left < 16f * dp - 1f || x.right > width - 16f * dp + 1f) out += "outside the 16 dp gutters"
+        }
+        return out
+    }
+}
+

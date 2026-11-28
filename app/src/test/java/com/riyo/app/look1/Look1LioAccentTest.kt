@@ -53,16 +53,14 @@ class Look1LioAccentTest {
      */
     @Test fun lioLook_colourRegionIsByteIdenticalTo180a4dcd_andTheFileIsTheLook2Tips() {
         val t = Look1Source.src("ui/lio/LioLook.kt")
-        val a = t.indexOf("@Immutable
-data class LioLookColors("); val b = t.indexOf("
-", t.indexOf("internal val LioFill:")) + 1
+        val a = t.indexOf("@Immutable\ndata class LioLookColors("); val b = t.indexOf("\n", t.indexOf("internal val LioFill:")) + 1
         assertTrue(a >= 0 && b > a)
         assertEquals("the colour sets, lioLook and LioFill, as at 180a4dcd", "3a31b85aa3e3f76b811c08b75c032f3c6f080acb110b879b172d007deb4ffd90", Look1Source.sha256(t.substring(a, b)))
         assertEquals("the whole file, as at the Look 2 tip", LIOLOOK_KT_SHA256_LOOK2, Look1Source.sha256(java.io.File(Look1Source.main, "ui/lio/LioLook.kt")))
         assertEquals("a81d05fa2bf581c5c5b0e56df62ee6bd3f13fd7232a39c4b392874f44ec6aec6", Look1Recorded.LIOLOOK_KT_SHA256)
     }
 
-    private val LIOLOOK_KT_SHA256_LOOK2 = "LOOK2-TIP-SHA256"
+    private val LIOLOOK_KT_SHA256_LOOK2 = "a9d9e7adb0a87cb6fa979af43f408b5d855e07a41a67816ab08e7bffa28bdbda"
 }
 
 /**

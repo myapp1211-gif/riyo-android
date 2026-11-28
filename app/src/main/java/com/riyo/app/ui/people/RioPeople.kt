@@ -163,7 +163,7 @@ internal fun SeeAllPeopleLink(onSeeAll: () -> Unit) {
 @Composable
 internal fun AddSomeoneStepLine(step: Int) {
     val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
         Text(RioPeopleWords.step(step), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = c.textSecondary)
         Spacer(Modifier.width(RiyoSpacing.s))
         Row(Modifier.weight(1f).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

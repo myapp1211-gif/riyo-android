@@ -100,10 +100,10 @@ internal fun BirthdaysAndDatesContent(loaded: Boolean, upcoming: List<MomentView
                 modifier = Modifier.padding(start = RiyoSpacing.xxs).semantics { heading() })
         }
         if (!loaded) {
-            RiyoSkeleton(Modifier.padding(horizontal = RiyoSpacing.gutter), height = 240.dp)
+            RiyoSkeleton(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter), height = 240.dp)
             return@Column
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xs)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xs)
             // No selectableGroup: it would give screen readers a collection size ("4 items"); the group is named "Show" only.
             .semantics { contentDescription = RioDatesWords.CHIPS_SPOKEN },
             horizontalArrangement = Arrangement.spacedBy(RiyoSpacing.xs)) {
@@ -116,13 +116,13 @@ internal fun BirthdaysAndDatesContent(loaded: Boolean, upcoming: List<MomentView
             }
         }
         if (months.isEmpty()) {
-            RiyoEmptyState(RioDates.emptyTitle(filter), RioDates.emptyBody(filter), Modifier.padding(horizontal = RiyoSpacing.gutter))
+            RiyoEmptyState(RioDates.emptyTitle(filter), RioDates.emptyBody(filter), Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter))
         } else {
             Text(RioDatesWords.LINE, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                modifier = Modifier.padding(horizontal = RiyoSpacing.gutter))
+                modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter))
             months.forEach { month ->
                 MonthHeading(month.name)
-                Column(Modifier.padding(horizontal = RiyoSpacing.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
+                Column(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
                     month.rows.forEach { r -> DateRowItem(r, onOpen) }
                 }
             }
@@ -149,7 +149,7 @@ private fun kindGlyph(kind: MomentKind): RiyoGlyph = when (kind) {
 @Composable
 private fun MonthHeading(name: String) {
     val c = RiyoTheme.colors
-    Row(Modifier.fillMaxWidth().padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.l, bottom = RiyoSpacing.xs),
+    Row(Modifier.fillMaxWidth().padding(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = RiyoSpacing.l, bottom = RiyoSpacing.xs),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(RiyoGlyphs.Calendar.vector, null, Modifier.size(20.dp), tint = c.textSecondary)
         Spacer(Modifier.width(10.dp))

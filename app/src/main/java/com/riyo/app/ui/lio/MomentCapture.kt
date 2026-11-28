@@ -174,7 +174,7 @@ fun MomentCapture(onBack: () -> Unit, onRemember: (MomentMeaning, String?, Repea
         val s = saved
         if (s != null) { Remembered(s, onDone = onBack); return@Box }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
-            .padding(top = top).padding(horizontal = RiyoSpacing.gutter)) {
+            .padding(top = top).padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter)) {
             RiyoIconButton(RiyoGlyphs.Back, "Back", onClick = onBack)
             Text("Capture a moment", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
                 modifier = Modifier.padding(start = 4.dp, top = RiyoSpacing.xs).semantics { heading() })
@@ -263,7 +263,7 @@ private fun Remembered(m: MomentMeaning, onDone: () -> Unit) {
         onDone()
     }
     val branch = TrioView.kindOf(m).label.lowercase()
-    Column(Modifier.fillMaxSize().clickable(onClickLabel = "Close", onClick = onDone).padding(horizontal = RiyoSpacing.gutter),
+    Column(Modifier.fillMaxSize().clickable(onClickLabel = "Close", onClick = onDone).padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(140.dp)) {

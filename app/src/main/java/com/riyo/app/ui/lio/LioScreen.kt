@@ -131,8 +131,8 @@ fun LioScreen(nav: Nav) {
 
     Box(Modifier.fillMaxSize().background(l.page)) {
         // While capturing, the list underneath is hidden from TalkBack: only the capture surface is reachable.
-        LazyColumn(Modifier.fillMaxSize().then(if (capturing) Modifier.clearAndSetSemantics { } else Modifier), contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
+        LazyColumn(Modifier.fillMaxSize().then(if (capturing) Modifier.clearAndSetSemantics { } else Modifier), contentPadding = PaddingValues(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(com.riyo.app.ui.theme.RiyoDomainLook.blockGap(RiyoSpacing.m))) {
             item(key = "header") {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Row 21 (LQ-03): the screen is titled "Lio"; no "LIO Centre" title appears anywhere.
@@ -141,7 +141,7 @@ fun LioScreen(nav: Nav) {
                 }
             }
             // G3 "Keep it": the decorative landscape, carrying today's line.
-            item(key = "hero") { LioHero(RiyoSpacing.gutter, "Real-life moments, remembered only when you say so.") }
+            item(key = "hero") { LioHero(com.riyo.app.ui.theme.RiyoDomainLook.gutter, "Real-life moments, remembered only when you say so.") }
             if (!ui.loaded) return@LazyColumn
             // Phase 2C-1 (M1): "Your week" at the top of Lio. Pull-only; no badge, no count.
             item(key = "your-week") {
@@ -245,7 +245,7 @@ private fun SignalLine(title: String, body: String, on: Boolean, enabled: Boolea
 @Composable
 private fun WhySheet(cand: MomentCandidate) {
     val c = RiyoTheme.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).padding(bottom = 28.dp)) {
         Text("Why Lio asked", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
         // Invariant 8 #10: how sure Lio is, in words (no fake percentages).
         Text(if (cand.strength == com.riyo.app.domain.lio.Strength.STRONG) "Inferred · fairly confident" else "Inferred · Riyo isn't sure, so it asks without guessing",
@@ -279,7 +279,7 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
     val c = RiyoTheme.colors
     val l = lioLook()
     var confirmForget by remember(m.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             com.riyo.app.ui.design.RiyoIcon(m.glyph(), l.accent, size = 26.dp)
             Spacer(Modifier.width(10.dp))

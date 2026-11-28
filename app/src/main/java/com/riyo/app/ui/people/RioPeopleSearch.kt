@@ -99,7 +99,7 @@ internal fun PeopleSearchField(query: String, onQuery: (String) -> Unit, onClear
     val c = RiyoTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(query, { onQuery(PersonNames.cut(it, PersonNames.MAX)) },
-        Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xs).focusRequester(focus).testTag(PEOPLE_SEARCH_FIELD_TAG)
+        Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xs).focusRequester(focus).testTag(PEOPLE_SEARCH_FIELD_TAG)
             .semantics { contentDescription = RioSearchWords.FIELD },
         singleLine = true,
         placeholder = { Text(RioSearchWords.FIELD) },
@@ -113,7 +113,7 @@ internal fun PeopleSearchField(query: String, onQuery: (String) -> Unit, onClear
 @Composable
 internal fun PeopleSearchResultsLine() {
     Text(RioSearchWords.RESULTS, style = MaterialTheme.typography.bodySmall, color = RiyoTheme.colors.textSecondary,
-        modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs).semantics { liveRegion = LiveRegionMode.Polite })
+        modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xxs).semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** N01-3: nothing matches. Riyo infers nothing, suggests no one and says nothing about hidden people (D-03 a). */
@@ -121,7 +121,7 @@ internal fun PeopleSearchResultsLine() {
 internal fun PeopleNoMatch(onClear: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         RiyoEmptyState(RioSearchWords.NO_MATCH, RioSearchWords.NO_MATCH_BODY,
-            Modifier.padding(horizontal = RiyoSpacing.gutter).semantics { liveRegion = LiveRegionMode.Polite })
+            Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).semantics { liveRegion = LiveRegionMode.Polite })
         RiyoSecondaryButton(RioSearchWords.CLEAR, onClear, Modifier.fillMaxWidth().padding(RiyoSpacing.m))
     }
 }

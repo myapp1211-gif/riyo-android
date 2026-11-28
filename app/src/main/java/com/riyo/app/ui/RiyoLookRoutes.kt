@@ -10,7 +10,9 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestinationDsl
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.riyo.app.ui.theme.LocalRiyoDomain
 import com.riyo.app.ui.theme.LocalRiyoLook
+import com.riyo.app.ui.theme.RiyoDomainScope
 import com.riyo.app.ui.theme.RiyoLook
 import com.riyo.app.ui.theme.RiyoLookScope
 import com.riyo.app.ui.theme.RiyoProbeSite
@@ -65,11 +67,14 @@ internal class Look1Graph internal constructor(private val builder: NavGraphBuil
         builder.composable(route, arguments) { entry ->
             val scope = this
             RiyoLookScope(RiyoLook.LOOK1) {
-                Box(
-                    Modifier.riyoLookProbe(RiyoProbeSite.DESTINATION, look = LocalRiyoLook.current,
-                        ground = RiyoTheme.colors.background, content = LocalContentColor.current),
-                    propagateMinConstraints = true,
-                ) { scope.content(entry) }
+                // Look 2 (plan R5 C-4): the route's domain (ui/RiyoBarRoutes.kt), one CompositionLocal and one probe key, no layout node.
+                RiyoDomainScope(domainFor(route)) {
+                    Box(
+                        Modifier.riyoLookProbe(RiyoProbeSite.DESTINATION, look = LocalRiyoLook.current,
+                            ground = RiyoTheme.colors.background, content = LocalContentColor.current, domain = LocalRiyoDomain.current),
+                        propagateMinConstraints = true,
+                    ) { scope.content(entry) }
+                }
             }
         }
     }

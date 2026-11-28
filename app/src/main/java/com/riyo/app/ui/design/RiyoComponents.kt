@@ -92,6 +92,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.riyo.app.ui.theme.RiyoBarColors
 import com.riyo.app.ui.theme.RiyoBarLabelKey
 import com.riyo.app.ui.theme.RiyoBarPalette
+import com.riyo.app.ui.theme.RiyoDomainLook
+import com.riyo.app.ui.theme.RiyoMetrics
 
 /*
  * Riyo component library (Phase 3D; docs/RIYO_COMPONENT_LIBRARY.md). Screens compose these; they
@@ -196,6 +198,8 @@ fun RiyoSurface(
 /** "Now  (3)": a section title with an optional count, as on the reference Home. */
 @Composable
 fun RiyoSectionHeader(title: String, modifier: Modifier = Modifier, count: Int? = null, trailing: (@Composable () -> Unit)? = null) {
+    // Look 2 (plan R5 C-1c; E-11, P-03, R-02, L-04): the domain's section title on Look 1 routes; TODAY is today's, below.
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainSectionHeader(title, m, modifier, count, trailing); return }
     val c = RiyoTheme.colors
     Row(modifier.fillMaxWidth().padding(top = RiyoSpacing.xl, bottom = RiyoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, modifier = Modifier.semantics { heading() })
@@ -250,6 +254,7 @@ fun RiyoAttentionBadge(level: PriorityLevel, modifier: Modifier = Modifier, labe
 
 @Composable
 fun RiyoPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, glyph: RiyoGlyph? = null) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainButton(text, onClick, modifier, enabled, glyph, m, outlined = false); return } // Look 2 C-1d (E-16)
     val c = RiyoTheme.colors
     Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
@@ -261,6 +266,7 @@ fun RiyoPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 
 @Composable
 fun RiyoSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, glyph: RiyoGlyph? = null) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainButton(text, onClick, modifier, enabled, glyph, m, outlined = true); return } // Look 2 C-1d (E-17)
     val c = RiyoTheme.colors
     OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape,
         colors = ButtonDefaults.outlinedButtonColors(containerColor = c.surfaceElevated, contentColor = c.textPrimary),
@@ -273,6 +279,7 @@ fun RiyoSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = 
 
 @Composable
 fun RiyoTertiaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainButton(text, onClick, modifier, enabled, null, m, outlined = true); return } // Look 2 C-1d (E-17)
     val c = RiyoTheme.colors
     Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = c.sandContainer, contentColor = if (c.isDark) c.cream else c.brown),
@@ -284,6 +291,7 @@ fun RiyoTertiaryButton(text: String, onClick: () -> Unit, modifier: Modifier = M
 /** A chip: selected = deep teal fill with a check; unselected = soft mist. */
 @Composable
 fun RiyoChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, glyph: RiyoGlyph? = null) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainChip(text, selected, onClick, modifier, glyph, m); return } // Look 2 C-1e (E-18)
     val c = RiyoTheme.colors
     val bg by animateColorAsState(if (selected) (if (c.isDark) c.aquaContainer else c.deepTeal) else c.surfaceMuted, tween(RiyoMotion.SHORT), label = "chip")
     val fg = if (selected) (if (c.isDark) c.cream else Color.White) else c.textPrimary
@@ -303,6 +311,7 @@ fun RiyoChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
 /** A pill segmented control ("Today · 7 Days · 30 Days"). */
 @Composable
 fun RiyoSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainSegmented(options, selected, onSelect, modifier, m); return } // Look 2 C-1e (E-19)
     val c = RiyoTheme.colors
     Row(modifier.fillMaxWidth().clip(CircleShape).background(c.surfaceMuted).padding(4.dp)) {
         options.forEachIndexed { i, label ->
@@ -347,6 +356,7 @@ fun RiyoPrivacyReveal(revealed: Boolean, onToggle: () -> Unit, modifier: Modifie
 /** An empty state with a small landscape: calm, never an error. */
 @Composable
 fun RiyoEmptyState(title: String, body: String, modifier: Modifier = Modifier, showSun: Boolean = true) {
+    RiyoDomainLook.colors?.let { d -> RiyoDomainEmptyState(title, body, d.secondText, modifier); return } // Look 2 C-1f (E-23)
     val c = RiyoTheme.colors
     Column(modifier.fillMaxWidth().padding(vertical = RiyoSpacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         RiyoLandscape(Modifier.width(180.dp).height(96.dp).clip(RoundedCornerShape(RiyoRadius.large)).background(c.backgroundSecondary),
@@ -404,6 +414,7 @@ fun RiyoErrorState(onRetry: (() -> Unit)?, modifier: Modifier = Modifier, text: 
 /** A settings row: icon tile, title, one line of explanation, chevron. */
 @Composable
 fun RiyoSettingsRow(glyph: RiyoGlyph, tint: Color, title: String, body: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainSettingsRow(glyph, tint, title, body, modifier, m, onClick); return } // Look 2 C-1f (P-02)
     val c = RiyoTheme.colors
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(RiyoRadius.medium)).clickable(onClick = onClick)
@@ -423,6 +434,7 @@ fun RiyoSettingsRow(glyph: RiyoGlyph, tint: Color, title: String, body: String?,
 /** A switch row with its explanation. */
 @Composable
 fun RiyoToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    RiyoDomainLook.metrics?.let { m -> RiyoDomainToggleRow(title, body, checked, onChange, modifier, m); return } // Look 2 section 3.5 rule 3 (E-21)
     val c = RiyoTheme.colors
     Row(
         modifier.fillMaxWidth().toggleable(checked, onValueChange = onChange, role = Role.Switch).padding(vertical = RiyoSpacing.xs),
@@ -541,6 +553,8 @@ private fun RiyoBarRow(items: List<RiyoNavItem>, selectedRoute: String?, onSelec
 /** A round 48dp icon button (back, search, more) in the Riyo style. */
 @Composable
 fun RiyoIconButton(glyph: RiyoGlyph, contentDescription: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
+    // Look 2 (plan R5 C-1b; E-09): on Look 1 routes a bare icon; TODAY is today's, below.
+    RiyoDomainLook.metrics?.let { m -> RiyoBareIconButton(glyph.vector, contentDescription, m, modifier, tint, onClick = onClick); return }
     val c = RiyoTheme.colors
     Box(
         modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = Role.Button)
@@ -555,3 +569,150 @@ fun RiyoIconButton(glyph: RiyoGlyph, contentDescription: String, modifier: Modif
 
 @Suppress("unused")
 private fun RowScope.unused() = Unit
+
+// ====================================================================== Look 2, the domain forms (plan R5 C-1b to C-1g)
+
+/** C-1b: the Lucide form of the icon button. On Look 1 routes bare (E-09); on TODAY today's disc with the vector inside. */
+@Composable
+fun RiyoIconButton(icon: ImageVector, contentDescription: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
+    val m = RiyoDomainLook.metrics
+    if (m != null) { RiyoBareIconButton(icon, contentDescription, m, modifier, tint, onClick = onClick); return }
+    val c = RiyoTheme.colors
+    Box(
+        modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = Role.Button)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(c.surfaceElevated).border(1.dp, c.divider, CircleShape), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(icon, null, tint = tint ?: c.textPrimary, modifier = Modifier.size(RiyoIconSize.inline))
+        }
+    }
+}
+
+/** C-1c: the domain's section header (title per section 4.3, the shared pages' start 16 and top 6), with the count pill kept (OC-21 (a)). */
+@Composable
+private fun RiyoDomainSectionHeader(title: String, m: RiyoMetrics, modifier: Modifier, count: Int?, trailing: (@Composable () -> Unit)?) {
+    val c = RiyoTheme.colors
+    Row(modifier.fillMaxWidth().padding(start = m.sectionTitleStart, top = m.sectionTitleTop, bottom = m.sectionTitleBottom), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = m.sectionTitle, color = c.textPrimary, modifier = Modifier.semantics { heading() })
+        if (count != null && count > 0) {
+            Spacer(Modifier.width(RiyoSpacing.xs))
+            Box(Modifier.background(c.aquaContainer, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("$count", style = (m.sectionLink ?: m.caption).copy(fontFeatureSettings = "tnum"), color = c.primary)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+/** C-1d (E-16, E-17): the domain's main and outlined pills; no clip, so the 48 dp widening is whole. */
+@Composable
+private fun RiyoDomainButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, glyph: RiyoGlyph?, m: RiyoMetrics, outlined: Boolean) {
+    val c = RiyoTheme.colors
+    val shape = CircleShape
+    val fill = if (outlined) c.surface else c.primary
+    val ink = when { !outlined -> c.onPrimary; m.outlinedInk -> c.textPrimary; else -> c.primary }
+    Row(
+        modifier.heightIn(min = m.mainButtonHeight).background(fill.copy(alpha = if (enabled) 1f else 0.38f), shape)
+            .then(if (outlined) Modifier.border(m.outlinedEdge, c.outline, shape) else Modifier)
+            .riyoPressable(Role.Button, onClick, shape, if (c.isDark) c.surfaceMuted else c.aquaContainer, "domain-button", enabled = enabled)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (glyph != null) { androidx.compose.material3.Icon(glyph.vector, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(RiyoSpacing.xs)) }
+        Text(text, style = if (outlined) m.outlinedLabel else m.mainButtonLabel, color = ink.copy(alpha = if (enabled) 1f else 0.6f), maxLines = 1)
+    }
+}
+
+/** C-1e (E-18): the domain's chip; no check icon (the selected state is spoken as today); Lio's has an edge; no clip. */
+@Composable
+private fun RiyoDomainChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier, glyph: RiyoGlyph?, m: RiyoMetrics) {
+    val c = RiyoTheme.colors
+    val bg by animateColorAsState(if (selected) c.primary else c.surfaceMuted, tween(RiyoMotion.SHORT), label = "chip")
+    val fg = if (selected) c.onPrimary else c.textPrimary
+    Row(
+        modifier.heightIn(min = m.chipMinHeight).background(bg, CircleShape)
+            .then(if (m.chipEdge && !selected) Modifier.border(1.dp, c.divider, CircleShape) else Modifier)
+            .selectable(selected, onClick = onClick, role = Role.Checkbox)
+            .padding(horizontal = m.chipPadHorizontal, vertical = m.chipPadVertical),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (glyph != null) { androidx.compose.material3.Icon(glyph.vector, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
+        Text(text, style = m.chipLabel, color = fg, maxLines = 1, softWrap = false)
+    }
+}
+
+/** C-1e (E-19): the domain's segmented pill; each segment selectable with no clip. */
+@Composable
+private fun RiyoDomainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier, m: RiyoMetrics) {
+    val c = RiyoTheme.colors
+    Row(modifier.fillMaxWidth().background(c.surfaceMuted, CircleShape).padding(4.dp)) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            val bg by animateColorAsState(if (on) c.primary else Color.Transparent, tween(RiyoMotion.MEDIUM), label = "seg")
+            Box(
+                Modifier.weight(1f).heightIn(min = m.chipMinHeight).background(bg, CircleShape)
+                    .selectable(on, onClick = { onSelect(i) }, role = Role.Tab),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = m.chipLabel, maxLines = 1, color = if (on) c.onPrimary else c.textSecondary)
+            }
+        }
+    }
+}
+
+/** C-1f (P-02): the settings row as Rio's `irow`: a 36 dp well, title per section 4.3, one line, an 18 dp chevron in the domain's chevron colour. */
+@Composable
+private fun RiyoDomainSettingsRow(glyph: RiyoGlyph, tint: Color, title: String, body: String?, modifier: Modifier, m: RiyoMetrics, onClick: () -> Unit) {
+    val c = RiyoTheme.colors
+    val d = RiyoDomainLook.colors!!
+    Row(
+        modifier.fillMaxWidth().heightIn(min = m.rowMinHeight).clickable(onClick = onClick).padding(horizontal = m.rowPadHorizontal, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).background(tint.copy(alpha = if (c.isDark) 0.22f else 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(glyph.vector, null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = m.rowTitle, color = c.textPrimary)
+            if (body != null) Text(body, style = m.rowLine, color = d.secondText)
+        }
+        androidx.compose.material3.Icon(RiyoLucide.ChevronRight, null, tint = d.chevron, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Section 3.5 rule 3 (E-21): the switch row with the domain's custom switch; the row is the toggleable node (48 dp and more). */
+@Composable
+private fun RiyoDomainToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier, m: RiyoMetrics) {
+    val c = RiyoTheme.colors
+    val d = RiyoDomainLook.colors!!
+    Row(
+        modifier.fillMaxWidth().heightIn(min = m.rowMinHeight).toggleable(checked, onValueChange = onChange, role = Role.Switch).padding(vertical = RiyoSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = m.rowTitle, color = c.textPrimary)
+            Text(body, style = m.rowLine, color = d.secondText)
+        }
+        Spacer(Modifier.width(RiyoSpacing.m))
+        RiyoSwitch(checked, onChange = null, domain = com.riyo.app.ui.theme.LocalRiyoDomain.current)
+    }
+}
+
+/**
+ * C-1g (OC-20 (a); D-17): the Riyo emblem bare in a 48 dp box, with the same spoken label and click label as the frozen
+ * RiyoGlyphButton (ui/screens/HomeFlowUi.kt, not edited; the frozen tabs keep it). One tap to the Riyo Centre.
+ */
+@Composable
+fun RiyoGlyphButtonBare(waits: Boolean, onClick: () -> Unit) {
+    val c = RiyoTheme.colors
+    Box(Modifier.size(48.dp)
+        .riyoPressable(Role.Button, onClick, CircleShape, if (c.isDark) c.surfaceMuted else c.aquaContainer, "riyo-glyph", onClickLabel = "Open Riyo Centre")
+        .semantics { contentDescription = if (waits) "Riyo Centre, something is waiting" else "Riyo Centre" },
+        contentAlignment = Alignment.Center) {
+        RiyoLogo(LogoVariant.EMBLEM, height = 24.dp)
+        if (waits) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 9.dp).size(8.dp).background(c.teal, CircleShape))
+    }
+}

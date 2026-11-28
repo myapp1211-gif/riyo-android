@@ -184,8 +184,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
     }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(RiyoSpacing.m)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(com.riyo.app.ui.theme.RiyoDomainLook.blockGap(RiyoSpacing.m))) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!asTab) RiyoIconButton(RiyoGlyphs.Back, "Back") { nav.back() }
@@ -434,7 +434,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
     val ctx = ui.context[p.uid]
     var add by rememberSaveable(p.id) { mutableStateOf("") }
     var confirmDelete by remember(p.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp),
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).padding(bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
@@ -837,16 +837,16 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
             RiyoIconButton(RiyoGlyphs.Add, RioPeopleWords.ADD_SOMEONE) { onAddSomeone() }
         }
         if (!loaded) {
-            RiyoSkeleton(Modifier.padding(horizontal = RiyoSpacing.gutter), height = 240.dp)
+            RiyoSkeleton(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter), height = 240.dp)
             return@Column
         }
         if (everyone.isEmpty()) {
-            RiyoEmptyState(RioPeopleWords.EMPTY_TITLE, RioPeopleWords.EMPTY_BODY, Modifier.padding(horizontal = RiyoSpacing.gutter))
+            RiyoEmptyState(RioPeopleWords.EMPTY_TITLE, RioPeopleWords.EMPTY_BODY, Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter))
         } else {
             PeopleSearchField(query, { query = it }, { clear() }, searchField)
             if (!searching) {
                 Text(RioPeopleWords.CAPTION, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                    modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
+                    modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xxs))
             } else if (groups.isNotEmpty() || circleHits.isNotEmpty()) {
                 PeopleSearchResultsLine()
             } else {
@@ -864,8 +864,8 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
 private fun PeopleLetterGroup(g: LetterGroup, labelsOf: (Person) -> List<String>, onOpen: (Long) -> Unit, query: String) {
     val c = RiyoTheme.colors
     Text(g.letter, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = c.textSecondary, letterSpacing = 1.sp,
-        modifier = Modifier.padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
-    Column(Modifier.padding(horizontal = RiyoSpacing.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
+        modifier = Modifier.padding(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
+    Column(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
         g.people.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.padding(start = 68.dp, end = RiyoSpacing.m).fillMaxWidth().height(1.dp).background(c.divider))
             PeopleRow(p, labelsOf(p), onOpen, query)
@@ -970,7 +970,7 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
                 AddSomeoneHeading(RioPeopleWords.NAME_HEADING)
                 if (same == null) AddSomeoneLine(RioPeopleWords.NAME_LINE)
                 OutlinedTextField(name, { name = PersonNames.cut(it, PersonNames.MAX); sameAsked = false },
-                    Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter).testTag(ADD_NAME_FIELD_TAG), singleLine = true,
+                    Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).testTag(ADD_NAME_FIELD_TAG), singleLine = true,
                     label = { Text(RioPeopleWords.NAME_FIELD) }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done))
                 if (same == null) {
                     AddSomeoneLine(RioPeopleWords.NAME_CAP)
@@ -978,7 +978,7 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
                         if (RioPeople.sameName(people, name) != null) sameAsked = true else step = 2
                     }, Modifier.fillMaxWidth().padding(RiyoSpacing.m), enabled = loaded && clean.isNotBlank())
                 } else {
-                    Column(Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    Column(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.s).fillMaxWidth().clip(RoundedCornerShape(20.dp))
                         .background(c.surface).padding(RiyoSpacing.m)) {
                         Text(RioPeopleWords.sameName(same.name), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                         Text(RioPeopleWords.SAME_NAME_LINE, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -1002,7 +1002,7 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
                 AddSomeoneHeading(RioPeopleWords.DAY_HEADING)
                 AddSomeoneLine(RioPeopleWords.DAY_LINE)
                 OutlinedTextField(dayText, { dayText = it.take(60) },
-                    Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter).testTag(ADD_DAY_FIELD_TAG)
+                    Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).testTag(ADD_DAY_FIELD_TAG)
                         .semantics { contentDescription = RioPeopleWords.DAY_FIELD_SPOKEN }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
                 // What Riyo read, before anything is saved (B-35). A day it cannot read shows nothing yet and Next stays unavailable:
@@ -1015,7 +1015,7 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
             }
             else -> {
                 AddSomeoneHeading(RioPeopleWords.check(clean))
-                Column(Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.s).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                Column(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.s).fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .background(c.surface).padding(RiyoSpacing.m), verticalArrangement = Arrangement.spacedBy(RiyoSpacing.s)) {
                     CheckRow(RioPeopleWords.NAME_FIELD) { Text(clean, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary) }
                     if (labels.isNotEmpty()) CheckRow(RioPeopleWords.CHECK_LABELS) { CheckLabels(labels) }
@@ -1046,12 +1046,12 @@ private fun addedDayLine(d: MomentParser.Parsed): String =
 @Composable
 private fun AddSomeoneHeading(text: String) {
     Text(text, style = MaterialTheme.typography.headlineSmall, color = RiyoTheme.colors.textPrimary,
-        modifier = Modifier.padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
+        modifier = Modifier.padding(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
 }
 
 @Composable
 private fun AddSomeoneLine(text: String, color: Color = RiyoTheme.colors.textSecondary) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xxs))
 }
 
 /** The two buttons at the foot of a step: the quieter one first, as drawn. */
@@ -1090,7 +1090,7 @@ private fun CheckLabels(labels: List<String>) {
 private fun AddSomeoneLabels(labels: List<String>, onLabels: (List<String>) -> Unit, addText: String, onAddText: (String) -> Unit) {
     val c = RiyoTheme.colors
     NoKeyboardLearning {
-        Column(Modifier.fillMaxWidth().padding(horizontal = RiyoSpacing.gutter), verticalArrangement = Arrangement.spacedBy(RiyoSpacing.xxs)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter), verticalArrangement = Arrangement.spacedBy(RiyoSpacing.xxs)) {
             labels.forEachIndexed { i, text ->
                 OutlinedTextField(text, { v -> onLabels(labels.toMutableList().also { it[i] = PersonNames.cut(v, com.riyo.app.domain.rio.RelationshipLabels.MAX) }) },
                     Modifier.fillMaxWidth().testTag(draftLabelFieldTag(i)).semantics { contentDescription = draftLabelSpoken(text) }, singleLine = true,
@@ -1115,6 +1115,6 @@ private fun AddSomeoneLabels(labels: List<String>, onLabels: (List<String>) -> U
             }
         }
     }
-    Text(RioLabelWords.KEYBOARD, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
-    Text(RioLabelWords.CAP, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = RiyoSpacing.gutter))
+    Text(RioLabelWords.KEYBOARD, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xxs))
+    Text(RioLabelWords.CAP, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter))
 }

@@ -83,7 +83,7 @@ private fun LioInnerPage(nav: Nav, vm: LioViewModel, centre: LioCentreUi, title:
     var addFor by remember { mutableStateOf<List<String>?>(null) }
     var newFor by remember { mutableStateOf<List<String>?>(null) }
     Box(Modifier.fillMaxSize().background(l.page)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter,
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter,
             top = top + 4.dp, bottom = RiyoSpacing.xxl), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "top") { LioTopBar(title, nav::back, menu) }
             content()

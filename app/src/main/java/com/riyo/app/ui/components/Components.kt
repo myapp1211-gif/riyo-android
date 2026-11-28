@@ -61,6 +61,7 @@ import com.riyo.app.domain.model.PriorityLevel
 import com.riyo.app.domain.model.RiyoNotification
 import com.riyo.app.service.NotificationAccess
 import com.riyo.app.ui.design.RiyoGlyph
+import com.riyo.app.ui.design.riyoDomainCard
 import com.riyo.app.ui.design.RiyoGlyphs
 import com.riyo.app.ui.design.RiyoIconTile
 import com.riyo.app.ui.design.RiyoEmptyState
@@ -212,6 +213,21 @@ fun RiyoCard(
     contentPadding: PaddingValues = PaddingValues(RiyoSpacing.l),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Look 2 (plan R5 C-3; E-03 to E-06): on Look 1 routes 16 corners, a 1 dp divider edge, the domain's shadow and padding, and no
+    // clip unless the card itself is pressable (section 3.5 rule 2); TODAY is today's, below.
+    val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics
+    if (m != null) {
+        val c = RiyoTheme.colors
+        val shape = RoundedCornerShape(m.cardCorner)
+        Column(
+            modifier.fillMaxWidth().riyoDomainCard(m, c.surface, c.divider, c.isDark)
+                .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
+                .padding(if (contentPadding == PaddingValues(RiyoSpacing.l)) PaddingValues(horizontal = m.cardPadHorizontal, vertical = m.cardPadVertical) else contentPadding)
+                .animateContentSize(),
+            content = content,
+        )
+        return
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -230,6 +246,12 @@ fun RiyoCard(
 /** A section title in the reference board's hierarchy (quiet, title-case, never shouting). */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    // Look 2 (plan R5 C-3; F-g): on Look 1 routes the domain's section title (the shared pages: 16 / 800, start 16, top 6, the preview's).
+    com.riyo.app.ui.theme.RiyoDomainLook.metrics?.let { m ->
+        Text(text, style = m.sectionTitle, color = RiyoTheme.colors.textPrimary,
+            modifier = modifier.padding(start = m.sectionTitleStart, top = m.sectionTitleTop, bottom = m.sectionTitleBottom))
+        return
+    }
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,

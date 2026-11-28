@@ -48,6 +48,8 @@ object RiyoType {
     /** Small overline above a section ("NOW"). */
     val overline = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp)
     val caption = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
+    /** Look 2 (sheet R10 section 4.1; plan R5 N-8, C-8): the bar's labels, 12 sp on a 15 sp line, 500 (700 when selected), no tracking. */
+    val navLabel = TextStyle(fontFamily = Manrope, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
 }
 
 /** Material's scale in Manrope, following the board's hierarchy (Heading 1 28/36, Heading 2 22/28, Body 16/24). */

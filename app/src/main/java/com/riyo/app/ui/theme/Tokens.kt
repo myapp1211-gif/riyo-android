@@ -180,6 +180,9 @@ val DarkRiyoColors = RiyoColors(
  * Look 1, the earth-and-terracotta colours, approved by name in the owner's f.1 line (the colour sheet
  * LOOK1_COLOUR_SHEET_DRAFT_R4_2026-11-28.md, sha256 1a52901a..., section a.2 rows 1 to 46 and a.4.1). They sit BESIDE the
  * sets above, which are the frozen set and never move. Only the Look 1 routes (ui/RiyoLookRoutes.kt) draw them.
+ * Rows 27 and 28 (navSelected, navUnselected) carry the four values the owner's Look 2 approval line names
+ * (LOOK2_APPROVAL_LINE_PASTED.txt, sha256 8d37eb6d80e8f7761aaf03aefdf5f816d386c4b814db79c02c7ae4988146e463): #9A5238 / #E0A286
+ * and #7A6C64 / #C3B2A4 (Look 2 plan R5, C-6). Each equals an existing Look 1 role (primary, olive; dark terracotta, olive).
  */
 val Look1LightRiyoColors = RiyoColors(
     isDark = false,
@@ -205,8 +208,8 @@ val Look1LightRiyoColors = RiyoColors(
     sun = Color(0xFFB27326),
     primary = Color(0xFF9A5238),
     onPrimary = Color(0xFFFFFFFF),
-    navSelected = Color(0xFF2E1A10),
-    navUnselected = Color(0xFF6E5547),
+    navSelected = Color(0xFF9A5238),
+    navUnselected = Color(0xFF7A6C64),
     textPrimary = Color(0xFF2E1A10),
     textSecondary = Color(0xFF6E5547),
     textMuted = Color(0xFF76604F),
@@ -250,8 +253,8 @@ val Look1DarkRiyoColors = RiyoColors(
     sun = Color(0xFFF2A860),
     primary = Color(0xFFE3A574),
     onPrimary = Color(0xFF1B1310),
-    navSelected = Color(0xFFF3E7DC),
-    navUnselected = Color(0xFFC4AE9C),
+    navSelected = Color(0xFFE0A286),
+    navUnselected = Color(0xFFC3B2A4),
     textPrimary = Color(0xFFF3E7DC),
     textSecondary = Color(0xFFC4AE9C),
     textMuted = Color(0xFFAE937F),

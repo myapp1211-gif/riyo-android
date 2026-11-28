@@ -140,9 +140,10 @@ class RioDatesScanTest {
      * pin P-18 of the MB-2 plan; Master's recorded build order, 28 Nov 2026): 0.64.1/129, DB v33, on circles (0.64.0/128), on Look 1 (0.63.6/127).
      * Restated at equal strength in the WAL-KEEP build (WAL-KEEP phase 0 plan R7 section 6), under the owner's Continuous Development
      * Directive as Master chose (CHOICE_LOG, the WAL-KEEP rows: after MB-2 129, at the next free number): 0.64.2/130, DB v33 unchanged, on MB-2 (0.64.1/129).
+     * Restated at equal strength in the Look 2 build (Look 2 plan R5 P-29), under the owner's standing build delegation (Master's rule: the next free number in the order it is built, CHOICE_LOG, 28 Nov 2026): <V>/<N>, set by Master when the build runs.
      */
-    @Test fun versionIs0_64_2_130_asMastersBuildOrderGives() {
+    @Test fun versionIsLook2sNextFreeNumber_asMastersBuildOrderGives() {
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 130")); assertTrue(gradle.contains("versionName = \"0.64.2\""))
+        assertTrue(gradle.contains("versionCode = <N>")); assertTrue(gradle.contains("versionName = \"<V>\""))
     }
 }

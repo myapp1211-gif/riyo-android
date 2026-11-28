@@ -59,8 +59,11 @@ internal object Look1Literals {
         row(24, "brown", 0xFF6B5742, 0xFFC7AE92),
         row(25, "mist", 0xFFDBE2DB, 0xFF8FA09A),
         row(26, "sun", 0xFFB27326, 0xFFF2A860),
-        row(27, "navSelected", 0xFF2E1A10, 0xFFF3E7DC),
-        row(28, "navUnselected", 0xFF6E5547, 0xFFC4AE9C),
+        // Rows 27 and 28 restated in the Look 2 build (plan R5 P-36): the four values the owner's Look 2 approval line names
+        // (LOOK2_APPROVAL_LINE_PASTED.txt, sha256 8d37eb6d80e8f7761aaf03aefdf5f816d386c4b814db79c02c7ae4988146e463), cross-checked
+        // against sheet R10 section 4.1 by verify_look2.py; every other row stays the f.1 value, at the same exact strength.
+        row(27, "navSelected", 0xFF9A5238, 0xFFE0A286),
+        row(28, "navUnselected", 0xFF7A6C64, 0xFFC3B2A4),
         row(29, "attention", 0xFF9A4E30, 0xFFE3A07F),
         row(30, "important", 0xFF5A1A0C, 0xFFF4C9A6),
         row(31, "safety", 0xFFB82A25, 0xFFFF8A80),

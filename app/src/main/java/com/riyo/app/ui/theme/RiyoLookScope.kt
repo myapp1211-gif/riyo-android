@@ -33,11 +33,23 @@ val RiyoLookKey = SemanticsPropertyKey<RiyoLook>("RiyoLook")
 val RiyoGroundKey = SemanticsPropertyKey<Color>("RiyoGround")
 val RiyoContentColorKey = SemanticsPropertyKey<Color>("RiyoContentColor")
 
-/** The probe: [look], [ground] and [content] are recorded only when given. */
-fun Modifier.riyoLookProbe(site: RiyoProbeSite, look: RiyoLook? = null, ground: Color? = null, content: Color? = null): Modifier =
+/*
+ * Look 2 (plan R5, C-7): three more test-only keys of the same kind. The domain a destination composes (RiyoDomainKey), the
+ * bar palette the Look 1 bar draws (RiyoBarColorsKey), and each bar label's visible text (RiyoBarLabelKey, set inside the
+ * label's cleared semantics, so it is never spoken). None carries a word a person typed.
+ */
+val RiyoDomainKey = SemanticsPropertyKey<RiyoDomain>("RiyoDomain")
+val RiyoBarColorsKey = SemanticsPropertyKey<RiyoBarColors>("RiyoBarColors")
+val RiyoBarLabelKey = SemanticsPropertyKey<String>("RiyoBarLabel")
+
+/** The probe: [look], [ground], [content], [domain] and [bar] are recorded only when given. */
+fun Modifier.riyoLookProbe(site: RiyoProbeSite, look: RiyoLook? = null, ground: Color? = null, content: Color? = null,
+                           domain: RiyoDomain? = null, bar: RiyoBarColors? = null): Modifier =
     semantics {
         this[RiyoProbeSiteKey] = site
         if (look != null) this[RiyoLookKey] = look
         if (ground != null) this[RiyoGroundKey] = ground
         if (content != null) this[RiyoContentColorKey] = content
+        if (domain != null) this[RiyoDomainKey] = domain
+        if (bar != null) this[RiyoBarColorsKey] = bar
     }

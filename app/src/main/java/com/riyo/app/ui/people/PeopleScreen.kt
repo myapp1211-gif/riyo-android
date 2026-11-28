@@ -3,6 +3,8 @@ package com.riyo.app.ui.people
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.riyo.app.ui.design.riyoDomainCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -164,6 +166,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
     var reopen by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { reopen?.let { open = it; reopen = null } }
     if (asTab) RioCircleMoveBack()
+    // Look 2 (OC-27 (a); plan R5 C-13, C-14): a person opens as a full page at people/{personId}, never a sheet.
+    val toPerson: (Long) -> Unit = { id -> nav.to(com.riyo.app.ui.Routes.person(id)) }
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
@@ -183,6 +187,19 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
         }
     }
 
+    if (openPerson != null) {
+        // Look 2 (OC-27 (a); plan R5 C-14): opened at people/{personId} (and from Settings → Hidden people), the person's full page.
+        // Opening never changes their hidden state (Gate 7A).
+        val person = ui.people.firstOrNull { it.id == open }
+        val reach = rememberReach()
+        if (person != null) PersonPage(person, ui, vm, onBack = { nav.back() },
+            onCall = { reach(Reach.CALL) },
+            onMessage = { reach(Reach.MESSAGE) },
+            onRemoved = { RioPersonRemovedHandOff.removed.value = person; nav.back() },
+            onOpenCircle = { uid -> nav.to(com.riyo.app.ui.Routes.rioCircle(uid)) })
+        else Box(Modifier.fillMaxSize().background(c.background))
+        return
+    }
     Box(Modifier.fillMaxSize().background(c.background)) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = top + RiyoSpacing.xs, bottom = RiyoSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(com.riyo.app.ui.theme.RiyoDomainLook.blockGap(RiyoSpacing.m))) {
@@ -190,11 +207,14 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!asTab) RiyoIconButton(RiyoGlyphs.Back, "Back") { nav.back() }
                     Column(Modifier.weight(1f).padding(start = if (asTab) 0.dp else 4.dp)) {
-                        Text("People in your life", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.semantics { heading() })
-                        Text("The people and days that matter to you. Only what you told Riyo.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        // Look 2 (plan R5 C-13; R-01, E-10): the title 24 / 800 -0.4; the subtitle 13 / 500 in Rio's second text (D-26).
+                        Text("People in your life", style = com.riyo.app.ui.theme.RiyoDomainLook.metrics?.tabTitle ?: MaterialTheme.typography.headlineSmall,
+                            color = c.textPrimary, modifier = Modifier.semantics { heading() })
+                        Text("The people and days that matter to you. Only what you told Riyo.", style = RIO_SUBTITLE,
+                            color = com.riyo.app.ui.theme.RiyoDomainLook.colors?.secondText ?: c.textMuted)
                     }
-                    // 0.56.1: the Rio tab carries the Riyo glyph like the other tabs (opens the Centre).
-                    if (asTab) com.riyo.app.ui.screens.RiyoGlyphButton(false) { nav.to(com.riyo.app.ui.Routes.CENTRE) }
+                    // 0.56.1: the Rio tab carries the Riyo glyph like the other tabs (opens the Centre). Look 2 (OC-20 (a)): bare.
+                    if (asTab) com.riyo.app.ui.design.RiyoGlyphButtonBare(false) { nav.to(com.riyo.app.ui.Routes.CENTRE) }
                 }
             }
             if (!ui.loaded) { item(key = "loading") { com.riyo.app.ui.design.RiyoSkeleton(height = 240.dp) }; return@LazyColumn }
@@ -205,15 +225,15 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
                     Column {
                         // Rio N-02 (D-01 c): "See all" opens Birthdays and dates.
                         RiyoSectionHeader("The year ahead", trailing = { SeeAllDatesLink { nav.to(com.riyo.app.ui.Routes.RIO_DATES) } })
-                        YearOfMoments(ui.upcoming, Modifier.fillMaxWidth().height(240.dp)) { v -> v.person?.let { open = it.id } }
+                        YearOfMoments(ui.upcoming, Modifier.fillMaxWidth().height(240.dp)) { v -> v.person?.let { toPerson(it.id) } }
                     }
                 }
                 items(ui.upcoming.filter { it.daysUntil <= 60 }.take(8), key = { "up-${it.moment.id}" }) { v ->
-                    MomentRow(v) { v.person?.let { open = it.id } }
+                    MomentRow(v) { v.person?.let { toPerson(it.id) } }
                 }
             }
             // RIO Rituals AN-2: absent unless something you chose to remember comes round in the next 7 days (and it is on).
-            if (comingUpList(ui).isNotEmpty()) item(key = "coming-up") { ComingUp(ui) { open = it.id } }
+            if (comingUpList(ui).isNotEmpty()) item(key = "coming-up") { ComingUp(ui) { toPerson(it.id) } }
             // What Riyo found: to confirm with one tap, never saved on its own.
             if (!ui.contactsPermitted || ui.found.isNotEmpty()) item(key = "found-header") { RiyoSectionHeader("Riyo found") }   // OD-07 a: no counts on Rio screens
             if (!ui.contactsPermitted) item(key = "contacts-invite") {
@@ -236,26 +256,19 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
             if (everyone.isNotEmpty()) {
                 // OD-07 a: no counts on Rio screens. Rio N-03 (D-01 c): "See all" opens People.
                 item(key = "everyone") { RiyoSectionHeader("Everyone", trailing = { SeeAllPeopleLink { nav.to(com.riyo.app.ui.Routes.RIO_PEOPLE) } }) }
-                item(key = "everyone-list") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        everyone.forEach { p -> PersonPill(p) { open = p.id } }
-                    }
-                }
+                // Look 2 (OC-22 (a), OC-27 (a)): Everyone as rows; a row opens the person's page.
+                item(key = "everyone-list") { EveryoneRows(everyone) { nav.to(com.riyo.app.ui.Routes.person(it)) } }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 
-    val person = ui.people.firstOrNull { it.id == open }
-    // Ruling C3: Call / Message open the phone picker; no contact link or number is kept.
-    val reach = rememberReach()
-    if (person != null) ModalBottomSheet(onDismissRequest = { open = null }) {
-        PersonSheet(person, ui, vm,
-            onCall = { reach(Reach.CALL) },
-            onMessage = { reach(Reach.MESSAGE) },
-            onRemoved = { open = null; say("${person.name} was removed from People") },
-            say = { m, u -> say(m, u) },
-            onOpenCircle = { uid -> reopen = person.id; open = null; nav.to(com.riyo.app.ui.Routes.rioCircle(uid)) })
+    // Look 2 (OC-27 (a)): "{name} was removed from People" crosses the navigation pop from the person's page; shown here once.
+    val removed by RioPersonRemovedHandOff.removed.collectAsStateWithLifecycle()
+    LaunchedEffect(removed) {
+        val person = removed ?: return@LaunchedEffect
+        RioPersonRemovedHandOff.removed.value = null
+        say("${person.name} was removed from People")
     }
 }
 
@@ -406,16 +419,68 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, field: FocusRequester, s
     }
 }
 
+/**
+ * Look 2 (OC-22 (a); sheet R10 R-04): Everyone on the Rio tab as rows in a 16 dp card: a 42 dp initial disc (today's person
+ * colours), the name 15 / 700 and an 18 dp chevron in Rio's chevron colour; no label line, because each row is given only the
+ * person (its name and initial).
+ */
 @Composable
-private fun PersonPill(p: Person, onClick: () -> Unit) {
+private fun EveryoneRows(everyone: List<Person>, onOpen: (Long) -> Unit) {
     val c = RiyoTheme.colors
-    Row(Modifier.clip(CircleShape).background(c.surface).clickable(onClick = onClick).padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(personLight), contentAlignment = Alignment.Center) {
-            Text(p.initial, style = MaterialTheme.typography.labelMedium, color = Color(0xFF1B2433))
+    val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics ?: com.riyo.app.ui.theme.RiyoDomainMetrics.RIO
+    val chevron = com.riyo.app.ui.theme.RiyoDomainLook.colors?.chevron ?: c.textMuted
+    Column(Modifier.fillMaxWidth().riyoDomainCard(m, c.surface, c.divider, c.isDark)) {
+        everyone.forEachIndexed { i, p ->
+            if (i > 0) Box(Modifier.padding(start = 62.dp, end = 14.dp).fillMaxWidth().height(1.dp).background(c.divider))
+            EveryoneRow(p, chevron, m) { onOpen(p.id) }
         }
-        Spacer(Modifier.width(8.dp))
-        Text(p.name, style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+    }
+}
+
+@Composable
+private fun EveryoneRow(p: Person, chevron: Color, m: com.riyo.app.ui.theme.RiyoMetrics, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = m.rowMinHeight).clickable(onClick = onClick).padding(horizontal = m.rowPadHorizontal, vertical = m.rowPadVertical),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).background(personLight, CircleShape), contentAlignment = Alignment.Center) {
+            Text(p.initial, style = MaterialTheme.typography.titleSmall, color = Color(0xFF1B2433))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(p.name, style = m.rowTitle, color = RiyoTheme.colors.textPrimary, modifier = Modifier.weight(1f))
+        Icon(com.riyo.app.ui.design.RiyoLucide.ChevronRight, null, Modifier.size(18.dp), tint = chevron)
+    }
+}
+
+/** Rio's tab-root subtitle (R-01): 13 / 500. */
+private val RIO_SUBTITLE = androidx.compose.ui.text.TextStyle(fontFamily = com.riyo.app.ui.theme.Manrope, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+
+/**
+ * Look 2 (OC-27 (a); plan R5 C-14): the person's full page, Rio's one-row top bar (back, the name) over the person's content,
+ * moved unchanged from the sheet (every word, label action and the B-labels flow's order). Opening never unhides (Gate 7A).
+ */
+@Composable
+private fun PersonPage(p: Person, ui: PeopleUi, vm: PeopleViewModel, onBack: () -> Unit, onCall: () -> Unit, onMessage: () -> Unit,
+                       onRemoved: () -> Unit, onOpenCircle: (String) -> Unit) {
+    val c = RiyoTheme.colors
+    val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics ?: com.riyo.app.ui.theme.RiyoDomainMetrics.RIO
+    val second = com.riyo.app.ui.theme.RiyoDomainLook.colors?.secondText ?: c.textMuted
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val snackbar = rememberSnackbar()
+    val scope = rememberCoroutineScope()
+    fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
+    }
+    // People's hand-off (Add someone's "added" words) shows on the page it opened.
+    val notice by RioPersonPageNotice.message.collectAsStateWithLifecycle()
+    LaunchedEffect(notice) { val n = notice ?: return@LaunchedEffect; RioPersonPageNotice.message.value = null; say(n) }
+    Box(Modifier.fillMaxSize().background(c.background)) {
+        Column(Modifier.fillMaxSize().padding(top = top)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                com.riyo.app.ui.design.RiyoDomainTopBar(p.name, null, onBack, m, second)
+            }
+            PersonSheet(p, ui, vm, onCall, onMessage, onRemoved, say = { msg, u -> say(msg, u) }, onOpenCircle = onOpenCircle)
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 }
 
@@ -772,26 +837,22 @@ fun RioPeopleScreen(nav: Nav) {
     LaunchedEffect(handOff, ui.people) {
         val h = handOff ?: return@LaunchedEffect
         val p = ui.people.firstOrNull { it.id == h.personId && !it.hidden } ?: return@LaunchedEffect
-        open = p.id
-        if (h.added) say(RioPeopleWords.added(p.name))
+        // Look 2 (OC-27 (a)): their page opens as a page; the "added" words show there.
+        if (h.added) RioPersonPageNotice.message.value = RioPeopleWords.added(p.name)
         RioPeopleHandOff.open.value = null
+        nav.to(com.riyo.app.ui.Routes.person(p.id))
+    }
+    val removed by RioPersonRemovedHandOff.removed.collectAsStateWithLifecycle()
+    LaunchedEffect(removed) {
+        val person = removed ?: return@LaunchedEffect
+        RioPersonRemovedHandOff.removed.value = null
+        say("${person.name} was removed from People")
     }
     Box(Modifier.fillMaxSize()) {
         RioPeopleContent(ui.loaded, ui.visible, labelsOf = { p -> ui.context[p.uid]?.labels.orEmpty() },
-            onBack = { nav.back() }, onAddSomeone = { nav.to(com.riyo.app.ui.Routes.RIO_ADD_SOMEONE) }, onOpen = { open = it },
+            onBack = { nav.back() }, onAddSomeone = { nav.to(com.riyo.app.ui.Routes.RIO_ADD_SOMEONE) }, onOpen = { nav.to(com.riyo.app.ui.Routes.person(it)) },
             circles = ui.circles, circleMembers = { ui.shownMembers(it) }, onOpenCircle = { nav.to(com.riyo.app.ui.Routes.rioCircle(it)) })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-    }
-    val person = ui.people.firstOrNull { it.id == open }
-    // Ruling C3: Call / Message open the phone picker; no contact link or number is kept.
-    val reach = rememberReach()
-    if (person != null) ModalBottomSheet(onDismissRequest = { open = null }) {
-        PersonSheet(person, ui, vm,
-            onCall = { reach(Reach.CALL) },
-            onMessage = { reach(Reach.MESSAGE) },
-            onRemoved = { open = null; say("${person.name} was removed from People") },
-            say = { m, u -> say(m, u) },
-            onOpenCircle = { uid -> reopen = person.id; open = null; nav.to(com.riyo.app.ui.Routes.rioCircle(uid)) })
     }
 }
 
@@ -830,19 +891,25 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
     val circleHits = if (searching) searchCircles(circles, query) else emptyList()
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState()).testTag(RIO_PEOPLE_LIST_TAG)
         .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
+        val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics
+        Row(Modifier.fillMaxWidth().heightIn(min = m?.topBarMinHeight ?: 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
             RiyoIconButton(RiyoGlyphs.Back, RioPeopleWords.BACK_SPOKEN) { onBack() }
-            Text(RioPeopleWords.TITLE, style = MaterialTheme.typography.titleLarge, color = c.textPrimary,
+            Text(RioPeopleWords.TITLE, style = m?.topBarTitle ?: MaterialTheme.typography.titleLarge, color = c.textPrimary,
+                textAlign = if (m?.topBarCentred == true) androidx.compose.ui.text.style.TextAlign.Center else null,
                 modifier = Modifier.weight(1f).padding(start = RiyoSpacing.xxs).semantics { heading() })
-            RiyoIconButton(RiyoGlyphs.Add, RioPeopleWords.ADD_SOMEONE) { onAddSomeone() }
+            // Look 2 (OC-23 (a); R-05): no "+" in the top bar; a box as wide as the back keeps the title centred.
+            Spacer(Modifier.width(m?.topBarIconBox ?: 48.dp))
         }
         if (!loaded) {
             RiyoSkeleton(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter), height = 240.dp)
             return@Column
         }
+        // Look 2 (OC-23 (a)): the one Add someone row, in the preview's place at the top, on the empty page and while searching.
         if (everyone.isEmpty()) {
+            AddSomeoneRow(onAddSomeone)
             RiyoEmptyState(RioPeopleWords.EMPTY_TITLE, RioPeopleWords.EMPTY_BODY, Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter))
         } else {
+            AddSomeoneRow(onAddSomeone)
             PeopleSearchField(query, { query = it }, { clear() }, searchField)
             if (!searching) {
                 Text(RioPeopleWords.CAPTION, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
@@ -855,7 +922,24 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
             groups.forEach { g -> PeopleLetterGroup(g, labelsOf, onOpen, if (searching) query else "") }
             if (circleHits.isNotEmpty()) CircleSearchResults(circleHits, query, circleMembers, onOpenCircle)
         }
-        if (!searching) RiyoSecondaryButton(RioPeopleWords.ADD_SOMEONE, onAddSomeone, Modifier.fillMaxWidth().padding(RiyoSpacing.m), glyph = RiyoGlyphs.Add)
+    }
+}
+
+/**
+ * Look 2 (OC-23 (a); R04, screens1.py:180): the one Add someone entry, a card row: a 24 dp Lucide "+" in Rio's accent (aqua) and
+ * the approved words; no chevron. It retires N-03's top-bar "+" and its foot button; it is read by its words.
+ */
+@Composable
+private fun AddSomeoneRow(onAddSomeone: () -> Unit) {
+    val c = RiyoTheme.colors
+    val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics ?: com.riyo.app.ui.theme.RiyoDomainMetrics.RIO
+    Row(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xs).fillMaxWidth()
+        .riyoDomainCard(m, c.surface, c.divider, c.isDark).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAddSomeone)
+        .heightIn(min = m.rowMinHeight).padding(horizontal = m.rowPadHorizontal, vertical = m.rowPadVertical),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(com.riyo.app.ui.design.RiyoLucide.Plus, null, Modifier.size(24.dp), tint = c.aqua)
+        Spacer(Modifier.width(12.dp))
+        Text(RioPeopleWords.ADD_SOMEONE, style = m.rowTitle, color = c.textPrimary)
     }
 }
 
@@ -865,9 +949,11 @@ private fun PeopleLetterGroup(g: LetterGroup, labelsOf: (Person) -> List<String>
     val c = RiyoTheme.colors
     Text(g.letter, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = c.textSecondary, letterSpacing = 1.sp,
         modifier = Modifier.padding(start = com.riyo.app.ui.theme.RiyoDomainLook.gutter, end = com.riyo.app.ui.theme.RiyoDomainLook.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
-    Column(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
+    // Look 2 (R-07, E-07): 16 dp cards with a divider edge; the row divider from 62 to 14.
+    Column(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
+        .border(1.dp, c.divider, RoundedCornerShape(16.dp))) {
         g.people.forEachIndexed { i, p ->
-            if (i > 0) Box(Modifier.padding(start = 68.dp, end = RiyoSpacing.m).fillMaxWidth().height(1.dp).background(c.divider))
+            if (i > 0) Box(Modifier.padding(start = 62.dp, end = 14.dp).fillMaxWidth().height(1.dp).background(c.divider))
             PeopleRow(p, labelsOf(p), onOpen, query)
         }
     }
@@ -882,9 +968,10 @@ private fun PeopleLetterGroup(g: LetterGroup, labelsOf: (Person) -> List<String>
 private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit, query: String) {
     val c = RiyoTheme.colors
     Box(Modifier.testTag(personRowTag(p.id)).clearAndSetSemantics { contentDescription = personRowSpoken(p.name, labels); onClick { onOpen(p.id); true } }) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { onOpen(p.id) }.padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s),
+        // Look 2 (R-08): min 56, 10 x 14, a 42 dp disc, an 18 dp chevron in Rio's chevron colour.
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpen(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(personLight), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(personLight), contentAlignment = Alignment.Center) {
                 Text(p.initial, style = MaterialTheme.typography.titleSmall, color = Color(0xFF1B2433))
             }
             Spacer(Modifier.width(12.dp))
@@ -894,7 +981,7 @@ private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit, q
                     labels.forEach { LabelPill(RioSearch.marked(it, query)) }
                 }
             }
-            Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
+            Icon(com.riyo.app.ui.design.RiyoLucide.ChevronRight, null, Modifier.size(18.dp), tint = com.riyo.app.ui.theme.RiyoDomainLook.colors?.chevron ?: c.textMuted)
         }
     }
 }
@@ -907,8 +994,11 @@ private fun LabelPill(text: String) = LabelPill(AnnotatedString(text))
 @Composable
 private fun LabelPill(text: AnnotatedString) {
     val c = RiyoTheme.colors
-    Box(Modifier.heightIn(min = 26.dp).clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = c.textPrimary)
+    // Look 2 (OC-25 (a)): Rio's pill; TODAY (composed alone, outside a Look 1 route) keeps today's.
+    val rio = com.riyo.app.ui.theme.RiyoDomainLook.metrics != null
+    Box(Modifier.heightIn(min = 26.dp).clip(CircleShape).background(if (!rio) c.surfaceMuted else if (c.isDark) c.sandContainer else c.aquaContainer)
+        .padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = if (rio) LABEL_PILL else MaterialTheme.typography.labelMedium, color = if (rio) c.primary else c.textPrimary)
     }
 }
 
@@ -960,7 +1050,9 @@ internal fun AddSomeoneContent(loaded: Boolean, people: List<Person>, today: Loc
         .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
             RiyoIconButton(RiyoGlyphs.Back, RioPeopleWords.BACK_SPOKEN) { close() }
-            Text(RioPeopleWords.ADD_SOMEONE, style = MaterialTheme.typography.titleLarge, color = c.textPrimary,
+            val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics
+            Text(RioPeopleWords.ADD_SOMEONE, style = m?.topBarTitle ?: MaterialTheme.typography.titleLarge, color = c.textPrimary,
+                textAlign = if (m?.topBarCentred == true) androidx.compose.ui.text.style.TextAlign.Center else null,
                 modifier = Modifier.weight(1f).padding(start = RiyoSpacing.xxs).semantics { heading() })
             RiyoIconButton(RiyoGlyphs.Close, RioPeopleWords.CLOSE_SPOKEN) { close() }
         }
@@ -1118,3 +1210,6 @@ private fun AddSomeoneLabels(labels: List<String>, onLabels: (List<String>) -> U
     Text(RioLabelWords.KEYBOARD, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xxs))
     Text(RioLabelWords.CAP, style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter))
 }
+
+/** Look 2 (OC-25 (a)): the label pill's words, 11.5 / 700. */
+private val LABEL_PILL = androidx.compose.ui.text.TextStyle(fontFamily = com.riyo.app.ui.theme.Manrope, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)

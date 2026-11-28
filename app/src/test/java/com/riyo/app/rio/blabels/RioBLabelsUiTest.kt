@@ -232,6 +232,7 @@ class RioBLabelsUiTest {
         listOf("Mom", "Mentor", "Best Friend", "HiddenOne", "HiddenTwo", "SealedOne", "Quietone", "Zedsealed").forEach { assertFalse("the Rio tab shows '$it'", shown.contains(it)) }
     }
 
+    /** Restated in the Look 2 build (Look 2 plan R5 P-12; OC-27 (a)): people/{id} is the person's full page; the same header and order. */
     @Test fun t22_theSheetHeader_showsTheLabelsInTheOrderAdded_andTheNoticeSitsAboveSeason() {
         val s = seed()
         compose.setContent { RiyoTheme(dark = false) { PeopleScreen(Nav(rememberNavController()), asTab = false, openPerson = s.amma.id) } }

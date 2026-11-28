@@ -84,6 +84,10 @@ class RioPeopleUiTest {
     private fun descriptions() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
     private fun texts() = nodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty() }
     private fun spoken(description: String) = compose.onNode(hasContentDescription(description)).performSemanticsAction(SemanticsActions.OnClick)
+    /** Look 2 plan R5 P-13: the Add someone row, by its words and its click action. */
+    private fun addSomeoneRow() = compose.onNode(hasText("Add someone") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+    /** How many controls say Add someone (its words or its spoken label, on a node with a click action). */
+    private fun addSomeoneControls() = compose.onAllNodes(hasClickAction() and (hasText("Add someone") or hasContentDescription("Add someone"))).fetchSemanticsNodes().size
     /** A button or chip by its words, scrolled into view first. */
     private fun tap(words: String) = compose.onNode(hasText(words) and hasClickAction()).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
     private fun isHeading(text: String) = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == text } == true }
@@ -118,9 +122,11 @@ class RioPeopleUiTest {
         assertTrue(rows.contains("Arin, college friend, book club. Opens Arin's page."))
         assertTrue(rows.contains("Ben, neighbour. Opens Ben's page."))
         assertTrue("D-15 a", rows.contains("Ivo. Opens Ivo's page."))
-        assertTrue("the + is read Add someone (A-008)", descriptions().contains("Add someone"))
+        // Restated in the Look 2 build (Look 2 plan R5 P-13; OC-23 (a)): the "+" and the foot button retire; the one Add someone row
+        // is read by its words (A-008's) and shown at the top; exactly one control says Add someone (one path).
+        assertTrue("the Add someone row is read 'Add someone' (A-008's words)", addSomeoneControls() == 1)
         assertTrue("the back arrow (A-007)", descriptions().contains("Back"))
-        assertTrue("Add someone at the foot (A-25)", texts().contains("Add someone"))
+        assertTrue("the Add someone row's words are shown", texts().contains("Add someone"))
         assertEquals(0, calls.opened.size)
     }
 
@@ -147,8 +153,9 @@ class RioPeopleUiTest {
         val calls = people(N03Sample.people)
         spoken("Arin, college friend, book club. Opens Arin's page.")
         assertEquals(listOf(N03Sample.arin.id), calls.opened)
-        spoken("Add someone"); assertEquals(1, calls.add)
+        addSomeoneRow(); assertEquals(1, calls.add)
         tap("Add someone"); assertEquals(2, calls.add)
+        assertEquals("exactly one control says Add someone", 1, addSomeoneControls())
         spoken("Back"); assertEquals(1, calls.back)
     }
 
@@ -366,7 +373,7 @@ class RioPeopleUiTest {
         seed()
         start(Routes.RIO_PEOPLE)
         compose.waitUntil(20_000) { descriptions().contains("Amma, Mom. Opens Amma's page.") }
-        spoken("Add someone")
+        addSomeoneRow()
         compose.waitUntil(10_000) { route() == Routes.RIO_ADD_SOMEONE }
         compose.waitUntil(20_000) { texts().contains("Step 1 of 3") }
         typeName("Lumi"); waitForNext(); tap("Next")
@@ -397,7 +404,7 @@ class RioPeopleUiTest {
         seed()
         start(Routes.RIO_PEOPLE)
         compose.waitUntil(20_000) { descriptions().contains("Amma, Mom. Opens Amma's page.") }
-        spoken("Add someone")
+        addSomeoneRow()
         compose.waitUntil(10_000) { route() == Routes.RIO_ADD_SOMEONE }
         compose.waitUntil(20_000) { texts().contains("Step 1 of 3") }
         typeName("Lumi"); waitForNext(); tap("Next")
@@ -414,7 +421,7 @@ class RioPeopleUiTest {
         seed()
         start(Routes.RIO_PEOPLE)
         compose.waitUntil(20_000) { descriptions().contains("Amma, Mom. Opens Amma's page.") }
-        spoken("Add someone")
+        addSomeoneRow()
         compose.waitUntil(20_000) { texts().contains("Step 1 of 3") }
         typeName("amma"); waitForNext(); tap("Next")
         assertTrue(texts().contains("Someone called Amma is already in People."))

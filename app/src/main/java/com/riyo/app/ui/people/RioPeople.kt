@@ -144,6 +144,15 @@ internal object RioPeopleHandOff {
     val open = MutableStateFlow<RioPeopleOpen?>(null)
 }
 
+/**
+ * Look 2 (OC-27 (a); plan R5 C-14): the person removed on their page, handed to the screen below across the navigation pop, so
+ * it shows its approved words once. In memory only; nothing is stored.
+ */
+internal object RioPersonRemovedHandOff { val removed = kotlinx.coroutines.flow.MutableStateFlow<com.riyo.app.domain.model.Person?>(null) }
+
+/** Look 2 (OC-27 (a)): words for the person's page to show once when it opens (People's "added" message). In memory only. */
+internal object RioPersonPageNotice { val message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }
+
 /** A-01 "See all" on "Everyone" (D-01 c), read as A-001 "See all people". The same look as N-02's link. */
 @Composable
 internal fun SeeAllPeopleLink(onSeeAll: () -> Unit) {
@@ -151,7 +160,9 @@ internal fun SeeAllPeopleLink(onSeeAll: () -> Unit) {
     Box(Modifier.clearAndSetSemantics { contentDescription = RioPeopleWords.SEE_ALL_PEOPLE_SPOKEN; onClick { onSeeAll(); true } }) {
         Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(onClick = onSeeAll).padding(horizontal = RiyoSpacing.s),
             contentAlignment = Alignment.Center) {
-            Text(RioDatesWords.SEE_ALL, style = MaterialTheme.typography.labelLarge, color = if (c.isDark) c.aqua else c.primary)
+            // Look 2 (R-03): 13 / 700 in primary on Look 1 routes.
+            val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics
+            Text(RioDatesWords.SEE_ALL, style = m?.sectionLink ?: MaterialTheme.typography.labelLarge, color = if (m != null) c.primary else if (c.isDark) c.aqua else c.primary)
         }
     }
 }

@@ -122,9 +122,12 @@ fun RiyoBareIconButton(icon: ImageVector, contentDescription: String, m: RiyoMet
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = tint ?: c.textPrimary, modifier = Modifier.size(m.topBarIcon))
+        Icon(icon, null, tint = tint ?: c.textPrimary, modifier = Modifier.size(LocalRiyoBareIconSize.current ?: m.topBarIcon))
     }
 }
+
+/** A smaller drawn icon for one bare icon button (the N-01 clear "x" is 18 dp, R-06); null keeps the domain's top-bar size. */
+val LocalRiyoBareIconSize = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
 /**
  * E-08 and P-01: the one-row inner-page header: a bare back in the domain's box, the title centred (Rio, Mio, the shared pages)

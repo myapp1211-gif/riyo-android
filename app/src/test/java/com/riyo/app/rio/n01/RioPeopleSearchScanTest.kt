@@ -92,7 +92,8 @@ class RioPeopleSearchScanTest {
         assertTrue("no field while nobody is listed", people.indexOf("if (everyone.isEmpty())") in 0 until people.indexOf("PeopleSearchField("))
         assertTrue("the results line is a polite status region", code(src(file)).contains("semantics { liveRegion = LiveRegionMode.Polite }"))
         assertTrue("the field is read A-006", code(src(file)).contains("semantics { contentDescription = RioSearchWords.FIELD }"))
-        assertTrue("its clear button is read A-005", code(src(file)).contains("RiyoIconButton(RiyoGlyphs.Close, RioSearchWords.CLEAR)"))
+        // Restated in the Look 2 build (Look 2 plan R5 P-08; R-06): the clear button is the bare Lucide "x", still read A-005.
+        assertTrue("its clear button is read A-005", code(src(file)).contains("RiyoIconButton(com.riyo.app.ui.design.RiyoLucide.X, RioSearchWords.CLEAR)"))
     }
 
     @Test fun noStorageManifestPermissionOrVersionChange() {

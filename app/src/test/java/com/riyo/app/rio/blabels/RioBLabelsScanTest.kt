@@ -142,13 +142,19 @@ class RioBLabelsScanTest {
 
     // ------------------------------------------------------------------ the owner's "names only on the pills"
 
+    /**
+     * Restated in the Look 2 build (Look 2 plan R5 P-11; OC-22 (a)): Everyone is rows now, so the same five assertions apply to the
+     * rows' bodies (EveryoneRows and EveryoneRow, each cut to its closing brace), and the last line to the rows' call.
+     */
     @Test fun t21_namesOnlyOnThePills_scan() {
         val screen = src("ui/people/PeopleScreen.kt")
-        val pill = bare(screen.substringAfter("private fun PersonPill(").substringBefore("\n}\n"))
-        assertTrue(pill.contains("Text(p.name"))
-        assertEquals("the pill reads the person's name and initial only", setOf("name", "initial"), Regex("\\bp\\.(\\w+)").findAll(pill).map { it.groupValues[1] }.toSet())
-        listOf("\\blabels?\\b", "\\bctx\\b", "context", "RioLabelWords", "\\bui\\b").forEach { assertFalse("the pill reads '$it'", Regex(it).containsMatchIn(pill)) }
-        assertTrue("pills are given only the person", screen.contains("everyone.forEach { p -> PersonPill(p) { open = p.id } }"))
+        val rows = bare(screen.substringAfter("private fun EveryoneRows(").substringBefore("\n}\n") + "\n" + screen.substringAfter("private fun EveryoneRow(").substringBefore("\n}\n"))
+        assertTrue(rows.contains("Text(p.name"))
+        assertEquals("the rows read the person's name and initial only", setOf("name", "initial", "id"), Regex("\\bp\\.(\\w+)").findAll(rows).map { it.groupValues[1] }.toSet())
+        assertEquals("the row itself reads the name and initial only", setOf("name", "initial"),
+            Regex("\\bp\\.(\\w+)").findAll(bare(screen.substringAfter("private fun EveryoneRow(").substringBefore("\n}\n"))).map { it.groupValues[1] }.toSet())
+        listOf("\\blabels?\\b", "\\bctx\\b", "context", "RioLabelWords", "\\bui\\b").forEach { assertFalse("the rows read '$it'", Regex(it).containsMatchIn(rows)) }
+        assertTrue("rows are given only the person", screen.contains("EveryoneRows(everyone) { nav.to(com.riyo.app.ui.Routes.person(it)) }"))
     }
 
     // ------------------------------------------------------------------ wording approved by name (26 Nov 2026)

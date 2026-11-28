@@ -181,7 +181,11 @@ class RioPeopleScanTest {
             people.contains("item(key = \"everyone\") { RiyoSectionHeader(\"Everyone\", trailing = { SeeAllPeopleLink { nav.to(com.riyo.app.ui.Routes.RIO_PEOPLE) } }) }"))
         assertEquals("one See all on Everyone", 1, Regex("SeeAllPeopleLink").findAll(people).count())
         assertEquals("N-02's See all is untouched", 1, Regex("SeeAllDatesLink").findAll(people).count())
-        assertTrue("names only on the Rio tab's pills (unchanged)", people.contains("everyone.forEach { p -> PersonPill(p) { open = p.id } }"))
+        // Restated in the Look 2 build (Look 2 plan R5 P-10; OC-22 (a), OC-27 (a)): Everyone as rows, one exact text, each row given
+        // only the person; its body reads the person's name and initial only (RioBLabelsScanTest t21 applies the same check).
+        assertTrue("names only on the Rio tab's rows", people.contains("EveryoneRows(everyone) { nav.to(com.riyo.app.ui.Routes.person(it)) }"))
+        val row = people.substringAfter("private fun EveryoneRow(").substringBefore("\n}\n")
+        assertEquals("the row reads the person's name and initial only", setOf("name", "initial"), Regex("\\bp\\.(\\w+)").findAll(row).map { it.groupValues[1] }.toSet())
         val file = code(src("ui/people/RioPeople.kt"))
         assertTrue("the link is read A-001", file.contains("contentDescription = RioPeopleWords.SEE_ALL_PEOPLE_SPOKEN"))
         assertTrue("the hand-off is in memory only", file.contains("val open = MutableStateFlow<RioPeopleOpen?>(null)"))

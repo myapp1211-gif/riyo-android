@@ -2,6 +2,7 @@ package com.riyo.app.ui.people
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -99,12 +100,21 @@ internal fun PeopleSearchField(query: String, onQuery: (String) -> Unit, onClear
     val c = RiyoTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(query, { onQuery(PersonNames.cut(it, PersonNames.MAX)) },
-        Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xs).focusRequester(focus).testTag(PEOPLE_SEARCH_FIELD_TAG)
+        Modifier.fillMaxWidth().padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter, vertical = RiyoSpacing.xs).heightIn(min = 46.dp).focusRequester(focus).testTag(PEOPLE_SEARCH_FIELD_TAG)
             .semantics { contentDescription = RioSearchWords.FIELD },
         singleLine = true,
-        placeholder = { Text(RioSearchWords.FIELD) },
-        leadingIcon = { Icon(RiyoGlyphs.Search.vector, null, Modifier.size(20.dp), tint = c.textSecondary) },
-        trailingIcon = if (query.isEmpty()) null else ({ RiyoIconButton(RiyoGlyphs.Close, RioSearchWords.CLEAR) { onClear() } }),
+        // Look 2 (plan R5 C-19; R-06): a pill in surfaceMuted with no edge, min 46; the search icon olive, the placeholder in Rio's
+        // second text; the clear button a bare 18 dp "x" with a 48 dp touch area, still read A-005.
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedContainerColor = c.surfaceMuted, unfocusedContainerColor = c.surfaceMuted,
+            focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
+        placeholder = { Text(RioSearchWords.FIELD, color = com.riyo.app.ui.theme.RiyoDomainLook.colors?.secondText ?: c.textSecondary) },
+        leadingIcon = { Icon(com.riyo.app.ui.design.RiyoLucide.Search, null, Modifier.size(18.dp), tint = if (com.riyo.app.ui.theme.RiyoDomainLook.colors != null) c.olive else c.textSecondary) },
+        trailingIcon = if (query.isEmpty()) null else ({
+            androidx.compose.runtime.CompositionLocalProvider(com.riyo.app.ui.design.LocalRiyoBareIconSize provides 18.dp) {
+                RiyoIconButton(com.riyo.app.ui.design.RiyoLucide.X, RioSearchWords.CLEAR) { onClear() }
+            }
+        }),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }))
 }

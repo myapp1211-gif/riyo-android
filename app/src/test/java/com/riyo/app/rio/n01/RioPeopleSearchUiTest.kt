@@ -115,8 +115,11 @@ class RioPeopleSearchUiTest {
         assertEquals("a polite status region", LiveRegionMode.Polite, line.config.getOrNull(SemanticsProperties.LiveRegion))
         assertTrue("the letter B", t.contains("B")); assertFalse(t.contains("A"))
         assertFalse("no line while searching", t.contains(caption))
-        assertFalse("no foot Add someone while searching (as drawn)", t.contains("Add someone"))
-        assertTrue("the + stays", descriptions().contains("Add someone"))
+        // Restated in the Look 2 build (Look 2 plan R5 P-14; OC-23 (a), the row kept while searching): no Add someone at the foot (no
+        // node with those words below the results line), and the Add someone row stays at the top, above the results line.
+        val adds = nodes().filter { it.config.getOrNull(SemanticsProperties.Text)?.any { s -> s.text == "Add someone" } == true }
+        assertEquals("one Add someone while searching, the row", 1, adds.size)
+        assertTrue("the Add someone row stays at the top, above the results line", adds.single().boundsInRoot.bottom <= line.boundsInRoot.top)
         assertFalse("no number of results", (t + descriptions()).any { s -> s.any(Char::isDigit) })
     }
 

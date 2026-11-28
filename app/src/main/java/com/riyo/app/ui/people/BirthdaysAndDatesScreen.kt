@@ -94,10 +94,14 @@ internal fun BirthdaysAndDatesContent(loaded: Boolean, upcoming: List<MomentView
     // A plain scrolling column: no collection size is exposed to screen readers (ACCESSIBILITY_R2 section 1, SH-4 (9)).
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState()).testTag(DATES_LIST_TAG)
         .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
+        // Look 2 (plan R5 C-20; E-08): Rio's one-row top bar, the title centred 19 / 800, the back bare (C-1b).
+        val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics
+        Row(Modifier.fillMaxWidth().heightIn(min = m?.topBarMinHeight ?: 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
             RiyoIconButton(RiyoGlyphs.Back, "Back") { onBack() }
-            Text(RioDatesWords.TITLE, style = MaterialTheme.typography.titleLarge, color = c.textPrimary,
-                modifier = Modifier.padding(start = RiyoSpacing.xxs).semantics { heading() })
+            Text(RioDatesWords.TITLE, style = m?.topBarTitle ?: MaterialTheme.typography.titleLarge, color = c.textPrimary,
+                textAlign = if (m?.topBarCentred == true) androidx.compose.ui.text.style.TextAlign.Center else null,
+                modifier = (if (m != null) Modifier.weight(1f) else Modifier).padding(start = RiyoSpacing.xxs).semantics { heading() })
+            if (m != null) Spacer(Modifier.width(m.topBarIconBox))
         }
         if (!loaded) {
             RiyoSkeleton(Modifier.padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter), height = 240.dp)
@@ -171,8 +175,9 @@ private fun DateRowItem(r: DateRow, onOpen: (Long) -> Unit) {
         contentDescription = r.spoken
         if (id != null) onClick { onOpen(id); true }
     }) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (id != null) Modifier.clickable { onOpen(id) } else Modifier)
-            .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
+        // Look 2 (OC-26 (a); E-13 Rio): min 56, 10 x 14; the 52 x 54 date tile stays.
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (id != null) Modifier.clickable { onOpen(id) } else Modifier)
+            .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.size(width = 52.dp, height = 54.dp).clip(RoundedCornerShape(12.dp)).background(c.sandContainer),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(r.tileDay, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = c.textPrimary)
@@ -200,7 +205,8 @@ internal fun SeeAllDatesLink(onSeeAll: () -> Unit) {
     Box(Modifier.clearAndSetSemantics { contentDescription = RioDatesWords.SEE_ALL_SPOKEN; onClick { onSeeAll(); true } }) {
         Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(onClick = onSeeAll).padding(horizontal = RiyoSpacing.s),
             contentAlignment = Alignment.Center) {
-            Text(RioDatesWords.SEE_ALL, style = MaterialTheme.typography.labelLarge, color = if (c.isDark) c.aqua else c.primary)
+            val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics // Look 2 (C-18 as R-03): 13 / 700 in primary on Look 1 routes
+            Text(RioDatesWords.SEE_ALL, style = m?.sectionLink ?: MaterialTheme.typography.labelLarge, color = if (m != null) c.primary else if (c.isDark) c.aqua else c.primary)
         }
     }
 }

@@ -1,7 +1,6 @@
 package com.riyo.app.ui
 
 import androidx.lifecycle.ViewModel
-import androidx.room.withTransaction
 import androidx.lifecycle.viewModelScope
 import com.riyo.app.AppContainer
 import com.riyo.app.domain.people.LifeMoment
@@ -136,7 +135,7 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
      * a person page adds one). [onDone] gets the new person's id. Nothing else is written; no circle exists.
      */
     fun addSomeone(name: String, labels: List<String>, day: MomentParser.Parsed?, onDone: (Long) -> Unit) = viewModelScope.launch {
-        val id = c.database.withTransaction {
+        val id = c.people.inOneWrite {
             val pid = c.people.addPerson(Person(name = name))
             val uid = c.people.people().first { it.id == pid }.uid
             labels.forEach { text -> c.relationships.addRelationshipLabel(uid, text) }

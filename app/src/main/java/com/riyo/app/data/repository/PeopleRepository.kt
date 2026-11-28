@@ -34,6 +34,12 @@ class PeopleRepository(private val db: RiyoDatabase, private val settings: Setti
     suspend fun people(): List<Person> = dao.people().map { it.toDomain() }
     suspend fun moments(): List<LifeMoment> = dao.moments().map { it.toDomain() }
 
+    /**
+     * Rio N-03, Add someone: runs [block] as one database write, all or nothing, so a view model never reaches the database
+     * itself (StorageBoundaryTest). The repositories' own transactions inside [block] join this one. It adds no table or value.
+     */
+    suspend fun <T> inOneWrite(block: suspend () -> T): T = db.withTransaction { block() }
+
     /** Salt for decline keys: the per-install seed (never leaves the phone). */
     suspend fun salt(): String = settings.lifeSeed().toString()
 

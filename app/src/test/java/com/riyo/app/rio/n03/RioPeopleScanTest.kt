@@ -148,10 +148,13 @@ class RioPeopleScanTest {
         val vm = code(src("ui/PeopleViewModel.kt"))
         val body = vm.substringAfter("fun addSomeone(").substringBefore("\n    }\n")
         assertTrue(body.startsWith("name: String, labels: List<String>, day: MomentParser.Parsed?, onDone: (Long) -> Unit) = viewModelScope.launch {"))
-        assertTrue("one transaction", body.contains("val id = c.database.withTransaction {"))
+        assertTrue("one transaction, through the data layer", body.contains("val id = c.people.inOneWrite {"))
         assertEquals("only the shipped writers and the read-back of the new uid",
-            setOf("c.database.withTransaction", "c.people.addPerson", "c.people.people", "c.relationships.addRelationshipLabel", "c.people.addMoment"),
+            setOf("c.people.inOneWrite", "c.people.addPerson", "c.people.people", "c.relationships.addRelationshipLabel", "c.people.addMoment"),
             Regex("""\bc\.[\w.]+""").findAll(body).map { it.value }.toSet())
+        // The helper is one transaction on the repository's own database, and nothing else.
+        assertEquals("inOneWrite is exactly one database transaction", 1,
+            Regex("""suspend fun <T> inOneWrite\(block: suspend \(\) -> T\): T = db\.withTransaction \{ block\(\) \}""").findAll(code(src("data/repository/PeopleRepository.kt"))).count())
         assertTrue("the name only (made by you, the shipped name rule)", body.contains("c.people.addPerson(Person(name = name))"))
         assertTrue("the day is that person's", body.contains("LifeMoment(personId = pid, kind = d.kind, title = d.title, month = d.month, day = d.day, year = d.year, recurring = d.recurring)"))
         // Called from one place only: step 4's "Add {name}".

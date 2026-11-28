@@ -15,7 +15,8 @@ import org.junit.Test
 import java.time.LocalDate
 
 /**
- * Mio MB-2 T-22 (plan R5 section 3; E-15, M-A21; builder conditions R5-L1, R5-L3, R5-L5): signed A22-21's expected line for an
+ * Mio MB-2 T-22 (plan R5 section 3; E-15, M-A21; builder conditions R5-L1 and R5-L5, and the plan's R4-L3 scope control; R5-L3 is
+ * pinned in RouteBViewsTest): signed A22-21's expected line for an
  * AutoPay-only record with an UNKNOWN interval, under the build's defaults Q-12 (1) (a) with the alert part (n), Q-12 (2) (a),
  * Q-12 (3) (b) (`RecurringWorkspaceState.kt`'s A22-16 (e) line is byte-unchanged) and Q-12 (4) (the Detail shows W-21 and no
  * expected line, spec l.483). Q-12 (1) (a) needs the owner's signature of the draft M3-A1 before any install. If the owner answers
@@ -130,7 +131,7 @@ class AutopayOnlyExpectedLineTest {
         assertEquals(CycleStatus.NOT_APPLICABLE, CycleStatuses.of(s06, d(2026, 12, 3), null, CFG))
     }
 
-    /** R5-L3, the scope control: a record in Subscriptions with an UNKNOWN interval never takes A22-21's day. */
+    /** R4-L3, the scope control (was mislabelled R5-L3; the 129 re-check's L-2): a record in Subscriptions with an UNKNOWN interval never takes A22-21's day. */
     @Test fun v_scopeControl_aSubscriptionsRecordWithAnUnknownIntervalStaysNotApplicable() {
         val inSubs = s06.copy(id = "subs", inSubscriptions = true)
         var day = d(2026, 11, 20)

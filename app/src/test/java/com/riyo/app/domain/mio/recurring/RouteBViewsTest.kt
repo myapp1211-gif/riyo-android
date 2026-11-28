@@ -140,4 +140,30 @@ class RouteBViewsTest {
         assertEquals(d(2026, 11, 24), ExpectedPayment.nextExpected(weekly))
         assertEquals("Expected around 1 Dec (based on what you said)", RecurringViews.register(listOf(weekly), 0, d(2026, 11, 30), emptyList(), hidden).rows.single().expectedLine)
     }
+
+    /**
+     * R5-L3 for the announced form (the 129 re-check's L-2; Master's choice, CHOICE_LOG, 28 Nov): the "Announced in an alert" line
+     * takes its alerts from the same moved expected day `e` (its floor is e − 7, RecurringWorkspaceState.kt:77, byte-unchanged), so
+     * once a cycle's window has closed unseen, an alert from the old cycle no longer announces the new one.
+     * m5 (monthly on the 5th, grace 5 days): the 5 Nov cycle's window ends 20 Nov; from 21 Nov the open cycle is 5 Dec (floor 28 Nov).
+     */
+    @Test fun theAnnouncedLineFollowsTheMovedExpectedDay_onceACycleWindowClosedUnseen() {
+        val m5 = record("m5", "Streamflix", d(2026, 8, 5), d(2026, 9, 5), d(2026, 10, 5))
+        fun reg(day: java.time.LocalDate, n: List<AutopayNotice>) = RecurringViews.register(listOf(m5), 0, day, n, hidden).rows.single().expectedLine
+        val old = listOf(AutopayNotice("streamflix", "Streamflix", d(2026, 11, 1)))
+        // 20 Nov: e is still 5 Nov (floor 29 Oct), so the 1 Nov alert announces it.
+        assertEquals("Announced in an alert on 1 Nov", reg(d(2026, 11, 20), old))
+        // 21 Nov: e has moved to 5 Dec (floor 28 Nov); the 1 Nov alert no longer counts, on the list and on the Detail.
+        assertEquals("Expected around 5 Dec", reg(d(2026, 11, 21), old))
+        assertEquals("Expected around 5 Dec", det(m5, d(2026, 11, 21), notices = old).expectedLine)
+        // From the moved floor an alert announces the new cycle, and the older alert is not the one named.
+        val withNew = old + AutopayNotice("streamflix", "Streamflix", d(2026, 11, 28))
+        assertEquals("Announced in an alert on 28 Nov", reg(d(2026, 11, 30), withNew))
+        assertEquals("Announced in an alert on 28 Nov", det(m5, d(2026, 11, 30), notices = withNew).expectedLine)
+        // One day before the moved floor does not.
+        assertEquals("Expected around 5 Dec", reg(d(2026, 11, 30), old + AutopayNotice("streamflix", "Streamflix", d(2026, 11, 27))))
+        // Negative control: the status cycle on 21 Nov is still 5 Nov, and its floor (29 Oct) would have let the 1 Nov alert in.
+        assertEquals(d(2026, 11, 5), ExpectedPayment.statusCycle(m5, d(2026, 11, 21), CFG))
+        assertFalse(d(2026, 11, 1).isBefore(d(2026, 11, 5).minusDays(7)))
+    }
 }

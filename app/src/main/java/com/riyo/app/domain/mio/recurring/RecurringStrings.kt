@@ -126,7 +126,11 @@ object RecurringStrings {
      * false because Remove all stores no code. UNAPPROVED (batch) until the owner's line names it.
      */
     val REMOVE_ALL_NOTE get() = RouteBWords.t("W-91")
-    /** Owner-approved wording D3 (the A22 part), 23 Oct: what Delete history says about records. */
+    /**
+     * Owner-approved wording D3 (the A22 part), 23 Oct: what Delete history says about records, in Mio as before MB-2. Its new use in the
+     * Privacy page's Delete history dialog (MB-2 S-15) is W-33, UNAPPROVED pending re-approval by name (Q7), as RouteBWords says;
+     * that use is not approved by D3.
+     */
     const val DELETE_HISTORY_KEEPS_RECORDS = "Your subscription and AutoPay records are kept. You can remove them in Mio."
     /** Owner-approved wording 3.13 (23 Oct): the short linkage sentence on the confirmation sheet. */
     const val LINKAGE_TOTALS_SHORT = "Together with monthly totals, a single payment's amount could be matched to this shop by someone who can open Riyo's data on this phone."

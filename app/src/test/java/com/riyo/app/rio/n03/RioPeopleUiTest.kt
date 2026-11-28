@@ -345,9 +345,8 @@ class RioPeopleUiTest {
         val (_, hid) = seed()
         start(Routes.RIO)
         compose.waitUntil(20_000) { texts().contains("People in your life") }
-        // "Everyone" sits low on the Rio screen's lazy list: bring it into view once it is there. The Rio screen's first load
-        // can take longer than 20 s on a cold test JVM, so the same check is given 60 s.
-        compose.waitUntil(60_000) { runCatching { compose.onNode(hasScrollToKeyAction()).performScrollToKey("everyone"); true }.getOrDefault(false) }
+        // "Everyone" sits low on the Rio screen's lazy list: bring it into view once it is there.
+        compose.waitUntil(20_000) { runCatching { compose.onNode(hasScrollToKeyAction()).performScrollToKey("everyone"); true }.getOrDefault(false) }
         compose.waitUntil(20_000) { descriptions().contains("See all people") }
         assertTrue(texts().contains("Everyone"))
         assertFalse("the Rio tab's pills stay names only", texts().contains("Mom"))

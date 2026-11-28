@@ -40,6 +40,8 @@ import com.riyo.app.evidence.Provenance
 import com.riyo.app.evidence.SourceKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
@@ -74,6 +76,10 @@ data class QiRekeyCounts(val recordsBefore: Int, val recordsAfter: Int, val paym
  *    attaches a payment or compares a key waits for that try first. It reads only these records' own names, no notification row.
  *    No other start-up step, re-read of stored rows or extractor VERSION change is added. Nothing is stored to say it ran (the
  *    owner's MB-1 reading OQ-1 a): after a success, the next process start finds every key already equal and writes nothing.
+ *  - MB-2 E-1 (the MB-1 re-check's L-3 rule, RC1 l.253-259): every owner write awaits [ensureQiKeysTried] BEFORE its transaction,
+ *    and every read-modify-write path reads its record INSIDE the transaction, so neither the re-key nor the ingestion hook can
+ *    interleave between the read and [save] (which rewrites every payment entry of the record). The view path is
+ *    [observeAfterRekey]. E-2 (O-3): nothing guarded is called inside a transaction (a scan test, T-07, enforces it).
  */
 class MioRecurringRepository(
     private val db: RiyoDatabase,
@@ -82,12 +88,32 @@ class MioRecurringRepository(
 ) {
     private val dao get() = db.mioRecurring()
 
+    /**
+     * TESTS ONLY (T-08, the L-3 ordering checks): told when the re-key try completes, when an owner write's transaction starts, and
+     * between an owner write's read and its save. Null in the app; it carries no data (a path name only).
+     */
+    internal class TestHooks(
+        val tried: () -> Unit = {},
+        val writeStarted: (String) -> Unit = {},
+        val afterRead: suspend (String) -> Unit = {},
+    )
+    @Volatile internal var testHooks: TestHooks? = null
+
+    /** The start of an owner write's transaction (the T-08 ordering log). */
+    private fun started(path: String) { testHooks?.writeStarted?.invoke(path) }
+
     // ---------------------------------------------------------------- reading
 
     fun observeAll(): Flow<List<RecurringRecord>> = combine(dao.observeRecords(), dao.observePayments()) { rs, ps ->
         val by = ps.groupBy { it.recordId }
         rs.map { toDomain(it, by[it.id].orEmpty()) }
     }
+
+    /**
+     * MB-2 E-1 (c): the records for the Route B screens, only after the one-time re-key has been tried, so no view compares a
+     * pre-re-key key (S-01a, S-02a, S-04a wait on this). A failed try changes nothing and is not retried in this process (RK-2).
+     */
+    fun observeAfterRekey(): Flow<List<RecurringRecord>> = flow { ensureQiKeysTried(); emitAll(observeAll()) }
 
     suspend fun records(): List<RecurringRecord> {
         val by = dao.allPayments().groupBy { it.recordId }
@@ -113,6 +139,7 @@ class MioRecurringRepository(
 
     /** "Keep this" on a suggestion. The interval defaults to the inferred one; the owner may state another (then CONFIRMED). */
     suspend fun confirmSuggestion(s: SubscriptionSuggestion, stated: RecurringInterval?, today: LocalDate): RecurringWrite<RecurringRecord> {
+        ensureQiKeysTried()                                                     // E-1 (a)
         val name = validName(s.name) ?: return RecurringWrite.Invalid("name")
         val key = merchantKeyOf(s.name) ?: return RecurringWrite.Invalid("merchant")
         val amounts = s.amountsMinor
@@ -126,6 +153,7 @@ class MioRecurringRepository(
 
     /** "Yes, keep it" on a detected AutoPay. The owner supplies (or confirms) the usual amount; status is set by the owner's answer only. */
     suspend fun confirmAutopay(s: AutopaySuggestion, amountMinor: Long, status: AutopayStatus, today: LocalDate): RecurringWrite<RecurringRecord> {
+        ensureQiKeysTried()                                                     // E-1 (a)
         if (status == AutopayStatus.UNKNOWN) return RecurringWrite.Invalid("status")
         val name = validName(s.name) ?: return RecurringWrite.Invalid("name")
         if (amountMinor <= 0) return RecurringWrite.Invalid("amount")
@@ -138,6 +166,7 @@ class MioRecurringRepository(
     suspend fun createByHand(
         name: String, amountMinor: Long, interval: RecurringInterval, inSubscriptions: Boolean, autopay: AutopayStatus, today: LocalDate,
     ): RecurringWrite<RecurringRecord> {
+        ensureQiKeysTried()                                                     // E-1 (a)
         val n = validName(name) ?: return RecurringWrite.Invalid("name")
         val key = merchantKeyOf(n) ?: return RecurringWrite.Invalid("merchant")
         if (amountMinor <= 0) return RecurringWrite.Invalid("amount")
@@ -159,6 +188,7 @@ class MioRecurringRepository(
     )
 
     private suspend fun insert(rec: RecurringRecord): RecurringWrite<RecurringRecord> = db.withTransaction {
+        started("insert")
         if (!RecurringCaps.canAddRecord(dao.recordCount(), config)) return@withTransaction RecurringWrite.CapReached(config.maxRecords)
         save(rec)
         RecurringWrite.Ok(rec)
@@ -166,65 +196,63 @@ class MioRecurringRepository(
 
     // ---------------------------------------------------------------- owner edits and answers
 
-    suspend fun addPaymentByHand(id: String, day: LocalDate, amountMinor: Long, today: LocalDate): RecurringWrite<RecurringRecord> {
-        if (amountMinor <= 0) return RecurringWrite.Invalid("amount")
-        val r = record(id) ?: return RecurringWrite.NotFound
-        val out = RecordUpdates.addByHand(r, day, amountMinor, today, config)
-        db.withTransaction { save(out) }
-        return RecurringWrite.Ok(out)
+    /**
+     * E-1 (b): one owner edit of one record, read and saved in ONE transaction (after the re-key try, E-1 (a)), so nothing can
+     * interleave between the read and [save]. [change] returns the record to save, or the refusal; it runs inside the transaction
+     * and calls nothing guarded (E-2).
+     */
+    private suspend fun editInTransaction(path: String, id: String, change: (RecurringRecord) -> RecurringWrite<RecurringRecord>): RecurringWrite<RecurringRecord> {
+        ensureQiKeysTried()
+        return db.withTransaction {
+            started(path)
+            val r = record(id) ?: return@withTransaction RecurringWrite.NotFound
+            testHooks?.afterRead?.invoke(path)
+            val w = change(r)
+            if (w is RecurringWrite.Ok) save(w.value)
+            w
+        }
     }
 
-    suspend fun applyOwnerAnswer(id: String, answer: OwnerAnswer, today: LocalDate): RecurringWrite<RecurringRecord> {
-        val r = record(id) ?: return RecurringWrite.NotFound
-        val out = (OwnerAnswers.apply(r, answer, today) as com.riyo.app.domain.mio.recurring.AnswerResult.Applied).record
-        db.withTransaction { save(out) }
-        return RecurringWrite.Ok(out)
+    suspend fun addPaymentByHand(id: String, day: LocalDate, amountMinor: Long, today: LocalDate): RecurringWrite<RecurringRecord> {
+        if (amountMinor <= 0) return RecurringWrite.Invalid("amount")
+        return editInTransaction("addPaymentByHand", id) { r -> RecurringWrite.Ok(RecordUpdates.addByHand(r, day, amountMinor, today, config)) }
     }
+
+    suspend fun applyOwnerAnswer(id: String, answer: OwnerAnswer, today: LocalDate): RecurringWrite<RecurringRecord> =
+        editInTransaction("applyOwnerAnswer", id) { r -> RecurringWrite.Ok((OwnerAnswers.apply(r, answer, today, config) as com.riyo.app.domain.mio.recurring.AnswerResult.Applied).record) }
 
     /**
      * The question for this cycle was actually SHOWN to the owner: only now is the cycle marked asked (a question that waited its turn
      * is not marked, and one that is dropped because a payment arrived or the next cycle opened is never asked late).
      */
-    suspend fun markQuestionShown(id: String, cycleDay: LocalDate, today: LocalDate): RecurringWrite<RecurringRecord> {
-        val r = record(id) ?: return RecurringWrite.NotFound
-        val out = r.copy(askedForCycleDay = cycleDay, updatedDay = today)
-        db.withTransaction { save(out) }
-        return RecurringWrite.Ok(out)
-    }
+    suspend fun markQuestionShown(id: String, cycleDay: LocalDate, today: LocalDate): RecurringWrite<RecurringRecord> =
+        editInTransaction("markQuestionShown", id) { r -> RecurringWrite.Ok(r.copy(askedForCycleDay = cycleDay, updatedDay = today)) }
 
     /** Only the owner sets ACTIVE or INACTIVE (or clears to UNKNOWN). Never inferred. */
-    suspend fun setAutopayStatus(id: String, status: AutopayStatus, today: LocalDate): RecurringWrite<RecurringRecord> {
-        val r = record(id) ?: return RecurringWrite.NotFound
-        if (!r.inSubscriptions && status == AutopayStatus.UNKNOWN) return RecurringWrite.Invalid("a record is in at least one list")
-        val out = AutopayEvidence.setByOwner(r, status, today)
-        db.withTransaction { save(out) }
-        return RecurringWrite.Ok(out)
-    }
+    suspend fun setAutopayStatus(id: String, status: AutopayStatus, today: LocalDate): RecurringWrite<RecurringRecord> =
+        editInTransaction("setAutopayStatus", id) { r ->
+            if (!r.inSubscriptions && status == AutopayStatus.UNKNOWN) RecurringWrite.Invalid("a record is in at least one list")
+            else RecurringWrite.Ok(AutopayEvidence.setByOwner(r, status, today))
+        }
 
     /**
      * The owner edits the name or the usual amount: USER_CORRECTED, and later payments match the new merchant key. A record the owner
      * made by hand stays USER_CREATED, so it still says "You added this" (A22-9, R2-10; the owner's MB-1 reading OQ-7 a).
      */
-    suspend fun edit(id: String, newName: String?, newAmountMinor: Long?, today: LocalDate): RecurringWrite<RecurringRecord> {
-        val r = record(id) ?: return RecurringWrite.NotFound
-        var out = r
-        if (newName != null) {
-            val n = validName(newName) ?: return RecurringWrite.Invalid("name")
-            out = out.copy(displayName = n, merchantKey = merchantKeyOf(n) ?: return RecurringWrite.Invalid("merchant"))
+    suspend fun edit(id: String, newName: String?, newAmountMinor: Long?, today: LocalDate): RecurringWrite<RecurringRecord> =
+        editInTransaction("edit", id) { r ->
+            var out = r
+            if (newName != null) {
+                val n = validName(newName) ?: return@editInTransaction RecurringWrite.Invalid("name")
+                out = out.copy(displayName = n, merchantKey = merchantKeyOf(n) ?: return@editInTransaction RecurringWrite.Invalid("merchant"))
+            }
+            if (newAmountMinor != null) { if (newAmountMinor <= 0) return@editInTransaction RecurringWrite.Invalid("amount"); out = out.copy(typicalAmountMinor = newAmountMinor) }
+            RecurringWrite.Ok(out.copy(sourceKind = correctedKind(r), updatedDay = today))
         }
-        if (newAmountMinor != null) { if (newAmountMinor <= 0) return RecurringWrite.Invalid("amount"); out = out.copy(typicalAmountMinor = newAmountMinor) }
-        out = out.copy(sourceKind = correctedKind(r), updatedDay = today)
-        db.withTransaction { save(out) }
-        return RecurringWrite.Ok(out)
-    }
 
     /** The owner states the interval: CONFIRMED at once, and an inferred one never overwrites it. A hand-made record stays USER_CREATED. */
-    suspend fun confirmInterval(id: String, interval: RecurringInterval, today: LocalDate): RecurringWrite<RecurringRecord> {
-        val r = record(id) ?: return RecurringWrite.NotFound
-        val out = RecordUpdates.confirmInterval(r, interval, today).copy(sourceKind = correctedKind(r))
-        db.withTransaction { save(out) }
-        return RecurringWrite.Ok(out)
-    }
+    suspend fun confirmInterval(id: String, interval: RecurringInterval, today: LocalDate): RecurringWrite<RecurringRecord> =
+        editInTransaction("confirmInterval", id) { r -> RecurringWrite.Ok(RecordUpdates.confirmInterval(r, interval, today).copy(sourceKind = correctedKind(r))) }
 
     /** An owner correction: USER_CORRECTED, except that a record the owner made by hand keeps USER_CREATED ("You added this"). */
     private fun correctedKind(r: RecurringRecord): SourceKind =
@@ -233,9 +261,13 @@ class MioRecurringRepository(
     // ---------------------------------------------------------------- removing
 
     /** "Remove" in the record's Detail: the record and its payments are physically gone, in ONE transaction. Nothing else is remembered. */
-    suspend fun removeRecord(id: String): Boolean = db.withTransaction {
-        if (dao.record(id) == null) return@withTransaction false
-        dao.deletePaymentsOf(id); dao.deleteRecord(id); true
+    suspend fun removeRecord(id: String): Boolean {
+        ensureQiKeysTried()                                                     // E-1 (a)
+        return db.withTransaction {
+            started("removeRecord")
+            if (dao.record(id) == null) return@withTransaction false
+            dao.deletePaymentsOf(id); dao.deleteRecord(id); true
+        }
     }
 
     /**
@@ -253,10 +285,14 @@ class MioRecurringRepository(
     }
 
     /** "Remove all subscription and AutoPay records": every record and entry, ONE transaction. Dismissals stay (Reset learning removes them). Returns the count removed. */
-    suspend fun removeAll(): Int = db.withTransaction {
-        val n = dao.recordCount()
-        dao.deleteAllPayments(); dao.deleteAllRecords()
-        n
+    suspend fun removeAll(): Int {
+        ensureQiKeysTried()                                                     // E-1 (a)
+        return db.withTransaction {
+            started("removeAll")
+            val n = dao.recordCount()
+            dao.deleteAllPayments(); dao.deleteAllRecords()
+            n
+        }
     }
 
     // ---------------------------------------------------------------- dismissals ("Not a subscription")
@@ -382,6 +418,7 @@ class MioRecurringRepository(
                 // Contained: nothing changed (the transaction rolled back); the next process start tries again. Nothing is written about it.
             }
             qiTried = true
+            testHooks?.tried?.invoke()
         }
     }
 

@@ -1412,13 +1412,25 @@ class NotificationRepository(
      */
     @Volatile var onRowStored: ((Long, Long) -> Unit)? = null
 
-    suspend fun deleteAllHistory() {
-        dao.deleteAll()
-        reminderDao.deleteAll()
-        // Decision 6: content, identifiers, per-sender rows, the event ledger and Lio candidate evidence. Per-app counts (B) stay.
-        db.ledger().clearEvents()
-        db.ledger().clearPersonDays()
-        db.lio().clearCandidates()
+    /**
+     * Delete history. Signed M4 DH-B (Mio MB-2 E-13, spec S-15): the five deletes run as ONE transaction, so a fault at any step
+     * changes nothing; true when it committed, false when it failed (the dialog then says W-80 and nothing is reported deleted).
+     * Cancellation is not a failure and is rethrown. The subscription and AutoPay records are not touched (K-012).
+     */
+    suspend fun deleteAllHistory(): Boolean = try {
+        db.withTransaction {
+            dao.deleteAll()
+            reminderDao.deleteAll()
+            // Decision 6: content, identifiers, per-sender rows, the event ledger and Lio candidate evidence. Per-app counts (B) stay.
+            db.ledger().clearEvents()
+            db.ledger().clearPersonDays()
+            db.lio().clearCandidates()
+        }
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     /** "Forget this": what Riyo learned about one person or chat in one app (counts only) is gone; it starts again from zero. */

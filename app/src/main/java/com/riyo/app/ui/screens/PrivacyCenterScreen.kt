@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -271,8 +273,10 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
     )
 
     // Mio MB-2 S-15 (signed M4 DH-B, DH-C; Q7): Delete history says W-92 (no count, V-18) and then W-33, runs as ONE transaction with a
-    // "Deleting" state (SL-14) and no result claimed before the commit, and on failure says W-80 with Cancel only (V-19). The words
-    // W-92, W-33, W-80 and SL-14 are UNAPPROVED (batch). X-01 to X-04 ("Privacy Center", "Delete all history?", "Delete", "Cancel") stay.
+    // "Deleting" state and no result claimed before the commit, and on failure says W-80 with Cancel only (V-19). The deleting state is
+    // as drawing R3 S-15 records V-20: a progress bar, both buttons dimmed, and no words; "Deleting" (SL-14) is only the bar's
+    // spoken label (drawings ACCESSIBILITY A-14; Master's choice on the MB-2 129 re-check's M-1, CHOICE_LOG, 28 Nov). The words W-92,
+    // W-33, W-80 and SL-14 are UNAPPROVED (batch). X-01 to X-04 ("Privacy Center", "Delete all history?", "Delete", "Cancel") stay.
     val deleteState by vm.deleteHistory.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(deleteState) {
         if (deleteState == SettingsViewModel.DeleteHistoryState.DONE) { confirm = null; vm.deleteHistoryDismissed() }
@@ -290,7 +294,9 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                     else {
                         Text(words.t("W-92"))
                         Text(com.riyo.app.domain.mio.recurring.RecurringStrings.DELETE_HISTORY_KEEPS_RECORDS)
-                        if (deleting) Text(words.t("SL-14"), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        if (deleting) LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = words.t("SL-14"); liveRegion = LiveRegionMode.Polite },
+                        )
                     }
                 }
             },

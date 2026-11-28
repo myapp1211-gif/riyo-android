@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +90,7 @@ import com.riyo.app.domain.people.MomentCandidate
 import com.riyo.app.domain.people.MomentKind
 import com.riyo.app.domain.people.MomentParser
 import com.riyo.app.domain.people.MomentView
+import com.riyo.app.domain.people.PeopleList
 import com.riyo.app.domain.people.Person
 import com.riyo.app.domain.people.PersonNames
 import com.riyo.app.domain.people.PersonPrivacy
@@ -777,16 +779,33 @@ fun RioPeopleScreen(nav: Nav) {
 }
 
 /**
+ * Rio N-01 (D-05 a, signed B (4)): the people whose name, or one of whose labels, has a word starting with [query]; A to Z,
+ * as the full list. Only the name and the labels are searched: never a note, the context note, Season, a Moment, Contacts or
+ * anything else. Only the people given are searched (People gives only who is not hidden, so hidden people are never found).
+ */
+internal fun searchPeople(people: List<Person>, labelsOf: (Person) -> List<String>, query: String): List<Person> =
+    PeopleList.visible(people).filter { p -> RioSearch.matches(p.name, query) || labelsOf(p).any { RioSearch.matches(it, query) } }
+
+/**
  * People as drawn: Back, the title, "+"; the line; everyone who is not hidden, A to Z under letter headings, each row read by
  * A-004 only; "Add someone" at the foot. Nobody listed: the empty words (no line). A plain scrolling column, so no collection
  * size reaches a screen reader. Hidden people are never passed in and nothing is said about them (D-04 a).
+ *
+ * Rio N-01 (N01-1 to N01-4): while someone is listed, the search field sits under the title (D-02 a: on People only). While
+ * something is typed: the results line, the matches A to Z under their letters with the matched part marked, or no match;
+ * the line and the foot "Add someone" are not shown (as drawn). What is typed is screen state only; it is never stored.
  */
 @Composable
 internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (Person) -> List<String>, onBack: () -> Unit,
                               onAddSomeone: () -> Unit, onOpen: (Long) -> Unit) {
     val c = RiyoTheme.colors
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val groups = remember(people) { RioPeople.groups(people) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val searchField = remember { FocusRequester() }
+    fun clear() { query = ""; runCatching { searchField.requestFocus() } }
+    val everyone = remember(people) { RioPeople.groups(people) }
+    val groups = if (searching) RioPeople.groups(searchPeople(people, labelsOf, query)) else everyone
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState()).testTag(RIO_PEOPLE_LIST_TAG)
         .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
@@ -799,38 +818,45 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
             RiyoSkeleton(Modifier.padding(horizontal = RiyoSpacing.gutter), height = 240.dp)
             return@Column
         }
-        if (groups.isEmpty()) {
+        if (everyone.isEmpty()) {
             RiyoEmptyState(RioPeopleWords.EMPTY_TITLE, RioPeopleWords.EMPTY_BODY, Modifier.padding(horizontal = RiyoSpacing.gutter))
         } else {
-            Text(RioPeopleWords.CAPTION, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
-            groups.forEach { g -> PeopleLetterGroup(g, labelsOf, onOpen) }
+            PeopleSearchField(query, { query = it }, { clear() }, searchField)
+            if (!searching) {
+                Text(RioPeopleWords.CAPTION, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
+            } else if (groups.isNotEmpty()) {
+                PeopleSearchResultsLine()
+            } else {
+                PeopleNoMatch { clear() }
+            }
+            groups.forEach { g -> PeopleLetterGroup(g, labelsOf, onOpen, if (searching) query else "") }
         }
-        RiyoSecondaryButton(RioPeopleWords.ADD_SOMEONE, onAddSomeone, Modifier.fillMaxWidth().padding(RiyoSpacing.m), glyph = RiyoGlyphs.Add)
+        if (!searching) RiyoSecondaryButton(RioPeopleWords.ADD_SOMEONE, onAddSomeone, Modifier.fillMaxWidth().padding(RiyoSpacing.m), glyph = RiyoGlyphs.Add)
     }
 }
 
-/** A letter heading (A-23) and its card of rows. */
+/** A letter heading (A-23) and its card of rows. [query]: what search marks in each row (N-01); blank marks nothing. */
 @Composable
-private fun PeopleLetterGroup(g: LetterGroup, labelsOf: (Person) -> List<String>, onOpen: (Long) -> Unit) {
+private fun PeopleLetterGroup(g: LetterGroup, labelsOf: (Person) -> List<String>, onOpen: (Long) -> Unit, query: String) {
     val c = RiyoTheme.colors
     Text(g.letter, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = c.textSecondary, letterSpacing = 1.sp,
         modifier = Modifier.padding(start = RiyoSpacing.gutter, end = RiyoSpacing.gutter, top = RiyoSpacing.m, bottom = RiyoSpacing.xxs).semantics { heading() })
     Column(Modifier.padding(horizontal = RiyoSpacing.gutter).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)) {
         g.people.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.padding(start = 68.dp, end = RiyoSpacing.m).fillMaxWidth().height(1.dp).background(c.divider))
-            PeopleRow(p, labelsOf(p), onOpen)
+            PeopleRow(p, labelsOf(p), onOpen, query)
         }
     }
 }
 
 /**
  * One person: their initial (today's person colours), the name, and their labels in the order added (none: the name only,
- * D-15 a). Read by A-004 only; a tap opens their page.
+ * D-15 a). Read by A-004 only; a tap opens their page. N-01: the part matching [query] is bold and underlined.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit) {
+private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit, query: String) {
     val c = RiyoTheme.colors
     Box(Modifier.testTag(personRowTag(p.id)).clearAndSetSemantics { contentDescription = personRowSpoken(p.name, labels); onClick { onOpen(p.id); true } }) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { onOpen(p.id) }.padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s),
@@ -840,9 +866,9 @@ private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                Text(RioSearch.marked(p.name, query), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
                 if (labels.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    labels.forEach { LabelPill(it) }
+                    labels.forEach { LabelPill(RioSearch.marked(it, query)) }
                 }
             }
             Icon(RiyoGlyphs.ChevronRight.vector, null, Modifier.size(20.dp), tint = c.textMuted)
@@ -852,7 +878,11 @@ private fun PeopleRow(p: Person, labels: List<String>, onOpen: (Long) -> Unit) {
 
 /** One label, as drawn on N03-1 and N03-7: a soft pill with the user's own words. */
 @Composable
-private fun LabelPill(text: String) {
+private fun LabelPill(text: String) = LabelPill(AnnotatedString(text))
+
+/** The same pill with a search match marked (N-01). */
+@Composable
+private fun LabelPill(text: AnnotatedString) {
     val c = RiyoTheme.colors
     Box(Modifier.heightIn(min = 26.dp).clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = c.textPrimary)

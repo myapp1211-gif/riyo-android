@@ -357,12 +357,14 @@ class RioCirclesScanTest {
     /**
      * Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's
      * pin P-18 of the MB-2 plan; Master's recorded build order, CHOICE_LOG, 28 Nov 2026): MB-2 is 0.64.1/129 on circles' DB v33 (MB-2 takes no DB number).
+     * Restated at equal strength in the WAL-KEEP build (WAL-KEEP phase 0 plan R7 section 6), under the owner's Continuous Development
+     * Directive as Master chose (CHOICE_LOG, the WAL-KEEP rows: after MB-2 129, at the next free number): WAL-KEEP is 0.64.2/130 on circles' DB v33 (WAL-KEEP takes no DB number).
      */
-    @Test fun versionIs0_64_1_129_asMastersBuildOrderGives() {
+    @Test fun versionIs0_64_2_130_asMastersBuildOrderGives() {
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 129")); assertTrue(gradle.contains("versionName = \"0.64.1\""))
+        assertTrue(gradle.contains("versionCode = 130")); assertTrue(gradle.contains("versionName = \"0.64.2\""))
         val application = src("RiyoApplication.kt")
-        assertTrue(application.contains("const val VERSION = \"0.64.1\"")); assertTrue(application.contains("const val VERSION_CODE = 129"))
+        assertTrue(application.contains("const val VERSION = \"0.64.2\"")); assertTrue(application.contains("const val VERSION_CODE = 130"))
         assertTrue(src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 33"))
     }
 }

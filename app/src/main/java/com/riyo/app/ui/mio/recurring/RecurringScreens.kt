@@ -354,7 +354,7 @@ fun SubscriptionsContent(
 /** S-03a: the record is no longer there (removed elsewhere, by Remove all, or a write said NotFound). Never a blank page; no title (V-11). */
 @Composable
 fun RecordGoneContent(onBack: (() -> Unit)?) {
-    RiyoScaffold(title = "", onBack = onBack) {
+    RiyoScaffold(title = "", onBack = onBack, titleShown = false) {
         item(key = "gone") { StatusLine(RecurringUiStrings.GONE) }
     }
 }

@@ -48,6 +48,7 @@ fun RiyoScaffold(
     header: (@Composable () -> Unit)? = null,
     subtitle: String? = null,
     top: (@Composable () -> Unit)? = null,
+    titleShown: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val c = RiyoTheme.colors
@@ -76,8 +77,8 @@ fun RiyoScaffold(
                     if (top != null) top()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            // An empty title draws nothing (Mio's Not found page has no title, V-11), never an empty heading.
-                            if (title.isNotEmpty()) Text(
+                            // [titleShown] false draws no title at all (Mio's Not found page has no title, V-11), never an empty heading.
+                            if (titleShown) Text(
                                 title,
                                 style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall,
                                 color = c.textPrimary,

@@ -104,8 +104,8 @@ class RioPeopleSearchScanTest {
             "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
             "android.permission.USE_BIOMETRIC"), permissions)
         assertTrue("Room version unchanged", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 32"))
-        // The version the code says now (1f58afd9); Master gives the version with each build line.
+        // The version the owner's N-03 and N-01 build line gives (28 Nov 2026): 0.63.5/126.
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 125")); assertTrue(gradle.contains("versionName = \"0.63.4\""))
+        assertTrue(gradle.contains("versionCode = 126")); assertTrue(gradle.contains("versionName = \"0.63.5\""))
     }
 }

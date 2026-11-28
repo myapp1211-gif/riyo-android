@@ -52,12 +52,13 @@ fun LioPromptCard(
     collapsed: Boolean = false,
 ) {
     val k = RiyoTheme.colors
+    val accent = lioLook().accent
     val p = LioPrompts.of(c, ZoneId.systemDefault(), collapsed)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .background(Brush.verticalGradient(listOf(LioGreen.copy(alpha = if (k.isDark) 0.16f else 0.14f), k.surface)))
+        .background(Brush.verticalGradient(listOf(accent.copy(alpha = if (k.isDark) 0.16f else 0.14f), k.surface)))
         .padding(horizontal = 18.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(LioGreen.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
                 Text(c.guess?.emoji ?: "✦", fontSize = 16.sp)
             }
             Spacer(Modifier.width(10.dp))
@@ -90,7 +91,8 @@ fun LioPromptCard(
 @Composable
 fun LioRateCard(place: String, onRate: (Rating) -> Unit, onSkip: () -> Unit, modifier: Modifier = Modifier) {
     val k = RiyoTheme.colors
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(LioGreen.copy(alpha = 0.12f)).padding(horizontal = 18.dp, vertical = 14.dp)) {
+    val accent = lioLook().accent
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(accent.copy(alpha = 0.12f)).padding(horizontal = 18.dp, vertical = 14.dp)) {
         Text("Remembered: $place", style = MaterialTheme.typography.titleSmall, color = k.textPrimary)
         Text("How was it?", style = MaterialTheme.typography.bodySmall, color = k.textSecondary)
         Spacer(Modifier.height(8.dp))
@@ -105,7 +107,8 @@ fun LioRateCard(place: String, onRate: (Rating) -> Unit, onSkip: () -> Unit, mod
 @Composable
 fun LioOfferCard(onTurnOn: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier) {
     val k = RiyoTheme.colors
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(LioGreen.copy(alpha = 0.12f)).padding(18.dp)) {
+    val accent = lioLook().accent
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(accent.copy(alpha = 0.12f)).padding(18.dp)) {
         Text("NEW · LIO", style = MaterialTheme.typography.labelSmall, color = k.textMuted, letterSpacing = 1.8.sp)
         Text("Remember real-life moments, without writing anything", style = MaterialTheme.typography.titleMedium, color = k.textPrimary)
         Spacer(Modifier.height(4.dp))
@@ -123,8 +126,9 @@ fun LioOfferCard(onTurnOn: () -> Unit, onNotNow: () -> Unit, modifier: Modifier 
 @Composable
 fun LioPill(text: String, primary: Boolean, quiet: Boolean = false, onClick: () -> Unit) {
     val k = RiyoTheme.colors
+    val accent = lioLook().accent
     Box(Modifier.clip(CircleShape)
-        .background(when { primary -> LioGreen.copy(alpha = if (k.isDark) 0.45f else 0.35f); quiet -> Color.Transparent; else -> k.surfaceMuted })
+        .background(when { primary -> accent.copy(alpha = if (k.isDark) 0.45f else 0.35f); quiet -> Color.Transparent; else -> k.surfaceMuted })
         .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = if (quiet) k.textMuted else k.textPrimary)
     }

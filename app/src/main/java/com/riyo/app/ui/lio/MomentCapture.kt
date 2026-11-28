@@ -159,6 +159,7 @@ fun LogMomentInvite(firstTime: Boolean, onClick: () -> Unit) {
 @Composable
 fun MomentCapture(onBack: () -> Unit, onRemember: (MomentMeaning, String?, RepeatIntent?) -> Unit) {
     val c = RiyoTheme.colors
+    val accent = lioLook().accent
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var picked by rememberSaveable { mutableStateOf<MomentMeaning?>(null) }
     var words by rememberSaveable { mutableStateOf("") }
@@ -167,7 +168,7 @@ fun MomentCapture(onBack: () -> Unit, onRemember: (MomentMeaning, String?, Repea
     BackHandler(onBack = onBack)
 
     Box(Modifier.fillMaxSize().background(c.background)
-        .background(Brush.radialGradient(listOf(LioGreen.copy(alpha = if (c.isDark) 0.16f else 0.12f), Color.Transparent), center = Offset(540f, 0f), radius = 1400f))
+        .background(Brush.radialGradient(listOf(accent.copy(alpha = if (c.isDark) 0.16f else 0.12f), Color.Transparent), center = Offset(540f, 0f), radius = 1400f))
         // Swallow taps so nothing underneath reacts.
         .clickable(enabled = true, onClickLabel = null, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}) {
         val s = saved
@@ -195,7 +196,7 @@ fun MomentCapture(onBack: () -> Unit, onRemember: (MomentMeaning, String?, Repea
                     OutlinedTextField(words, { words = it.take(LioRepository.MAX_WORDS) }, modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Coffee with Dad after a long week.", color = c.textMuted) }, maxLines = 3,
                         shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LioGreen, unfocusedBorderColor = c.divider,
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, unfocusedBorderColor = c.divider,
                             focusedContainerColor = c.surface.copy(alpha = 0.5f), unfocusedContainerColor = c.surface.copy(alpha = 0.35f)))
                     Label("Would you do this again?", optional = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,16 +228,17 @@ private fun Label(t: String, optional: Boolean = false) {
 @Composable
 private fun MeaningTile(m: MomentMeaning, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = RiyoTheme.colors
+    val accent = lioLook().accent
     val lit by animateFloatAsState(if (selected) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "lit")
-    val tint by animateColorAsState(if (selected) LioGreen else c.textSecondary, tween(260), label = "tint")
+    val tint by animateColorAsState(if (selected) accent else c.textSecondary, tween(260), label = "tint")
     Column(modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(18.dp))
         .selectable(selected, role = Role.RadioButton, onClick = onClick)
         .semantics { contentDescription = "${m.label}, ${m.hint}" }
         .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(56.dp)) {
-                if (lit > 0f) drawCircle(Brush.radialGradient(listOf(LioGreen.copy(alpha = 0.35f * lit), Color.Transparent)), radius = size.minDimension / 2)
-                drawCircle(if (selected) LioGreen.copy(alpha = 0.9f) else c.divider, radius = size.minDimension / 2 - 6.dp.toPx(), style = Stroke(width = (1f + lit).dp.toPx()))
+                if (lit > 0f) drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f * lit), Color.Transparent)), radius = size.minDimension / 2)
+                drawCircle(if (selected) accent.copy(alpha = 0.9f) else c.divider, radius = size.minDimension / 2 - 6.dp.toPx(), style = Stroke(width = (1f + lit).dp.toPx()))
             }
             RiyoIcon(m.glyph(), tint, size = 24.dp)
         }
@@ -252,6 +254,7 @@ private fun MeaningTile(m: MomentMeaning, selected: Boolean, modifier: Modifier,
 @Composable
 private fun Remembered(m: MomentMeaning, onDone: () -> Unit) {
     val c = RiyoTheme.colors
+    val accent = lioLook().accent
     val still = reducedMotion()
     val grow = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -266,11 +269,11 @@ private fun Remembered(m: MomentMeaning, onDone: () -> Unit) {
             Canvas(Modifier.size(140.dp)) {
                 val g = grow.value
                 val center = Offset(size.width / 2, size.height * (0.62f - 0.22f * g))
-                drawCircle(Brush.radialGradient(listOf(LioGreen.copy(alpha = 0.45f * g), Color.Transparent), center = center, radius = size.minDimension * 0.42f),
+                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.45f * g), Color.Transparent), center = center, radius = size.minDimension * 0.42f),
                     radius = size.minDimension * 0.42f, center = center)
                 drawCircle(Color.White.copy(alpha = 0.9f * g), radius = 3.dp.toPx() + 3.dp.toPx() * g, center = center)
                 // A thin stem of light where it came from.
-                drawLine(LioGreen.copy(alpha = 0.35f * g), Offset(size.width / 2, size.height * 0.92f), center, strokeWidth = 1.2.dp.toPx())
+                drawLine(accent.copy(alpha = 0.35f * g), Offset(size.width / 2, size.height * 0.92f), center, strokeWidth = 1.2.dp.toPx())
             }
         }
         Text("Remembered.", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,

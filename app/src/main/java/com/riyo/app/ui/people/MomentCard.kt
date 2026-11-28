@@ -115,6 +115,20 @@ fun momentAccent(tone: MomentTone): Color = when (tone) {
 }
 
 /**
+ * Each kind's light under a look: TODAY is exactly [momentAccent]; LOOK1 (Rio's pages) is the earth tone of the sheet's a.4.3:
+ * celebrate Ochre, mark Clay, remember Stone, plan Brick. Home's Life Moment card keeps today's lights.
+ */
+fun momentAccent(tone: MomentTone, look: com.riyo.app.ui.theme.RiyoLook, dark: Boolean): Color = when (look) {
+    com.riyo.app.ui.theme.RiyoLook.TODAY -> momentAccent(tone)
+    com.riyo.app.ui.theme.RiyoLook.LOOK1 -> when (tone) {
+        MomentTone.CELEBRATE -> com.riyo.app.ui.theme.Look1Earth.Ochre
+        MomentTone.MARK -> com.riyo.app.ui.theme.Look1Earth.Clay
+        MomentTone.REMEMBER -> com.riyo.app.ui.theme.Look1Earth.Stone
+        MomentTone.PLAN -> com.riyo.app.ui.theme.Look1Earth.Brick
+    }.of(dark)
+}
+
+/**
  * A soft bloom of the moment's light with a few motes rising through it. Ambient and slow; still when
  * the user removed animations.
  */

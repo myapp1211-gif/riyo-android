@@ -262,6 +262,7 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
 @Composable
 fun YearOfMoments(upcoming: List<MomentView>, modifier: Modifier, onTap: (MomentView) -> Unit) {
     val c = RiyoTheme.colors
+    val look = com.riyo.app.ui.theme.LocalRiyoLook.current
     val measurer = rememberTextMeasurer()
     val beads = remember { java.util.concurrent.atomic.AtomicReference<List<Pair<MomentView, Offset>>>(emptyList()) }
     val next = upcoming.firstOrNull()
@@ -294,7 +295,7 @@ fun YearOfMoments(upcoming: List<MomentView>, modifier: Modifier, onTap: (Moment
         upcoming.forEach { v ->
             val a = angle(v.daysUntil)
             val o = Offset(center.x + cos(a) * r, center.y + sin(a) * r)
-            val light = momentAccent(v.tone)
+            val light = momentAccent(v.tone, look, c.isDark)
             drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.6f), Color.Transparent), center = o, radius = 16.dp.toPx()), radius = 16.dp.toPx(), center = o)
             drawCircle(light, radius = (if (v == next) 7.dp else 5.dp).toPx(), center = o)
             out += v to o
@@ -319,7 +320,7 @@ fun YearOfMoments(upcoming: List<MomentView>, modifier: Modifier, onTap: (Moment
 private fun MomentRow(v: MomentView, onClick: () -> Unit) {
     val c = RiyoTheme.colors
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(momentAccent(v.tone)))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(momentAccent(v.tone, com.riyo.app.ui.theme.LocalRiyoLook.current, c.isDark)))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(v.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -456,7 +457,7 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             theirs.sortedBy { MomentCalendar.daysUntil(it, ui.today) ?: Long.MAX_VALUE }.forEach { m ->
                 val v = LifeMoments.view(m, p, ui.today, discreet = false)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(momentAccent(v?.tone ?: com.riyo.app.domain.people.MomentTone.PLAN)))
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(momentAccent(v?.tone ?: com.riyo.app.domain.people.MomentTone.PLAN, com.riyo.app.ui.theme.LocalRiyoLook.current, c.isDark)))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         // R-10 a, OD-10 a: no age and no duration is shown, for anyone (the stored year is kept).

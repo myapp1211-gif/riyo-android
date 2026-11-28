@@ -423,7 +423,7 @@ fun RiyoToggleRow(title: String, body: String, checked: Boolean, onChange: (Bool
         }
         Spacer(Modifier.width(RiyoSpacing.m))
         Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White, checkedTrackColor = c.primary, checkedBorderColor = c.primary,
+            checkedThumbColor = if (com.riyo.app.ui.theme.LocalRiyoLook.current == com.riyo.app.ui.theme.RiyoLook.LOOK1) c.onPrimary else Color.White, checkedTrackColor = c.primary, checkedBorderColor = c.primary,
             uncheckedThumbColor = c.textMuted, uncheckedTrackColor = c.surfaceMuted, uncheckedBorderColor = c.outline,
         ))
     }

@@ -274,7 +274,7 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
     var confirmForget by remember(m.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiyoSpacing.gutter).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            com.riyo.app.ui.design.RiyoIcon(m.glyph(), LioGreen, size = 26.dp)
+            com.riyo.app.ui.design.RiyoIcon(m.glyph(), l.accent, size = 26.dp)
             Spacer(Modifier.width(10.dp))
             Text(m.heading, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
         }

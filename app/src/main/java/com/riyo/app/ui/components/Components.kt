@@ -104,7 +104,8 @@ val FilteredIcon: ImageVector get() = RiyoIcons.Quiet
 fun CategoryBadge(glyph: RiyoGlyph, tint: Color, size: Dp = 40.dp) = RiyoIconTile(glyph, tint, size = size)
 
 @Composable
-fun CategoryBadge(category: Category, size: Dp = 40.dp) = CategoryBadge(category.glyph(), category.tint(), size)
+fun CategoryBadge(category: Category, size: Dp = 40.dp) =
+    CategoryBadge(category.glyph(), category.tint(com.riyo.app.ui.theme.LocalRiyoLook.current, RiyoTheme.colors.isDark), size)
 
 // ------------------------------------------------------------------ custom Spaces
 
@@ -140,8 +141,27 @@ fun spaceAccent(key: String): Color = when (key) {
     else -> RiyoPalette.Teal
 }
 
+/**
+ * A custom Space's accent under a look: TODAY is exactly [spaceAccent]; LOOK1 is the earth tone the sheet's a.4.2 maps the
+ * same brand colour to. The stored accent key does not change.
+ */
+fun spaceAccent(key: String, look: com.riyo.app.ui.theme.RiyoLook, dark: Boolean): Color = when (look) {
+    com.riyo.app.ui.theme.RiyoLook.TODAY -> spaceAccent(key)
+    com.riyo.app.ui.theme.RiyoLook.LOOK1 -> when (key) {
+        "blue" -> com.riyo.app.ui.theme.Look1Earth.Khaki
+        "green" -> com.riyo.app.ui.theme.Look1Earth.Olive
+        "purple" -> com.riyo.app.ui.theme.Look1Earth.Brick
+        "orange" -> com.riyo.app.ui.theme.Look1Earth.Ochre
+        "pink" -> com.riyo.app.ui.theme.Look1Earth.Clay
+        "red" -> com.riyo.app.ui.theme.Look1Earth.Terracotta
+        "gray" -> com.riyo.app.ui.theme.Look1Earth.Umber
+        else -> com.riyo.app.ui.theme.Look1Earth.Sienna
+    }.of(dark)
+}
+
 @Composable
-fun CustomSpaceBadge(space: CustomSpace, size: Dp = 40.dp) = CategoryBadge(spaceGlyph(space.icon), spaceAccent(space.accent), size)
+fun CustomSpaceBadge(space: CustomSpace, size: Dp = 40.dp) =
+    CategoryBadge(spaceGlyph(space.icon), spaceAccent(space.accent, com.riyo.app.ui.theme.LocalRiyoLook.current, RiyoTheme.colors.isDark), size)
 
 /** Badge for any Space id: a default Space, or a custom one looked up in [catalog]. */
 @Composable

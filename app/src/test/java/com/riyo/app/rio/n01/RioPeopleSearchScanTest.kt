@@ -105,8 +105,8 @@ class RioPeopleSearchScanTest {
             "android.permission.USE_BIOMETRIC"), permissions)
         // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-24); v33 adds a migration): N-01 itself changed none. (P-24)
         assertTrue("Room version: circles' v33 (N-01 itself changed none)", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 33"))
-        // The version the circles build gives (circles phase 0 R4 section 7; Master's recorded build order under the owner's standing build delegation, 28 Nov 2026): 0.64.0/128. (P-25)
+        // Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's pin P-18; Master's recorded build order, 28 Nov 2026): 0.64.1/129, on circles 0.64.0/128.
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 128")); assertTrue(gradle.contains("versionName = \"0.64.0\""))
+        assertTrue(gradle.contains("versionCode = 129")); assertTrue(gradle.contains("versionName = \"0.64.1\""))
     }
 }

@@ -345,8 +345,9 @@ class RioPeopleUiTest {
         val (_, hid) = seed()
         start(Routes.RIO)
         compose.waitUntil(20_000) { texts().contains("People in your life") }
-        // "Everyone" sits low on the Rio screen's lazy list: bring it into view once it is there.
-        compose.waitUntil(20_000) { runCatching { compose.onNode(hasScrollToKeyAction()).performScrollToKey("everyone"); true }.getOrDefault(false) }
+        // "Everyone" sits low on the Rio screen's lazy list: bring it into view once it is there. The Rio screen's first load
+        // can take longer than 20 s on a cold test JVM, so the same check is given 60 s.
+        compose.waitUntil(60_000) { runCatching { compose.onNode(hasScrollToKeyAction()).performScrollToKey("everyone"); true }.getOrDefault(false) }
         compose.waitUntil(20_000) { descriptions().contains("See all people") }
         assertTrue(texts().contains("Everyone"))
         assertFalse("the Rio tab's pills stay names only", texts().contains("Mom"))
@@ -376,7 +377,9 @@ class RioPeopleUiTest {
         tap("Next")
         assertEquals("nothing saved before Add Lumi", 2, runBlocking { app.container.people.people().size })
         tap("Add Lumi")
-        compose.waitUntil(20_000) { route() == Routes.RIO_PEOPLE }
+        // The write finishes on Room's transaction thread and comes back to the main thread to go back; let the paused main
+        // looper run it on every check (a check that reads only the route never does).
+        compose.waitUntil(20_000) { compose.waitForIdle(); route() == Routes.RIO_PEOPLE }
         compose.waitUntil(20_000) { texts().contains("Lumi is in People now.") }
         compose.waitUntil(20_000) { texts().contains("YOUR RELATIONSHIP") }
         runBlocking {

@@ -140,7 +140,7 @@ internal fun foundDateText(cand: MomentCandidate): String {
     return "$date${shownYear(cand.kind, cand.year)?.let { " $it" } ?: ""} · from your Contacts"
 }
 
-/** One calm light for everyone: no circles, no ranks, no halo (RIO contract v2.0; ruling C7). */
+/** One calm light for everyone (circles are drawn the same for everyone): no ranks, no halo (RIO contract v2.0; ruling C7). */
 private val personLight = Color(0xFFE8D9B5)
 
 /**
@@ -160,6 +160,10 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
     val scope = rememberCoroutineScope()
     // [openPerson]: opened from Settings → Hidden people. It shows their detail; it never changes their hidden state.
     var open by remember { mutableStateOf(openPerson) }
+    // Signed RIO Amendment A: a circle opened from a person's page comes back to that page (screen state only).
+    var reopen by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { reopen?.let { open = it; reopen = null } }
+    if (asTab) RioCircleMoveBack()
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
@@ -194,6 +198,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
                 }
             }
             if (!ui.loaded) { item(key = "loading") { com.riyo.app.ui.design.RiyoSkeleton(height = 240.dp) }; return@LazyColumn }
+            // Signed RIO Amendment A (Q8): the RIO Circle on RIO Home, after the title and before "The year ahead".
+            if (asTab && rioHomeShowsCircles(ui)) item(key = "rio-circle") { RioHomeCircles(ui, vm, nav) { m -> say(m) } }
             if (ui.upcoming.isNotEmpty()) {
                 item(key = "year") {
                     Column {
@@ -248,7 +254,8 @@ fun PeopleScreen(nav: Nav, asTab: Boolean = false, openPerson: Long? = null) {
             onCall = { reach(Reach.CALL) },
             onMessage = { reach(Reach.MESSAGE) },
             onRemoved = { open = null; say("${person.name} was removed from People") },
-            say = { m, u -> say(m, u) })
+            say = { m, u -> say(m, u) },
+            onOpenCircle = { uid -> reopen = person.id; open = null; nav.to(com.riyo.app.ui.Routes.rioCircle(uid)) })
     }
 }
 
@@ -421,7 +428,7 @@ private fun PersonPill(p: Person, onClick: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: () -> Unit, onMessage: () -> Unit, onRemoved: () -> Unit,
-                        say: (String, (() -> Unit)?) -> Unit) {
+                        say: (String, (() -> Unit)?) -> Unit, onOpenCircle: (String) -> Unit = {}) {
     val c = RiyoTheme.colors
     val theirs = ui.moments.filter { it.personId == p.id }
     val ctx = ui.context[p.uid]
@@ -448,6 +455,11 @@ private fun PersonSheet(p: Person, ui: PeopleUi, vm: PeopleViewModel, onCall: ()
             // ---- RIO: what this relationship is to you (yours alone; Riyo never sets or reads meaning into it)
             RelationshipSection(p, ctx, vm, ui.today, ui, onRemoveFailed = { say(REMOVE_CONTEXT_FAILED, null) })
             Spacer(Modifier.height(14.dp))
+            // ---- RIO: the circles you put them in (signed Amendment A; RIO-03), also on a hidden person's own page (C-Q7)
+            if (ui.circles.isNotEmpty()) {
+                PersonCirclesSection(p, ui, vm, onOpenCircle, onFailed = { say(RioCircleWords.SAVE_FAILED, null) })
+                Spacer(Modifier.height(14.dp))
+            }
             IntentionsSection(p, ui, vm)
             Spacer(Modifier.height(14.dp))
             RitualsSection(p, ui, vm)
@@ -749,6 +761,8 @@ fun RioPeopleScreen(nav: Nav) {
     val snackbar = rememberSnackbar()
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<Long?>(null) }
+    var reopen by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { reopen?.let { open = it; reopen = null } }
     fun say(msg: String, undo: (() -> Unit)? = null) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(msg, actionLabel = if (undo != null) "Undo" else null, withDismissAction = undo != null) == SnackbarResult.ActionPerformed) undo?.invoke()
@@ -764,7 +778,8 @@ fun RioPeopleScreen(nav: Nav) {
     }
     Box(Modifier.fillMaxSize()) {
         RioPeopleContent(ui.loaded, ui.visible, labelsOf = { p -> ui.context[p.uid]?.labels.orEmpty() },
-            onBack = { nav.back() }, onAddSomeone = { nav.to(com.riyo.app.ui.Routes.RIO_ADD_SOMEONE) }, onOpen = { open = it })
+            onBack = { nav.back() }, onAddSomeone = { nav.to(com.riyo.app.ui.Routes.RIO_ADD_SOMEONE) }, onOpen = { open = it },
+            circles = ui.circles, circleMembers = { ui.shownMembers(it) }, onOpenCircle = { nav.to(com.riyo.app.ui.Routes.rioCircle(it)) })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     val person = ui.people.firstOrNull { it.id == open }
@@ -775,7 +790,8 @@ fun RioPeopleScreen(nav: Nav) {
             onCall = { reach(Reach.CALL) },
             onMessage = { reach(Reach.MESSAGE) },
             onRemoved = { open = null; say("${person.name} was removed from People") },
-            say = { m, u -> say(m, u) })
+            say = { m, u -> say(m, u) },
+            onOpenCircle = { uid -> reopen = person.id; open = null; nav.to(com.riyo.app.ui.Routes.rioCircle(uid)) })
     }
 }
 
@@ -798,7 +814,10 @@ internal fun searchPeople(people: List<Person>, labelsOf: (Person) -> List<Strin
  */
 @Composable
 internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (Person) -> List<String>, onBack: () -> Unit,
-                              onAddSomeone: () -> Unit, onOpen: (Long) -> Unit) {
+                              onAddSomeone: () -> Unit, onOpen: (Long) -> Unit,
+                              circles: List<com.riyo.app.domain.rio.RioCircle> = emptyList(),
+                              circleMembers: (com.riyo.app.domain.rio.RioCircle) -> List<Person> = { emptyList() },
+                              onOpenCircle: (String) -> Unit = {}) {
     val c = RiyoTheme.colors
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var query by rememberSaveable { mutableStateOf("") }
@@ -807,6 +826,8 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
     fun clear() { query = ""; runCatching { searchField.requestFocus() } }
     val everyone = remember(people) { RioPeople.groups(people) }
     val groups = if (searching) RioPeople.groups(searchPeople(people, labelsOf, query)) else everyone
+    // Signed A section 13 q3: People search also finds circles, by their name only (RioCircles.kt), after the people.
+    val circleHits = if (searching) searchCircles(circles, query) else emptyList()
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState()).testTag(RIO_PEOPLE_LIST_TAG)
         .padding(top = top + RiyoSpacing.xxs, bottom = RiyoSpacing.xxl).navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RiyoSpacing.xxs), verticalAlignment = Alignment.CenterVertically) {
@@ -826,12 +847,13 @@ internal fun RioPeopleContent(loaded: Boolean, people: List<Person>, labelsOf: (
             if (!searching) {
                 Text(RioPeopleWords.CAPTION, style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                     modifier = Modifier.padding(horizontal = RiyoSpacing.gutter, vertical = RiyoSpacing.xxs))
-            } else if (groups.isNotEmpty()) {
+            } else if (groups.isNotEmpty() || circleHits.isNotEmpty()) {
                 PeopleSearchResultsLine()
             } else {
                 PeopleNoMatch { clear() }
             }
             groups.forEach { g -> PeopleLetterGroup(g, labelsOf, onOpen, if (searching) query else "") }
+            if (circleHits.isNotEmpty()) CircleSearchResults(circleHits, query, circleMembers, onOpenCircle)
         }
         if (!searching) RiyoSecondaryButton(RioPeopleWords.ADD_SOMEONE, onAddSomeone, Modifier.fillMaxWidth().padding(RiyoSpacing.m), glyph = RiyoGlyphs.Add)
     }

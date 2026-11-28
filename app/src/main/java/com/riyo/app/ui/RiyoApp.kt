@@ -101,6 +101,10 @@ object Routes {
     /** Rio N-03: People, opened from "See all" on "Everyone", and Add someone, opened from People (inner pages: no bottom bar). */
     const val RIO_PEOPLE = "rio/people"
     const val RIO_ADD_SOMEONE = "rio/people/add"
+    /** Signed RIO Amendment A: the Circles list (RIO-05) and one circle (RIO-06), inner pages (no bottom bar). */
+    const val RIO_CIRCLES = "rio/circles"
+    const val RIO_CIRCLE = "rio/circles/{circleUid}"
+    fun rioCircle(uid: String) = "rio/circles/$uid"
     const val LIO = "lio"
     /** Signed Lio Stage 1A R7: Lio's inner pages (no bottom bar, as on every inner page). Patterns only reach the debug route log. */
     const val LIO_COLLECTION = "lio/collection/{id}"

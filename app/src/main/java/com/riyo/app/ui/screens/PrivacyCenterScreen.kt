@@ -96,10 +96,12 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
                 // The first two sentences are unchanged. From "Nothing else" to the end of the paragraph, the text is the owner's Stage 1A
                 // wording line of 27 Nov 2026 (LINE1, approved by name): their row 20 b merged with the labels wording W-5b, exactly as
                 // approved, so it names collections (Lio Stage 1A) and keeps "(a name, up to 3 labels and the relationship context you write, the date)".
+                // Signed RIO Amendment A (circles phase 0 R4, W-C32; Q-R3): the same paragraph with the circles clause after the remembered dates.
+                // DRAFT wording, not yet approved by name: it comes for the owner's approval in the circles words line (line A).
                 Text(
                     "For each notification: the app, title, text, time, and Riyo's reading of it (area, priority, event such as amount or due date). " +
                         "Plus what you taught it: rules, reminders, your “more / less like this” feedback, and counts of what you opened or swiped away. " +
-                        "Plus what you add yourself: Moments, labels, collections and the people you link in Lio, people and remembered dates (a name, up to 3 labels and the relationship context you write, the date), the subscriptions and AutoPay records you keep, goals and experiments you chose, your intentions and Rituals, Mirror notes, and your name and birth date if you gave them. Riyo also keeps counts and times worked out from how you use your phone and, with your permission, steps from Health Connect. Riyo copies no phone numbers, email addresses or photos from your contacts. All of it stays on this phone.",
+                        "Plus what you add yourself: Moments, labels, collections and the people you link in Lio, people and remembered dates (a name, up to 3 labels and the relationship context you write, the date), your circles (the name you give each, who is in it and, if you move it, its place in the RIO Circle picture), the subscriptions and AutoPay records you keep, goals and experiments you chose, your intentions and Rituals, Mirror notes, and your name and birth date if you gave them. Riyo also keeps counts and times worked out from how you use your phone and, with your permission, steps from Health Connect. Riyo copies no phone numbers, email addresses or photos from your contacts. All of it stays on this phone.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -25,6 +25,8 @@ import com.riyo.app.ui.theme.riyoLookProbe
 val LOOK1_ROUTES: Set<String> = setOf(
     Routes.ACCESS, Routes.ME, Routes.MIO, Routes.RIO, Routes.PEOPLE, Routes.PERSON,
     Routes.RIO_DATES, Routes.RIO_PEOPLE, Routes.RIO_ADD_SOMEONE,
+    // Signed RIO Amendment A (circles phase 0 R4, F-19): the Circles list and one circle; the sheet's a.0 rule needs them listed.
+    Routes.RIO_CIRCLES, Routes.RIO_CIRCLE,
     Routes.LIO, Routes.LIO_COLLECTION, Routes.LIO_LEFT_OUT, Routes.LIO_PERIOD, Routes.MIRROR,
     Routes.DIAGNOSTICS, Routes.LEARNING, Routes.APPS, Routes.PRIVACY, Routes.SETTINGS, Routes.SETTINGS_SECTION, Routes.LIO_SETTINGS,
     Routes.MODES, Routes.CONTACTS_ONLY_PEOPLE, Routes.PROFILE,

@@ -329,6 +329,29 @@ class RioCirclesScanTest {
         }
     }
 
+    // ------------------------------------------------------------------ T-X15 (R2, Master's build order; Look 1 plan R3 section 2.1)
+
+    /**
+     * UNCOMPILED until the rebase onto the Look 1 build (127): it reads Look 1's LOOK1_ROUTES, lookFor and RiyoLook. The circle routes
+     * are Look 1 routes, and in ui/RiyoApp.kt both registrations sit inside the look1 { } run that holds RIO_PEOPLE and
+     * RIO_ADD_SOMEONE (Look1Graph, W1), never outside one. Look 1's N3 graph walk then also covers them.
+     */
+    @Test fun t_x15_theCircleRoutesAreLook1Routes_registeredInsideTheLook1Run() {
+        assertEquals(com.riyo.app.ui.theme.RiyoLook.LOOK1, com.riyo.app.ui.lookFor(com.riyo.app.ui.Routes.RIO_CIRCLES))
+        assertEquals(com.riyo.app.ui.theme.RiyoLook.LOOK1, com.riyo.app.ui.lookFor(com.riyo.app.ui.Routes.RIO_CIRCLE))
+        assertTrue(com.riyo.app.ui.Routes.RIO_CIRCLES in com.riyo.app.ui.LOOK1_ROUTES && com.riyo.app.ui.Routes.RIO_CIRCLE in com.riyo.app.ui.LOOK1_ROUTES)
+        val app = code(src("ui/RiyoApp.kt"))
+        val graph = app.substring(app.indexOf("internal fun NavGraphBuilder.riyoGraph("))
+        val blocks = Regex("""\n    look1 \{\n(.*?)\n    }\n""", RegexOption.DOT_MATCHES_ALL).findAll(graph).map { it.groupValues[1] }.toList()
+        val run = blocks.single { it.contains("composable(Routes.RIO_ADD_SOMEONE)") }
+        assertTrue(run.contains("composable(Routes.RIO_CIRCLES) { com.riyo.app.ui.people.RioCirclesScreen(nav) }"))
+        assertTrue(run.contains("composable(Routes.RIO_CIRCLE, arguments = listOf(navArgument(\"circleUid\") { type = NavType.StringType })) { e ->"))
+        assertEquals("each registered once", 1, Regex("""composable\(Routes\.RIO_CIRCLES\)""").findAll(graph).count())
+        assertEquals(1, Regex("""composable\(Routes\.RIO_CIRCLE,""").findAll(graph).count())
+        val routes = app.substringAfter("private val topLevel = listOf(").substringBefore("\n)")
+        assertFalse("inner pages: no bottom bar", routes.contains("RIO_CIRCLE"))
+    }
+
     // ------------------------------------------------------------------ T-X14
 
     /** Master's recorded build order under the owner's standing build delegation (CHOICE_LOG, 28 Nov 2026): circles is 0.64.0/128, DB v33. */

@@ -60,7 +60,12 @@ internal object Look1App {
         val collection = runBlocking { app.container.lioCentre.create("Look 1 sample") }!!
         val period = com.riyo.app.domain.lio.ExperienceBook.current(java.time.LocalDate.now(), com.riyo.app.domain.lio.Cadence.MONTHLY, null, null).bookKey
         val debug = com.riyo.app.ui.dio.freeze.isDebuggableBuild(app)
+        val circle = runBlocking {
+            app.container.relationships.makeCircle("Look 1 sample")
+            app.container.relationships.observeCircles().first().first().uid
+        }
         return listOfNotNull(Routes.LIO, Routes.RIO, Routes.MIO, Routes.PEOPLE, Routes.person(person), Routes.RIO_DATES, Routes.RIO_PEOPLE, Routes.RIO_ADD_SOMEONE,
+            Routes.RIO_CIRCLES, Routes.rioCircle(circle),
             Routes.lioCollection(collection), Routes.LIO_LEFT_OUT, Routes.lioPeriod(period), Routes.LIO_SETTINGS, Routes.MIRROR,
             Routes.ME, Routes.PROFILE, Routes.SETTINGS, "settings/NOTIFICATIONS", "settings/SYSTEM", "settings/PRIORITY", Routes.PRIVACY,
             if (debug) Routes.DIAGNOSTICS else null, Routes.MODES, Routes.CONTACTS_ONLY_PEOPLE, Routes.APPS, Routes.LEARNING, Routes.ACCESS)

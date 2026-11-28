@@ -22,6 +22,8 @@ class Look1RouteTableTest {
         "people/{personId}", "people",
         "me", "profile", "settings", "settings/{section}", "privacy", "diagnostics", "modes", "modes/contacts-only/people", "apps", "learning", "access",
         "rio/dates", "rio/people", "rio/people/add",
+        // Restated in the circles build (circles phase 0 R4, P-27, under the owner's circles pins line): circles' two routes.
+        "rio/circles", "rio/circles/{circleUid}",
     )
 
     private fun constants(o: Any): Map<String, String> = o.javaClass.declaredFields
@@ -29,7 +31,7 @@ class Look1RouteTableTest {
         .associate { it.isAccessible = true; it.name to it.get(null) as String }
 
     @Test fun look1_isExactlyTheWrittenList() {
-        assertEquals(24, written.size)
+        assertEquals(26, written.size)
         assertEquals(written, LOOK1_ROUTES)
         written.forEach { assertEquals(it, RiyoLook.LOOK1, lookFor(it)) }
     }

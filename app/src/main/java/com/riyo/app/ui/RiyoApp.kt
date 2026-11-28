@@ -326,6 +326,12 @@ internal fun NavGraphBuilder.riyoGraph(nav: Nav, settingsVm: SettingsViewModel, 
         composable(Routes.RIO_DATES) { com.riyo.app.ui.people.BirthdaysAndDatesScreen(nav) }
         composable(Routes.RIO_PEOPLE) { com.riyo.app.ui.people.RioPeopleScreen(nav) }
         composable(Routes.RIO_ADD_SOMEONE) { com.riyo.app.ui.people.AddSomeoneScreen(nav) }
+        // Signed RIO Amendment A: the Circles list (RIO-05) and one circle (RIO-06), Look 1 routes (circles phase 0 R4, F-15, F-19),
+        // in the look1 { } run that holds RIO_PEOPLE and RIO_ADD_SOMEONE: composable(...) here is Look1Graph's member.
+        composable(Routes.RIO_CIRCLES) { com.riyo.app.ui.people.RioCirclesScreen(nav) }
+        composable(Routes.RIO_CIRCLE, arguments = listOf(navArgument("circleUid") { type = NavType.StringType })) { e ->
+            com.riyo.app.ui.people.RioCircleScreen(nav, e.arguments?.getString("circleUid").orEmpty())
+        }
         composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.LongType })) { e ->
             com.riyo.app.ui.people.PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
         }

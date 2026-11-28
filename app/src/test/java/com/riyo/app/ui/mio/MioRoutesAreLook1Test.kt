@@ -29,8 +29,7 @@ import java.io.File
 
 /**
  * Mio MB-2 T-21 (plan R5 section 3, R3 N-M4, R4 R3-L2; the pattern of circles' T-X15): every Mio route is a Look 1 route AND is
- * registered as one, through Look 1's receiver (Look1Graph, Look 1 plan R3 section 2.1). NOT YET COMPILED: it needs the Look 1
- * build underneath (it runs on the navigation commit after the rebase onto circles 128).
+ * registered as one, through Look 1's receiver (Look1Graph, Look 1 plan R3 section 2.1), on the circles base (128).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

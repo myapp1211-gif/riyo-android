@@ -25,8 +25,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Mio MB-2 T-20 (plan R5 section 3; spec S-19): the Mio tab opens MIO Home (K-1, built under the delegation; the install line names
- * it). NOT YET COMPILED: it runs on the navigation commit, after the rebase onto circles 128 (Look 1 underneath).
+ * Mio MB-2 T-20 (plan R5 section 3; spec S-19): the Mio tab opens MIO Home (K-1, built under the owner's standing build
+ * delegation; an install needs its own owner line).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xxhdpi")

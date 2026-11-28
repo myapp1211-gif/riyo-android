@@ -24,6 +24,8 @@ class Look1RouteTableTest {
         "rio/dates", "rio/people", "rio/people/add",
         // Restated in the circles build (circles phase 0 R4, under the owner's standing build delegation (Master's pin P-27)): circles' two routes.
         "rio/circles", "rio/circles/{circleUid}",
+        // Restated in the MB-2 build (MB-2 phase 0 R5 F-20, under the owner's standing build delegation (Master's pin P-21)): Mio's six inner routes.
+        "mio/subscriptions", "mio/autopay", "mio/record/{id}?from={list}", "mio/add/{list}", "mio/record/{id}/payment", "mio/record/{id}/edit",
     )
 
     private fun constants(o: Any): Map<String, String> = o.javaClass.declaredFields
@@ -31,7 +33,7 @@ class Look1RouteTableTest {
         .associate { it.isAccessible = true; it.name to it.get(null) as String }
 
     @Test fun look1_isExactlyTheWrittenList() {
-        assertEquals(26, written.size)
+        assertEquals(32, written.size)                                  // P-21 (Master's pin, MB-2): was 26 (the six Mio inner routes added)
         assertEquals(written, LOOK1_ROUTES)
         written.forEach { assertEquals(it, RiyoLook.LOOK1, lookFor(it)) }
     }

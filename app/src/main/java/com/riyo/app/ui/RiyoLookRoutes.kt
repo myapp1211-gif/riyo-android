@@ -30,6 +30,8 @@ val LOOK1_ROUTES: Set<String> = setOf(
     Routes.LIO, Routes.LIO_COLLECTION, Routes.LIO_LEFT_OUT, Routes.LIO_PERIOD, Routes.MIRROR,
     Routes.DIAGNOSTICS, Routes.LEARNING, Routes.APPS, Routes.PRIVACY, Routes.SETTINGS, Routes.SETTINGS_SECTION, Routes.LIO_SETTINGS,
     Routes.MODES, Routes.CONTACTS_ONLY_PEOPLE, Routes.PROFILE,
+    // Mio MB-2 (MB-2 phase 0 R5, F-20): Mio's six inner pages, Look 1 routes like the tab; registered only through mioGraph.
+    Routes.MIO_SUBSCRIPTIONS, Routes.MIO_AUTOPAY, Routes.MIO_RECORD, Routes.MIO_ADD, Routes.MIO_PAYMENT, Routes.MIO_EDIT,
 )
 
 /** LOOK1 only for a listed route pattern; TODAY for everything else (unknown, null and every dio/ route included). */

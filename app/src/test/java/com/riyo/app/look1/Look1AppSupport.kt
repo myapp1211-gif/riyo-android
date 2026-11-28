@@ -64,8 +64,13 @@ internal object Look1App {
             app.container.relationships.makeCircle("Look 1 sample")
             app.container.relationships.observeCircles().first().first().uid
         }
+        // Restated in the MB-2 build (MB-2 phase 0 R5 F-20, under the owner's standing build delegation (Master's pin P-23)): the Mio
+        // samples. loadDemoData seeds no subscription or AutoPay record, so one is made through the store, as the circle above is.
+        val record = (runBlocking { app.container.mioRecurring.createByHand("Look 1 sample", 49_900L, com.riyo.app.domain.mio.recurring.RecurringInterval.MONTHLY, true,
+            com.riyo.app.domain.mio.recurring.AutopayStatus.UNKNOWN, java.time.LocalDate.now()) } as com.riyo.app.data.repository.RecurringWrite.Ok).value.id
         return listOfNotNull(Routes.LIO, Routes.RIO, Routes.MIO, Routes.PEOPLE, Routes.person(person), Routes.RIO_DATES, Routes.RIO_PEOPLE, Routes.RIO_ADD_SOMEONE,
             Routes.RIO_CIRCLES, Routes.rioCircle(circle),
+            Routes.MIO_SUBSCRIPTIONS, Routes.MIO_AUTOPAY, Routes.mioAdd(autopay = false), Routes.mioRecord(record, fromAutopay = false), Routes.mioPayment(record), Routes.mioEdit(record),
             Routes.lioCollection(collection), Routes.LIO_LEFT_OUT, Routes.lioPeriod(period), Routes.LIO_SETTINGS, Routes.MIRROR,
             Routes.ME, Routes.PROFILE, Routes.SETTINGS, "settings/NOTIFICATIONS", "settings/SYSTEM", "settings/PRIORITY", Routes.PRIVACY,
             if (debug) Routes.DIAGNOSTICS else null, Routes.MODES, Routes.CONTACTS_ONLY_PEOPLE, Routes.APPS, Routes.LEARNING, Routes.ACCESS)

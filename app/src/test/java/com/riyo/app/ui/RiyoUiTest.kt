@@ -149,7 +149,7 @@ class RiyoUiTest {
         // Owner decision F2 (Gate 3): Rio is the People Directory.
         tab("Rio"); runCatching { compose.waitUntil(5_000) { allText().contains("People in your life") } }
         assertTrue(allText().joinToString(" | "), allText().contains("People in your life") && !allText().contains("UNDER CONSTRUCTION"))
-        // MB-2 pin P-02 (K-1: Route B opens the tab). Contract v1.6 #22 as Route B opens it: no numbers, no money.
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-02) (K-1: Route B opens the tab). Contract v1.6 #22 as Route B opens it: no numbers, no money.
         // Was: listOf("Mio" to "Money Intelligence") with shown.contains(kind) && shown.contains("UNDER CONSTRUCTION").
         listOf("Mio").forEach { t ->
             tab(t)

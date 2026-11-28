@@ -182,14 +182,17 @@ internal object Look1Recorded {
         "light.tab4.label6.bounds" to "1058,2556,1112,2601",
         "light.tab4.label6.hash" to "6e67bf4c95c320de86179f8abd8d6a29365e357ec39eb5e94594d853363547c5",
         "light.tab4.label6.textCheck" to "OK",
-        "light.mio.known.words" to "Money Intelligence",
-        "light.mio.known.bounds" to "60,147,428,205",
-        "light.mio.known.boundsInRoot" to "60,147,428,205",
+        // Restated in the MB-2 build (under the owner's standing build delegation (Master's pin P-24)): the Mio tab opens MIO Home, so the
+        // mio words and bounds (known node "MIO Home", card node "Subscriptions") are recorded at the MB-2 base, 7aa1b6e6 plus MB-2, by the
+        // temporary recorder (its source and output are in the MB-2 build evidence). The mio hash, ground and card lines are 180a4dcd's, unread for a Look 1 page.
+        "light.mio.known.words" to "MIO Home",
+        "light.mio.known.bounds" to "60,24,494,147",
+        "light.mio.known.boundsInRoot" to "60,24,494,147",
         "light.mio.known.hash" to "d78cdda18b7a00bad147e93aaf584d016e6aedfb334c6af987cb9b857332e6b2",
         "light.mio.ground" to "36,176 FFF9F3E9",
         "light.mio.card" to "72,875 FFF9F3E9",
-        "light.mio.cardNode.bounds" to "96,781,1083,970",
-        "light.mio.cardNode.boundsInRoot" to "96,781,1083,970",
+        "light.mio.cardNode.bounds" to "120,645,459,714",
+        "light.mio.cardNode.boundsInRoot" to "120,645,459,714",
         "light.tab5.slot0" to "12,2406,177,2607",
         "light.tab5.barGround" to "FFF9F3E9",
         "light.tab5.hairline" to "FFEBE2D6",
@@ -476,16 +479,19 @@ internal object Look1Recorded {
         "dark.tab4.label6.bounds" to "1058,2556,1112,2601",
         "dark.tab4.label6.hash" to "f41f464ebb8848cf0655a9ecde3c8124eeea83a75028b6043c46b8533dde5131",
         "dark.tab4.label6.textCheck" to "OK",
-        "dark.mio.known.words" to "Money Intelligence",
-        "dark.mio.known.bounds" to "60,147,428,205",
-        "dark.mio.known.boundsInRoot" to "60,147,428,205",
+        // Restated in the MB-2 build (under the owner's standing build delegation (Master's pin P-24)): the Mio tab opens MIO Home, so the
+        // mio words and bounds (known node "MIO Home", card node "Subscriptions") are recorded at the MB-2 base, 7aa1b6e6 plus MB-2, by the
+        // temporary recorder (its source and output are in the MB-2 build evidence). The mio hash, ground and card lines are 180a4dcd's, unread for a Look 1 page.
+        "dark.mio.known.words" to "MIO Home",
+        "dark.mio.known.bounds" to "60,24,494,147",
+        "dark.mio.known.boundsInRoot" to "60,24,494,147",
         "dark.mio.known.hash" to "dfe2181a117505d42f12f8509aebc79127d0a33095af0cdb78b0946031eb22db",
     )
     private fun part3() = mapOf(
         "dark.mio.ground" to "36,176 FF0E1B1C",
         "dark.mio.card" to "72,875 FF0E1B1C",
-        "dark.mio.cardNode.bounds" to "96,781,1083,970",
-        "dark.mio.cardNode.boundsInRoot" to "96,781,1083,970",
+        "dark.mio.cardNode.bounds" to "120,645,459,714",
+        "dark.mio.cardNode.boundsInRoot" to "120,645,459,714",
         "dark.tab5.slot0" to "12,2406,177,2607",
         "dark.tab5.barGround" to "FF0E1B1C",
         "dark.tab5.hairline" to "FF263D3E",

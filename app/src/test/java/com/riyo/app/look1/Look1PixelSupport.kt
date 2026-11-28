@@ -195,8 +195,11 @@ internal object Look1Pages {
     val look1 = listOf(
         Look1Page("lio", slot = 2, known = n("Real-life moments, remembered only when you say so."), ground = Look1Sample(n("Lio"), Look1Place.INSIDE_RIGHT)),
         Look1Page("rio", slot = 5, known = n("People in your life"), ground = Look1Sample(n("People in your life"), Look1Place.LEFT_OF)),
-        Look1Page("mio", slot = 4, known = n("Money Intelligence"), ground = Look1Sample(n("Money Intelligence"), Look1Place.LEFT_OF),
-            cardNode = n("What's happening with my money?")),
+        // Restated in the MB-2 build (MB-2 phase 0 R5; under the owner's standing build delegation (Master's pin P-24)): the Mio tab now
+        // opens MIO Home, so its known node is the title W-06 "MIO Home" and its card node the Subscriptions tile W-04 (both approved and
+        // always shown there). The same checks; the values are recorded at the MB-2 base (Look1Recorded, the mio entries).
+        Look1Page("mio", slot = 4, known = n("MIO Home"), ground = Look1Sample(n("MIO Home"), Look1Place.LEFT_OF),
+            cardNode = n("Subscriptions")),
         Look1Page("rio-dates", route = { com.riyo.app.ui.Routes.RIO_DATES }, known = n("Birthdays and dates"), ground = Look1Sample(n("Birthdays and dates"), Look1Place.RIGHT_OF)),
         Look1Page("rio-people", route = { com.riyo.app.ui.Routes.RIO_PEOPLE }, known = n("People"), ground = Look1Sample(n("People"), Look1Place.INSIDE_RIGHT)),
         Look1Page("rio-add", route = { com.riyo.app.ui.Routes.RIO_ADD_SOMEONE }, known = n("Add someone"), ground = Look1Sample(n("Their name"), Look1Place.RIGHT_OF),

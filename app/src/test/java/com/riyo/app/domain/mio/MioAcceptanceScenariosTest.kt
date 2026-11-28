@@ -192,7 +192,7 @@ class MioAcceptanceScenariosTest {
             sms("AX-HDFCBK", "Avl Bal Rs 38,000 in A/c XX1234", 10),                  // a balance notice: not a transaction
         )
         val r = MioEvidenceGate.resolveRows(rows)
-        // MB-2 pin P-17 (plan R5 section 4; N-2, the owner's Route B Q8 "remove 2, name 2"): MioAccounts, the unused last-four
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-17) (plan R5 section 4; N-2, the owner's Route B Q8 "remove 2, name 2"): MioAccounts, the unused last-four
         // grouping, is removed. The same facts are asserted on the events themselves: the last four digits stay read only for
         // telling payments apart (the named use), the totals are the same sums, and no balance is computed or carried.
         // Was: MioAccounts.activity(r.events).single { it.last4 == "1234" } with events 2, moneyOut 2,500, moneyIn 40,000, balance Unavailable.
@@ -222,7 +222,7 @@ class MioAcceptanceScenariosTest {
         // No code path: the event vocabulary has no investment or trade type, and Mio writes nothing.
         val types = com.riyo.app.domain.model.EventType.entries.map { it.name }
         assertTrue(types.none { it.contains("INVEST") || it.contains("TRADE") || it.contains("HOLDING") })
-        // MB-2 pin P-17: was assertTrue(MioAccounts.activity(emptyList()).isEmpty()); MioAccounts is removed (N-2).
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-17): was assertTrue(MioAccounts.activity(emptyList()).isEmpty()); MioAccounts is removed (N-2).
         assertTrue(MioEvidenceGate.resolveRows(emptyList()).events.isEmpty())
     }
 

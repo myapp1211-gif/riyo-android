@@ -21,7 +21,7 @@ class D8NoteTest {
     private val fifth = "A monthly subscription often needs you to add it, and you can add its payments by hand."
 
     /**
-     * MB-2 pin P-20 (plan R5 section 4; RK-4 and the owner's D8 line: sentence 5 "only once the add-by-hand screens exist", which
+     * Restated at equal strength under the owner's standing build delegation (Master's pin P-20) (plan R5 section 4; RK-4 and the owner's D8 line: sentence 5 "only once the add-by-hand screens exist", which
      * MB-2 builds, E-14). Was theNoteIsSentencesOneToFourWordForWord: assertEquals(approved.joinToString(" "), ...).
      */
     @Test fun theNoteIsAllFiveSentencesWordForWord() {
@@ -29,7 +29,7 @@ class D8NoteTest {
     }
 
     /**
-     * MB-2 pin P-20. Was theFifthSentenceIsWithheldUntilTheAddByHandScreensExist (assertFalse(...contains(fifth)),
+     * Restated at equal strength under the owner's standing build delegation (Master's pin P-20). Was theFifthSentenceIsWithheldUntilTheAddByHandScreensExist (assertFalse(...contains(fifth)),
      * assertFalse(...contains("add it")) and the negative control with the full text).
      */
     @Test fun theFifthSentenceIsShownOnlyBecauseTheAddByHandScreensExist() {

@@ -105,16 +105,23 @@ class RouteBSubscriptionsUiTest {
         assertTrue(has("Another shop 1: Not enough history kept to tell."))
         assertFalse(has("Musicbox"))
         assertFalse("no Keep for it", has(RouteBWords.t("W-41", "keep")))
+    }
+
+    @Test fun s02f_withShowAmountsOn_theTwoPaymentLineNamesTheShop() {
+        val sug = RecurringSuggestions.compute(k.series("Musicbox", k.d(2026, 9, 23), k.d(2026, 10, 23)), emptyList(), emptyList(), { false }, k.CFG, k.zone)
         show(emptyList(), sug, s = ShowAmounts.DEFAULT.reveal())
         assertTrue(has("Musicbox: Not enough history kept to tell."))
     }
 
+    private val noKey = k.monthly23("n", "Streamflix").copy(displayName = "98765@ybl")
+
     @Test fun s02g_aRecordWhoseNameGivesNoKeyIsListedUnderW36() {
-        val noKey = k.monthly23("n", "Streamflix").copy(displayName = "98765@ybl")
         show(listOf(k.monthly23(), noKey))
         scrollTo(RecurringStrings.CANT_MATCH)
         assertTrue(has(RecurringStrings.CANT_MATCH))
-        // After an Edit to a usable name it leaves the list.
+    }
+
+    @Test fun s02g_afterAnEditToAUsableName_itLeavesTheList() {
         show(listOf(k.monthly23(), noKey.copy(displayName = "Primeshop")))
         assertFalse(has(RecurringStrings.CANT_MATCH))
     }

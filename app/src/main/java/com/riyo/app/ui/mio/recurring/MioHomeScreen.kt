@@ -318,8 +318,7 @@ fun EditRoute(id: String, fromAutopay: Boolean, onDone: () -> Unit, vm: Recurrin
  * receiver. It is declared on [Look1Graph], not on NavGraphBuilder, so every composable(...) here can only resolve to Look1Graph's
  * own member, which records the route in Look1Registry and composes the page inside RiyoLookScope(LOOK1): Mio ships in the approved
  * Look 1 colours. It opens no nested navigation graph. It is called by its simple name inside riyoGraph's look1 { } run, in place of
- * that run's composable(Routes.MIO) line. NOT YET COMPILED: it needs the Look 1 build (127) underneath (apply after the rebase onto
- * circles 128).
+ * that run's composable(Routes.MIO) line. It needs the Look 1 build (127) underneath; here it sits on circles (128).
  */
 internal fun Look1Graph.mioGraph(nav: Nav) {
     composable(Routes.MIO) { MioHomeRoute(onSubscriptions = { nav.to(Routes.MIO_SUBSCRIPTIONS) }, onAutopay = { nav.to(Routes.MIO_AUTOPAY) }) }

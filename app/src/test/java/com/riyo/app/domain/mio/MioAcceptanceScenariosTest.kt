@@ -192,11 +192,14 @@ class MioAcceptanceScenariosTest {
             sms("AX-HDFCBK", "Avl Bal Rs 38,000 in A/c XX1234", 10),                  // a balance notice: not a transaction
         )
         val r = MioEvidenceGate.resolveRows(rows)
-        val account = MioAccounts.activity(r.events).single { it.last4 == "1234" }
-        assertEquals(2, account.events)
-        assertEquals(MoneyTotal.Sum(2500.0, "INR", 1, 0), account.moneyOut)
-        assertEquals(MoneyTotal.Sum(40000.0, "INR", 1, 0), account.moneyIn)
-        assertEquals(BalanceState.Unavailable, account.balance)                    // not 37,500, not 38,000: nothing is computed
+        // MB-2 pin P-17 (plan R5 section 4; N-2, the owner's Route B Q8 "remove 2, name 2"): MioAccounts, the unused last-four
+        // grouping, is removed. The same facts are asserted on the events themselves: the last four digits stay read only for
+        // telling payments apart (the named use), the totals are the same sums, and no balance is computed or carried.
+        // Was: MioAccounts.activity(r.events).single { it.last4 == "1234" } with events 2, moneyOut 2,500, moneyIn 40,000, balance Unavailable.
+        assertEquals(listOf("1234", "1234"), r.events.map { it.accountLast4 })
+        assertEquals(MoneyTotal.Sum(2500.0, "INR", 1, 0), MioTotals.spending(r.events))
+        assertEquals(MoneyTotal.Sum(40000.0, "INR", 1, 0), MioTotals.sum(r.events.filter { it.direction == FlowDirection.IN }.map { MoneyItem(it.amount, it.currency.code) }))
+        assertTrue("no balance is computed or carried", r.events.none { it.amount == 38000.0 || it.amount == 37500.0 })
         // The balance notice created no event and no amount.
         assertEquals(2, r.events.size)
         assertTrue(rows.last().event == null || rows.last().event?.amount == null)
@@ -219,7 +222,8 @@ class MioAcceptanceScenariosTest {
         // No code path: the event vocabulary has no investment or trade type, and Mio writes nothing.
         val types = com.riyo.app.domain.model.EventType.entries.map { it.name }
         assertTrue(types.none { it.contains("INVEST") || it.contains("TRADE") || it.contains("HOLDING") })
-        assertTrue(MioAccounts.activity(emptyList()).isEmpty())
+        // MB-2 pin P-17: was assertTrue(MioAccounts.activity(emptyList()).isEmpty()); MioAccounts is removed (N-2).
+        assertTrue(MioEvidenceGate.resolveRows(emptyList()).events.isEmpty())
     }
 
     // ------------------------------------------------------------------ period foundations (item 9, supports 6)

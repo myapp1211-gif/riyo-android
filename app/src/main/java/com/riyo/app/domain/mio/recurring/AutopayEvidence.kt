@@ -23,15 +23,22 @@ data class AutopayNotice(
     val merchantKey: String,
     /** The merchant as the alert wrote it, cleaned of trailing punctuation. Shown only behind Show amounts. */
     val name: String,
+    /** The alert's posted day (a day, never a time). */
     val day: LocalDate,
-    /** The wording says the AutoPay/mandate was cancelled, revoked or stopped: it can only suggest "It's turned off". */
-    val turnedOffWording: Boolean,
+    /**
+     * MB-2 E-15 under Q-12 (1) (a) (Master's reading of signed A22-21, for the owner's batch; draft M3-A1, unsigned): the due day the
+     * alert announces, Dio's `ExtractedEvent.dueAt` turned into a local day, or null when Dio's date reader found nothing date-like.
+     * A day only, never words. In memory only: never written to `lastAutopayNoticeDay`, a payment entry or anywhere else (DM-5,
+     * DM-7). Read only for A22-21's expected line and status ([announcedExpectedDay]).
+     */
+    val announcedDay: LocalDate? = null,
 )
 
 object AutopayEvidence {
     /** The parser's payee capture can run on into the status words ("STREAMFLIX has been cancelled"): the name stops before them. */
     private val STATUS_TAIL = Regex("""\s+(has|have|is|was|will|been)\b.*$""", RegexOption.IGNORE_CASE)
-    private val TURNED_OFF = Regex("""\b(cancel(?:l)?ed|revoked|stopped|deactivated|disabled|removed|terminated|paused)\b""", RegexOption.IGNORE_CASE)
+    // N-2 (the owner's Route B Q8 "remove 2, name 2"): the unused cancellation-wording detector is removed. Signed A22-22: Riyo MUST
+    // NOT detect a cancellation or pause from alert wording in V1, and nothing here reads an alert's words for that.
 
     /** AutoPay notices from retained rows. Needs a merchant that is not a handle; a notice without one is not usable evidence. */
     fun notices(rows: List<RiyoNotification>, zone: ZoneId): List<AutopayNotice> = rows.mapNotNull { n ->
@@ -39,8 +46,39 @@ object AutopayEvidence {
         val all = "${n.title}\n${n.text}"
         val name = (n.event.counterparty ?: FinancialParser.counterpartyOf(all, outgoing = true))?.replace(STATUS_TAIL, "")?.trim()?.trimEnd('.', ',', ';', ':')?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         val key = merchantKeyOf(name) ?: return@mapNotNull null
-        AutopayNotice(key, name, Instant.ofEpochMilli(n.postedAt).atZone(zone).toLocalDate(), TURNED_OFF.containsMatchIn(all))
+        // DL-I dueAt reader (E-15, Q-12 (1) (a)): the AUTOPAY row's due day, as a local day in the device zone (as Obligations.dueDay does).
+        val due = n.event.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        AutopayNotice(key, name, Instant.ofEpochMilli(n.postedAt).atZone(zone).toLocalDate(), due)
     }
+
+    /**
+     * E-15 (1): whether a record takes signed A22-21's day: not cancelled, not in Subscriptions, and its interval UNKNOWN (so it has
+     * no expected day of its own). A22-21 sets no AutoPay-status condition, so one the owner marked "Turned off" is included.
+     */
+    fun takesAnnouncedDay(r: RecurringRecord): Boolean =
+        r.lifecycle != RecurringLifecycle.USER_CONFIRMED_CANCELLED && !r.inSubscriptions && r.interval == RecurringInterval.UNKNOWN
+
+    /**
+     * E-15 (1), signed A22-21's last sentence: "the announced day of the newest AUTOPAY-typed alert if still in the window, else none".
+     * Among the notices for the record's key that count, the newest (the greatest posted day; ties to the greatest day shown), and
+     * its day: the due day it announces, else its posted day (Q-12 (1) (a)). An alert counts only when its posted day AND the day
+     * shown are on or after [windowStart] (one local-day form for both tests, R5 R4-L1); a day still to come has not left the
+     * window. Q-12 (1) alert part (n), the build's default: every AUTOPAY-typed alert counts, as A22-21's words say; no wording rule
+     * is used (A22-22), and an [AutopayNotice] carries no alert words. The named cost (LP-23): a post-debit or cancellation alert can
+     * supply the day, and a far-off "valid till" day shows with no year. Null when none counts.
+     */
+    fun announcedExpectedDay(r: RecurringRecord, notices: List<AutopayNotice>, windowStart: LocalDate): LocalDate? =
+        notices.filter { it.merchantKey == r.merchantKey && !it.day.isBefore(windowStart) && !shownDay(it).isBefore(windowStart) }
+            .maxWithOrNull(compareBy<AutopayNotice>({ it.day.toEpochDay() }, { shownDay(it).toEpochDay() }))
+            ?.let(::shownDay)
+
+    private fun shownDay(n: AutopayNotice): LocalDate = n.announcedDay ?: n.day
+
+    /**
+     * The first local day still inside the owner's notification window: the person-days form of Retention's cutoff, so the answer
+     * depends only on the local day, not on when the retention step last ran (E-15 (1)). [retentionDays] is the owner's setting.
+     */
+    fun windowStart(today: LocalDate, retentionDays: Int): LocalDate = today.minusDays(retentionDays.coerceIn(1, 30).toLong() - 1)
 
     /** The informational hint for a record: shown as a suggestion the owner may confirm, never as a status. Null when nothing was seen. */
     fun hintFor(r: RecurringRecord, notices: List<AutopayNotice>): AutopayNotice? =

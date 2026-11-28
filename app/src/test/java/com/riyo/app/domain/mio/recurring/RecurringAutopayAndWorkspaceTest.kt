@@ -53,13 +53,21 @@ class RecurringAutopayAndWorkspaceTest {
         assertTrue(RecurringSuggestions.compute(com.riyo.app.domain.mio.recurring.RecurringTestKit.series("Other", *days.take(3).toTypedArray()), emptyList(), emptyList(), { false }, CFG, zone).autopay.isEmpty())
     }
 
-    @Test fun aTurnedOffWordingNoticeNeverSetsAStatusAndOnlyOffersTheOwnerAChoice() {
+    /**
+     * MB-2 pin P-12 (plan R5 section 4; N-2, the owner's Route B Q8 "remove 2, name 2"): the cancellation-wording detector is removed,
+     * so the notice carries no wording flag; it still sets no status and is still only a suggestion. Under Q-12 (1) (a) (E-15) the
+     * notice also holds the announced due day, a LocalDate and never words. Was: assertTrue(n.single().turnedOffWording) and
+     * autopay.count { it.turnedOffWording } == 1.
+     */
+    @Test fun aCancelledWordingNoticeNeverSetsAStatusAndIsOnlyASuggestion() {
         val row = autopayRow("Your AutoPay mandate of Rs 649 to STREAMFLIX has been cancelled")
         val n = AutopayEvidence.notices(listOf(row), zone)
-        assertTrue(n.single().turnedOffWording)
+        assertEquals(1, n.size)
         val r = record("a", "STREAMFLIX", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23))
         assertEquals(AutopayStatus.UNKNOWN, AutopayEvidence.noteNotice(r, n.single(), d(2026, 10, 24)).autopayStatus)
-        assertEquals(1, RecurringSuggestions.compute(emptyList(), n, emptyList(), { false }, CFG, zone).autopay.count { it.turnedOffWording })
+        assertEquals(1, RecurringSuggestions.compute(emptyList(), n, emptyList(), { false }, CFG, zone).autopay.size)
+        assertEquals(setOf("merchantKey", "name", "day", "announcedDay"), AutopayNotice::class.java.declaredFields.map { it.name }.filterNot { it.startsWith("$") }.toSet())
+        assertEquals(LocalDate::class.java, AutopayNotice::class.java.getDeclaredField("announcedDay").type)
     }
 
     @Test fun aRecordWhoseAlertsAlwaysSayMandateNeverGainsPaymentsButStaysValidAndTheOwnerAddsThemByHand() {
@@ -134,7 +142,8 @@ class RecurringAutopayAndWorkspaceTest {
     }
 
     @Test fun anAnnouncedDueDayReplacesThePredictionSoOneLineIsShown() {
-        val notice = AutopayNotice("streamflix", "Streamflix", d(2026, 11, 22), false)
+        // MB-2 pin P-13 (N-2): the fourth field (the wording flag) is gone. Was: AutopayNotice("streamflix", "Streamflix", d(2026, 11, 22), false).
+        val notice = AutopayNotice("streamflix", "Streamflix", d(2026, 11, 22))
         val row = RecurringViews.register(listOf(monthly23()), 0, d(2026, 11, 1), listOf(notice), ShowAmounts.DEFAULT).rows.single()
         assertEquals("Announced in an alert on 22 Nov", row.expectedLine)
     }

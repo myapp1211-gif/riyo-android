@@ -13,8 +13,16 @@ import java.time.LocalDate
  *  - PAYMENT_NOT_OBSERVED: past the grace, Riyo was watching the whole time, saw nothing. This alone raises the situation and the question.
  *  - NOT_WATCHED: coverage was not COVERED for any part of expected..expected+grace (or is unknown): Riyo cannot tell, so it says so.
  *  - MATCHED: a payment of this cycle was seen (a late one included).
- *  - NOT_APPLICABLE: cancelled by the owner, or no expected day (UNKNOWN interval, no payments).
+ *  - NOT_APPLICABLE: cancelled by the owner, or no expected day (UNKNOWN interval, no payments and no A22-21 day).
  * A missing payment NEVER cancels, hides or changes a record.
+ *
+ * MB-2 (plan R5, E-6 under Q-1 (c) and Q-11 (a)): the status describes [ExpectedPayment.statusCycle], so a cycle that passed its
+ * grace unseen stays past grace (NOT_WATCHED on Route B, where no coverage source exists) until a payment attaches or the owner
+ * answers. MATCHED and NOTICE_SEEN read that one cycle's window. A question is open only while the status cycle IS the open cycle,
+ * so it is still dropped when the next cycle opens (A22-R2-7 (c)).
+ * E-15 (M-A21, Q-12 (2) (a)): an AutoPay-only record with an UNKNOWN interval has signed A22-21's day D as its expected day while
+ * an alert gives one; its status is derived from D and is NEVER PAYMENT_NOT_OBSERVED (with no window Riyo cannot attach a payment
+ * to it, so it can never say "not observed").
  */
 enum class CycleStatus { UPCOMING, PAYMENT_PENDING, NOTICE_SEEN, PAYMENT_NOT_OBSERVED, NOT_WATCHED, MATCHED, NOT_APPLICABLE }
 
@@ -28,13 +36,17 @@ object CycleStatuses {
     /**
      * [paymentDaysSeen]: days of settled payments to this merchant in the rows Riyo still holds (not yet attached to the record, or
      * attached: both are fine). [noticeSeenOn]: days of AutoPay-typed alerts for this merchant. Both are read-time evidence.
+     * [announcedDay]: signed A22-21's day for an AutoPay-only record with an UNKNOWN interval ([AutopayEvidence.announcedExpectedDay]),
+     * or null. It is read only for such a record; every other record ignores it.
      */
     fun of(
         r: RecurringRecord, today: LocalDate, coverage: DayCoverage?, config: RecurringConfig,
         noticeSeenOn: List<LocalDate> = emptyList(), paymentDaysSeen: List<LocalDate> = emptyList(),
+        announcedDay: LocalDate? = null,
     ): CycleStatus {
         if (r.lifecycle == RecurringLifecycle.USER_CONFIRMED_CANCELLED) return CycleStatus.NOT_APPLICABLE
-        val expected = ExpectedPayment.nextExpected(r) ?: return CycleStatus.NOT_APPLICABLE
+        val expected = ExpectedPayment.statusCycle(r, today, config)
+            ?: return announcedStatus(r, today, coverage, config, paymentDaysSeen, announcedDay)
         val window = ExpectedPayment.window(expected, r.interval, config)
         // A payment seen inside this cycle's window (a late one too) matches the cycle, on whatever day it appears.
         if (paymentDaysSeen.any { it in window && !it.isAfter(today) }) return CycleStatus.MATCHED
@@ -54,6 +66,32 @@ object CycleStatuses {
         // An AutoPay alert often announces the debit the day before: the notice window opens with the cycle window.
         if (noticeSeenOn.any { it in DayWindow(window.start, window.end) }) return CycleStatus.NOTICE_SEEN
         return CycleStatus.PAYMENT_NOT_OBSERVED
+    }
+
+    /**
+     * E-15 (5), Q-12 (2) (a): the status of an AutoPay-only record with an UNKNOWN interval, from A22-21's day D. A kept or seen
+     * payment on a day from D - [RecurringConfig.leadDaysMax] to today: MATCHED; before D: UPCOMING; D to D + grace: PAYMENT_PENDING;
+     * after that, coverage over D to D + grace first (no coverage, as on Route B: NOT_WATCHED), else NOTICE_SEEN (the alert that
+     * gives D is the notice seen). Never PAYMENT_NOT_OBSERVED. No D (or any other record): NOT_APPLICABLE, as before.
+     */
+    private fun announcedStatus(
+        r: RecurringRecord, today: LocalDate, coverage: DayCoverage?, config: RecurringConfig, paymentDaysSeen: List<LocalDate>, announcedDay: LocalDate?,
+    ): CycleStatus {
+        if (r.inSubscriptions || r.interval != RecurringInterval.UNKNOWN) return CycleStatus.NOT_APPLICABLE
+        val d = announcedDay ?: return CycleStatus.NOT_APPLICABLE
+        val from = d.minusDays(config.leadDaysMax.toLong())
+        if ((r.payments.map { it.day } + paymentDaysSeen).any { !it.isBefore(from) && !it.isAfter(today) }) return CycleStatus.MATCHED
+        if (today.isBefore(d)) return CycleStatus.UPCOMING
+        val graceEnd = d.plusDays(config.graceDays.toLong())
+        if (!today.isAfter(graceEnd)) return CycleStatus.PAYMENT_PENDING
+        if (coverage == null) return CycleStatus.NOT_WATCHED
+        var day = d
+        while (!day.isAfter(graceEnd)) {
+            val answer = try { coverage.on(day) } catch (e: Exception) { return CycleStatus.NOT_WATCHED }
+            if (answer != CoverageState.COVERED) return CycleStatus.NOT_WATCHED
+            day = day.plusDays(1)
+        }
+        return CycleStatus.NOTICE_SEEN
     }
 
     /** The owner's combined lifecycle word for a record (the stored lifecycle plus the derived cycle). */
@@ -83,7 +121,9 @@ object OwnerQuestions {
         records.mapNotNull { r ->
             if (r.lifecycle == RecurringLifecycle.USER_CONFIRMED_CANCELLED) return@mapNotNull null
             if (CycleStatuses.of(r, today, coverage, config, notices(r), paymentsSeen(r)) != CycleStatus.PAYMENT_NOT_OBSERVED) return@mapNotNull null
-            val cycle = ExpectedPayment.nextExpected(r) ?: return@mapNotNull null
+            val cycle = ExpectedPayment.openCycle(r, today, config) ?: return@mapNotNull null
+            // Q-11 (a): asked only while the status cycle is the open cycle (the open cycle itself is past its grace, unseen, covered).
+            if (ExpectedPayment.statusCycle(r, today, config) != cycle) return@mapNotNull null
             if (r.askedForCycleDay == cycle) null else Triple(r, cycle, OpenQuestion(r.id, cycle))
         }.sortedWith(compareBy({ it.second }, { it.first.createdDay }, { it.first.id })).map { it.third }
 
@@ -106,8 +146,9 @@ sealed interface AnswerResult {
 }
 
 object OwnerAnswers {
-    fun apply(r: RecurringRecord, answer: OwnerAnswer, today: LocalDate): AnswerResult {
-        val cycle = ExpectedPayment.nextExpected(r)
+    /** [askedForCycleDay] names the cycle that was open when the owner answered (A22-17 (d); E-6). */
+    fun apply(r: RecurringRecord, answer: OwnerAnswer, today: LocalDate, config: RecurringConfig = RecurringConfig.INITIAL): AnswerResult {
+        val cycle = ExpectedPayment.openCycle(r, today, config)
         return AnswerResult.Applied(when (answer) {
             // Stays active, the cycle is reset (see ExpectedPayment.nextExpected), no payment and no transaction is written.
             OwnerAnswer.STILL_SUBSCRIBED -> r.copy(lifecycle = RecurringLifecycle.USER_CONFIRMED_ACTIVE, lifecycleDay = today, askedForCycleDay = cycle, updatedDay = today)
@@ -138,6 +179,8 @@ object OwnerAnswers {
      */
     fun remove(records: List<RecurringRecord>, id: String, dismissals: List<Dismissal>, today: LocalDate, config: RecurringConfig, hashKey: (String) -> String): Removal {
         val gone = records.firstOrNull { it.id == id } ?: return Removal(records, CapResult.Ok(dismissals))
-        return Removal(records.filter { it.id != id }, RecurringCaps.addDismissal(dismissals, hashKey(gone.merchantKey), today, config))
+        // E-3 (MB-1 re-check RC2): the code is made under the Q-I key of the record's own name, exactly as removeCancelled does,
+        // even while a re-key waits; a name that gives no Q-I key falls back to the stored key.
+        return Removal(records.filter { it.id != id }, RecurringCaps.addDismissal(dismissals, hashKey(merchantKeyOf(gone.displayName) ?: gone.merchantKey), today, config))
     }
 }

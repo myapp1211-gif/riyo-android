@@ -74,13 +74,42 @@ object PaymentToRecord {
      * the owner attaches it by hand, or the suggestion shows two lines), by a cycle window and by amount.
      * A late payment inside the open window attaches to the SAME record. A second payment in a period that is already matched is EXTRA.
      * Never creates a record, never changes an obligation.
+     *
+     * MB-2 (plan R5; the owner's MR-1 answers of 28 Nov 2026, "Fix the code in MB-2"):
+     *  - point 1: the amount must be within the configured match band ([RecurringConfig.amountMatchBand]; draft amendment A22-MR1 (1)).
+     *  - point 2 (E-5): when two or more records pass key, window and band, the payment attaches to the ONE record whose usual amount
+     *    it is within the change band of ([RecurringConfig.amountChangeRelative]); two or more, or none, is [PaymentMatch.Ambiguous]
+     *    (Q-4 a: never a guess between two records).
+     *  - point 3 (E-6, Q-1 (c)): only the window of the cycle open on the payment's own day ([ExpectedPayment.openCycle]) attaches a
+     *    CYCLE payment; the "this cycle and the next three" loop and its anchor slip are gone. Q-2 (a): the created-day rule is gone
+     *    with nothing in its place, so a record with no kept cycle payment gains no payment from alerts until the owner adds one.
+     *  - point 4 (E-7): EXTRA only on or after the last cycle payment AND inside the window of that payment's own cycle.
      */
     fun match(p: PaymentFact, records: List<RecurringRecord>, config: RecurringConfig): PaymentMatch {
-        val fits = records.filter { r -> r.merchantKey == p.merchantKey && amountFits(r, p, config) && windowRole(r, p.day, config) != null }
+        val fits = fitting(p, records, config)
         if (fits.isEmpty()) return PaymentMatch.None
-        if (fits.size > 1) return PaymentMatch.Ambiguous
-        val r = fits.single()
+        val r = if (fits.size == 1) fits.single() else fits.filter { withinChangeBand(it, p, config) }.singleOrNull() ?: return PaymentMatch.Ambiguous
         return PaymentMatch.Attach(r, windowRole(r, p.day, config)!!, r.lifecycle == RecurringLifecycle.USER_CONFIRMED_CANCELLED)
+    }
+
+    /**
+     * W-88 (OQ-5 a): the ids of the records a payment fits equally (the [PaymentMatch.Ambiguous] case of [match]), so each of their
+     * Details can say "{day}: This payment fits more than one of your subscriptions." Empty when it attaches to one or to none.
+     * In memory only: nothing is stored.
+     */
+    fun fitsMoreThanOne(p: PaymentFact, records: List<RecurringRecord>, config: RecurringConfig): List<String> {
+        val fits = fitting(p, records, config)
+        if (fits.size < 2) return emptyList()
+        return if (fits.count { withinChangeBand(it, p, config) } == 1) emptyList() else fits.map { it.id }
+    }
+
+    private fun fitting(p: PaymentFact, records: List<RecurringRecord>, config: RecurringConfig): List<RecurringRecord> =
+        records.filter { r -> r.merchantKey == p.merchantKey && amountFits(r, p, config) && windowRole(r, p.day, config) != null }
+
+    /** MR-1 point 2: the change band measured against the record's usual amount (the median of its kept payments). */
+    private fun withinChangeBand(r: RecurringRecord, p: PaymentFact, config: RecurringConfig): Boolean {
+        val typical = r.typicalAmountMinor.toDouble()
+        return typical > 0 && abs(p.amountMinor - typical) <= typical * config.amountChangeRelative
     }
 
     /** A different amount in the same cycle is an amount change, not a different subscription: a wide band ([RecurringConfig.amountMatchBand]) but not another price tier. */
@@ -90,21 +119,15 @@ object PaymentToRecord {
     }
 
     private fun windowRole(r: RecurringRecord, day: LocalDate, config: RecurringConfig): PaymentRole? {
-        val last = r.lastCyclePayment
-        val expected = ExpectedPayment.nextExpected(r)
-        if (expected != null) {
-            // This cycle and, if it was skipped, the next three: a payment after a silent cycle still belongs to the same record.
-            for (k in 0L..3L) {
-                if (day in ExpectedPayment.window(advanceFrom(expected, r.interval, k), r.interval, config)) return PaymentRole.CYCLE
-            }
-        }
-        // Inside the period that its last payment already matched: an extra payment, it moves nothing.
-        if (last != null && !day.isBefore(last.day) && expected != null && day.isBefore(ExpectedPayment.window(expected, r.interval, config).start)) return PaymentRole.EXTRA
-        // A record with no kept cycle payment yet: nothing to be late against; a payment around its created day is the first.
-        if (last == null && !day.isBefore(r.createdDay.minusDays(config.leadDaysMax.toLong()))) return PaymentRole.CYCLE
+        // The cycle open on the payment's own day: for an alert read as it arrives, that is today; the read-time reconcile uses the same day.
+        val open = ExpectedPayment.openCycle(r, day, config) ?: return null
+        if (day in ExpectedPayment.window(open, r.interval, config)) return PaymentRole.CYCLE
+        // Inside the window of the cycle its last payment already matched: an extra payment, it moves nothing.
+        val last = r.lastCyclePayment ?: return null
+        val anchor = ExpectedPayment.anchorDay(r.payments.filter { it.role == PaymentRole.CYCLE }.map { it.day }) ?: return null
+        val lastCycle = ExpectedPayment.cycleDayOf(last.day, r.interval, anchor, config)
+        if (!day.isBefore(last.day) && day in ExpectedPayment.window(lastCycle, r.interval, config)) return PaymentRole.EXTRA
+        // Between two windows, or a record with no kept cycle payment (Q-2 a): nothing.
         return null
     }
-
-    private fun advanceFrom(expected: LocalDate, interval: RecurringInterval, steps: Long): LocalDate =
-        (1..steps).fold(expected) { d, _ -> ExpectedPayment.after(d, interval, expected.dayOfMonth) ?: d }
 }

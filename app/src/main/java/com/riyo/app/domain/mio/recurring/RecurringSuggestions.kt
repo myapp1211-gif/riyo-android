@@ -16,7 +16,8 @@ data class SubscriptionSuggestion(
 /** Two payments about a month apart: stated, never promoted to a suggestion and never called "not a subscription". */
 data class InsufficientMerchant(val merchantKey: String, val name: String, val days: List<LocalDate>)
 
-data class AutopaySuggestion(val merchantKey: String, val name: String, val day: LocalDate, val turnedOffWording: Boolean)
+/** An AutoPay-typed alert for a shop with no record: "detected, you confirm". It carries no alert words (N-2: the wording detector is gone). */
+data class AutopaySuggestion(val merchantKey: String, val name: String, val day: LocalDate)
 
 data class Suggestions(val subscriptions: List<SubscriptionSuggestion>, val insufficient: List<InsufficientMerchant>, val autopay: List<AutopaySuggestion>)
 
@@ -30,16 +31,22 @@ object RecurringSuggestions {
      *  - Netflix and Amazon Prime at the same price are two merchants and two suggestions, never one.
      *  - An AUTOPAY notice (not a payment) with a usable merchant becomes an AutoPay suggestion: "detected, you confirm".
      * Sorted by recency, never by amount or likelihood.
+     *
+     * MB-2 (plan R5): E-4 (OQ-9 a) a kept record is excluded under its stored key AND under the Q-I key of its own name, worked out
+     * in memory, so a record left with an old key by a failed re-key is not suggested again (nothing is stored, no old key kept).
+     * E-11 (Q6-6, Q-5 a): a shop whose name contains "@" is never offered: no subscription suggestion, no two-payment line and no
+     * AutoPay suggestion ("Yes, keep it" would be refused by the repository's name rule).
      */
     fun compute(
         events: List<CanonicalFinancialEvent>, notices: List<AutopayNotice>, records: List<RecurringRecord>,
         isDismissed: (String) -> Boolean, config: RecurringConfig, zone: ZoneId,
     ): Suggestions {
-        val recordKeys = records.map { it.merchantKey }.toSet()
+        val recordKeys = records.flatMap { listOfNotNull(it.merchantKey, merchantKeyOf(it.displayName)) }.toSet()
         val facts = events.mapNotNull { PaymentFacts.of(it, zone) }
         val names = events.associate { (merchantKeyOf(it.counterparty) ?: "") to (it.counterparty ?: "") }
         val subs = ArrayList<SubscriptionSuggestion>(); val thin = ArrayList<InsufficientMerchant>()
         for ((key, group) in facts.groupBy { it.merchantKey }) {
+            if ('@' in key) continue
             if (key in recordKeys || isDismissed(key)) continue
             val distinct = group.distinctBy { it.day }.sortedBy { it.day }
             val days = distinct.map { it.day }
@@ -49,9 +56,9 @@ object RecurringSuggestions {
                     if (days.size == 2 && ChronoUnit.DAYS.between(days[0], days[1]) in 25L..35L) thin += InsufficientMerchant(key, names[key].orEmpty(), days)
             }
         }
-        val auto = notices.filter { it.merchantKey !in recordKeys && !isDismissed(it.merchantKey) }
+        val auto = notices.filter { '@' !in it.merchantKey && it.merchantKey !in recordKeys && !isDismissed(it.merchantKey) }
             .groupBy { it.merchantKey }.map { (_, v) -> v.maxByOrNull { it.day }!! }
-            .map { AutopaySuggestion(it.merchantKey, it.name, it.day, it.turnedOffWording) }
+            .map { AutopaySuggestion(it.merchantKey, it.name, it.day) }
         return Suggestions(
             subs.sortedByDescending { it.days.last() }, thin.sortedByDescending { it.days.last() }, auto.sortedByDescending { it.day },
         )

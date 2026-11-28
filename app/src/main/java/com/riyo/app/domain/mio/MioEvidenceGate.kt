@@ -124,6 +124,15 @@ object MioEvidenceGate {
      * conversation or a personal (non-SMS, non-mail) app is set aside on its app and conversation flag alone, BEFORE any of its words
      * is read ([MoneySources.isConversationBeforeWords]), so it never reaches [FinancialCandidates.from] on Mio's path. That shared
      * function, which Dio's own payment threads also call, is unchanged.
+     *
+     * N-2 (the owner's Route B Q8 answer "remove 2, name 2"; Mio MB-2 E-10; signed M3 section 1 "a use you may name later"): two
+     * reads of an alert's words on this path are named, not removed, and no code line of [FinancialCandidates.from] or
+     * [MoneySources.classify] changes (both also serve Dio):
+     *  (1) skipping a content-hidden placeholder ([FinancialCandidates.from]: `if (s.contentHidden || ...) return null`), only so that
+     *      a hidden notification is never read as a payment;
+     *  (2) telling whether an unknown app is a biller ([MoneySources.classify]: `FinancialSemantics.isStrong(e.title, e.text) && ...`),
+     *      only to classify the source of a money alert.
+     * The owner names both by the N-2 line drafted as DL-A in the MB-2 plan, which is in the owner's batch (not yet typed).
      */
     fun resolveRows(rows: List<RiyoNotification>): Resolution =
         resolve(rows.filterNot { MoneySources.isConversationBeforeWords(it.packageName, it.isGroupConversation) }.mapNotNull { FinancialCandidates.from(it) })

@@ -255,19 +255,6 @@ sealed interface BalanceState {
     data object Unavailable : BalanceState
 }
 
-/** What can be said about one account (issuer plus last 4) from the events seen. Activity only; the balance stays unavailable. */
-data class MioAccountActivity(
-    val issuer: String?, val last4: String?, val moneyOut: MoneyTotal, val moneyIn: MoneyTotal, val events: Int,
-    val balance: BalanceState = BalanceState.Unavailable,
-)
-
-object MioAccounts {
-    /** Activity per account. Events that name no account are grouped under (null, null), never attached to a guessed account. */
-    fun activity(events: List<CanonicalFinancialEvent>): List<MioAccountActivity> =
-        events.groupBy { it.issuer to it.accountLast4 }.map { (key, list) ->
-            MioAccountActivity(
-                issuer = key.first, last4 = key.second, events = list.size,
-                moneyOut = MioTotals.spending(list), moneyIn = MioTotals.sum(list.filter { it.direction == FlowDirection.IN }.map { MoneyItem(it.amount, it.currency.code) }),
-            )
-        }
-}
+// N-2 (the owner's Route B Q8 "remove 2, name 2"; Mio MB-2 E-10): the unused last-four grouping (MioAccounts and its only type,
+// MioAccountActivity) is removed. It had no main caller. The account's last four digits stay read for matching only (a use the
+// owner named on 26 Nov 2026, signed M3 DM-3). Permitted account tracking, when built (M-C), comes under its own approved scope.

@@ -34,9 +34,11 @@ object RecurringSituations {
         val out = ArrayList<RecurringSituation>()
         for (r in records) {
             if (r.lifecycle == RecurringLifecycle.USER_CONFIRMED_CANCELLED) continue
-            val expected = ExpectedPayment.nextExpected(r)
+            // E-6: the cycle open today; the "not observed" situation follows the question's rule (Q-11 a: only while the status
+            // cycle is the open cycle). No situation is shown on Route B (A22-28 is not on MIO Home).
+            val expected = ExpectedPayment.openCycle(r, today, config)
             val status = CycleStatuses.of(r, today, coverage, config, notices(r), paymentsSeen(r))
-            if (status == CycleStatus.PAYMENT_NOT_OBSERVED && expected != null) {
+            if (status == CycleStatus.PAYMENT_NOT_OBSERVED && expected != null && ExpectedPayment.statusCycle(r, today, config) == expected) {
                 out += RecurringSituation(RecurringSituationKind.SUBSCRIPTION_PAYMENT_NOT_OBSERVED, "SUBSCRIPTION_PAYMENT_NOT_OBSERVED:${r.id}:$expected", r.id, expected)
             }
             if (r.autopayStatus == AutopayStatus.ACTIVE && expected != null && status == CycleStatus.UPCOMING) {

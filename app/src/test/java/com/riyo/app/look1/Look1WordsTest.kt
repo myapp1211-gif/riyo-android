@@ -141,13 +141,17 @@ class Look1WordsTest {
 
     /**
      * Restated in the MB-2 build (0.64.1/129; MB-2 phase 0 R5, under the owner's standing build delegation (Master's pin P-22 of the MB-2 plan); the
-     * Look 1 'later builds restate' item N10): every src/main literal MB-2 adds (225) and replaces (21), written out. Generated
+     * Look 1 'later builds restate' item N10): every src/main literal MB-2 adds (232) and replaces (22), written out. Generated
      * against the circles tip 7aa1b6e6 with a port of Look1Source.literals(). The additions are the Route B words (RouteBWords: texts,
      * ids and part names), the Mio route patterns and the keys; the replacements are the counted forms, REMOVE_ALL_NOTE's old text,
      * the cancellation-wording pattern, the four-sentence D8 note and Delete history's counted line.
+     * Regenerated for the fix-and-screens re-check (Master's choices, CHOICE_LOG, 29 Nov; was 225 added and 21 replaced): it adds
+     * BD-01 and its words, the Detail's four test tags, the "lines" key and the cap line's number template; it no longer adds
+     * the "kept-loading" key; and the history row key "h-$i" is replaced.
      */
     private val mb2Added: Set<String> = setOf(
         "\$total",
+        "\${config.maxRecords}",
         "\${w.max}",
         "/edit",
         "/payment",
@@ -167,6 +171,7 @@ class Look1WordsTest {
         "AutoPay: Active (you confirmed {day})",
         "AutoPay: Turned off (you said {day})",
         "AutoPays you keep",
+        "BD-01",
         "Change AutoPay status",
         "DR-01",
         "Deleting",
@@ -223,6 +228,7 @@ class Look1WordsTest {
         "This record is no longer on your list.",
         "To change the name or amount, go back and turn on Show amounts.",
         "Turned off",
+        "Type a day such as 20 Nov, not after today.",
         "Use a shop name of up to 60 characters, not a phone number or a number on its own.",
         "W-01",
         "W-02",
@@ -322,6 +328,10 @@ class Look1WordsTest {
         "cant-match",
         "collapsed",
         "confirmInterval",
+        "detail-actions",
+        "detail-facts",
+        "detail-history",
+        "detail-lines",
         "duplicate",
         "expanded",
         "extra",
@@ -331,7 +341,7 @@ class Look1WordsTest {
         "insert",
         "interval",
         "keep",
-        "kept-loading",
+        "lines",
         "list",
         "looks",
         "m-\${r.recordId}",
@@ -395,6 +405,7 @@ class Look1WordsTest {
         "You said \${intervalWord(r.interval)}",
         "You've reached \$n kept records. Remove one to add another.",
         "\\b(cancel(?:l)?ed|revoked|stopped|deactivated|disabled|removed|terminated|paused)\\b",
+        "h-\$i",
     )
 
     @Test fun noOtherWordingChange_theLiteralSetIs180a4dcds_withOnlyTheseChanges() {

@@ -757,12 +757,14 @@ interface PeopleDao {
 
     /**
      * Rows that still name this person (by id or uid); must be zero after a purge. P3-G1: includes their
-     * "Not now" / "Not from this" choices (relationship_suggestion_suppressions).
+     * "Not now" / "Not from this" choices (relationship_suggestion_suppressions). Signed RIO Amendment A (circles; the owner's
+     * D2 Option 3 line, L2498 item 3): includes their circle memberships (rio_circle_members), which Rio deletes at (6A).
      */
     @Query("SELECT (SELECT COUNT(*) FROM people WHERE id = :id) + (SELECT COUNT(*) FROM life_moments WHERE personId = :id) + " +
         "(SELECT COUNT(*) FROM relationship_context WHERE personUid = :uid) + (SELECT COUNT(*) FROM moment_people WHERE personUid = :uid) + " +
         "(SELECT COUNT(*) FROM intention_people WHERE personUid = :uid) + (SELECT COUNT(*) FROM anchor_people WHERE personUid = :uid) + " +
-        "(SELECT COUNT(*) FROM relationship_suggestion_suppressions WHERE personUid = :uid)")
+        "(SELECT COUNT(*) FROM relationship_suggestion_suppressions WHERE personUid = :uid) + " +
+        "(SELECT COUNT(*) FROM rio_circle_members WHERE personUid = :uid)")
     suspend fun referencesTo(id: Long, uid: String): Int
 }
 
@@ -936,6 +938,55 @@ interface RelationshipDao {
 
     @Query("DELETE FROM relationship_suggestion_suppressions")
     suspend fun clearSuggestionSuppressions()
+
+    // ---------------------------------------------------------------- Signed RIO Amendment A: circles (your own, by name only)
+    // Every write is one user action on one row (or, for Delete, one circle with its memberships). No query replaces a whole set,
+    // and nothing here orders, counts or reads a circle for anything but showing it (lists sort by name in the domain rules).
+
+    @Query("SELECT * FROM rio_circles")
+    fun observeCircles(): Flow<List<RioCircleEntity>>
+
+    @Query("SELECT * FROM rio_circle_members")
+    fun observeCircleMembers(): Flow<List<RioCircleMemberEntity>>
+
+    @Query("SELECT * FROM rio_circles WHERE uid = :uid")
+    suspend fun circle(uid: String): RioCircleEntity?
+
+    /** The circle at [place] (1..6), if any. */
+    @Query("SELECT * FROM rio_circles WHERE place = :place")
+    suspend fun circleAt(place: Int): RioCircleEntity?
+
+    @Insert
+    suspend fun insertCircle(c: RioCircleEntity): Long
+
+    @Query("UPDATE rio_circles SET name = :name, updatedAt = :now WHERE uid = :uid")
+    suspend fun renameCircle(uid: String, name: String, now: Long): Int
+
+    @Query("UPDATE rio_circles SET place = :place, updatedAt = :now WHERE uid = :uid")
+    suspend fun setCirclePlace(uid: String, place: Int, now: Long): Int
+
+    @Query("DELETE FROM rio_circles WHERE uid = :uid")
+    suspend fun deleteCircle(uid: String): Int
+
+    @Query("DELETE FROM rio_circle_members WHERE circleUid = :circleUid")
+    suspend fun deleteMembersOfCircle(circleUid: String)
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun addToCircle(row: RioCircleMemberEntity): Long
+
+    @Query("DELETE FROM rio_circle_members WHERE circleUid = :circleUid AND personUid = :personUid")
+    suspend fun removeFromCircle(circleUid: String, personUid: String): Int
+
+    @Query("SELECT COUNT(*) FROM rio_circle_members WHERE circleUid = :circleUid AND personUid = :personUid")
+    suspend fun isInCircle(circleUid: String, personUid: String): Int
+
+    /** Core's purge only, at (6A): every membership naming this person. */
+    @Query("DELETE FROM rio_circle_members WHERE personUid = :personUid")
+    suspend fun deleteCircleMembershipsOfPerson(personUid: String)
+
+    /** Clear people and moments (C-Q6): every membership goes; the circles stay with their names and places. */
+    @Query("DELETE FROM rio_circle_members")
+    suspend fun clearCircleMemberships()
 }
 
 /** Lio: candidates and memories. */

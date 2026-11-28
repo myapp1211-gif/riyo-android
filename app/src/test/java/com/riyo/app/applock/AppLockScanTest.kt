@@ -90,9 +90,13 @@ class AppLockScanTest {
         val schemaDir = File(app, "schemas/com.riyo.app.data.local.RiyoDatabase")
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the lock still adds no schema.
         // No schema exists after v32, and 32.json is 31.json plus only Lio Stage 1A's four tables.
-        assertFalse("no Room schema change", File(schemaDir, "33.json").exists())
         fun createSql(n: Int) = Regex("\"tableName\": \"([^\"]+)\",\\s*\"createSql\": \"([^\"]*)\"")
             .findAll(File(schemaDir, "$n.json").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the lock still adds no schema. No schema exists
+        // after v33, and 33.json is 32.json plus only circles' two tables: 33 is circles' own. (P-07)
+        assertFalse("no Room schema change", File(schemaDir, "34.json").exists())
+        assertEquals("no Room schema change", createSql(32).keys + setOf("rio_circles", "rio_circle_members"), createSql(33).keys)
+        assertEquals("no Room schema change", createSql(32), createSql(33) - setOf("rio_circles", "rio_circle_members"))
         val v32 = createSql(32)
         assertEquals("no Room schema change", createSql(31).keys + setOf("memory_star", "book_exclusion", "collection", "collection_member"), v32.keys)
         assertEquals("no Room schema change", createSql(31), v32 - setOf("memory_star", "book_exclusion", "collection", "collection_member"))

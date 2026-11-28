@@ -770,3 +770,26 @@ data class RelationshipSuggestionSuppressionEntity(
     val untilLocalDate: String?,
     val createdAt: Long,
 )
+
+/**
+ * Signed RIO Amendment A (1), (3), (9): a circle you made. Your name for it and, only if you moved it, its place in the RIO Circle
+ * picture (1..6; a layout choice only, never an order or meaning). No count, rank, order, priority, weight or time-of-use field.
+ */
+@Entity(tableName = "rio_circles", indices = [Index(value = ["uid"], unique = true), Index(value = ["place"], unique = true)])
+data class RioCircleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /**
+     * M1: a random, content-free global ID (UUID v4), given at creation and never changed (IdentityTriggers, "LATER"). It is the
+     * stable key that memberships point at, not a sync step: circles are class A, device only, never a sync candidate (C-Q11).
+     */
+    @androidx.room.ColumnInfo(defaultValue = "") val uid: String = java.util.UUID.randomUUID().toString(),
+    val name: String,
+    /** Null until you move the circle; then 1..6. Unique, so two circles never share a place. */
+    val place: Int? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/** Signed A (1), (5): one person in one circle, by the circle's uid and the Core Person's uid (RDC:160-161). No addedAt. */
+@Entity(tableName = "rio_circle_members", primaryKeys = ["circleUid", "personUid"], indices = [Index("personUid")])
+data class RioCircleMemberEntity(val circleUid: String, val personUid: String)

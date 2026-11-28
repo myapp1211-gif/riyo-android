@@ -201,9 +201,10 @@ class RioPeopleScanTest {
             "android.permission.POST_NOTIFICATIONS", "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
             "android.permission.USE_BIOMETRIC"), permissions)
-        assertTrue("Room version unchanged", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 32"))
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): N-03 itself changed none. (P-20, P-21)
+        assertTrue("Room version: circles' v33 (N-03 itself changed none)", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 33"))
         val schemas = listOf(File(app, "schemas"), File("schemas")).first { it.isDirectory }.resolve("com.riyo.app.data.local.RiyoDatabase")
-        assertEquals("no new schema", 32, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
+        assertEquals("no schema after circles' v33", 33, schemas.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max())
         // The version the Look 1 build gives (28 Nov 2026, Master under the owner's standing build delegation): 0.63.6/127.
         val gradle = File(app, "build.gradle.kts").readText()
         assertTrue(gradle.contains("versionCode = 127")); assertTrue(gradle.contains("versionName = \"0.63.6\""))

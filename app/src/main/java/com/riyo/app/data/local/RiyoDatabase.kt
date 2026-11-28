@@ -10,24 +10,32 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * The Room version. PROVISIONAL on this branch: Room versions follow MERGE ORDER (owner decision via Master, 23 Oct): whichever
  * branch merges first takes the next number and the others renumber mechanically. RENUMBER PROCEDURE, all in one commit:
- * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO], [RIO_LABELS_FROM] / [RIO_LABELS_TO] and
- * [LIO_STAGE1A_FROM] / [LIO_STAGE1A_TO] (each migration is built from its two constants, never from literals); (3) rename the
- * exported schema `app/schemas/.../<n>.json` to the new number; (4) re-run every migration test (they read the constants) and the
- * schema and table-set tests; (5) check the schema diff against the previous version is only this branch's own tables. No other
- * main file names a version number. (Test lines pin numbers on purpose: restated in the B labels build under the owner's lines,
- * and again in the Lio Stage 1A build under the owner's Stage 1A pins line of 27 Nov 2026: RioQ2Q5Test twice,
- * MioRecurringMigrationTest three times, AppLockScanTest, A20SourceScanTest and RioBLabelsMigrationTest three times.)
+ * (1) change [RIYO_DB_VERSION]; (2) change [MIO_RECURRING_FROM] / [MIO_RECURRING_TO], [RIO_LABELS_FROM] / [RIO_LABELS_TO],
+ * [LIO_STAGE1A_FROM] / [LIO_STAGE1A_TO] and [RIO_CIRCLES_FROM] / [RIO_CIRCLES_TO] (each migration is built from its two constants,
+ * never from literals); (3) rename the exported schema `app/schemas/.../<n>.json` to the new number; (4) re-run every migration
+ * test (they read the constants) and the schema and table-set tests; (5) check the schema diff against the previous version is
+ * only this branch's own tables. No other main file names a version number. (Test lines pin numbers on purpose: restated in the
+ * B labels build under the owner's lines, again in the Lio Stage 1A build under the owner's Stage 1A pins line of 27 Nov 2026
+ * (RioQ2Q5Test twice, MioRecurringMigrationTest three times, AppLockScanTest, A20SourceScanTest and RioBLabelsMigrationTest three
+ * times), and again in the circles build (DB v33) under the owner's circles pins line: the sites P-01 to P-27 of the circles
+ * phase 0 plan R4, section 5.)
  */
-const val RIYO_DB_VERSION = 32
+const val RIYO_DB_VERSION = 33
 /** The migration that adds the A22 tables: from the version `main` had when that branch started, to the version after it. */
 const val MIO_RECURRING_FROM = 29
 const val MIO_RECURRING_TO = 30
 /** Signed RIO Amendment B, labels part (DB v31): the step after the A22 tables, to v31 (pinned when Lio Stage 1A took v32). */
 const val RIO_LABELS_FROM = MIO_RECURRING_TO
 const val RIO_LABELS_TO = 31
-/** Signed Lio Stage 1A R7 (DB v32): the four Stage 1A tables, the step after B labels, to [RIYO_DB_VERSION]. */
+/** Signed Lio Stage 1A R7 (DB v32): the four Stage 1A tables, the step after B labels, to v32 (pinned when circles took v33). */
 const val LIO_STAGE1A_FROM = RIO_LABELS_TO
-const val LIO_STAGE1A_TO = RIYO_DB_VERSION
+const val LIO_STAGE1A_TO = 32
+/**
+ * Signed RIO Amendment A (circles), with the owner's D2 Option 3 line (L2498 item 3) and Q-R4 "Not now" (DB v33): the two circle
+ * tables, the step after Lio Stage 1A, to [RIYO_DB_VERSION].
+ */
+const val RIO_CIRCLES_FROM = LIO_STAGE1A_TO
+const val RIO_CIRCLES_TO = RIYO_DB_VERSION
 
 /**
  * All notification data lives in this single on-device SQLite file (app-private storage,
@@ -64,7 +72,9 @@ const val LIO_STAGE1A_TO = RIYO_DB_VERSION
         // A22 (signed R1/R2/R3): the subscription and AutoPay records the owner chose to keep, their last payments, and hashed "not a subscription" keys.
         MioRecurringEntity::class, MioRecurringPaymentEntity::class, MioRecurringDismissedEntity::class,
         // Signed Lio Stage 1A R7 (DB v32): your stars, left-out marks, collections and their members (by the Moment's uid).
-        MemoryStarEntity::class, BookExclusionEntity::class, CollectionEntity::class, CollectionMemberEntity::class],
+        MemoryStarEntity::class, BookExclusionEntity::class, CollectionEntity::class, CollectionMemberEntity::class,
+        // Signed RIO Amendment A (circles; DB v33): your circles (the place a column) and who you put in each (by the Core Person uid).
+        RioCircleEntity::class, RioCircleMemberEntity::class],
     version = RIYO_DB_VERSION,
     exportSchema = true,
 )
@@ -655,6 +665,23 @@ abstract class RiyoDatabase : RoomDatabase() {
             }
         }
         /**
+         * Signed RIO Amendment A (circles) with the owner's D2 Option 3 line (L2498 item 3) and Q-R4 "Not now": CREATE TABLE IF NOT EXISTS
+         * for exactly two tables, `rio_circles` (the place a column) and `rio_circle_members`, and their three indexes. Additive only: no
+         * existing row is read, converted or deleted; nothing from the legacy `people.relationship` (removed by Gate 6). No drawing table.
+         * `rio_circles`' uid triggers come from [IdentityTriggers] ("LATER") on every open. Built from [RIO_CIRCLES_FROM] / [RIO_CIRCLES_TO].
+         * Declared before the A22 migration so its source region stays as it was; it runs last (see [ALL_MIGRATIONS]).
+         */
+        val MIGRATION_RIO_CIRCLES = object : Migration(RIO_CIRCLES_FROM, RIO_CIRCLES_TO) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `rio_circles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', " +
+                    "`name` TEXT NOT NULL, `place` INTEGER, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_rio_circles_uid` ON `rio_circles` (`uid`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_rio_circles_place` ON `rio_circles` (`place`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `rio_circle_members` (`circleUid` TEXT NOT NULL, `personUid` TEXT NOT NULL, PRIMARY KEY(`circleUid`, `personUid`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_rio_circle_members_personUid` ON `rio_circle_members` (`personUid`)")
+            }
+        }
+        /**
          * A22 R1: three new tables for the subscription and AutoPay records the owner keeps. Nothing existing changes, no existing
          * row is touched, the three tables start empty. Built from [MIO_RECURRING_FROM] / [MIO_RECURRING_TO].
          */
@@ -673,7 +700,7 @@ abstract class RiyoDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `mio_recurring_dismissed` (`keyHash` TEXT NOT NULL, `dismissedDay` TEXT NOT NULL, PRIMARY KEY(`keyHash`))")
             }
         }
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING, MIGRATION_RIO_LABELS, MIGRATION_LIO_STAGE1A)
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_MIO_RECURRING, MIGRATION_RIO_LABELS, MIGRATION_LIO_STAGE1A, MIGRATION_RIO_CIRCLES)
 
         const val NAME = "riyo.db"
 
@@ -699,9 +726,13 @@ abstract class RiyoDatabase : RoomDatabase() {
         }
 
 
-        /** @param passphrase non-null = the database is encrypted with SQLCipher (see [DatabaseStorage]). */
-        fun create(context: Context, passphrase: ByteArray? = null): RiyoDatabase =
-            Room.databaseBuilder(context, RiyoDatabase::class.java, NAME)
+        /**
+         * @param passphrase non-null = the database is encrypted with SQLCipher (see [DatabaseStorage]).
+         * @param name the database file; the app always uses the default [NAME]. Only the circles failed-migration device test passes
+         *   its own test file name, so it goes through this same builder and open helper (circles phase 0 R4, M-7).
+         */
+        fun create(context: Context, passphrase: ByteArray? = null, name: String = NAME): RiyoDatabase =
+            Room.databaseBuilder(context, RiyoDatabase::class.java, name)
                 .addMigrations(*ALL_MIGRATIONS)
                 .apply {
                     if (passphrase != null) {

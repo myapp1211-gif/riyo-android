@@ -180,6 +180,12 @@ object DataInventory {
         table("relationship_suggestion_suppressions", Owner.RIO, A, Sensitivity.USER_AUTHORED,
             Retention(RetentionRule.UNTIL_USER_DELETES, note = "Not now: physically removed on its date (dismissal day + 7); Not from this: until you undo it or the person, Intention or relationship context goes"), true,
             "RIO: your \"Not now\" / \"Not from this\" choices per person and Intention; no count, history or outcome. Suggestions themselves are never stored"),
+        // Signed RIO Amendment A (circles) and the owner's C-Q11 "Class A, phone only": device only, never a sync candidate; T4; LOCAL_ONLY.
+        // DRAFT wording, not yet approved by name (circles phase 0 R4, W-C33 and W-C34; the owner's circles words line).
+        table("rio_circles", Owner.RIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "RIO: your circles: the name you typed and, if you moved it, its place in the RIO Circle picture (a layout choice only, never an order or a meaning); kept, empty, by Clear people and moments; removed by you or by Erase Everything"),
+        table("rio_circle_members", Owner.RIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "RIO: who you put in each circle (by the Core Person uid); removed with the person, by Clear people and moments, when you take them out, or with the circle"),
         // ---------------------------------------------------------------- Mio (A22: the subscriptions and AutoPay the owner chose to keep)
         table("mio_recurring", Owner.MIO, A, Sensitivity.USER_AUTHORED, userDeletes, true,
             "A22: a subscription or AutoPay record the owner kept: shop name, usual amount, interval, statuses, the owner's answers, days. At most 50. Removed by the owner or Erase Everything; kept by Delete history. No message text, sender, app or account digits."),
@@ -328,6 +334,7 @@ object DataInventory {
         "mio_recurring" to Tier.T3_PERSONAL_CONTENT, "mio_recurring_payments" to Tier.T3_PERSONAL_CONTENT, "mio_recurring_dismissed" to Tier.T2_BEHAVIOURAL,
         "relationship_intentions" to Tier.T4_HIGHEST, "intention_people" to Tier.T4_HIGHEST, "relationship_anchors" to Tier.T4_HIGHEST,
         "anchor_people" to Tier.T4_HIGHEST, "relationship_suggestion_suppressions" to Tier.T3_PERSONAL_CONTENT,
+        "rio_circles" to Tier.T4_HIGHEST, "rio_circle_members" to Tier.T4_HIGHEST,
         "life_days" to Tier.T2_BEHAVIOURAL, "life_snapshots" to Tier.T2_BEHAVIOURAL, "life_recognitions" to Tier.T2_BEHAVIOURAL,
         "step_hours" to Tier.T4_HIGHEST, "mirror_weeks" to Tier.T2_BEHAVIOURAL, "mirror_statements" to Tier.T2_BEHAVIOURAL,
         "mirror_not_true" to Tier.T3_PERSONAL_CONTENT, "mirror_template_off" to Tier.T3_PERSONAL_CONTENT, "mirror_notes" to Tier.T3_PERSONAL_CONTENT,

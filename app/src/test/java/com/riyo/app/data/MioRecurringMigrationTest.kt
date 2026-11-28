@@ -6,6 +6,8 @@ import com.riyo.app.data.local.LIO_STAGE1A_FROM
 import com.riyo.app.data.local.LIO_STAGE1A_TO
 import com.riyo.app.data.local.MIO_RECURRING_FROM
 import com.riyo.app.data.local.MIO_RECURRING_TO
+import com.riyo.app.data.local.RIO_CIRCLES_FROM
+import com.riyo.app.data.local.RIO_CIRCLES_TO
 import com.riyo.app.data.local.RIO_LABELS_FROM
 import com.riyo.app.data.local.RIO_LABELS_TO
 import com.riyo.app.data.local.RIYO_DB_VERSION
@@ -40,16 +42,21 @@ class MioRecurringMigrationTest {
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the B labels step ends where
         // the Lio Stage 1A step begins, and that step ends at the database version.
         assertEquals(LIO_STAGE1A_FROM, RIO_LABELS_TO)
-        assertEquals(RIYO_DB_VERSION, LIO_STAGE1A_TO)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the Lio Stage 1A step ends where the
+        // circles step begins, and that step ends at the database version. (P-03)
+        assertEquals(RIO_CIRCLES_FROM, LIO_STAGE1A_TO); assertEquals(RIYO_DB_VERSION, RIO_CIRCLES_TO)
         assertEquals(MIO_RECURRING_FROM, RiyoDatabase.MIGRATION_MIO_RECURRING.startVersion)
         assertEquals(MIO_RECURRING_TO, RiyoDatabase.MIGRATION_MIO_RECURRING.endVersion)
         assertTrue("one migration step", MIO_RECURRING_TO == MIO_RECURRING_FROM + 1)
         // Restated at equal strength (owner's typed MQ-1 line, 26 Nov 2026): v31 adds the B labels step after the Mio step.
         // Restated at equal strength in the Lio Stage 1A build (owner's typed Stage 1A pins line, 27 Nov 2026, "because v32 adds a migration"): the Mio step, then B labels,
         // then Lio Stage 1A, last.
-        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 3] === RiyoDatabase.MIGRATION_MIO_RECURRING)
-        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_RIO_LABELS)
-        assertTrue(RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_LIO_STAGE1A)
+        // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's circles pins line; v33 adds a migration): the Mio step, then B labels, then Lio Stage 1A,
+        // then circles, last. (P-04, P-05, P-06)
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 4] === RiyoDatabase.MIGRATION_MIO_RECURRING)
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 3] === RiyoDatabase.MIGRATION_RIO_LABELS)
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS[RiyoDatabase.ALL_MIGRATIONS.size - 2] === RiyoDatabase.MIGRATION_LIO_STAGE1A)
+        assertTrue(RiyoDatabase.ALL_MIGRATIONS.last() === RiyoDatabase.MIGRATION_RIO_CIRCLES)
         // consecutive: every migration starts where the previous one ended
         RiyoDatabase.ALL_MIGRATIONS.toList().zipWithNext().forEach { (a, b) -> assertEquals(a.endVersion, b.startVersion) }
     }

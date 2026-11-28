@@ -12,8 +12,12 @@ object IdentityTriggers {
     /** The M1 set: exactly the tables migration 21 → 22 gave an ID. Never change it (that migration loops over it). */
     val TABLES = listOf("lio_memories", "user_labels", "people", "life_moments", "behaviour_goals", "behaviour_experiments", "rules", "reminders")
 
-    /** Tables created later with their own ID from the start (Gate 4: Relationship Intentions; Gate 5: Rituals; Lio Stage 1A: collections). */
-    val LATER = listOf("relationship_intentions", "relationship_anchors", "collection")
+    /**
+     * Tables created later with their own ID from the start (Gate 4: Relationship Intentions; Gate 5: Rituals; Lio Stage 1A:
+     * collections; signed RIO Amendment A: circles). For `rio_circles` the uid is the stable key its memberships point at, not a
+     * sync step: circles are class A, device only and never a sync candidate (the owner's C-Q11), as `collection` is.
+     */
+    val LATER = listOf("relationship_intentions", "relationship_anchors", "collection", "rio_circles")
 
     private fun exists(db: SupportSQLiteDatabase, t: String) =
         db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(t)).use { it.moveToFirst() }

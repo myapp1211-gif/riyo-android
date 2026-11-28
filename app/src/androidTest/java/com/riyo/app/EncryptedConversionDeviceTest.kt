@@ -303,7 +303,7 @@ class EncryptedConversionDeviceTest {
             val reader = room()
             try { reader.openHelper.readableDatabase.query("SELECT COUNT(*) FROM d6_probe").use { it.moveToFirst(); assertEquals(5L, it.getLong(0)) } } finally { reader.close() }
             if (keptBytes != null) assertTrue("the kept -shm is byte-identical", keptBytes.contentEquals(kept.readBytes()))
-            assertEquals("the other kept file is untouched", 0L, other.length())
+            assertTrue("the other kept file is still there", other.exists()); assertEquals("the other kept file is untouched", 0L, other.length())
             assertTrue(storage().open() is DatabaseStorage.Opened.Ready)
         } finally { kept.delete(); other.delete() }
     }

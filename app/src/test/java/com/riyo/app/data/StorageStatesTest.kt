@@ -630,6 +630,8 @@ class StorageStatesTest {
     private fun lostKey() { keyFile.apply { parentFile?.mkdirs(); writeBytes(ByteArray(10) { 1 }) } }
     private fun keptAt(suffix: String, t: Long = walNow) = File(db.path + suffix + DatabaseStorage.KEPT + t)
     private fun keptFiles() = db.parentFile?.listFiles()?.filter { it.name.startsWith(name) && it.name.contains(DatabaseStorage.KEPT) }.orEmpty()
+    /** A kept file exists and is zero-length (File.length() is also 0 for a file that does not exist, so both are checked). */
+    private fun assertKeptEmpty(suffix: String) { assertTrue("kept file ${keptAt(suffix).name} exists", keptAt(suffix).exists()); assertEquals(0L, keptAt(suffix).length()) }
     /** The new tests' own cleanup of kept files (plan R7 section 5.1); the existing clean() stays as it is. */
     private fun walKeep(block: () -> Unit) { try { block() } finally { keptFiles().forEach { it.delete() } } }
     /** Every file of this test database (its four sets, its kept files) and the key file, by name, with its bytes. */
@@ -793,7 +795,7 @@ class StorageStatesTest {
     @Test fun walKeep_T5c_zeroByteDb_noSideFiles_isSetAside_thenReady() = walKeep {
         plaintextOnly(); f("").renameTo(f(".previous")); f("").writeBytes(noBytes); sealKeyWith(MemoryCipher(), walPass)
         assertTrue(ready(walStorage().open()))
-        assertTrue("set aside, never deleted", keptAt("").exists()); assertEquals(0L, keptAt("").length())
+        assertTrue("set aside, never deleted", keptAt("").exists()); assertKeptEmpty("")
         assertEquals("5", db.readText().split("::")[2])
     }
 
@@ -833,7 +835,7 @@ class StorageStatesTest {
     @Test fun walKeep_T7s_f7WithoutConvert_onlyShmAndEmptyWal_areSetAside_thenReady() = walKeep {
         plaintextOnly(); f("").renameTo(f(".previous")); f("-shm").writeBytes(shmBytes); f("-wal").writeBytes(noBytes); sealKeyWith(MemoryCipher(), walPass)
         assertTrue(ready(walStorage().open()))
-        assertArrayEquals(shmBytes, keptAt("-shm").readBytes()); assertEquals(0L, keptAt("-wal").length())
+        assertArrayEquals(shmBytes, keptAt("-shm").readBytes()); assertKeptEmpty("-wal")
     }
 
     /** T-7e (M-3, source ii): an interrupted user Erase beside a Y4 .previous: the foreign frames are never paired. Negative control: red at 180a4dcd (folds them). */
@@ -883,7 +885,7 @@ class StorageStatesTest {
         val conv = WalFake()
         f7(convertPass = "8".repeat(64)); f("-shm").delete(); f(".previous-wal").writeBytes(noBytes); sealKeyWith(MemoryCipher(), walPass)
         assertTrue(ready(walStorage(conv).open()))
-        assertEquals(0L, keptAt(".previous-wal").length())
+        assertKeptEmpty(".previous-wal")
         assertArrayEquals("the folded frames were converted with the original", strayWal, conv.sourceWal)
     }
 
@@ -935,7 +937,7 @@ class StorageStatesTest {
         val s = walStorage()
         assertEquals(StorageFailure.CONVERSION_INTERRUPTED, failed(s.open()))
         assertArrayEquals(prev, f(".previous").readBytes()); assertArrayEquals(prevWal, f(".previous-wal").readBytes()); assertArrayEquals(convert, f(".convert").readBytes())
-        assertArrayEquals(shmBytes, keptAt("-shm").readBytes()); assertEquals(0L, keptAt("-journal").length()); assertNull(s.stuckSince)
+        assertArrayEquals(shmBytes, keptAt("-shm").readBytes()); assertKeptEmpty("-journal"); assertNull(s.stuckSince)
     }
 
     /** N-4: only .convert exists and one of its own side names collides with a stray <db>-s. Negative control: red at 180a4dcd (:408-409). */
@@ -1017,7 +1019,7 @@ class StorageStatesTest {
         plaintextOnly(); sealKeyWith(MemoryCipher(), walPass)
         killed { walStorage(KeyVanishes(writeWal = noBytes, writeShm = shmBytes), deleteFile = killAfterDeleting(db)).open() }
         assertTrue(ready(walStorage().open()))
-        assertEquals(0L, keptAt("-wal").length()); assertArrayEquals(shmBytes, keptAt("-shm").readBytes())
+        assertKeptEmpty("-wal"); assertArrayEquals(shmBytes, keptAt("-shm").readBytes())
     }
 
     private fun interruptedSwapWithStrays(wal: ByteArray) {
@@ -1039,7 +1041,7 @@ class StorageStatesTest {
         interruptedSwapWithStrays(noBytes)
         killed { walStorage(deleteFile = killAfterDeleting(db)).open() }
         assertTrue(ready(walStorage().open()))
-        assertEquals(0L, keptAt("-wal").length())
+        assertKeptEmpty("-wal")
     }
 
     // ------------------------------------------------------------ T-15: a kill or failed rollback inside F-7 (MED-1)
@@ -1128,7 +1130,7 @@ class StorageStatesTest {
         f7(convertPass = "8".repeat(64)); f(".convert-wal").writeBytes(noBytes); f(".convert-shm").writeBytes(shmBytes); sealKeyWith(MemoryCipher(), walPass)
         killed { walStorage(deleteFile = killAfterDeleting(f(".convert"))).open() }
         assertTrue(ready(walStorage().open()))
-        assertEquals(0L, keptAt(".convert-wal").length()); assertArrayEquals(shmBytes, keptAt(".convert-shm").readBytes())
+        assertKeptEmpty(".convert-wal"); assertArrayEquals(shmBytes, keptAt(".convert-shm").readBytes())
     }
 
     /** T-18 (b) fixture (R7, LOW-2): the original has its main and an EMPTY -shm; M1's -shm rename and the main's rollback fail. */
@@ -1150,7 +1152,7 @@ class StorageStatesTest {
     @Test fun walKeep_T18b_theM1DoubleFault_at359_empty_isSetAside_thenReady() = walKeep {
         t18b(noBytes, shmBytes)
         assertTrue(ready(walStorage().open()))
-        assertEquals(0L, keptAt(".convert-wal").length()); assertEquals(0L, keptAt("-shm").length())
+        assertKeptEmpty(".convert-wal"); assertKeptEmpty("-shm")
     }
 
     private fun t18c(wal: ByteArray, shm: ByteArray?) {
@@ -1171,7 +1173,7 @@ class StorageStatesTest {
     @Test fun walKeep_T18c_theF7DoubleFault_at365_empty_isSetAside_thenReady() = walKeep {
         t18c(noBytes, shmBytes)
         assertTrue(ready(walStorage().open()))
-        assertEquals(0L, keptAt(".convert-wal").length())
+        assertKeptEmpty(".convert-wal")
     }
 
     /**

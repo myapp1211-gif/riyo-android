@@ -97,7 +97,7 @@ class RouteBWordsTest {
         files.forEach { assertTrue("${it.name} exists", it.isFile) }
         // Allowed, with templates removed: keys, test tags and part names (lowercase words and hyphens), the table's own ids (the
         // words are looked up by id), separators, and W-50 (not shown on Route B after OQ-5 a; kept only because
-        // A22R2AddendumTest.kt:175 names it).
+        // A22R2AddendumTest.kt:181 names it).
         val allowed = setOf("\" · \"", "\"\"", "\"Not matched\"", "\".\"")
         val ids = RouteBWords.ALL.map { "\"${it.id}\"" }.toSet()
         val hits = files.flatMap { f ->

@@ -86,10 +86,16 @@ class A22R2AddendumTest {
             record("c", "Shop C", d(2026, 8, 25), d(2026, 9, 25), d(2026, 10, 25)),
             record("d", "Shop D", d(2026, 8, 26), d(2026, 9, 26), d(2026, 10, 26)),
         )
-        val day = d(2026, 12, 20)
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-26 of the MB-2 plan): the open
+        // cycle moves by time (Master's choices Q-1 (c) and Q-11 (a), CHOICE_LOG), so the five questions are open while each
+        // record's November cycle is past its grace and still open: 2 Dec (e 20 Nov, a 23, b 24, c 25, d 26). Was: d(2026, 12, 20).
+        val day = d(2026, 12, 2)
         val open = OwnerQuestions.open(rs, day, covered, CFG)
         assertEquals(5, open.size)
         assertEquals(listOf("e"), OwnerQuestions.surfacedToday(open, CFG).map { it.recordId })
+        assertEquals(d(2026, 11, 20), open.first().cycleDay)
+        // And on the old day (20 Dec) every question has been dropped, because the next cycles are open (signed A22-R2-7 (c)).
+        assertTrue(OwnerQuestions.open(rs, d(2026, 12, 20), covered, CFG).isEmpty())
         // Ties on the expected day go to the older record.
         val tie = listOf(record("n", "New", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23)).copy(createdDay = d(2026, 9, 1)), record("o", "Old", d(2026, 8, 23), d(2026, 9, 23), d(2026, 10, 23)).copy(createdDay = d(2026, 5, 1)))
         assertEquals("o", OwnerQuestions.open(tie, d(2026, 11, 29), covered, CFG).first().recordId)

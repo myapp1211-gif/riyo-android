@@ -88,7 +88,14 @@ class A22NoExportScanTest {
 
     @Test fun a22BoundaryScanTestIsByteUnchanged() {
         val f = File(src, "test/java/com/riyo/app/domain/mio/recurring/A22BoundaryScanTest.kt")
-        val sha = MessageDigest.getInstance("SHA-256").digest(f.readText().replace("\r\n", "\n").toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("A22BoundaryScanTest as at fd21ad1b (K-012 kept)", "e2687fb2a0fb88e580be17dbcd0b26b5ee34fa8c8d9c0909772aa2ad9a91a53d", sha)
+        fun sha(t: String) = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
+        val text = f.readText().replace("\r\n", "\n")
+        // Restated at equal strength under the owner's standing build delegation (Master's pin P-25 of the MB-2 plan): the only edit
+        // to A22BoundaryScanTest is P-04's allow-list entry for the Privacy page and its two comment lines; without those three lines
+        // the file is byte-for-byte as at fd21ad1b, and the file as the MB-2 build leaves it is pinned too, so no other edit can slip in.
+        val p04 = Regex("""\n            // Restated at equal strength under the owner's standing build delegation \(Master's pin P-04 of the MB-2 plan\)[^\n]*\n            // \(RecurringStrings\)[^\n]*\n            "ui/screens/PrivacyCenterScreen.kt",""")
+        assertEquals("exactly P-04's three lines were added", 1, p04.findAll(text).count())
+        assertEquals("A22BoundaryScanTest as at fd21ad1b (K-012 kept), P-04 aside", "e2687fb2a0fb88e580be17dbcd0b26b5ee34fa8c8d9c0909772aa2ad9a91a53d", sha(p04.replace(text, "")))
+        assertEquals("A22BoundaryScanTest as the MB-2 build leaves it", "12db3d9a2a3ed13ca7eb238773483d98e8d9f2c7627d3ff06d677f6df570f383", sha(text))
     }
 }

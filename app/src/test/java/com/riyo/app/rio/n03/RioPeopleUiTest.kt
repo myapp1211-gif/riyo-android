@@ -343,6 +343,11 @@ class RioPeopleUiTest {
                     composable(Routes.RIO) { PeopleScreen(nav, asTab = true) }
                     composable(Routes.RIO_PEOPLE) { RioPeopleScreen(nav) }
                     composable(Routes.RIO_ADD_SOMEONE) { AddSomeoneScreen(nav) }
+                    // Look 2 (OC-27 (a); Master's pin, the 131 build): a person opens as a full page at people/{personId}, registered
+                    // exactly as RiyoApp registers it.
+                    composable(Routes.PERSON, arguments = listOf(androidx.navigation.navArgument("personId") { type = androidx.navigation.NavType.LongType })) { e ->
+                        PeopleScreen(nav, openPerson = e.arguments?.getLong("personId"))
+                    }
                 }
             }
         }
@@ -362,9 +367,18 @@ class RioPeopleUiTest {
         compose.waitUntil(20_000) { descriptions().contains("Amma, Mom. Opens Amma's page.") }
         assertFalse("the hidden person is not listed", (descriptions() + texts()).any { it.contains("Quietone") })
         spoken("Amma, Mom. Opens Amma's page.")
-        compose.waitUntil(20_000) { texts().contains("YOUR RELATIONSHIP") }
-        assertTrue("their page, on People", route() == Routes.RIO_PEOPLE)
+        // Restated in the Look 2 build (Master's pin; OC-27 (a)): their full page opens at people/{personId}, above People.
+        onTheirPage("Amma")
         assertTrue("sanity: still hidden", runBlocking { app.container.people.people().single { it.id == hid.id }.hidden })
+    }
+
+    /** Look 2 (OC-27 (a); Master's pin, the 131 build): the person's own page is open at people/{personId}, for [name]. */
+    private fun onTheirPage(name: String) {
+        compose.waitUntil(20_000) { compose.waitForIdle(); route() == Routes.PERSON }
+        val id = runBlocking { app.container.people.people().single { it.name == name }.id }
+        assertEquals("their page is $name's", id, controller.currentBackStackEntry?.arguments?.getLong("personId"))
+        compose.waitUntil(20_000) { texts().contains("YOUR RELATIONSHIP") }
+        assertEquals("their page sits on People", Routes.RIO_PEOPLE, controller.previousBackStackEntry?.destination?.route)
     }
 
     private fun waitForNext() = compose.waitUntil(20_000) { compose.onAllNodes(hasText("Next") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -385,9 +399,10 @@ class RioPeopleUiTest {
         tap("Add Lumi")
         // The write finishes on Room's transaction thread and comes back to the main thread to go back; let the paused main
         // looper run it on every check (a check that reads only the route never does).
-        compose.waitUntil(20_000) { compose.waitForIdle(); route() == Routes.RIO_PEOPLE }
+        // Restated in the Look 2 build (Master's pin; OC-27 (a)): People hands the new person to their full page at
+        // people/{personId}, above People, and the page says the added words once.
+        onTheirPage("Lumi")
         compose.waitUntil(20_000) { texts().contains("Lumi is in People now.") }
-        compose.waitUntil(20_000) { texts().contains("YOUR RELATIONSHIP") }
         runBlocking {
             val c = app.container
             val lumi = c.people.people().single { it.name == "Lumi" }
@@ -397,6 +412,10 @@ class RioPeopleUiTest {
             val day = c.people.moments().single { it.personId == lumi.id }
             assertEquals(MomentKind.BIRTHDAY, day.kind); assertEquals(6, day.month); assertEquals(12, day.day); assertTrue(day.recurring)
         }
+        // Back from their page returns to People, which lists them.
+        spoken("Back")
+        compose.waitUntil(10_000) { compose.waitForIdle(); route() == Routes.RIO_PEOPLE }
+        compose.waitUntil(20_000) { descriptions().contains("Lumi, school friend. Opens Lumi's page.") }
         assertTrue("People lists them", descriptions().contains("Lumi, school friend. Opens Lumi's page."))
     }
 
@@ -426,8 +445,8 @@ class RioPeopleUiTest {
         typeName("amma"); waitForNext(); tap("Next")
         assertTrue(texts().contains("Someone called Amma is already in People."))
         tap("Open Amma's page")
-        compose.waitUntil(20_000) { route() == Routes.RIO_PEOPLE }
-        compose.waitUntil(20_000) { texts().contains("YOUR RELATIONSHIP") }
+        // Restated in the Look 2 build (Master's pin; OC-27 (a)): Amma's full page opens at people/{personId}, above People.
+        onTheirPage("Amma")
         assertFalse("no message for a person who was already there", texts().any { it.endsWith(" is in People now.") })
         runBlocking { assertEquals(2, app.container.people.people().size) }
     }

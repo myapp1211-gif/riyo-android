@@ -429,7 +429,7 @@ class Look1WordsTest {
 
     /**
      * Restated in the Look 2 build (Look 2 plan R5 P-40 and L2-T14; the owner's Look 2 approval line, sha256 8d37eb6d80e8f776...: "No word
-     * changes except the bar labels' case"): the literal set is the base's (MB-2's tip 7d6cb79d), plus exactly the six visible capitals
+     * changes except the bar labels' case"): the literal set is the base's (WAL-KEEP's tip 92cdfc88; regenerated at the 131 rebase, unchanged), plus exactly the six visible capitals
      * (Home exists), plus only these non-shown names, written out (93): the 23 Lucide paths and names with the preview's circle()
      * builder text, test tags, probe names and semantics key names. Nothing is removed (the spoken Dio ... Tio stay literals).
      */

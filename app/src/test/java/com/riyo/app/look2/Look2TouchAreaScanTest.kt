@@ -62,9 +62,47 @@ import org.robolectric.annotation.GraphicsMode
 /** Step 0's per-page table of small controls (the builder writes it from the base run); unrecorded entries fail coverage. */
 internal object Look2TouchTable {
     private val minSmallControls: Map<String, Int> = mapOf(
-        // Filled by the builder at Step 0 (route pattern -> the least number of small controls the page shows in its seeded state).
+        // Step 0, recorded by Look2BaseTouchRecorder on the base 92cdfc88 before any Look 2 edit (29 Nov 2026): the number of controls
+        // drawn under 48 dp in either direction on each page of the walk, in its seeded state. Keyed by route pattern; the three
+        // Settings sections, which share settings/{section}, by their own route.
+        "lio" to 8,
+        "rio" to 0,
+        "mio" to 1,
+        "people" to 0,
+        "people/{personId}" to 0,
+        "rio/dates" to 8,
+        "rio/people" to 0,
+        "rio/people/add" to 0,
+        "rio/circles" to 0,
+        "rio/circles/{circleUid}" to 0,
+        "mio/subscriptions" to 2,
+        "mio/autopay" to 1,
+        "mio/add/{list}" to 7,
+        "mio/record/{id}?from={list}" to 5,
+        "mio/record/{id}/payment" to 2,
+        "mio/record/{id}/edit" to 0,
+        "lio/collection/{id}" to 0,
+        "lio/left-out" to 0,
+        "lio/period/{key}" to 0,
+        "lio/settings" to 0,
+        "mirror" to 0,
+        "me" to 5,
+        "profile" to 2,
+        "settings" to 4,
+        "settings/NOTIFICATIONS" to 2,
+        "settings/SYSTEM" to 2,
+        "settings/PRIORITY" to 0,
+        "privacy" to 0,
+        "diagnostics" to 0,
+        "modes" to 0,
+        "modes/contacts-only/people" to 0,
+        "apps" to 1,
+        "learning" to 0,
+        "access" to 5,
     )
-    fun min(pattern: String): Int? = minSmallControls[pattern]
+    /** The table's key for a sample route: its pattern, except the Settings sections, which share one pattern. */
+    fun key(route: String): String = Look2Routes.patternOf(route).let { if (it == com.riyo.app.ui.Routes.SETTINGS_SECTION) route else it }
+    fun min(key: String): Int? = minSmallControls[key]
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -94,7 +132,7 @@ class Look2TouchAreaScanTest {
             val pattern = Look2Routes.patternOf(r)
             composed += pattern
             val small = Look2Touch.controls(compose).filter { it.boundsInWindow.width < 48f * d - 0.5f || it.boundsInWindow.height < 48f * d - 0.5f }
-            val want = Look2TouchTable.min(pattern)
+            val want = Look2TouchTable.min(Look2TouchTable.key(r))
             if (want == null) coverage += "$pattern: no Step 0 entry (${small.size} small controls composed)"
             else if (small.size < want) coverage += "$pattern: ${small.size} small controls, Step 0 lists $want"
             small.forEach { n -> Look2Touch.touchBoundErrors(compose, n, d).forEach { readingErrors += "$pattern ${n.config.getOrNull(SemanticsProperties.ContentDescription)}: $it" } }

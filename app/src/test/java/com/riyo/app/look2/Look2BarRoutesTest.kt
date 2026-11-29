@@ -1,5 +1,6 @@
 package com.riyo.app.look2
 
+import androidx.lifecycle.viewmodel.initializer
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -64,12 +65,22 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 class Look2BarRoutesTest {
     @Before fun reset() { Look1Registry.reset() }
+    // LP-32: the graph's SettingsViewModel lives in a store this test clears, and the app's scope is cancelled after each test (the
+    // project's settle pattern), so no collector or storage job outlives the test in the shared Robolectric sandbox.
+    private val vmStore = androidx.lifecycle.ViewModelStore()
+    private fun look2SettingsVm(app: RiyoApplication): SettingsViewModel = androidx.lifecycle.ViewModelProvider(vmStore,
+        androidx.lifecycle.viewmodel.viewModelFactory { initializer { SettingsViewModel(app.container) } })[SettingsViewModel::class.java]
+    @org.junit.After fun settle() {
+        vmStore.clear()
+        runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+        Thread.sleep(600)
+    }
 
     private fun destinations(g: NavGraph): List<NavDestination> = g.flatMap { if (it is NavGraph) destinations(it) else listOf(it) }
     private fun graphRoutes(): List<String> {
         val app = ApplicationProvider.getApplicationContext<RiyoApplication>()
         val controller = NavHostController(app).apply { navigatorProvider.addNavigator(ComposeNavigator()); navigatorProvider.addNavigator(DialogNavigator()) }
-        return destinations(controller.createGraph(startDestination = Routes.HOME) { riyoGraph(Nav(controller), SettingsViewModel(app.container), true) }).map { it.route!! }
+        return destinations(controller.createGraph(startDestination = Routes.HOME) { riyoGraph(Nav(controller), look2SettingsVm(app), true) }).map { it.route!! }
     }
 
     private val roots = listOf(Routes.SPIO, Routes.SRIO, Routes.LIO, Routes.HOME, Routes.MIO, Routes.RIO, Routes.TRIO)
@@ -104,11 +115,19 @@ class Look2BarRoutesTest {
 
     /** Case (iii), pure: each writer clears only its own reason. */
     @Test fun theHideReasons_areASet_oneWriterNeverClearsAnother() {
-        val h = RiyoBarHide()
-        h.set(RiyoBarHideReason.CAPTURE, true); h.set(RiyoBarHideReason.KEYBOARD, true); h.set(RiyoBarHideReason.KEYBOARD, false)
-        assertEquals(setOf(RiyoBarHideReason.CAPTURE), h.reasons)
-        h.set(RiyoBarHideReason.CAPTURE, false)
-        assertTrue(h.reasons.isEmpty())
+        // LP-32: RiyoBarHide holds snapshot state. Written here, outside any composition, its writes stay in a private snapshot that
+        // is never applied, so no global change is left for Compose's apply loop, whose wake-up the sandbox's looper reset would
+        // drop; that left every later Compose test in this sandbox unable to go idle (AppNotIdleException).
+        val s = androidx.compose.runtime.snapshots.Snapshot.takeMutableSnapshot()
+        try {
+            s.enter {
+                val h = RiyoBarHide()
+                h.set(RiyoBarHideReason.CAPTURE, true); h.set(RiyoBarHideReason.KEYBOARD, true); h.set(RiyoBarHideReason.KEYBOARD, false)
+                assertEquals(setOf(RiyoBarHideReason.CAPTURE), h.reasons)
+                h.set(RiyoBarHideReason.CAPTURE, false)
+                assertTrue(h.reasons.isEmpty())
+            }
+        } finally { s.dispose() }
     }
 
     @Test fun control_aSingleBooleanHide_failsCaseThree() {

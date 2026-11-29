@@ -1,5 +1,6 @@
 package com.riyo.app.look2
 
+import androidx.lifecycle.viewmodel.initializer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,13 +49,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class Look2DomainLookTest {
     @Before fun reset() { Look1Registry.reset() }
+    // LP-32: the graph's SettingsViewModel lives in a store this test clears, and the app's scope is cancelled after each test (the
+    // project's settle pattern), so no collector or storage job outlives the test in the shared Robolectric sandbox.
+    private val vmStore = androidx.lifecycle.ViewModelStore()
+    private fun look2SettingsVm(app: RiyoApplication): SettingsViewModel = androidx.lifecycle.ViewModelProvider(vmStore,
+        androidx.lifecycle.viewmodel.viewModelFactory { initializer { SettingsViewModel(app.container) } })[SettingsViewModel::class.java]
+    @org.junit.After fun settle() {
+        vmStore.clear()
+        runCatching { ApplicationProvider.getApplicationContext<RiyoApplication>().container.appScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+        Thread.sleep(600)
+    }
 
     private fun destinations(g: NavGraph): List<NavDestination> = g.flatMap { if (it is NavGraph) destinations(it) else listOf(it) }
 
     private fun graphRoutes(): List<String> {
         val app = ApplicationProvider.getApplicationContext<RiyoApplication>()
         val controller = NavHostController(app).apply { navigatorProvider.addNavigator(ComposeNavigator()); navigatorProvider.addNavigator(DialogNavigator()) }
-        val g = controller.createGraph(startDestination = Routes.HOME) { riyoGraph(Nav(controller), SettingsViewModel(app.container), true) }
+        val g = controller.createGraph(startDestination = Routes.HOME) { riyoGraph(Nav(controller), look2SettingsVm(app), true) }
         return destinations(g).map { it.route!! }
     }
 

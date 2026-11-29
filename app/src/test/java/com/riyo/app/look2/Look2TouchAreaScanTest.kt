@@ -59,36 +59,6 @@ import org.robolectric.annotation.GraphicsMode
  * where one is. (e) A control near a scroll edge is scrolled into view first. Frozen routes: their shortfalls must equal the list
  * recorded at the base (AppLockSettings.kt:84 among them), printed, none new.
  */
-internal object Look2Touch {
-    /** The checker on one composed host: which of [tags] a tap at [points] (window px) reaches, through real hit testing. */
-    fun reaches(rule: androidx.compose.ui.test.junit4.ComposeTestRule, hits: MutableList<String>, at: Offset): String? {
-        hits.clear()
-        rule.onRoot().performTouchInput { click(at) }
-        rule.waitForIdle()
-        return hits.singleOrNull()
-    }
-
-    /** w = (48 - drawn) / 2 per side (0 when drawn is 48 or more). */
-    fun widening(drawnPx: Float, density: Float): Float = ((48f * density - drawnPx) / 2f).coerceAtLeast(0f)
-
-    /** Every unmerged node with a click, toggle or select action. */
-    fun controls(rule: androidx.compose.ui.test.junit4.ComposeTestRule): List<SemanticsNode> =
-        rule.onAllNodes(SemanticsMatcher("control") { n ->
-            n.config.getOrNull(SemanticsActions.OnClick) != null || n.config.getOrNull(SemanticsProperties.ToggleableState) != null ||
-                n.config.getOrNull(SemanticsProperties.Selected) != null
-        }, useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
-
-    /** The public reading (c): assertTouchWidthIsEqualTo / assertTouchHeightIsEqualTo with max(48 dp, drawn); returns what disagrees. */
-    fun touchBoundErrors(rule: androidx.compose.ui.test.junit4.ComposeTestRule, n: SemanticsNode, density: Float): List<String> {
-        val i = rule.onNode(SemanticsMatcher("node ${n.id}") { it.id == n.id }, useUnmergedTree = true)
-        val w = maxOf(48f, n.boundsInRoot.width / density); val h = maxOf(48f, n.boundsInRoot.height / density)
-        val out = mutableListOf<String>()
-        runCatching { i.assertTouchWidthIsEqualTo(w.dp) }.onFailure { out += "touch width, wants $w dp" }
-        runCatching { i.assertTouchHeightIsEqualTo(h.dp) }.onFailure { out += "touch height, wants $h dp" }
-        return out
-    }
-}
-
 /** Step 0's per-page table of small controls (the builder writes it from the base run); unrecorded entries fail coverage. */
 internal object Look2TouchTable {
     private val minSmallControls: Map<String, Int> = mapOf(

@@ -307,17 +307,3 @@ class Look2BarRoutesUiTest {
         assertEquals(5, Look2Bar.selected(compose))
     }
 }
-
-/** A sample route's pattern (the Routes constant it was built from), for the classification checks. */
-internal object Look2Routes {
-    private val patterns = listOf(Routes.PERSON, Routes.LIO_COLLECTION, Routes.LIO_PERIOD, Routes.RIO_CIRCLE, Routes.MIO_RECORD, Routes.MIO_ADD,
-        Routes.MIO_PAYMENT, Routes.MIO_EDIT, Routes.SETTINGS_SECTION)
-
-    private fun matches(pattern: String, route: String): Boolean {
-        val re = pattern.split(Regex("""\{[^}]+\}""")).joinToString("[^/?]+") { Regex.escape(it) }
-        return Regex("^$re$").matches(route)
-    }
-
-    /** The Routes pattern a concrete sample route was built from; a route with no argument is its own pattern. */
-    fun patternOf(route: String): String = patterns.firstOrNull { matches(it, route) } ?: route
-}

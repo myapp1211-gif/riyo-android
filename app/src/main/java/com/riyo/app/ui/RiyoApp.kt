@@ -8,7 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -414,7 +414,10 @@ internal fun NavGraphBuilder.riyoGraph(nav: Nav, settingsVm: SettingsViewModel, 
     composable(Routes.BEHAVIOUR) { BehaviourSettingsScreen(nav) }
 }
 
-/** The keyboard's visibility, for Master's Q-N4 (a) (plan R5 C-26); only the shell reads it. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/**
+ * The keyboard's visibility, for Master's Q-N4 (a) (plan R5 C-26); only the shell reads it. Read as the keyboard's inset being
+ * taller than nothing: WindowInsets.isImeVisible starts as true until the first insets arrive, which would hide the bar on the
+ * listed pages before the window has ever reported a keyboard.
+ */
 @Composable
-private fun imeVisible(): Boolean = WindowInsets.isImeVisible
+private fun imeVisible(): Boolean = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0

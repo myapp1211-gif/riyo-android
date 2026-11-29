@@ -148,7 +148,7 @@ internal object RioPeopleHandOff {
  * Look 2 (OC-27 (a); plan R5 C-14): the person removed on their page, handed to the screen below across the navigation pop, so
  * it shows its approved words once. In memory only; nothing is stored.
  */
-internal object RioPersonRemovedHandOff { val removed = kotlinx.coroutines.flow.MutableStateFlow<com.riyo.app.domain.model.Person?>(null) }
+internal object RioPersonRemovedHandOff { val removed = kotlinx.coroutines.flow.MutableStateFlow<Person?>(null) }
 
 /** Look 2 (OC-27 (a)): words for the person's page to show once when it opens (People's "added" message). In memory only. */
 internal object RioPersonPageNotice { val message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }

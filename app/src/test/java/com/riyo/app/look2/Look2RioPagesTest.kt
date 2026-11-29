@@ -132,7 +132,7 @@ class Look2AddSomeoneRowTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private var adds = 0
 
-    private fun show(people: List<com.riyo.app.domain.model.Person>) {
+    private fun show(people: List<com.riyo.app.domain.people.Person>) {
         compose.setContent {
             RiyoTheme(dark = false) {
                 com.riyo.app.ui.theme.RiyoDomainScope(com.riyo.app.ui.theme.RiyoDomain.RIO) {

@@ -190,8 +190,8 @@ class Look2BarRoutesUiTest {
             // mirror: a Mirror week is open, so its NoteField shows: the first observation 15 days back.
             val now = System.currentTimeMillis()
             app.container.database.evidence().insertTransition(com.riyo.app.data.local.CoverageTransitionEntity(domain = "DIO",
-                source = com.riyo.app.domain.evidence.CoverageRules.SOURCE_NOTIFICATIONS, at = now - 15 * 86_400_000L, permitted = true,
-                reason = "phase2_start", retention = com.riyo.app.domain.evidence.RetentionClass.NOTIFICATION_CONTENT.name, expiresAt = null))
+                source = com.riyo.app.evidence.CoverageRules.SOURCE_NOTIFICATIONS, at = now - 15 * 86_400_000L, permitted = true,
+                reason = "phase2_start", retention = com.riyo.app.evidence.RetentionClass.NOTIFICATION_CONTENT.name, expiresAt = null))
         }
     }
 

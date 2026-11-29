@@ -400,7 +400,8 @@ fun RioCircleScreen(nav: Nav, circleUid: String) {
                 CircleSoftButton(RioCircleWords.RENAME, { renaming = true }, Modifier.weight(1f))
             }
             val canMove = RioCircleLayout.canMove(ui.circles)
-            Column(Modifier.padding(horizontal = RiyoSpacing.m).padding(top = RiyoSpacing.m).fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp))) {
+            // The Move card 16 below the drawn buttons, as drawn (R-3): 14 after their 48 tap areas, whose 44 drawn buttons sit 2 inside.
+            Column(Modifier.padding(horizontal = RiyoSpacing.m).padding(top = 14.dp).fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp))) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(CIRCLE_MOVE_ROW_TAG)
                     .clickable(enabled = canMove, role = Role.Button) { RioCircleMove.moving.value = circle.uid; nav.tab(Routes.RIO) }
                     .padding(horizontal = RiyoSpacing.m, vertical = RiyoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
@@ -507,7 +508,8 @@ private fun TickSheet(title: String, line: String, rows: List<TickRow>, onDone: 
                 TickBox(r.on)
             }
         }
-        CircleDoneButton(onDone, Modifier.fillMaxWidth().padding(RiyoSpacing.m))
+        // Done 8 below the last row as drawn (R-2), 16 at the sides and below.
+        CircleDoneButton(onDone, Modifier.fillMaxWidth().padding(start = RiyoSpacing.m, end = RiyoSpacing.m, top = RiyoSpacing.xs, bottom = RiyoSpacing.m))
     }
 }
 
@@ -582,9 +584,12 @@ internal fun PersonCirclesSection(p: Person, ui: PeopleUi, vm: PeopleViewModel, 
     val theirs = ui.circlesOf(p)
     Text(RioCircleWords.CIRCLES, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.textPrimary,
         modifier = Modifier.padding(bottom = RiyoSpacing.xs).semantics { heading() })
-    // R4.3 `.card.pad` (M-8): 16 all round, the edge and Look 1's card elevation (L-3). "+ Add to a circle" is on its own line at the
-    // chips' foot, as R4.3 renders it (`.lbls` is a block-level flex box and `.lnk` its sibling).
-    Column(Modifier.fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp)).padding(RiyoSpacing.m)) {
+    // R4.3 `.card.pad` (M-8): 16 all round to the drawn chip and the drawn link, with the edge and Look 1's card elevation (L-3).
+    // Each chip's 36 sits 6 inside its 48 tap area and the link's 44 sits 2 inside its 48, so the card pads 10 above the chips (14
+    // above the link when there is no chip), 16 at the sides and 14 below the link (R-1); every tap area stays 48. "+ Add to a
+    // circle" is on its own line at the chips' foot, as R4.3 renders it (`.lbls` is a block-level flex box and `.lnk` its sibling).
+    Column(Modifier.fillMaxWidth().circleCard(c, RoundedCornerShape(20.dp))
+        .padding(start = RiyoSpacing.m, end = RiyoSpacing.m, top = if (theirs.isNotEmpty()) 10.dp else 14.dp, bottom = 14.dp)) {
         if (theirs.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             theirs.forEach { circle -> CircleChip(circle) { onOpenCircle(circle.uid) } }
         }

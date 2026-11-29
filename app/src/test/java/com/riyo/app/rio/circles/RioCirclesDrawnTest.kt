@@ -245,7 +245,8 @@ class RioCirclesDrawnTest {
         val move = code(src("ui/people/RioCircles.kt")).substringAfter("val canMove = RioCircleLayout.canMove(ui.circles)").substringBefore("Delete")
         assertTrue(move.contains("CircleStrokeGlyph(CircleGlyphs.CIRCLES, if (canMove) c.primary else c.textPrimary, Modifier.size(20.dp))"))
         assertFalse("no RiyoGlyphs.Move anywhere in the circles screens", code(src("ui/people/RioCircles.kt")).contains("RiyoGlyphs.Move"))
-        assertFalse("negative control: the scan sees the old glyph in the old code", !"Icon(RiyoGlyphs.Move.vector, null, Modifier.size(22.dp), tint = c.primary)".contains("RiyoGlyphs.Move"))
+        assertEquals("negative control (fails on 7aa1b6e6, whose tile drew Icon(RiyoGlyphs.Move.vector, ...)): every Icon in the Move block is the chevron",
+            Regex("""Icon\(RiyoGlyphs\.ChevronRight""").findAll(move).toList().size, Regex("""Icon\(""").findAll(move).toList().size)
     }
 
     // ------------------------------------------------------------------ M-6 (the picker and "Circles for {name}")
@@ -267,6 +268,7 @@ class RioCirclesDrawnTest {
                     n.config.contains(SemanticsActions.GetTextLayoutResult) }.indexOfFirst { it.boundsInRoot.overlaps(r.boundsInRoot) })
                 near("$name: the name starts after 16 + the lead + 12", 16f + lead + 12f, (nameNode.boundsInRoot.left - r.boundsInRoot.left) / dp)
                 near("$name: the row", rowHeight, r.boundsInRoot.dpH())
+                assertTrue("$name: negative control (fails on 7aa1b6e6): not the old 56-tall Material checkbox row", abs(r.boundsInRoot.dpH() - 56f) > 2f)
                 // The tick is on the right: the name's box ends 12 + 24 + 16 before the row's end.
                 near("$name: the tick on the right", 12f + 24f + 16f, (r.boundsInRoot.right - nameNode.boundsInRoot.right) / dp)
                 val st = style(nameNode); assertEquals(15f, st.fontSize.value, 0.01f); assertEquals(FontWeight.Bold, st.fontWeight)
@@ -277,8 +279,10 @@ class RioCirclesDrawnTest {
         near("Done is drawn 52", 52f, done.dpH())
         val dst = style(textNode(RioCircleWords.DONE)); assertEquals(16f, dst.fontSize.value, 0.01f); assertEquals(FontWeight.Bold, dst.fontWeight)
         assertEquals("Done's words on the brand ground", light.onPrimary, dst.color)
-        assertTrue("negative control: no Material checkbox node of its own (the rows are the checkboxes)",
-            nodes(false).none { it.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox && it.config.getOrNull(SemanticsProperties.Text) == null })
+        // R-2: Done 8 below the last row, as drawn (`.list.mt8` foot 6394 to `.btn` 6402).
+        val lastRow = nodes(false).filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox }.maxOf { it.boundsInRoot.bottom }
+        near("Done 8 below the last row", 8f, (done.top - lastRow) / dp)
+        assertTrue("negative control (fails on 9a234265's 16): not 16 below", abs((done.top - lastRow) / dp - 16f) > 3f)
         // "Circles for {name}": the accent circle tile (40) leads each row.
         val vm = PeopleViewModel(app.container, readsContacts = false)
         show {
@@ -327,7 +331,11 @@ class RioCirclesDrawnTest {
         val chip = tagged(circleChipTag(s.circles.getValue("Family").uid)).boundsInRoot
         val link = tapNode(RioCircleWords.ADD_TO_A_CIRCLE).boundsInRoot
         val cardTop = heading.bottom / dp + 8f
-        near("the chips start 16 below the card's top (the 48 tap box round the 36 chip)", 16f, chip.top / dp - cardTop)
+        // R-1: R4.3's 16 is to the drawn 36 chip, which sits 6 inside its 48 tap area.
+        val drawnChipTop = chip.center.y / dp - 18f
+        near("the drawn chip 16 below the card's top", 16f, drawnChipTop - cardTop)
+        near("its tap area stays 48, 6 above the drawn chip", 48f, chip.dpH()); near("the tap area 10 below the card's top", 10f, chip.top / dp - cardTop)
+        assertTrue("negative control (fails on 9a234265, which drew the chip 22 down): not 22", abs(drawnChipTop - cardTop - 22f) > 3f)
         near("the chips start 16 in", 16f, chip.left / dp); near("the link starts 16 in", 16f, link.left / dp)
         near("the link sits at the chips' foot, on its own line (as R4.3 renders it)", chip.bottom / dp, link.top / dp)
         assertTrue("negative control: the link is not on the chips' line", link.top >= chip.bottom - 0.5f)
@@ -335,6 +343,19 @@ class RioCirclesDrawnTest {
         val b = capture(); val w = chip.left / dp + 4f; val y = chip.center.y / dp
         assertEquals("the chip's muted ground (sandContainer)", hex(light.sandContainer.toArgb()), hex(px(b, w, y)))
         assertFalse("negative control: not the old surfaceMuted", hex(light.surfaceMuted.toArgb()) == hex(px(b, w, y)))
+        // R-1 in pixels: the drawn chip's top edge is at the card's top + 16 (2 inside it: the chip ground; 2 above it: the card).
+        val mid = chip.center.x / dp
+        assertEquals("2 inside the drawn chip's top", hex(light.sandContainer.toArgb()), hex(px(b, mid, cardTop + 16f + 2f)))
+        assertEquals("2 above the drawn chip's top: the card", hex(light.surface.toArgb()), hex(px(b, mid, cardTop + 16f - 2f)))
+        // The card's height: R-1's padding gives 10 + 48 (the chip's tap area) + 48 (the link's) + 14 = 120 (128 at 9a234265). That
+        // is the drawn 16 + 36 + 44 + 16 = 112 plus the 8 where the two 48 tap areas meet (6 below the drawn chip, 2 above the drawn
+        // link), the same kept departure as the chip rows. The run of card-ground pixels down its right side, inside its 1 edge (118).
+        val xRight = chip.left / dp + (compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot.width / dp - 32f) - 4f
+        var yy = cardTop + 4f; while (hex(px(b, xRight, yy)) == hex(light.surface.toArgb()) && yy > cardTop - 10f) yy -= 0.25f
+        val top = yy; yy = cardTop + 4f
+        while (hex(px(b, xRight, yy)) == hex(light.surface.toArgb()) && yy < cardTop + 200f) yy += 0.25f
+        near("the card's ground inside its edge (120 less the two 1 edges)", 118f, yy - top, tol = 1.5f)
+        assertTrue("negative control (fails on 9a234265's 128-tall card)", abs((yy - top) - 126f) > 3f)
     }
 
     // ------------------------------------------------------------------ M-9 (the delete confirmation)
@@ -378,6 +399,10 @@ class RioCirclesDrawnTest {
         near("10 from the heading to the card", 10f, (firstRow.top - heading.bottom) / dp)
         // The drawn button is 44 inside the 48 tap area, so 14 to the drawn button is 12 to the tap area.
         near("14 from the caption to the drawn buttons", 12f, (buttons.top - caption.bottom) / dp)
+        // R-3: the Move card 16 below the drawn buttons (their 44 sits 2 inside the 48 tap area).
+        val move = tagged(CIRCLE_MOVE_ROW_TAG).boundsInRoot
+        near("the Move card 16 below the drawn buttons", 16f, (move.top - buttons.bottom) / dp + 2f)
+        assertTrue("negative control (fails on 9a234265's 18): not 18", abs((move.top - buttons.bottom) / dp + 2f - 18f) > 1f)
     }
 
     // ------------------------------------------------------------------ L-2, L-3, L-9 (in the code)

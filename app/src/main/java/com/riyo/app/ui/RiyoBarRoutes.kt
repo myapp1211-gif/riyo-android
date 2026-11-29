@@ -22,7 +22,7 @@ internal fun barTabFor(route: String?): String? = when (route) {
     Routes.LIO_COLLECTION, Routes.LIO_LEFT_OUT, Routes.LIO_PERIOD, Routes.MIRROR, Routes.LIO_SETTINGS -> Routes.LIO
     Routes.PEOPLE, Routes.PERSON, Routes.RIO_DATES, Routes.RIO_PEOPLE, Routes.RIO_ADD_SOMEONE,
     Routes.RIO_CIRCLES, Routes.RIO_CIRCLE -> Routes.RIO
-    Routes.MIO_SUBSCRIPTIONS, Routes.MIO_AUTOPAY, Routes.MIO_RECORD, Routes.MIO_ADD, Routes.MIO_PAYMENT, Routes.MIO_EDIT -> Routes.MIO
+    in MIO_INNER_ROUTES -> Routes.MIO // Mio's six inner pages (ui/RiyoLookRoutes.kt, so OQ-10's naming rule holds)
     else -> null // the shared pages, onboarding, every frozen inner page and every dio/ route
 }
 
@@ -65,14 +65,11 @@ internal val LocalRiyoBarHide = staticCompositionLocalOf { RiyoBarHide() }
 internal val KEYBOARD_HIDES_BAR: Set<String> = setOf(
     Routes.RIO,              // the Rio tab root: PeopleScreen(asTab = true), TellRiyo with no asTab gate
     Routes.PEOPLE,           // PeopleScreen's TellRiyo field
-    Routes.PERSON,           // the person's page (OC-27 (a)): its own fields, and PeopleScreen's TellRiyo
+    Routes.PERSON,           // the person's page (OC-27 (a)): its own fields (the day, the context note, the labels, intentions)
     Routes.MIRROR,           // Your week's NoteField
     Routes.RIO_PEOPLE,       // N-01's search field
     Routes.RIO_ADD_SOMEONE,  // N-03's name, day and label fields
-    Routes.MIO_ADD,          // MB-2's forms (ui/mio/recurring/RecurringForms.kt)
-    Routes.MIO_EDIT,
-    Routes.MIO_PAYMENT,
-)
+) + MIO_FORM_ROUTES      // MB-2's three forms (ui/mio/recurring/RecurringForms.kt), named in ui/RiyoLookRoutes.kt
 
 /** Tests only: when non-null, stands in for `WindowInsets.isImeVisible`, so the keyboard reason can be driven under Robolectric. */
 internal val LocalRiyoImeOverride = staticCompositionLocalOf<Boolean?> { null }

@@ -36,6 +36,15 @@ val LOOK1_ROUTES: Set<String> = setOf(
     Routes.MIO_SUBSCRIPTIONS, Routes.MIO_AUTOPAY, Routes.MIO_RECORD, Routes.MIO_ADD, Routes.MIO_PAYMENT, Routes.MIO_EDIT,
 )
 
+/**
+ * Look 2 (plan R5 N-3): Mio's six inner pages, named here so that Mio's inner routes stay named only by ui/mio, RiyoApp.kt and
+ * this file (MB-2's OQ-10 a, RouteBGuardsTest.oq10). ui/RiyoBarRoutes.kt reads these sets and names no Mio route itself.
+ */
+internal val MIO_INNER_ROUTES: Set<String> = setOf(Routes.MIO_SUBSCRIPTIONS, Routes.MIO_AUTOPAY, Routes.MIO_RECORD, Routes.MIO_ADD, Routes.MIO_PAYMENT, Routes.MIO_EDIT)
+
+/** Master's Q-N4 (a): the three Mio pages with a text field on the page itself (MB-2's forms, ui/mio/recurring/RecurringForms.kt). */
+internal val MIO_FORM_ROUTES: Set<String> = setOf(Routes.MIO_ADD, Routes.MIO_EDIT, Routes.MIO_PAYMENT)
+
 /** LOOK1 only for a listed route pattern; TODAY for everything else (unknown, null and every dio/ route included). */
 fun lookFor(route: String?): RiyoLook = if (route != null && route in LOOK1_ROUTES) RiyoLook.LOOK1 else RiyoLook.TODAY
 

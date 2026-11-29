@@ -111,6 +111,10 @@ import com.riyo.app.ui.design.RiyoSectionHeader
 import com.riyo.app.ui.design.RiyoSkeleton
 import com.riyo.app.ui.design.RiyoTertiaryButton
 import com.riyo.app.ui.screens.rememberSnackbar
+import com.riyo.app.ui.design.RiyoLucide
+import com.riyo.app.ui.theme.RiyoDomainLook
+import com.riyo.app.ui.theme.RiyoDomainMetrics
+import com.riyo.app.ui.theme.RiyoMetrics
 import com.riyo.app.ui.theme.RiyoSpacing
 import com.riyo.app.ui.theme.RiyoTheme
 import kotlinx.coroutines.launch
@@ -428,8 +432,8 @@ private fun TellRiyo(vm: PeopleViewModel, ui: PeopleUi, field: FocusRequester, s
 @Composable
 private fun EveryoneRows(everyone: List<Person>, onOpen: (Long) -> Unit) {
     val c = RiyoTheme.colors
-    val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics ?: com.riyo.app.ui.theme.RiyoDomainMetrics.RIO
-    val chevron = com.riyo.app.ui.theme.RiyoDomainLook.colors?.chevron ?: c.textMuted
+    val m = RiyoDomainLook.metrics ?: RiyoDomainMetrics.RIO
+    val chevron = RiyoDomainLook.colors?.chevron ?: c.textMuted
     Column(Modifier.fillMaxWidth().riyoDomainCard(m, c.surface, c.divider, c.isDark)) {
         everyone.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.padding(start = 62.dp, end = 14.dp).fillMaxWidth().height(1.dp).background(c.divider))
@@ -439,7 +443,7 @@ private fun EveryoneRows(everyone: List<Person>, onOpen: (Long) -> Unit) {
 }
 
 @Composable
-private fun EveryoneRow(p: Person, chevron: Color, m: com.riyo.app.ui.theme.RiyoMetrics, onClick: () -> Unit) {
+private fun EveryoneRow(p: Person, chevron: Color, m: RiyoMetrics, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = m.rowMinHeight).clickable(onClick = onClick).padding(horizontal = m.rowPadHorizontal, vertical = m.rowPadVertical),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).background(personLight, CircleShape), contentAlignment = Alignment.Center) {
@@ -447,7 +451,7 @@ private fun EveryoneRow(p: Person, chevron: Color, m: com.riyo.app.ui.theme.Riyo
         }
         Spacer(Modifier.width(12.dp))
         Text(p.name, style = m.rowTitle, color = RiyoTheme.colors.textPrimary, modifier = Modifier.weight(1f))
-        Icon(com.riyo.app.ui.design.RiyoLucide.ChevronRight, null, Modifier.size(18.dp), tint = chevron)
+        Icon(RiyoLucide.ChevronRight, null, Modifier.size(18.dp), tint = chevron)
     }
 }
 

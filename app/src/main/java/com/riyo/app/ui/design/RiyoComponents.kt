@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -539,10 +540,15 @@ private fun RiyoBarRow(items: List<RiyoNavItem>, selectedRoute: String?, onSelec
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(item.label, style = RiyoType.navLabel.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
-                    color = if (home && !on) colors.homeLabel else tint, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                    // The label's own semantics are cleared (read once); its tag and visible text ride on test-only properties.
-                    modifier = Modifier.clearAndSetSemantics { testTag = "nav-label-$i"; this[RiyoBarLabelKey] = item.label })
+                // The label sits on its 15 sp line (R10 section 4.1): the line box is exactly the line height, and the glyphs are centred
+                // in it, as the preview's CSS line box does. The label's own semantics are cleared (read once); its tag and visible
+                // text ride on test-only properties.
+                val line = with(androidx.compose.ui.platform.LocalDensity.current) { RiyoType.navLabel.lineHeight.toDp() }
+                Box(Modifier.height(line).clearAndSetSemantics { testTag = "nav-label-$i"; this[RiyoBarLabelKey] = item.label }, contentAlignment = Alignment.Center) {
+                    Text(item.label, style = RiyoType.navLabel.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                        color = if (home && !on) colors.homeLabel else tint, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                        modifier = Modifier.wrapContentHeight(unbounded = true))
+                }
                 Box(Modifier.padding(top = 3.dp).size(18.dp, 2.dp).testTag("nav-underline-$i")
                     .background(if (on) colors.underline else Color.Transparent, RoundedCornerShape(1.dp)))
             }

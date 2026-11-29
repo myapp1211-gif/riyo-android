@@ -146,9 +146,9 @@ class Look2BarTest {
         return out
     }
 
-    @Test fun largeText_growsOnlyAsTheLabelNeeds() {
-        for (scale in listOf(1.3f, 2.0f)) { host(scale); assertEquals(emptyList<String>(), largeTextErrors(scale)) }
-    }
+    // One composition per test (a second setContent throws), so each font scale is its own test.
+    @Test fun largeText_1_3_growsOnlyAsTheLabelNeeds() { host(1.3f); assertEquals(emptyList<String>(), largeTextErrors(1.3f)) }
+    @Test fun largeText_2_0_growsOnlyAsTheLabelNeeds() { host(2.0f); assertEquals(emptyList<String>(), largeTextErrors(2.0f)) }
 
     @Test fun semantics_oneTabNodePerSlot_spokenOnce_oneSelected() {
         host()

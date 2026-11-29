@@ -109,10 +109,9 @@ class Look2PersonPageTest {
 
     /** Negative control (plan R5, R1-L10): a test-only copy of the page that unhides on opening fails the same "still hidden" check. */
     @Test fun control_aPageThatUnhidesOnOpening_failsTheSameAssertion() {
-        val p = runBlocking {
-            Look1App.start(compose, dark = false)
-            app.container.people.observePeople().first().first().also { app.container.people.setHidden(it.id, true) }
-        }
+        // One composition per test: the data is seeded without composing anything, then the planted page is the only content.
+        com.riyo.app.look1.Look1Seed.seed()
+        val p = runBlocking { app.container.people.observePeople().first().first().also { app.container.people.setHidden(it.id, true) } }
         compose.setContent {
             RiyoTheme(dark = false) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { app.container.people.setHidden(p.id, false) } // the planted fault
@@ -120,7 +119,7 @@ class Look2PersonPageTest {
             }
         }
         compose.waitForIdle()
-        compose.waitUntil(10_000) { runBlocking { !app.container.people.people().single { it.id == p.id }.hidden } }
+        compose.waitUntil(10_000) { !runBlocking { app.container.people.people().single { it.id == p.id }.hidden } }
         assertFalse("the same 'still hidden' check fails on the planted copy", runBlocking { app.container.people.people().single { it.id == p.id }.hidden })
     }
 }

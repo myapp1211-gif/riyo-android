@@ -89,8 +89,12 @@ class Look2FrozenPagesTest {
 class Look2TioMaskControlTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun mask(top: Int, bold: Boolean): Pair<Int, String> {
+    /** One composition per test (a second setContent throws); the line's place and weight are state. */
+    private val line = androidx.compose.runtime.mutableStateOf(30 to false)
+
+    private fun show() {
         compose.setContent {
+            val (top, bold) = line.value
             RiyoTheme(dark = false) {
                 Box(Modifier.padding(top = (top / 3f).dp)) {
                     Text("Grow your Tio", fontFamily = Manrope, fontSize = 22.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
@@ -98,13 +102,17 @@ class Look2TioMaskControlTest {
                 }
             }
         }
+    }
+
+    private fun mask(top: Int, bold: Boolean): Pair<Int, String> {
+        compose.runOnIdle { line.value = top to bold }
         compose.waitForIdle()
         val r = compose.onNodeWithTag("line").fetchSemanticsNode().boundsInWindow
         return Look2Mask.of(Look1Pixels.capture(compose), r, LightRiyoColors.textPrimary.toArgb())
     }
 
-    @Test fun positive_aWholePixelShift_keepsTheMask() { assertEquals(mask(30, false), mask(45, false)) }
-    @Test fun negative_bold_changesTheMask() { assertNotEquals(mask(30, false), mask(30, true)) }
+    @Test fun positive_aWholePixelShift_keepsTheMask() { show(); assertEquals(mask(30, false), mask(45, false)) }
+    @Test fun negative_bold_changesTheMask() { show(); assertNotEquals(mask(30, false), mask(30, true)) }
 }
 
 /**
@@ -144,9 +152,12 @@ class Look2BaseRecorder {
         }
     }
 
-    @Test fun recordTheTioMask() {
+    @Test fun recordTheTioMask_light() = recordTheTioMask(false)
+    @Test fun recordTheTioMask_dark() = recordTheTioMask(true)
+
+    private fun recordTheTioMask(dark: Boolean) {
         assumeTrue("run only to record at the base", System.getProperty("look2.record") == "true")
-        for (dark in listOf(false, true)) {
+        run {
             Look1App.start(compose, dark)
             compose.onNodeWithTag("nav-slot-6").performClick()
             compose.mainClock.advanceTimeBy(2_000); compose.waitForIdle()

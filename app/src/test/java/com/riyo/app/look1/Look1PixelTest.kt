@@ -87,7 +87,9 @@ class Look1PixelTest {
         if (look1) {
             // Restated in the Look 2 build (Look 2 plan R5 P-41 (3)): the sampled elements' places from sheet R10 section 4.3, written
             // here (the 16 dp gutter, Lio's hero line at 18 dp, centred one-row titles), never recorded from the build. 180a4dcd's
-            // exact bounds no longer hold, because the gutters, type and hero change by design.
+            // exact bounds no longer hold, because the gutters, type and hero change by design. A named WEAKER restatement, accepted by
+            // Master under the standing build delegation (CHOICE_LOG, 29 Nov): only the horizontal place is pinned; the vertical place
+            // is dropped, because sheet R10 gives no vertical value for these elements and recording one from the build is forbidden.
             assertEquals("$m ${p.name}: ${Look2Places.errors(p.name, k.boundsInRoot, c = null, width = b.width.toFloat(), dp = dp)}", emptyList<String>(),
                 Look2Places.errors(p.name, k.boundsInRoot, c = null, width = b.width.toFloat(), dp = dp))
             p.cardNode?.let { c -> assertEquals("$m ${p.name}: ${p.cardNodeKey}", emptyList<String>(),

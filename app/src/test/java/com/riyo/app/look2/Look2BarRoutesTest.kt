@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -250,15 +253,25 @@ class Look2BarRoutesUiTest {
     }
 
     /** Case (v): the route is in the set if and only if the page shows a SetText node (no sheet, dialog or capture open). */
+    /**
+     * Whether the page shows a set-text field anywhere on it, its list scrolled end to end. The first full-suite run found the
+     * earlier form of this reader wrong, not the pages: it looked before the page's data had loaded (People and the Rio tab draw a
+     * skeleton first; Your week opens its week asynchronously) and it scrolled only the first scrollable node by index, which a
+     * verticalScroll column (People) does not support and which can be a horizontal row. This form waits (bounded) while the
+     * data loads, and scrolls every vertically scrollable container one screen at a time, so lazy items are composed as they come.
+     */
     private fun showsAField(): Boolean {
-        repeat(12) { i ->
-            if (compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) return true
-            val lists = compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes()
-            if (lists.isEmpty()) return false
-            runCatching { compose.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(i * 3) }
+        val field = SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)
+        fun found() = compose.onAllNodes(field, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        repeat(24) {
+            if (found()) return true
+            compose.mainClock.advanceTimeBy(500); compose.waitForIdle()
+            if (found()) return true
+            val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            lists.fetchSemanticsNodes().indices.forEach { k -> runCatching { lists[k].performTouchInput { swipeUp() } } }
             compose.waitForIdle()
         }
-        return false
+        return found()
     }
 
     @Test fun theFieldCheck_bothHalves_inTheSeededStates() {

@@ -49,7 +49,11 @@ object RiyoType {
     val overline = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp)
     val caption = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
     /** Look 2 (sheet R10 section 4.1; plan R5 N-8, C-8): the bar's labels, 12 sp on a 15 sp line, 500 (700 when selected), no tracking. */
-    val navLabel = TextStyle(fontFamily = Manrope, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    // The 15 sp line is the label's whole height: no font padding, the line box trimmed to nothing extra (centred).
+    val navLabel = TextStyle(fontFamily = Manrope, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+            androidx.compose.ui.text.style.LineHeightStyle.Trim.None))
 }
 
 /** Material's scale in Manrope, following the board's hierarchy (Heading 1 28/36, Heading 2 22/28, Body 16/24). */

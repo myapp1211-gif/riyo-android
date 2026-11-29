@@ -201,7 +201,8 @@ class Look2BarTest {
                     else Box(Modifier.testTag("nav-pill-$i").size(48.dp, 34.dp)) { Box(Modifier.testTag("nav-icon-$i").size(icon.dp)) }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("X", fontSize = label.sp, lineHeight = (label * 1.25f).sp, maxLines = 1, modifier = Modifier.testTag("nav-label-$i"))
+                // The planted label is the real label's style at [label] sp on a 1.25 line, so only its size differs.
+                Text("X", style = com.riyo.app.ui.theme.RiyoType.navLabel.copy(fontSize = label.sp, lineHeight = (label * 1.25f).sp), maxLines = 1, modifier = Modifier.testTag("nav-label-$i"))
                 Box(Modifier.androidxPadTop(3).size(18.dp, 2.dp).testTag("nav-underline-$i")
                     .background(if (i < underlines) RiyoBarPalette.look2(false).underline else Color.Transparent))
             }

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
@@ -136,7 +137,7 @@ class Look2TouchAreaScanTest {
             if (want == null) coverage += "$pattern: no Step 0 entry (${small.size} small controls composed)"
             else if (small.size < want) coverage += "$pattern: ${small.size} small controls, Step 0 lists $want"
             small.forEach { n -> Look2Touch.touchBoundErrors(compose, n, d).forEach { readingErrors += "$pattern ${n.config.getOrNull(SemanticsProperties.ContentDescription)}: $it" } }
-            println("Look2 L2-T4 $pattern: ${small.size} small controls")
+            println("Look2 L2-T4 ${Look2TouchTable.key(r)}: ${small.size} small controls: ${small.map { Look2Effect.name(it, d) }}")
         }
         val expected = if (com.riyo.app.ui.dio.freeze.isDebuggableBuild(ApplicationProvider.getApplicationContext())) LOOK1_ROUTES else LOOK1_ROUTES - Routes.DIAGNOSTICS
         assertEquals("(a) the walk composed every Look 1 route", expected, composed)
@@ -151,28 +152,94 @@ class Look2TouchAreaScanTest {
         assertEquals("frozen shortfalls, as at the Look 2 base", Look2Recorded.of("frozen.shortfalls"), frozen.joinToString("|"))
     }
 
-    /** (d) on every riyoPressable control of the sampled Look 1 pages: taps at centre +/- 23 dp outside the drawn box reach it. */
-    @Test fun theBehaviouralArbiter_onEverySmallPressable() {
+    /**
+     * (d), the behavioural arbiter, on EVERY control drawn under 48 dp on the sampled Look 1 pages (plan R5 section 4, L2-T4 (d)).
+     * Each control's own observed effect is read from a tap at its centre on a freshly opened page: its probe name for a
+     * riyoPressable control; otherwise Look2Effect, the toggle, selected or focus change, or the words that appear and go (a route
+     * change, a sheet or a dialog). A control with no observable effect fails as "unobservable". Then, in each direction where it
+     * is drawn under 48 dp, one tap outside its drawn box and inside its 48 dp box, from a fresh page, must give the same effect:
+     * at its edge + its widening - 1 dp where no control is closer than 48 dp centre to centre, and otherwise at its own edge +
+     * min(gap / 2, its widening) - 1 dp (OC-33 (a)); where that is under 1 dp the direction is listed as "no widening". A
+     * selectable control that is already selected is first deselected by selecting another selectable on its page (through its
+     * semantics action, not a tap), so its own tap is observable. A point outside the window, or on the bar row for a control
+     * that is not on it, is listed under (e) and not tapped. Step 0's base table is in the 131 evidence (base_recordings).
+     */
+    @Test fun theBehaviouralArbiter_onEverySmallControl() {
         Look1App.start(compose, dark = false)
         val hits = mutableListOf<String>()
         com.riyo.app.ui.design.RiyoTouchProbe.onClick = { hits += it }
-        val misses = mutableListOf<String>()
-        for (r in Look1App.look1Sample()) {
+        val misses = mutableListOf<String>(); val table = mutableListOf<String>()
+        val noWidening = mutableListOf<String>(); val edge = mutableListOf<String>()
+        fun fresh(r: String) {
+            Look1App.open(compose, Routes.HISTORY) { Look1App.frozenShown(compose) }
             Look1App.open(compose, r) { Look1App.look1Shown(compose) }
-            val small = Look2Touch.controls(compose).filter { it.boundsInWindow.width < 48f * d - 0.5f || it.boundsInWindow.height < 48f * d - 0.5f }
-            for (n in small) {
-                val b = n.boundsInWindow; val c = b.center
-                for ((dx, dy) in listOf(23f to 0f, -23f to 0f, 0f to 23f, 0f to -23f)) {
-                    val p = Offset(c.x + dx * d, c.y + dy * d)
-                    if (b.contains(p)) continue // inside the drawn box in this direction: not a widening check
-                    val got = Look2Touch.reaches(compose, hits, p)
-                    if (got == null) { misses += "$r ${n.config.getOrNull(SemanticsProperties.ContentDescription)} at ($dx, $dy) dp: unobservable or not reached"; Look1App.open(compose, r) { Look1App.look1Shown(compose) } }
-                    else Look1App.open(compose, r) { Look1App.look1Shown(compose) }
+        }
+        fun small() = Look2Touch.controls(compose).filter { it.boundsInWindow.width < 48f * d - 0.5f || it.boundsInWindow.height < 48f * d - 0.5f }
+        fun settleTap() { compose.mainClock.advanceTimeBy(600); compose.waitForIdle(); Thread.sleep(150); compose.mainClock.advanceTimeBy(300); compose.waitForIdle() }
+        fun ready(i: Int, name: String): SemanticsNode? {
+            var n = small().getOrNull(i) ?: return null
+            if (n.config.getOrNull(SemanticsProperties.Selected) == true) {
+                val other = Look2Touch.controls(compose).firstOrNull {
+                    it.id != n.id && it.config.getOrNull(SemanticsProperties.Selected) == false && it.config.getOrNull(SemanticsActions.OnClick) != null
+                }
+                if (other != null) {
+                    compose.onNode(SemanticsMatcher("another selectable") { it.id == other.id }, useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+                    settleTap(); n = small().getOrNull(i) ?: return null
+                }
+            }
+            return n.takeIf { Look2Effect.name(it, d).let { x -> x.substringBefore(' ') == name.substringBefore(' ') && x.substringAfterLast(' ') == name.substringAfterLast(' ') } }
+        }
+        fun tapEffect(at: Offset): String {
+            hits.clear(); val before = Look2Effect.shot(compose)
+            compose.onRoot().performTouchInput { click(at) }
+            settleTap()
+            return Look2Effect.of(before, Look2Effect.shot(compose), hits.toList())
+        }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInWindow
+        for (r in Look1App.look1Sample()) {
+            fresh(r)
+            val key = Look2TouchTable.key(r)
+            val names = small().map { Look2Effect.name(it, d) }
+            names.forEachIndexed { i, name ->
+                fresh(r)
+                val n = ready(i, name) ?: run { misses += "$key #$i $name: not found again on a fresh page"; return@forEachIndexed }
+                val own = tapEffect(n.boundsInWindow.center)
+                table += "$key\t$i\t$name\t$own"
+                if (own == "none") { misses += "$key #$i $name: unobservable (no effect at its centre)"; return@forEachIndexed }
+                for ((dx, dy) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+                    fresh(r)
+                    val m = ready(i, name) ?: run { misses += "$key #$i $name: not found again on a fresh page"; return@forEachIndexed }
+                    val b = m.boundsInWindow; val c = b.center
+                    val drawn = if (dx != 0) b.width else b.height
+                    if (drawn >= 48f * d - 0.5f) continue // drawn 48 dp or more in this axis: no widening to check
+                    val w = Look2Touch.widening(drawn, d)
+                    // The nearest other control in this direction whose box overlaps this one across the axis, closer than 48 dp.
+                    val gap = Look2Touch.controls(compose).filter { it.id != m.id }.mapNotNull { o ->
+                        val ob = o.boundsInWindow
+                        val across = if (dx != 0) ob.top < b.bottom && ob.bottom > b.top else ob.left < b.right && ob.right > b.left
+                        val g = when { dx > 0 -> ob.left - b.right; dx < 0 -> b.left - ob.right; dy > 0 -> ob.top - b.bottom; else -> b.top - ob.bottom }
+                        val cc = if (dx != 0) kotlin.math.abs(ob.center.x - c.x) else kotlin.math.abs(ob.center.y - c.y)
+                        if (across && g >= 0f && cc < 48f * d) g else null
+                    }.minOrNull()
+                    val out = if (gap == null) w - 1f * d else minOf(gap / 2, w) - 1f * d
+                    if (out < 0.999f * d) { noWidening += "$key #$i $name ($dx, $dy)"; continue }
+                    val p = when {
+                        dx > 0 -> Offset(b.right + out, c.y); dx < 0 -> Offset(b.left - out, c.y)
+                        dy > 0 -> Offset(c.x, b.bottom + out); else -> Offset(c.x, b.top - out)
+                    }
+                    val bar = compose.onAllNodes(androidx.compose.ui.test.hasTestTag("nav-row"), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInWindow
+                    if (!root.contains(p) || (bar != null && bar.contains(p) && !bar.contains(c))) { edge += "$key #$i $name ($dx, $dy)"; continue }
+                    val got = tapEffect(p)
+                    if (got != own) misses += "$key #$i $name at ($dx, $dy): '$got', its own effect is '$own'"
                 }
             }
         }
+        println("Look2 L2-T4 (d) effect table:\n" + table.joinToString("\n"))
+        println("Look2 L2-T4 (d) no widening (gap under 2 dp): $noWidening")
+        println("Look2 L2-T4 (e) points outside the window or on the bar, not tapped: $edge")
         println("Look2 L2-T4 (d) misses: $misses")
-        assertEquals("every small control is reached by its edge taps", emptyList<String>(), misses)
+        assertTrue("the walk found small controls", table.isNotEmpty())
+        assertEquals("every small control is observable, and reached by its edge taps", emptyList<String>(), misses)
     }
 
     // ------------------------------------------------------------------ negative controls, in a host

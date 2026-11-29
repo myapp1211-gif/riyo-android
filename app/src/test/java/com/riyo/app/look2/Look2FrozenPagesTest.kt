@@ -40,7 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 class Look2FrozenPagesTest {
     private val bases = mapOf(
         "ui/design/RiyoComponents.kt" to ("base_RiyoComponents.kt.txt" to "069316dc0f780b0e411c1a595d325120c7a40e28b93527645f56c8e49f226ae7"),
-        "ui/screens/Common.kt" to ("base_Common.kt.txt" to "f9809d41784b689ffa5774c8136ac8ca73ffc1de1a51b2f2255d190659ac518b"),
+        "ui/screens/Common.kt" to ("base_Common.kt.txt" to "c38603f242676eb6d49e2b1d1a46c7b31e809485a252f0106485ee5d19f150b0"),
         "ui/components/Components.kt" to ("base_Components.kt.txt" to "47d53eb9dee0275db62e9418999d68ab05679da4117e81745a321ca287cbc0d1"),
     )
     private val functions = mapOf(

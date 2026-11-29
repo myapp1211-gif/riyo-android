@@ -136,13 +136,14 @@ val LocalRiyoBareIconSize = androidx.compose.runtime.staticCompositionLocalOf<an
  */
 @Composable
 fun RiyoDomainTopBar(title: String, subtitle: String?, onBack: (() -> Unit)?, m: RiyoMetrics, secondText: Color,
-                     actions: @Composable RowScope.() -> Unit = {}) {
+                     actions: @Composable RowScope.() -> Unit = {}, titleShown: Boolean = true) {
     val c = RiyoTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min = m.topBarMinHeight), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) RiyoBareIconButton(RiyoLucide.ArrowLeft, "Back", m, probe = "top-back", onClick = onBack)
         Column(Modifier.weight(1f).padding(horizontal = if (onBack != null && !m.topBarCentred) 4.dp else 0.dp),
             horizontalAlignment = if (m.topBarCentred) Alignment.CenterHorizontally else Alignment.Start) {
-            Text(title, style = m.topBarTitle, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // MB-2's titleShown (V-11): false draws no title at all (Mio's Not found page), never an empty heading.
+            if (titleShown) Text(title, style = m.topBarTitle, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = if (m.topBarCentred) TextAlign.Center else TextAlign.Start, modifier = Modifier.semantics { heading() })
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = m.topBarSubtitle, color = secondText, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = if (m.topBarCentred) TextAlign.Center else TextAlign.Start)

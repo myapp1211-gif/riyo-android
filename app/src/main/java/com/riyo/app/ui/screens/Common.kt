@@ -57,7 +57,7 @@ fun RiyoScaffold(
 ) {
     // Look 2 (plan R5 C-2; E-01, E-02, E-08, P-01, OC-30 (a)): on Look 1 routes the domain's one-row header; TODAY is today's, below.
     val m = com.riyo.app.ui.theme.RiyoDomainLook.metrics
-    if (m != null) { RiyoDomainScaffold(title, onBack, actions, snackbar, header, subtitle, top, m, content); return }
+    if (m != null) { RiyoDomainScaffold(title, onBack, actions, snackbar, header, subtitle, top, m, content, titleShown); return }
     val c = RiyoTheme.colors
     Scaffold(
         containerColor = c.background,
@@ -119,6 +119,7 @@ fun rememberSnackbar(): SnackbarHostState = remember { SnackbarHostState() }
 private fun RiyoDomainScaffold(
     title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit, snackbar: SnackbarHostState?, header: (@Composable () -> Unit)?,
     subtitle: String?, top: (@Composable () -> Unit)?, m: com.riyo.app.ui.theme.RiyoMetrics, content: LazyListScope.() -> Unit,
+    titleShown: Boolean = true,
 ) {
     val c = RiyoTheme.colors
     val d = com.riyo.app.ui.theme.RiyoDomainLook.colors!!
@@ -140,12 +141,13 @@ private fun RiyoDomainScaffold(
                     if (onBack != null) {
                         // The header's bare icons sit 4 dp from the screen edge, as the preview's header row (LiveScreens.kt:120).
                         Box(Modifier.fillMaxWidth().riyoBleed(m.gutter - 4.dp)) {
-                            com.riyo.app.ui.design.RiyoDomainTopBar(title, subtitle, onBack, m, d.secondText, actions)
+                            com.riyo.app.ui.design.RiyoDomainTopBar(title, subtitle, onBack, m, d.secondText, actions, titleShown)
                         }
                     } else {
                         Row(Modifier.fillMaxWidth().heightIn(min = m.topBarMinHeight), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(title, style = m.tabTitle ?: m.topBarTitle, color = c.textPrimary, modifier = Modifier.semantics { heading() })
+                                // MB-2's [titleShown] (V-11) is kept on the domain scaffold: false draws no title at all, never an empty heading.
+                                if (titleShown) Text(title, style = m.tabTitle ?: m.topBarTitle, color = c.textPrimary, modifier = Modifier.semantics { heading() })
                                 if (subtitle != null) Text(subtitle, style = m.topBarSubtitle, color = d.secondText)
                             }
                             Spacer(Modifier.width(RiyoSpacing.xs)); actions()

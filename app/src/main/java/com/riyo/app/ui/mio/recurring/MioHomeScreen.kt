@@ -99,14 +99,6 @@ private fun LoadingPage(title: String, onBack: () -> Unit) {
     RiyoScaffold(title = title, onBack = onBack) { item(key = "loading") { LoadingLine(RecurringUiStrings.LOADING) } }
 }
 
-/**
- * The 09d1018b re-check's N-1: a failed "Not a ..." (W-84) is remembered by the suggestion's in-memory shop key (never shown), not
- * by its place in the list, which is renumbered after every Not now, Keep or answer. It is said on that suggestion's card only, on no
- * card that moves into its place, and not at all once that suggestion has left the list.
- */
-internal fun failureOn(rows: List<SuggestionRow>, failed: Pair<String, String>?): Pair<Int, String>? =
-    failed?.let { (key, words) -> rows.firstOrNull { it.merchantKey == key }?.let { it.ref to words } }
-
 /** What the open sheet on a section is. */
 private sealed interface SectionSheet {
     data class Keep(val ref: Int) : SectionSheet
@@ -128,14 +120,14 @@ fun SubscriptionsRoute(onBack: () -> Unit, onOpen: (String) -> Unit, onAddByHand
     var refusal by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var capLine by remember { mutableStateOf<String?>(null) }
-    var notThisFailed by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var notThisFailed by remember { mutableStateOf<Pair<SuggestionRow, String>?>(null) }
     val out = notNow + answered
     val rows = vm.suggestionRows(read, out, show)
-    LaunchedEffect(rows.map { it.merchantKey }) { if (notThisFailed?.let { f -> rows.none { it.merchantKey == f.first } } == true) notThisFailed = null }
+    LaunchedEffect(rows) { if (notThisFailed != null && failureOn(rows, notThisFailed) == null) notThisFailed = null }
     SubscriptionsContent(
         vm.register(records.orEmpty(), read, show), rows, show, vm::toggleShow, onOpen, onAddByHand,
         onKeep = { ref -> sheet = SectionSheet.Keep(ref); chosen = vm.inferredInterval(ref); refusal = null },
-        onNotSubscription = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> notThisFailed = (o as? WriteOutcome.Failed)?.let { row.merchantKey to it.words } } } },
+        onNotSubscription = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> notThisFailed = (o as? WriteOutcome.Failed)?.let { row to it.words } } } },
         onNotNow = { ref -> rows.getOrNull(ref)?.let(vm::putAside) },
         onRemoveAll = { sheet = SectionSheet.RemoveAll; refusal = null },
         onBack = onBack, recordsLoading = records == null, suggestionsLoading = read is SuggestionRead.Loading, suggestionsFault = read is SuggestionRead.Fault,
@@ -185,15 +177,15 @@ fun AutopayRoute(onBack: () -> Unit, onOpen: (String) -> Unit, onAddByHand: () -
     var refusal by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var capLine by remember { mutableStateOf<String?>(null) }
-    var notThisFailed by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var notThisFailed by remember { mutableStateOf<Pair<SuggestionRow, String>?>(null) }
     val out = notNow + answered
     val rows = vm.autopayRows(read, out, show)
-    LaunchedEffect(rows.map { it.merchantKey }) { if (notThisFailed?.let { f -> rows.none { it.merchantKey == f.first } } == true) notThisFailed = null }
+    LaunchedEffect(rows) { if (notThisFailed != null && failureOn(rows, notThisFailed) == null) notThisFailed = null }
     AutopayContent(
         vm.autopay(records.orEmpty(), read, show), rows, show, vm::toggleShow, onOpen, onAddByHand,
         onYesKeep = { ref -> sheet = SectionSheet.Keep(ref); amountText = ""; refusal = null },
         onTurnedOff = { ref -> rows.getOrNull(ref)?.let(vm::putAside) },
-        onNotAnAutopay = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> notThisFailed = (o as? WriteOutcome.Failed)?.let { row.merchantKey to it.words } } } },
+        onNotAnAutopay = { ref -> rows.getOrNull(ref)?.let { row -> vm.notThis(row) { o -> notThisFailed = (o as? WriteOutcome.Failed)?.let { row to it.words } } } },
         onNotNow = { ref -> rows.getOrNull(ref)?.let(vm::putAside) },
         onBack = onBack, recordsLoading = records == null, suggestionsLoading = read is SuggestionRead.Loading, suggestionsFault = read is SuggestionRead.Fault,
         onWhy = { sheet = SectionSheet.Why(it) }, onRemoveAll = { sheet = SectionSheet.RemoveAll; refusal = null }, capLine = capLine, answeredNote = answered.isNotEmpty(),

@@ -426,25 +426,26 @@ class RouteBDrawnScreensUiTest {
             emptyList(), emptyList(), { false }, k.CFG, k.zone)
         val rows = RecurringViews.suggestionRows(three, ShowAmounts.DEFAULT)
         assertEquals("three suggestions", 3, rows.size)
-        val failed = rows[1].merchantKey to w84
+        val failed = rows[1] to w84
         assertEquals("said on the card that failed", 1 to w84, com.riyo.app.ui.mio.recurring.failureOn(rows, failed))
         subscriptions(emptyList(), three, failure = com.riyo.app.ui.mio.recurring.failureOn(rows, failed))
         assertEquals(1, nodes(w84).size)
         // Not now on that suggestion: it leaves the list for the visit and the third moves into its place (ref 1).
-        val after = Suggestions(three.subscriptions.filter { it.merchantKey != failed.first }, three.insufficient, three.autopay)
+        val after = Suggestions(three.subscriptions.filter { it.merchantKey != failed.first.merchantKey }, three.insufficient, three.autopay)
         val rows2 = RecurringViews.suggestionRows(after, ShowAmounts.DEFAULT)
-        assertTrue("another shop is now at ref 1", rows2[1].merchantKey != failed.first)
+        assertTrue("another shop is now at ref 1", rows2[1].merchantKey != failed.first.merchantKey)
         assertEquals("no failure on any card once that suggestion has left", null, com.riyo.app.ui.mio.recurring.failureOn(rows2, failed))
         subscriptions(emptyList(), after, failure = com.riyo.app.ui.mio.recurring.failureOn(rows2, failed))
         assertTrue("the card that moved into its place says no W-84", nodes(w84).isEmpty())
         // Negative control: the 09d1018b keying by position would have said W-84 on that other card.
         subscriptions(emptyList(), after, failure = 1 to w84)
         assertEquals(1, nodes(w84).size)
-        // The routes remember the shop key, map it through failureOn, and clear it when the row leaves.
+        // The routes remember the failed row, map it through failureOn (by its shop key, in RecurringViewModel.kt, never a screen
+        // file), and clear it when the row leaves.
         val src = File(listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }, "com/riyo/app/ui/mio/recurring/MioHomeScreen.kt").readText()
-        assertEquals(2, Regex("""notThisFailed = \(o as\? WriteOutcome\.Failed\)\?\.let \{ row\.merchantKey to it\.words \}""").findAll(src).count())
+        assertEquals(2, Regex("""notThisFailed = \(o as\? WriteOutcome\.Failed\)\?\.let \{ row to it\.words \}""").findAll(src).count())
         assertEquals(2, Regex("""suggestionFailure = failureOn\(rows, notThisFailed\)""").findAll(src).count())
-        assertEquals(2, Regex("""LaunchedEffect\(rows\.map \{ it\.merchantKey \}\)""").findAll(src).count())
+        assertEquals(2, Regex("""LaunchedEffect\(rows\) \{ if \(notThisFailed != null && failureOn\(rows, notThisFailed\) == null\) notThisFailed = null \}""").findAll(src).count())
         assertFalse(src.contains("?.let { ref to it.words }"))
     }
 

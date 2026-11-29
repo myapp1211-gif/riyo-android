@@ -45,6 +45,15 @@ sealed interface WriteOutcome {
 }
 
 /**
+ * The 09d1018b re-check's N-1: a failed "Not a ..." (W-84) is remembered with the suggestion it failed on, and found again by that
+ * suggestion's in-memory shop key (never shown), not by its place in the list, which is renumbered after every Not now, Keep or
+ * answer. It is said on that suggestion's card only, on no card that moves into its place, and not at all once that suggestion has
+ * left the list. It lives here, not in a screen file, because the screens never read a shop key (RouteBGuardsTest g11).
+ */
+internal fun failureOn(rows: List<SuggestionRow>, failed: Pair<SuggestionRow, String>?): Pair<Int, String>? =
+    failed?.let { (row, words) -> rows.firstOrNull { it.merchantKey == row.merchantKey }?.let { it.ref to words } }
+
+/**
  * A22 R1, MB-2 Route B: state for MIO Home, the Subscriptions and AutoPay sections, the Detail, the sheets and the forms.
  *
  *  - The records come from MioRecurringRepository.observeAfterRekey (E-1 (c)): null while loading (S-01a, S-02a, S-04a), never an

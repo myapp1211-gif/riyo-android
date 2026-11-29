@@ -259,7 +259,10 @@ internal object Look2Places {
             "mio" -> left(16f)
             "rio-dates", "rio-people", "rio-add" -> centre(2f)
             "settings", "privacy" -> centre(0f)
-            "mio.cardNode" -> left(16f + 16f)
+            // MIO Home's tiles (MB-2's drawing, in the 130 base): two tiles 12 dp apart in the 16 dp gutters, each word centred in
+            // its tile. The Subscriptions word's centre is the left tile's centre (corrected at the 131 rebase: the earlier "left 32"
+            // was read from the pre-MB-2-fix base 7d6cb79d).
+            "mio.cardNode" -> { val tile = (width / dp - 16f * 2 - 12f) / 2; centre(16f + tile / 2 - width / dp / 2) }
             "rio-add.cardNode" -> left(16f)
             else -> if (x.left < 16f * dp - 1f || x.right > width - 16f * dp + 1f) out += "outside the 16 dp gutters"
         }

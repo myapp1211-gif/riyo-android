@@ -92,7 +92,8 @@ class Look2PersonPageTest {
         assertTrue("the bar shows with Rio selected", Look2Bar.allSlots(compose) && Look2Bar.selected(compose) == 5)
         assertEquals("opening never unhides", person.hidden, runBlocking { app.container.people.people().single { it.id == person.id }.hidden })
         compose.onNode(hasContentDescription("Back") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
+        // Look1App.open leaves the clock paused: let the page's exit transition run before reading the screen.
+        compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle()
         assertFalse("Back leaves the page", texts().contains("DAYS YOU REMEMBER"))
     }
 

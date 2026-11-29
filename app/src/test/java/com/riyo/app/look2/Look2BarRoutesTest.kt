@@ -285,6 +285,8 @@ class Look2BarRoutesUiTest {
         repeat(24) {
             if (found()) return true
             compose.mainClock.advanceTimeBy(500); compose.waitForIdle()
+            // The data loads on Room's own threads in real time, which the paused test clock does not move (run 17: Your week).
+            Thread.sleep(200); compose.waitForIdle()
             if (found()) return true
             val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             lists.fetchSemanticsNodes().indices.forEach { k -> runCatching { lists[k].performTouchInput { swipeUp() } } }

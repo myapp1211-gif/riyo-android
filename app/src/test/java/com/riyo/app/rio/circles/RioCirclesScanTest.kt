@@ -359,13 +359,13 @@ class RioCirclesScanTest {
      * pin P-18 of the MB-2 plan; Master's recorded build order, CHOICE_LOG, 28 Nov 2026): MB-2 is 0.64.1/129 on circles' DB v33 (MB-2 takes no DB number).
      * Restated at equal strength in the WAL-KEEP build (WAL-KEEP phase 0 plan R7 section 6), under the owner's Continuous Development
      * Directive as Master chose (CHOICE_LOG, the WAL-KEEP rows: after MB-2 129, at the next free number): WAL-KEEP is 0.64.2/130 on circles' DB v33 (WAL-KEEP takes no DB number).
-     * Restated at equal strength in the Look 2 build (Look 2 plan R5 P-29), under the owner's standing build delegation (Master's rule: the next free number in the order it is built, CHOICE_LOG, 28 Nov 2026): <V>/<N>, set by Master when the build runs.
+     * Restated at equal strength in the Look 2 build (Look 2 plan R5 P-29), under the owner's standing build delegation (Master's rule: the next free number in the order it is built, CHOICE_LOG, 28 Nov 2026): 0.64.3/131 (Master's build order: Look 2 on WAL-KEEP 130; DB v33 unchanged).
      */
-    @Test fun versionIsLook2sNextFreeNumber_asMastersBuildOrderGives() {
+    @Test fun versionIs0_64_3_131_asMastersBuildOrderGives() {
         val gradle = File(app, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = <N>")); assertTrue(gradle.contains("versionName = \"<V>\""))
+        assertTrue(gradle.contains("versionCode = 131")); assertTrue(gradle.contains("versionName = \"0.64.3\""))
         val application = src("RiyoApplication.kt")
-        assertTrue(application.contains("const val VERSION = \"<V>\"")); assertTrue(application.contains("const val VERSION_CODE = <N>"))
+        assertTrue(application.contains("const val VERSION = \"0.64.3\"")); assertTrue(application.contains("const val VERSION_CODE = 131"))
         assertTrue(src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 33"))
     }
 }

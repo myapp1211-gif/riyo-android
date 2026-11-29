@@ -109,7 +109,7 @@ class RioPeopleSearchScanTest {
         // Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's pin P-18 of the MB-2 plan; Master's recorded build order, 28 Nov 2026): 0.64.1/129, on circles 0.64.0/128.
         // Restated at equal strength in the WAL-KEEP build (WAL-KEEP phase 0 plan R7 section 6), under the owner's Continuous Development Directive as Master chose (CHOICE_LOG, the WAL-KEEP rows: after MB-2 129, at the next free number): 0.64.2/130, on MB-2 0.64.1/129.
         val gradle = File(app, "build.gradle.kts").readText()
-        // Restated at equal strength in the Look 2 build (Look 2 plan R5 P-29), under the owner's standing build delegation (Master's rule: the next free number in the order it is built, CHOICE_LOG, 28 Nov 2026): <V>/<N>, set by Master when the build runs.
-        assertTrue(gradle.contains("versionCode = <N>")); assertTrue(gradle.contains("versionName = \"<V>\""))
+        // Restated at equal strength in the Look 2 build (Look 2 plan R5 P-29), under the owner's standing build delegation (Master's rule: the next free number in the order it is built, CHOICE_LOG, 28 Nov 2026): 0.64.3/131 (Master's build order: Look 2 on WAL-KEEP 130; DB v33 unchanged).
+        assertTrue(gradle.contains("versionCode = 131")); assertTrue(gradle.contains("versionName = \"0.64.3\""))
     }
 }

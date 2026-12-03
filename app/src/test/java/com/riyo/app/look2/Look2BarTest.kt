@@ -139,7 +139,9 @@ class Look2BarTest {
     private fun largeTextErrors(scale: Float): List<String> {
         val out = mutableListOf<String>()
         val row = bounds("nav-row")
-        val want = (6 + 40 + 2 + 15f * scale + 3 + 2).coerceAtLeast(70f) * d
+        // The label's line is 15 sp at [scale], converted as Compose converts it (Android's non-linear font scaling above 1.03).
+        val line = with(Density(d, scale)) { 15.sp.toDp().value }
+        val want = (6 + 40 + 2 + line + 3 + 2).coerceAtLeast(70f) * d
         if (kotlin.math.abs(row.height - want) > 1.5f) out += "row ${row.height / d} dp at $scale, wants ${want / d}"
         for (i in 0..6) { val l = bounds("nav-label-$i"); if (l.top < row.top - 1 || l.bottom > row.bottom + 1) out += "label $i clipped at $scale" }
         if (row.height >= 600 * d - 100) out += "the row fills the host"
@@ -201,8 +203,13 @@ class Look2BarTest {
                     else Box(Modifier.testTag("nav-pill-$i").size(48.dp, 34.dp)) { Box(Modifier.testTag("nav-icon-$i").size(icon.dp)) }
                 }
                 Spacer(Modifier.height(2.dp))
-                // The planted label is the real label's style at [label] sp on a 1.25 line, so only its size differs.
-                Text("X", style = com.riyo.app.ui.theme.RiyoType.navLabel.copy(fontSize = label.sp, lineHeight = (label * 1.25f).sp), maxLines = 1, modifier = Modifier.testTag("nav-label-$i"))
+                // The planted label is built as the real one (a box of its line, the text centred in it) at [label] sp on a 1.25
+                // line, so only its size differs.
+                val line = with(androidx.compose.ui.platform.LocalDensity.current) { (label * 1.25f).sp.toDp() }
+                Box(Modifier.height(line).testTag("nav-label-$i"), contentAlignment = Alignment.Center) {
+                    Text("X", style = com.riyo.app.ui.theme.RiyoType.navLabel.copy(fontSize = label.sp, lineHeight = (label * 1.25f).sp), maxLines = 1,
+                        modifier = Modifier.wrapContentHeight(unbounded = true))
+                }
                 Box(Modifier.androidxPadTop(3).size(18.dp, 2.dp).testTag("nav-underline-$i")
                     .background(if (i < underlines) RiyoBarPalette.look2(false).underline else Color.Transparent))
             }

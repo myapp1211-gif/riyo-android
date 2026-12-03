@@ -32,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.riyo.app.look1.Look1Pixels
 import com.riyo.app.ui.Routes
@@ -206,7 +207,8 @@ class Look2BarTest {
                 // The planted label is built as the real one (a box of its line, the text centred in it) at [label] sp on a 1.25
                 // line, so only its size differs.
                 val line = with(androidx.compose.ui.platform.LocalDensity.current) { (label * 1.25f).sp.toDp() }
-                Box(Modifier.height(line).testTag("nav-label-$i"), contentAlignment = Alignment.Center) {
+                // Its text is NOT cleared: the box merges it, which is what control_aLabelWhoseTextIsNotCleared plants.
+                Box(Modifier.height(line).testTag("nav-label-$i").semantics(mergeDescendants = true) { }, contentAlignment = Alignment.Center) {
                     Text("X", style = com.riyo.app.ui.theme.RiyoType.navLabel.copy(fontSize = label.sp, lineHeight = (label * 1.25f).sp), maxLines = 1,
                         modifier = Modifier.wrapContentHeight(unbounded = true))
                 }

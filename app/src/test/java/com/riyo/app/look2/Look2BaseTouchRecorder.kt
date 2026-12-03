@@ -3,10 +3,13 @@ package com.riyo.app.look2
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.riyo.app.RiyoApplication
 import com.riyo.app.look1.Look1App
@@ -88,5 +91,58 @@ class Look2BaseTouchRecorder {
             Look2Touch.controls(compose).flatMap { n -> Look2Touch.touchBoundErrors(compose, n, d).map { "$r: $it" } }
         }.sorted()
         println("LOOK2-RECORD \"frozen.shortfalls\" to \"${frozen.joinToString("|")}\",")
+    }
+
+    /**
+     * MP-L2-4 (Master's named pin, 3 Dec 2026; a measurement-method restatement, not a weakening): the base re-record, run ON THE
+     * BASE 92cdfc88 with -Dlook2.record=true, together with Look2TouchReading.kt, whose Look2Coverage is the very code the test
+     * reads with. Per Look 1 sample route it prints three counts of small controls, so each change from the old Step 0 table has
+     * a measured reason: A, the old method (fresh, unsettled, the window's view: as recordSmallControls_andTheirEffects read it);
+     * B, settled, the window's view (A to B: read before the page had loaded); C, MP-L2-4 (settled, full drawn size, the value the
+     * test asserts; B to C: a control cut by an edge). Then every control an edge cut, with its window view and full size, Lio's
+     * "Show finished periods" measured once in view, and the frozen shortfalls read both ways (old: unsettled, the cut size).
+     * The old recorded values are kept; the new ones go to new files.
+     */
+    @Test fun recordMpL24_coverageAndFrozen() {
+        assumeTrue("run only to record at the base", System.getProperty("look2.record") == "true")
+        Look1App.start(compose, dark = false)
+        fun wx(n: androidx.compose.ui.semantics.SemanticsNode) = "${"%.0f".format(n.boundsInWindow.width / d)}x${"%.0f".format(n.boundsInWindow.height / d)}"
+        for (r in Look1App.look1Sample()) {
+            Look1App.open(compose, Routes.HISTORY) { Look1App.frozenShown(compose) }
+            Look1App.open(compose, r) { Look1App.look1Shown(compose) }
+            val a = small().map { "${Look2Effect.name(it, d)} (window ${wx(it)})" }
+            Look2Touch.settle(compose)
+            val all = Look2Touch.controls(compose)
+            val b = small().map { "${Look2Effect.name(it, d)} (window ${wx(it)})" }
+            val cut = all.filter { Look2Touch.clipped(it) }.map { "${Look2Effect.name(it, d)} (window ${wx(it)})" }
+            val page = Look2Coverage.read(compose, d)
+            val key = Look2Routes.patternOf(r).let { if (it == Routes.SETTINGS_SECTION) r else it } // as Look2TouchTable.key
+            println("LOOK2-MPL24-COUNT \"$key\" to ${page.small.size},	A=${a.size}	B=${b.size}	C=${page.small.size}")
+            println("LOOK2-MPL24-A	$key	$a"); println("LOOK2-MPL24-B	$key	$b"); println("LOOK2-MPL24-C	$key	${page.small}")
+            println("LOOK2-MPL24-CUT	$key	$cut"); println("LOOK2-MPL24-INVIEW	$key	${page.broughtIntoView}"); println("LOOK2-MPL24-C-ERRORS	$key	${page.errors}")
+            if (key == Routes.LIO) {
+                val sfp = Look2Touch.controls(compose).filter { Look2Effect.name(it, d).contains("Show finished periods") }
+                if (sfp.isEmpty()) println("LOOK2-MPL24-SFP	not on the page as a control")
+                sfp.forEach { n0 ->
+                    val before = "${Look2Effect.name(n0, d)} window ${wx(n0)}"
+                    val n = Look2Touch.intoView(compose, n0.id)
+                    println("LOOK2-MPL24-SFP	$before -> in view: ${n?.let { "${Look2Effect.name(it, d)} window ${wx(it)} cut=${Look2Touch.clipped(it)} small=${Look2Touch.small(it, d)}" } ?: "gone"}")
+                }
+            }
+        }
+        val oldFrozen = mutableListOf<String>(); val newFrozen = mutableListOf<String>()
+        for (r in Look1App.frozenSample()) {
+            Look1App.open(compose, r) { Look1App.frozenShown(compose) }
+            Look2Touch.controls(compose).forEach { n ->
+                val w = maxOf(48f, n.boundsInRoot.width / d); val h = maxOf(48f, n.boundsInRoot.height / d)
+                val i = compose.onNode(androidx.compose.ui.test.SemanticsMatcher("node ${n.id}") { it.id == n.id }, useUnmergedTree = true)
+                runCatching { i.assertTouchWidthIsEqualTo(w.dp) }.onFailure { oldFrozen += "$r: touch width, wants $w dp" }
+                runCatching { i.assertTouchHeightIsEqualTo(h.dp) }.onFailure { oldFrozen += "$r: touch height, wants $h dp" }
+                if (Look2Touch.clipped(n)) println("LOOK2-MPL24-FROZEN-CUT	$r	${Look2Effect.name(n, d)} (window ${wx(n)})")
+            }
+            newFrozen += Look2Coverage.frozenPage(compose, r, d)
+        }
+        println("LOOK2-MPL24-FROZEN-OLD-METHOD \"frozen.shortfalls\" to \"${oldFrozen.sorted().joinToString("|")}\",")
+        println("LOOK2-MPL24 \"frozen.shortfalls.mpl24\" to \"${newFrozen.sorted().joinToString("|")}\",")
     }
 }

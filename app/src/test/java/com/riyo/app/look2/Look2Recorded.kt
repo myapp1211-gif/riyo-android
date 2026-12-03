@@ -37,6 +37,11 @@ internal object Look2Recorded {
         "dark.tio.mask.count" to "5156", "dark.tio.mask.hash" to "30954e3a05f06e30332641464e0a5c3c93b479391ca139f87f84326d798540ac",
         "light.tio.mask.count" to "5156", "light.tio.mask.hash" to "30954e3a05f06e30332641464e0a5c3c93b479391ca139f87f84326d798540ac",
         "frozen.shortfalls" to "history: touch height, wants 48.0 dp|history: touch width, wants 48.0 dp|space/WORK: touch width, wants 48.0 dp|trio/settings: touch height, wants 48.0 dp",
+        // MP-L2-4 (Master's named pin, 3 Dec 2026): the frozen shortfalls re-recorded on the base 92cdfc88 (run 29) the way the test now
+        // reads them: settled, every control brought into view, the full drawn size. None. The four above were each a control cut by
+        // an edge, read at its cut size (history: Expired 86x32 seen 23x32, Instagram 353x65 seen 353x31; space/WORK: Handled 81x36 seen
+        // 11x36; trio/settings: Clear Tio history 116x40 seen 116x17). The old value is kept above; the test reads this key.
+        "frozen.shortfalls.mpl24" to "",
     )
 
     fun of(key: String): String = values[key] ?: "$UNRECORDED($key)"

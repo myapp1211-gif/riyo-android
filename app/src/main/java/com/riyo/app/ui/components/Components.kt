@@ -222,8 +222,11 @@ fun RiyoCard(
         Column(
             modifier.fillMaxWidth().riyoDomainCard(m, c.surface, c.divider, c.isDark)
                 .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
-                .padding(if (contentPadding == PaddingValues(RiyoSpacing.l)) PaddingValues(horizontal = m.cardPadHorizontal, vertical = m.cardPadVertical) else contentPadding)
-                .animateContentSize(),
+                // 131 fix round (Master's ruling 6, L2-T4 (d)): animateContentSize clips to its own box, so it comes before the
+                // padding: the clip is the card's edge, not the content's, and a small control at the content's edge keeps its
+                // 48 dp touch area inside the card's padding (run 30: the Settings theme chips lost their bottom 4 dp). Same layout.
+                .animateContentSize()
+                .padding(if (contentPadding == PaddingValues(RiyoSpacing.l)) PaddingValues(horizontal = m.cardPadHorizontal, vertical = m.cardPadVertical) else contentPadding),
             content = content,
         )
         return

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.riyo.app.ui.theme.RiyoDomain
 import com.riyo.app.ui.theme.RiyoMetricsFor
@@ -94,7 +95,7 @@ fun RiyoSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, domain: RiyoDom
             .then(if (onChange != null) Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange) else Modifier),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.padding(start = 3.dp).offset(x = x).size(thumbSize)
+        Box(Modifier.padding(start = 3.dp).offset { IntOffset(x.roundToPx(), 0) }.size(thumbSize) // read in layout, as lint asks; the same rounding as offset(x)
             .background(if (checked) checkedThumb ?: c.onPrimary else uncheckedThumb ?: c.textMuted, CircleShape))
     }
 }

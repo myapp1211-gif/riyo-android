@@ -191,7 +191,7 @@ class Look2BarTest {
 
     /** A planted bar with the same tags and the given faults. */
     @Composable
-    private fun planted(icon: Float = 24f, label: Float = 12f, disc: Float = 40f, underlines: Int = 1, fixed70: Boolean = false, noIntrinsic: Boolean = false, tagOnText: Boolean = false) {
+    private fun Planted(icon: Float = 24f, label: Float = 12f, disc: Float = 40f, underlines: Int = 1, fixed70: Boolean = false, noIntrinsic: Boolean = false, tagOnText: Boolean = false) {
         Row(Modifier.fillMaxWidth().testTag("nav-row").then(when {
             fixed70 -> Modifier.height(70.dp)
             noIntrinsic -> Modifier.heightIn(min = 70.dp)
@@ -217,23 +217,23 @@ class Look2BarTest {
         }
     }
 
-    @Test fun control_20dpIcons_fail() { host { planted(icon = 20f) }; assertTrue(sizeErrors().any { it.startsWith("icon") }) }
-    @Test fun control_10_5spLabels_fail() { host { planted(label = 10.5f) }; assertTrue(sizeErrors().any { it.startsWith("label") }) }
-    @Test fun control_a36dpDisc_fails() { host { planted(disc = 36f) }; assertTrue(sizeErrors().any { it.startsWith("disc") }) }
-    @Test fun control_twoUnderlines_fail() { host { planted(underlines = 2) }; assertTrue(sizeErrors().any { it.contains("underlines are coloured") }) }
+    @Test fun control_20dpIcons_fail() { host { Planted(icon = 20f) }; assertTrue(sizeErrors().any { it.startsWith("icon") }) }
+    @Test fun control_10_5spLabels_fail() { host { Planted(label = 10.5f) }; assertTrue(sizeErrors().any { it.startsWith("label") }) }
+    @Test fun control_a36dpDisc_fails() { host { Planted(disc = 36f) }; assertTrue(sizeErrors().any { it.startsWith("disc") }) }
+    @Test fun control_twoUnderlines_fail() { host { Planted(underlines = 2) }; assertTrue(sizeErrors().any { it.contains("underlines are coloured") }) }
 
     @Test fun control_aFixed70dpBar_failsLargeTextAt1_3() {
-        host(1.3f) { planted(fixed70 = true) }
+        host(1.3f) { Planted(fixed70 = true) }
         assertTrue(largeTextErrors(1.3f).isNotEmpty())
     }
 
     @Test fun control_heightInWithoutIntrinsicMin_fillsTheHost() {
-        host { planted(noIntrinsic = true) }
+        host { Planted(noIntrinsic = true) }
         assertTrue("heightIn(min = 70.dp) alone takes the loose host's height", bounds("nav-row").height > 100 * d)
     }
 
     @Test fun control_aLabelWhoseTextIsNotCleared_isReadTwice() {
-        host { planted(tagOnText = true) }
+        host { Planted(tagOnText = true) }
         val n = compose.onNode(hasTestTag("nav-label-0"), useUnmergedTree = true).fetchSemanticsNode()
         assertTrue("an uncleared label carries its text", n.config.getOrNull(SemanticsProperties.Text) != null)
     }

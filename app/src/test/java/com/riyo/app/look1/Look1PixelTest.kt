@@ -95,14 +95,18 @@ class Look1PixelTest {
             p.cardNode?.let { c -> assertEquals("$m ${p.name}: ${p.cardNodeKey}", emptyList<String>(),
                 Look2Places.errors(p.name + "." + p.cardNodeKey, c.find(compose)!!.boundsInRoot, c = null, width = b.width.toFloat(), dp = dp)) }
         } else if (p.name == "tio") {
-            // Restated in the Look 2 build (Look 2 plan R5 P-41 (5); the pins draft names it): the new bar is 5 dp shorter, so the Tio
-            // line sits exactly 5 dp (15 px) lower. Its words (above), its base bounds shifted by 15 px, its frozen ink present, and
+            // Restated in the Look 2 build (Look 2 plan R5 P-41 (5); the pins draft names it): the new bar is shorter, so the Tio
+            // line sits exactly that much lower. Its words (above), its base bounds shifted down, its frozen ink present, and
             // the exact places of its fully covered ink pixels as recorded at the Look 2 base (count and mask hash). This is equal
             // on those pixels and drops the soft edge pixels and the ground, which the old hash held and which cannot survive the move.
+            // P-41 (5b), Master's pin restatement (ruling 2, 3 Dec): the shift is the measured 18 px (6 dp), not the plan's 15 px
+            // (5 dp). The plan took the base bar as 75 dp, from a 14 dp label line; the base's labelSmall (11 sp) renders a 15 dp line,
+            // so the base bar is 76 dp and the 70 dp Look 2 bar is 6 dp shorter. Old value: base + 15f (top and bottom), runs 17 to 22.
             val base = Look1Recorded.of("$m.tio.known.boundsInRoot").split(',').map { it.toFloat() }
             val got = k.boundsInRoot
-            assertEquals("$m tio left", base[0], got.left, 1f); assertEquals("$m tio top", base[1] + 15f, got.top, 1f)
-            assertEquals("$m tio right", base[2], got.right, 1f); assertEquals("$m tio bottom", base[3] + 15f, got.bottom, 1f)
+            val shift = 18f
+            assertEquals("$m tio left", base[0], got.left, 1f); assertEquals("$m tio top", base[1] + shift, got.top, 1f)
+            assertEquals("$m tio right", base[2], got.right, 1f); assertEquals("$m tio bottom", base[3] + shift, got.bottom, 1f)
             val ink = (if (m == "dark") DarkRiyoColors else LightRiyoColors).textPrimary.toArgb()
             assertTrue("$m tio: the frozen ink is present", ink in Look1Pixels.colours(b, k.boundsInWindow))
             val mask = com.riyo.app.look2.Look2Mask.of(b, k.boundsInWindow, ink)
@@ -155,14 +159,20 @@ class Look1PixelTest {
             compose.look1Resume()
             compose.onNodeWithTag("nav-slot-$i").performClick()
             val p = tabPages.getValue(i)
-            compose.look1Settle(p.known)
+            // 131 build (Master's ruling 7, the unsteady Fio card sample): the capture waits for the page's sample nodes as well as
+            // its known node. Fio's header ("How your attention moved today.") shows before SrioViewModel's state, which is built on
+            // Dispatchers.Default in real time, so under load the bitmap was taken before the setup card ("Step 5 of 5") was
+            // composed: the card node was then missing (run 21 dark, NullPointerException) or found after the capture (run 21
+            // light, the ground colour FFF9F3E9 where the card's FFFCF8F2 belongs). The same samples, read only once they exist.
+            compose.look1Settle(p.known, also = listOfNotNull(p.ground?.node, p.card?.node))
             page(m, p, i in setOf(2, 4, 5), Look1Pixels.stableCapture(compose))
         }
         for (p in (Look1Pages.frozen + Look1Pages.look1).filter { it.route != null }) {
             val look1 = p in Look1Pages.look1
             // A page of the other look first, so the page below is proved to be the new one (its look flips).
             if (look1) Look1App.open(compose, Routes.HISTORY) { Look1App.frozenShown(compose) } else Look1App.open(compose, Routes.SETTINGS) { Look1App.look1Shown(compose) }
-            Look1App.open(compose, p.route!!.invoke()) { p.known.shown(compose) && (if (look1) Look1App.look1Shown(compose) else Look1App.frozenShown(compose)) }
+            Look1App.open(compose, p.route!!.invoke()) { p.known.shown(compose) && listOfNotNull(p.ground?.node, p.card?.node).all { it.shown(compose) } &&
+                (if (look1) Look1App.look1Shown(compose) else Look1App.frozenShown(compose)) }
             val b = Look1Pixels.stableCapture(compose)
             page(m, p, look1, b)
             if (p.name == "behaviour") switches(m, b, false, "behaviour")

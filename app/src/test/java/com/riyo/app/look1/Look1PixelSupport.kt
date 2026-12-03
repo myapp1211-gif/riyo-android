@@ -217,10 +217,12 @@ internal object Look1Pages {
 }
 
 /** The clock recipe (plan N6 point 2): wait with autoAdvance on, then pause and advance 400 ms, then idle. */
-internal fun Look1Rule.look1Settle(known: Look1Node, timeoutMs: Long = 60_000) {
+internal fun Look1Rule.look1Settle(known: Look1Node, timeoutMs: Long = 60_000, also: List<Look1Node> = emptyList()) {
     mainClock.autoAdvance = true
     mainClock.advanceTimeBy(1_500)
-    waitUntil(timeoutMs) { known.shown(this) }
+    // [also]: the page's sample nodes (131 build, Master's ruling 7): a page whose state is built off the test clock (Fio's
+    // SrioViewModel on Dispatchers.Default) shows its header first and its card later, so the capture waits for them too.
+    waitUntil(timeoutMs) { known.shown(this) && also.all { it.shown(this) } }
     mainClock.autoAdvance = false
     mainClock.advanceTimeBy(400)
     waitForIdle()

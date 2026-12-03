@@ -32,7 +32,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.riyo.app.look1.Look1Pixels
 import com.riyo.app.ui.Routes
@@ -192,7 +191,7 @@ class Look2BarTest {
 
     /** A planted bar with the same tags and the given faults. */
     @Composable
-    private fun planted(icon: Float = 24f, label: Float = 12f, disc: Float = 40f, underlines: Int = 1, fixed70: Boolean = false, noIntrinsic: Boolean = false) {
+    private fun planted(icon: Float = 24f, label: Float = 12f, disc: Float = 40f, underlines: Int = 1, fixed70: Boolean = false, noIntrinsic: Boolean = false, tagOnText: Boolean = false) {
         Row(Modifier.fillMaxWidth().testTag("nav-row").then(when {
             fixed70 -> Modifier.height(70.dp)
             noIntrinsic -> Modifier.heightIn(min = 70.dp)
@@ -207,10 +206,10 @@ class Look2BarTest {
                 // The planted label is built as the real one (a box of its line, the text centred in it) at [label] sp on a 1.25
                 // line, so only its size differs.
                 val line = with(androidx.compose.ui.platform.LocalDensity.current) { (label * 1.25f).sp.toDp() }
-                // Its text is NOT cleared: the box merges it, which is what control_aLabelWhoseTextIsNotCleared plants.
-                Box(Modifier.height(line).testTag("nav-label-$i").semantics(mergeDescendants = true) { }, contentAlignment = Alignment.Center) {
+                // [tagOnText]: the tag sits on the text, whose semantics are NOT cleared (control_aLabelWhoseTextIsNotCleared).
+                Box(Modifier.height(line).then(if (tagOnText) Modifier else Modifier.testTag("nav-label-$i")), contentAlignment = Alignment.Center) {
                     Text("X", style = com.riyo.app.ui.theme.RiyoType.navLabel.copy(fontSize = label.sp, lineHeight = (label * 1.25f).sp), maxLines = 1,
-                        modifier = Modifier.wrapContentHeight(unbounded = true))
+                        modifier = Modifier.wrapContentHeight(unbounded = true).then(if (tagOnText) Modifier.testTag("nav-label-$i") else Modifier))
                 }
                 Box(Modifier.androidxPadTop(3).size(18.dp, 2.dp).testTag("nav-underline-$i")
                     .background(if (i < underlines) RiyoBarPalette.look2(false).underline else Color.Transparent))
@@ -234,7 +233,7 @@ class Look2BarTest {
     }
 
     @Test fun control_aLabelWhoseTextIsNotCleared_isReadTwice() {
-        host { planted() }
+        host { planted(tagOnText = true) }
         val n = compose.onNode(hasTestTag("nav-label-0"), useUnmergedTree = true).fetchSemanticsNode()
         assertTrue("an uncleared label carries its text", n.config.getOrNull(SemanticsProperties.Text) != null)
     }

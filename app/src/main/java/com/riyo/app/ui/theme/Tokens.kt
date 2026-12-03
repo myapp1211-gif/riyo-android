@@ -274,6 +274,24 @@ val Look1DarkRiyoColors = RiyoColors(
     onCommandMuted = Color(0xFFA9B8B4),
 )
 
+/**
+ * UNAPPROVED: the Look 2 bar's three LIGHT values, darkened "just enough" under the owner's dialog answer of 3 Dec 2026,
+ * 13:44 IST ("Darken just enough"), because rows 27 and 28 and the underline/disc failed over the light scene floors (L2-T3,
+ * build 131 run 21). Each keeps its hue (HSL, within 0.5 degree) and loses the least lightness that reaches 4.5:1 for the
+ * labels and 3:1 for the marks on EVERY light scene floor (Home and Dio, every day part); the worst floor for all three is
+ * Home at dusk, #F8DCC6. They replace, on the light bar only: #9A5238 (row 27), #7A6C64 (row 28) and #B96F55 (aqua, as the
+ * underline and the disc). Rows 27 and 28 and aqua themselves are unchanged, and the dark bar is unchanged. These values
+ * stay UNAPPROVED until the owner approves them by name; no install before that.
+ */
+object Look2LightBarUnapproved {
+    /** Was #9A5238; worst 4.52:1 (Home dusk); 5.31 on the Look 1 bar ground, 5.36 on the frozen ground. */
+    val selected = Color(0xFF975138)
+    /** Was #7A6C64; worst 4.51:1 (Home dusk); 5.29 on the Look 1 bar ground, 5.34 on the frozen ground. */
+    val unselected = Color(0xFF6E625B)
+    /** Was #B96F55; worst 3.01:1 (Home dusk); 3.54 on the Look 1 bar ground; the white house on it 3.94. */
+    val mark = Color(0xFFB76D54)
+}
+
 /** A Look 1 value with its light and dark form. */
 @Immutable
 data class Look1Pair(val light: Color, val dark: Color) {

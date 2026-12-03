@@ -18,9 +18,13 @@ import org.junit.Test
  */
 class Look2BarColoursTest {
     internal object Table {
+        // Restated in the 131 build (Master's ruling 1 of 3 Dec on the L2-T3 stop-and-ask; the owner's dialog answer of 3 Dec 13:44
+        // "Darken just enough"): the light selected, unselected, underline and disc are the UNAPPROVED values of
+        // Look2LightBarUnapproved, #975138, #6E625B and #B76D54 (before: #9A5238, #7A6C64, #B96F55, sheet R10 section 4.1). Same
+        // exact field-by-field strength; every other field, and the whole dark table, is unchanged.
         val light = RiyoBarColors(
-            selected = Color(0xFF9A5238), unselected = Color(0xFF7A6C64), homeLabel = Color(0xFF6E5547), underline = Color(0xFFB96F55),
-            disc = Color(0xFFB96F55), house = Color(0xFFFFFFFF), pressedPill = Color(0xFFF1E2D5), pressedDisc = Color(0xFFA9603F),
+            selected = Color(0xFF975138), unselected = Color(0xFF6E625B), homeLabel = Color(0xFF6E5547), underline = Color(0xFFB76D54),
+            disc = Color(0xFFB76D54), house = Color(0xFFFFFFFF), pressedPill = Color(0xFFF1E2D5), pressedDisc = Color(0xFFA9603F),
             pressedHouse = Color(0xFFFFFFFF))
         val dark = RiyoBarColors(
             selected = Color(0xFFE0A286), unselected = Color(0xFFC3B2A4), homeLabel = Color(0xFFF3E7DC), underline = Color(0xFFB96F55),
@@ -66,6 +70,21 @@ class Look2BarColoursTest {
         val block = Look2Source.src("ui/design/RiyoComponents.kt").let { it.substring(it.indexOf("private fun RiyoBarRow("), it.indexOf("fun RiyoIconButton")) }
         assertTrue(block.contains("colors.selected") && block.contains("colors.unselected") && block.contains("colors.homeLabel") && block.contains("colors.underline"))
         assertTrue(block.contains("colors.disc") && block.contains("colors.house") && block.contains("colors.pressedPill") && block.contains("colors.pressedDisc") && block.contains("colors.pressedHouse"))
+    }
+
+    /**
+     * The three darkened light values stay marked UNAPPROVED in the code until the owner approves them by name (Master's ruling 1,
+     * 3 Dec): the token object carries the word and the bar reads them only through it.
+     */
+    @Test fun theDarkenedLightValues_areMarkedUnapproved() {
+        val tokens = Look2Source.src("ui/theme/Tokens.kt")
+        val block = tokens.substring(tokens.lastIndexOf("/**", tokens.indexOf("object Look2LightBarUnapproved")), tokens.indexOf("/** A Look 1 value with its light and dark form. */"))
+        assertTrue("the KDoc says UNAPPROVED", block.contains("UNAPPROVED") && block.contains("until the owner approves them by name"))
+        listOf("val selected = Color(0xFF975138)", "val unselected = Color(0xFF6E625B)", "val mark = Color(0xFFB76D54)").forEach { assertTrue(it, block.contains(it)) }
+        val bar = Look2Source.src("ui/theme/RiyoBarColors.kt")
+        assertTrue(bar.contains("UNAPPROVED") && bar.contains("selected = Look2LightBarUnapproved.selected") && bar.contains("unselected = Look2LightBarUnapproved.unselected"))
+        assertTrue(bar.contains("underline = Look2LightBarUnapproved.mark") && bar.contains("disc = Look2LightBarUnapproved.mark"))
+        assertEquals("only the light bar reads them", 4, Regex("""Look2LightBarUnapproved\.""").findAll(Look2Source.code(bar)).count())
     }
 
     // ------------------------------------------------------------------ negative controls

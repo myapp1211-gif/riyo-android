@@ -145,7 +145,9 @@ fun RiyoDomainTopBar(title: String, subtitle: String?, onBack: (() -> Unit)?, m:
             // MB-2's titleShown (V-11): false draws no title at all (Mio's Not found page), never an empty heading.
             if (titleShown) Text(title, style = m.topBarTitle, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = if (m.topBarCentred) TextAlign.Center else TextAlign.Start, modifier = Modifier.semantics { heading() })
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = m.topBarSubtitle, color = secondText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // Re-check R1, F2: the subtitle wraps, every word shown, as at the base (Common.kt); no approved drawing gives it one line
+            // (sheet R10 E-08 and M-02 set its type only).
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = m.topBarSubtitle, color = secondText,
                 textAlign = if (m.topBarCentred) TextAlign.Center else TextAlign.Start)
         }
         // The end holds the actions; when the title is centred it is at least as wide as the back box, so the title stays centred.

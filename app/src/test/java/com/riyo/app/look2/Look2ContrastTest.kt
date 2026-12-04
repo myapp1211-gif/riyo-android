@@ -45,13 +45,14 @@ class Look2ContrastTest {
         Triple("chevron Lio L card", "#6E5547" to "#FFF9F2", 3.0), Triple("chevron Lio D card", "#C4AE9C" to "#271C16", 3.0),
         Triple("E09 icon textPrimary L pressed", "#2E1A10" to "#F1E2D5", 3.0), Triple("E09 icon textPrimary D pressed", "#F3E7DC" to "#342B26", 3.0),
         Triple("R03 See all L page", "#9A5238" to "#FCF1E5", 4.5), Triple("R03 See all D page", "#E3A574" to "#1B1310", 4.5),
-        // Added in the 131 build (Master's ruling 1, 3 Dec; the owner's dialog answer "Darken just enough"): the UNAPPROVED light
-        // bar values on the same grounds as the values they replace on the bar. The pairs above stay, at the same marks.
-        Triple("bar selected L (unapproved) on L1 page", "#975138" to "#FCF1E5", 4.5), Triple("bar selected L (unapproved) on frozen", "#975138" to "#F9F3E9", 4.5),
-        Triple("bar other L (unapproved) on L1", "#6E625B" to "#FCF1E5", 4.5), Triple("bar other L (unapproved) on frozen", "#6E625B" to "#F9F3E9", 4.5),
-        Triple("underline L (unapproved) on L1", "#B76D54" to "#FCF1E5", 3.0), Triple("underline L (unapproved) frozen", "#B76D54" to "#F9F3E9", 3.0),
-        Triple("house white on the disc (unapproved)", "#FFFFFF" to "#B76D54", 3.0),
-        Triple("sel icon L (unapproved) on pressed pill", "#975138" to "#F1E2D5", 3.0), Triple("other icon L (unapproved) on pressed pill", "#6E625B" to "#F1E2D5", 3.0),
+        // Added in the 131 build (Master's ruling 1, 3 Dec; the owner's dialog answer "Darken just enough"): the darkened light bar
+        // values, approved by name on 3 Dec (MP-L2-7; only the word in the labels changed, from "unapproved"), on the same grounds
+        // as the values they replace on the bar. The pairs above stay, at the same marks.
+        Triple("bar selected L (approved) on L1 page", "#975138" to "#FCF1E5", 4.5), Triple("bar selected L (approved) on frozen", "#975138" to "#F9F3E9", 4.5),
+        Triple("bar other L (approved) on L1", "#6E625B" to "#FCF1E5", 4.5), Triple("bar other L (approved) on frozen", "#6E625B" to "#F9F3E9", 4.5),
+        Triple("underline L (approved) on L1", "#B76D54" to "#FCF1E5", 3.0), Triple("underline L (approved) frozen", "#B76D54" to "#F9F3E9", 3.0),
+        Triple("house white on the disc (approved)", "#FFFFFF" to "#B76D54", 3.0),
+        Triple("sel icon L (approved) on pressed pill", "#975138" to "#F1E2D5", 3.0), Triple("other icon L (approved) on pressed pill", "#6E625B" to "#F1E2D5", 3.0),
         // C-28's three dialog pairs (plan R5 section 0.3).
         Triple("dialog error on errorContainer L", "#B82A25" to "#F3DDD2", 4.5), Triple("dialog onErrorContainer D", "#F0B39C" to "#45281F", 4.5),
         Triple("dialog error D on errorContainer", "#FF8A80" to "#45281F", 4.5),

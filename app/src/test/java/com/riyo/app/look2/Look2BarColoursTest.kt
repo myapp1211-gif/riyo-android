@@ -19,9 +19,9 @@ import org.junit.Test
 class Look2BarColoursTest {
     internal object Table {
         // Restated in the 131 build (Master's ruling 1 of 3 Dec on the L2-T3 stop-and-ask; the owner's dialog answer of 3 Dec 13:44
-        // "Darken just enough"): the light selected, unselected, underline and disc are the UNAPPROVED values of
-        // Look2LightBarUnapproved, #975138, #6E625B and #B76D54 (before: #9A5238, #7A6C64, #B96F55, sheet R10 section 4.1). Same
-        // exact field-by-field strength; every other field, and the whole dark table, is unchanged.
+        // "Darken just enough"): the light selected, unselected, underline and disc are the values of Look2LightBarApproved
+        // (approved by name on 3 Dec; MP-L2-7), #975138, #6E625B and #B76D54 (before: #9A5238, #7A6C64, #B96F55, sheet R10
+        // section 4.1). Same exact field-by-field strength; every other field, and the whole dark table, is unchanged.
         val light = RiyoBarColors(
             selected = Color(0xFF975138), unselected = Color(0xFF6E625B), homeLabel = Color(0xFF6E5547), underline = Color(0xFFB76D54),
             disc = Color(0xFFB76D54), house = Color(0xFFFFFFFF), pressedPill = Color(0xFFF1E2D5), pressedDisc = Color(0xFFA9603F),
@@ -73,18 +73,28 @@ class Look2BarColoursTest {
     }
 
     /**
-     * The three darkened light values stay marked UNAPPROVED in the code until the owner approves them by name (Master's ruling 1,
-     * 3 Dec): the token object carries the word and the bar reads them only through it.
+     * MP-L2-7 (Master's named pin, fix round 2, 4 Dec 2026), restating theDarkenedLightValues_areMarkedUnapproved at equal strength.
+     * The owner approved the three darkened light values by name on 3 Dec 2026 (dialog record
+     * OWNER_DIALOG_ANSWERS_LOOK2_THRIVE_Q1_Q4_1203.md, sha256 3a4a515b3072f27fb3aba1bbaa3adac72f40ab8be045fa5a8b217f01aeb86a09), so
+     * the code marker is gone. The same checks on the same block: the same three values, exactly; the KDoc says APPROVED by name
+     * and cites that record by its full hash, and no longer says UNAPPROVED; the bar says APPROVED and reads the three values only
+     * through the token object, exactly four times; the old marker name is nowhere in the main code.
      */
-    @Test fun theDarkenedLightValues_areMarkedUnapproved() {
+    @Test fun theDarkenedLightValues_areApprovedByName_MPL27() {
+        val record = "3a4a515b3072f27fb3aba1bbaa3adac72f40ab8be045fa5a8b217f01aeb86a09"
         val tokens = Look2Source.src("ui/theme/Tokens.kt")
-        val block = tokens.substring(tokens.lastIndexOf("/**", tokens.indexOf("object Look2LightBarUnapproved")), tokens.indexOf("/** A Look 1 value with its light and dark form. */"))
-        assertTrue("the KDoc says UNAPPROVED", block.contains("UNAPPROVED") && block.contains("until the owner approves them by name"))
+        val block = tokens.substring(tokens.lastIndexOf("/**", tokens.indexOf("object Look2LightBarApproved")), tokens.indexOf("/** A Look 1 value with its light and dark form. */"))
+        assertTrue("the KDoc says APPROVED by name and cites the record", block.contains("APPROVED by name") && block.contains("approved") &&
+            block.contains("#975138, #6E625B and #B76D54 by name") && block.contains("OWNER_DIALOG_ANSWERS_LOOK2_THRIVE_Q1_Q4_1203.md") && block.contains(record))
+        assertFalse("the KDoc no longer says UNAPPROVED", block.contains("UNAPPROVED"))
         listOf("val selected = Color(0xFF975138)", "val unselected = Color(0xFF6E625B)", "val mark = Color(0xFFB76D54)").forEach { assertTrue(it, block.contains(it)) }
         val bar = Look2Source.src("ui/theme/RiyoBarColors.kt")
-        assertTrue(bar.contains("UNAPPROVED") && bar.contains("selected = Look2LightBarUnapproved.selected") && bar.contains("unselected = Look2LightBarUnapproved.unselected"))
-        assertTrue(bar.contains("underline = Look2LightBarUnapproved.mark") && bar.contains("disc = Look2LightBarUnapproved.mark"))
-        assertEquals("only the light bar reads them", 4, Regex("""Look2LightBarUnapproved\.""").findAll(Look2Source.code(bar)).count())
+        assertTrue(bar.contains("APPROVED by name") && !bar.contains("UNAPPROVED"))
+        assertTrue(bar.contains("selected = Look2LightBarApproved.selected") && bar.contains("unselected = Look2LightBarApproved.unselected"))
+        assertTrue(bar.contains("underline = Look2LightBarApproved.mark") && bar.contains("disc = Look2LightBarApproved.mark"))
+        assertEquals("only the light bar reads them", 4, Regex("""Look2LightBarApproved\.""").findAll(Look2Source.code(bar)).count())
+        assertEquals("the old marker is nowhere in the main code", emptyList<String>(),
+            Look2Source.ktFiles().filter { it.readText().contains("Look2LightBarUnapproved") }.map { Look2Source.rel(it) })
     }
 
     // ------------------------------------------------------------------ negative controls

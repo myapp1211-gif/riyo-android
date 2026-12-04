@@ -16,6 +16,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +45,8 @@ import com.riyo.app.ui.theme.RiyoTheme
 
 /**
  * A pressable control: [onClick] on a pointer node with no clip, the pressed fill drawn inside [shape]. [probe] is a
- * constant name ("lio-back", "rio-see-all"), told to [RiyoTouchProbe] in tests only.
+ * constant name ("lio-back", "rio-see-all"), told to [RiyoTouchProbe] in tests only. A tap always runs the [onClick] passed in
+ * the latest composition (Look2LatestOnClickTest).
  */
 fun Modifier.riyoPressable(
     role: Role,
@@ -57,11 +60,18 @@ fun Modifier.riyoPressable(
 ): Modifier = composed {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    // Re-check R1, F1: a tap runs the onClick of the LATEST composition. The Compose compiler remembers the click lambda below
+    // keyed on what it captures, compared by equals, and a reference to a local function (Tell Riyo's `::save`) equals an earlier
+    // one whatever values it captured. So the lambda kept the FIRST onClick, and Tell Riyo stored the date read when Remember
+    // first appeared. The lambda now reads this holder, which takes every new instance: its policy is referential, because
+    // rememberUpdatedState's structural policy would also treat an "equal" reference as no change.
+    val latest = remember { mutableStateOf(onClick, referentialEqualityPolicy()) }
+    latest.value = onClick
     this
         .drawBehind { if (pressed && enabled) drawOutline(shape.createOutline(size, layoutDirection, this), pressedFill) }
         .clickable(interactionSource = source, indication = null, enabled = enabled, onClickLabel = onClickLabel, role = role) {
             RiyoTouchProbe.onClick?.invoke(probe)
-            onClick()
+            latest.value()
         }
 }
 

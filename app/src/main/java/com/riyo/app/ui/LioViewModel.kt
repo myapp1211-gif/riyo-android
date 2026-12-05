@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 data class LioUi(
     val loaded: Boolean = false,
@@ -200,6 +202,27 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     val momentPeople: StateFlow<MomentPeople> = combine(c.people.observePeople(), c.lio.observePeopleLinks()) { p, l ->
         MomentPeople(com.riyo.app.domain.people.PeopleList.visible(p), l)
     }.storageRead(c, "LioViewModel.momentPeople").catch { emit(MomentPeople()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MomentPeople())
+    // ---------------------------------------------------------------- Contract v2.3 #51 (b): sealed letters
+
+    /** [letters]: in opening order; a sealed one carries no words. [unreadable]: letters this phone can't open now (kept, never deleted). */
+    data class LettersUi(val loaded: Boolean = false, val letters: List<com.riyo.app.data.repository.SealedLetters.Shown> = emptyList(), val unreadable: Int = 0)
+
+    val letters: StateFlow<LettersUi> = kotlinx.coroutines.flow.combine(c.sealedLetters.changes, todayTicks()) { _, today ->
+        c.sealedLetters.shown(today).let { (l, bad) -> LettersUi(true, l, bad) }
+    }.flowOn(Dispatchers.IO).storageRead(c, "LioViewModel.letters").catch { emit(LettersUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LettersUi())
+
+    /** Today's date from the screens' shared minute clock, so a letter opens on its day while Lio is on screen. */
+    private fun todayTicks() = UiClock.ticks().map { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+        .distinctUntilChanged()
+
+    fun sealLetter(text: String, opensOn: java.time.LocalDate, toPersonUid: String?, notify: Boolean,
+                   onDone: (com.riyo.app.data.repository.SealedLetters.Refused?) -> Unit) = viewModelScope.launch {
+        val r = withContext(Dispatchers.IO) { c.sealedLetters.seal(text, opensOn, java.time.LocalDate.now(), toPersonUid, notify, System.currentTimeMillis()) }
+        onDone(r)
+    }
+    fun forgetLetter(uid: String) = viewModelScope.launch { withContext(Dispatchers.IO) { c.sealedLetters.forget(uid) } }
+    fun setLetterNotify(uid: String, on: Boolean) = viewModelScope.launch { withContext(Dispatchers.IO) { c.sealedLetters.setNotify(uid, on) } }
+
     fun linkPerson(memoryId: Long, uid: String, on: Boolean) = viewModelScope.launch { if (on) c.lio.linkPerson(memoryId, uid) else c.lio.unlinkPerson(memoryId, uid) }
 
     // 2B-lite: all optional (B6); your text is stored and shown in Lio, never analysed (B7).

@@ -38,10 +38,12 @@ class FullBackup(
     private val now: () -> Long = System::currentTimeMillis,
     /** v1.1 Moments bundle: the Moment photos, carried opened inside the encrypted file and sealed again by the phone that restores. */
     private val photos: com.riyo.app.data.repository.MomentPhotos? = null,
+    /** Contract v2.3 #51 (b): the sealed letters, carried opened inside the encrypted file and sealed again by the phone that restores. */
+    private val letters: com.riyo.app.data.repository.SealedLetters? = null,
 ) {
     sealed class Saved {
         /** [settingsLeftOut], [photosLeftOut]: settings and Moment photos that couldn't be opened and so aren't in the file (said, never silent). */
-        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0) : Saved()
+        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0, val lettersLeftOut: Int = 0) : Saved()
         data class Failed(val why: String) : Saved()
     }
 
@@ -60,6 +62,7 @@ class FullBackup(
         val manifest = BackupManifest(now(), appVersionCode(), RIYO_DB_VERSION, exported.leftOut)
         val dbFile = context.getDatabasePath(RiyoDatabase.NAME)
         var photosLeftOut = 0
+        var lettersLeftOut = 0
         return try {
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: return Saved.Failed("Couldn't open that place to save")
             BackupCrypto.encrypt(out, password).use { sealed ->
@@ -74,6 +77,11 @@ class FullBackup(
                             else -> photosLeftOut++
                         }
                     }
+                    letters?.let { ls ->
+                        val r = ls.read()
+                        lettersLeftOut = r.unreadable
+                        r.letters.forEach { l -> w.entry(FullBackupEntries.LETTER_PREFIX + l.uid, com.riyo.app.data.repository.SealedLetters.encode(l).toByteArray(Charsets.UTF_8)) }
+                    }
                     // Everything written so far is moved into the database file, then writes wait while it is copied, so the copy is whole.
                     val db = database.openHelper.writableDatabase
                     db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
@@ -82,7 +90,7 @@ class FullBackup(
                     })
                 }
             }
-            Saved.Ok(exported.leftOut, photosLeftOut)
+            Saved.Ok(exported.leftOut, photosLeftOut, lettersLeftOut)
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Full backup not saved: ${e.javaClass.simpleName}")
             Saved.Failed("Couldn't save the backup")
@@ -115,10 +123,14 @@ class FullBackup(
                         FullBackupEntries.SETTINGS -> settingsText = data.readAllBytesCompat().toString(Charsets.UTF_8)
                         FullBackupEntries.DATABASE -> { FileOutputStream(files.stagedDb).use { o -> data.copyTo(o); o.fd.sync() }; dbSeen = true }
                         else -> {
-                            // v1.1: a Moment photo, sealed by THIS phone before it is staged (never written in plaintext).
-                            val uid = FullBackupEntries.photoUid(name) ?: throw BackupUnreadable("from a newer Riyo")
-                            val sealed = runCatching { SecretBox.cipher.seal(data.readAllBytesCompat()) }.getOrNull() ?: throw PhotoNotSealed()
-                            com.riyo.app.data.local.DurableFiles.write(java.io.File(files.stagedPhotos, uid), sealed)
+                            // v1.1: a Moment photo, and #51 (b): a sealed letter, each sealed by THIS phone before it is staged (never plaintext).
+                            val photo = FullBackupEntries.photoUid(name)
+                            val letter = FullBackupEntries.letterUid(name)
+                            val bytes = if (photo != null || letter != null) data.readAllBytesCompat() else throw BackupUnreadable("from a newer Riyo")
+                            if (letter != null && com.riyo.app.data.repository.SealedLetters.decode(String(bytes, Charsets.UTF_8))?.uid != letter)
+                                throw BackupUnreadable("damaged file")
+                            val sealed = runCatching { SecretBox.cipher.seal(bytes) }.getOrNull() ?: throw PhotoNotSealed()
+                            com.riyo.app.data.local.DurableFiles.write(java.io.File(if (photo != null) files.stagedPhotos else files.stagedLetters, photo ?: letter!!), sealed)
                         }
                     }
                 }

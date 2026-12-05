@@ -195,6 +195,8 @@ fun LioScreen(nav: Nav) {
                 }
                 item(key = "collections") { CollectionsSection(centre, vm) { id -> nav.to(com.riyo.app.ui.Routes.lioCollection(id)) } }
             }
+            // Contract v2.3 #51 (b): letters you sealed until a day you chose, after Collections (wording approved by name, 5 Dec 2026).
+            item(key = "letters") { SealedLettersSection(vm) }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         // OD-15: while choosing, a bar above today's bar: close, and Add to collection for the chosen Moments (no count is shown).

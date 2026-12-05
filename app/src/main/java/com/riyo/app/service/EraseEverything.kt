@@ -44,6 +44,7 @@ class EraseEverything(
         runCatching { MomentAlerts.cancel(context) }
         runCatching { BirthdayAlerts.cancel(context) }
         runCatching { SundayResetAlerts.cancel(context) }
+        runCatching { SealedLetterAlerts.cancel(context) }
         runCatching { TrustNotice.cancelCheck(context); TrustNotice.cancelPosted(context) }
         runCatching { RebindWatchdog.cancel(context) }
         // 3. In-memory caches and relay state.
@@ -62,6 +63,8 @@ class EraseEverything(
         File(context.filesDir, com.riyo.app.data.backup.RestoreFiles.ROOT).deleteRecursively()
         // v1.1 Moments bundle: every Moment photo.
         File(context.filesDir, com.riyo.app.data.repository.MomentPhotos.DIR).deleteRecursively()
+        // Contract v2.3 #51 (b): every sealed letter.
+        File(context.filesDir, com.riyo.app.data.repository.SealedLetters.DIR).deleteRecursively()
         context.getSharedPreferences(DatabaseStorage.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         runCatching { RiyoWidget.refresh(context) }
 
@@ -72,6 +75,7 @@ class EraseEverything(
         if (File(context.cacheDir, "cards").exists()) remaining += "birthday card"
         if (File(context.filesDir, com.riyo.app.data.backup.RestoreFiles.ROOT).exists()) remaining += "restore files"
         if (File(context.filesDir, com.riyo.app.data.repository.MomentPhotos.DIR).exists()) remaining += "Moment photos"
+        if (File(context.filesDir, com.riyo.app.data.repository.SealedLetters.DIR).exists()) remaining += "sealed letters"
         val riyoNotes = runCatching { context.getSystemService(NotificationManager::class.java)?.activeNotifications?.size ?: 0 }.getOrDefault(0)
         if (riyoNotes > 0) remaining += "Riyo's notifications"
         // 8. The database files and keys go last (Riyo restarts with fresh ones).

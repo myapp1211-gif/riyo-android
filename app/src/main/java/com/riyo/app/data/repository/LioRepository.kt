@@ -318,10 +318,11 @@ class LioRepository(
      * is them are forgotten now; Moments shared with others are kept (they just lose this person at the purge). Moment
      * text is never edited. Returns how many were forgotten.
      */
-    suspend fun forgetMomentsOnlyWith(personUid: String): Int = db.withTransaction {
+    suspend fun forgetMomentsOnlyWith(personUid: String, forgotUids: MutableList<String>? = null): Int = db.withTransaction {
         val only = db.momentPeople().momentsOf(personUid).filter { db.momentPeople().count(it) == 1 }
         // Signed Lio Stage 1A R7 (DEL-Q1c, N10): the same clean-up as Forget, in this transaction; there is no Undo here.
-        only.forEach { id -> db.lioCentre().uidOfMoment(id)?.let { dropMarks(it) }; dao.deleteLinksOfMemory(id); db.momentPeople().deleteOfMoment(id); dao.deleteMemory(id) }
+        // v1.1: [forgotUids] tells the caller which Moments went, so their photos go too.
+        only.forEach { id -> db.lioCentre().uidOfMoment(id)?.let { forgotUids?.add(it); dropMarks(it) }; dao.deleteLinksOfMemory(id); db.momentPeople().deleteOfMoment(id); dao.deleteMemory(id) }
         only.size
     }
 

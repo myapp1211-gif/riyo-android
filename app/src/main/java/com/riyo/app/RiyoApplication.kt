@@ -69,7 +69,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     fun storageUsable(): Boolean = storageProblem == null && reads.problem.value == null
     val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks). */
-    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage) }
+    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos) }
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**
@@ -132,6 +132,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val lio = com.riyo.app.data.repository.LioRepository(database, settings, { repository.observeAll().first() }, com.riyo.app.data.repository.AndroidCalendarSource(context))
     /** Signed Lio Stage 1A R7: stars, left-out marks, collections and the four Experience Book settings (Lio only). */
     val lioCentre = com.riyo.app.data.repository.LioCentreRepository(database, settings)
+    /** v1.1 Moments bundle: one photo per Moment, sealed by the Keystore (see MomentPhotos). */
+    val momentPhotos by lazy { com.riyo.app.data.repository.MomentPhotos.of(appContext) }
     /**
      * Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer. Content-free evidence, coverage and consent; it never
      * outlives its sources and never reads location. Not run while storage is in its failure state.

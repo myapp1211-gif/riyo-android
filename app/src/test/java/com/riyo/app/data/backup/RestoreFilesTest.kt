@@ -53,6 +53,26 @@ class RestoreFilesTest {
         assertTrue("kept aside after finishing", File(before, "riyo.db").exists())
     }
 
+    @Test fun photos_areReplacedToo_andThisPhonesPhotosAreKeptAside() {
+        current()
+        File(files, RestoreFiles.PHOTOS_DIR).mkdirs(); File(files, "${RestoreFiles.PHOTOS_DIR}/old-uid").writeText("old photo")
+        val r = restore(); stage(r)
+        File(r.stagedPhotos, "new-uid").writeText("new photo")
+        assertTrue(restore().apply())
+        val photos = File(files, RestoreFiles.PHOTOS_DIR)
+        assertEquals(listOf("new-uid"), photos.list()!!.toList())
+        assertEquals("old photo", File(files, "restore/before-1000/${RestoreFiles.PHOTOS_DIR}/old-uid").readText())
+    }
+
+    @Test fun aBackupWithNoPhotos_leavesNoneOfThisPhonesPhotosInPlace() {
+        current()
+        File(files, RestoreFiles.PHOTOS_DIR).mkdirs(); File(files, "${RestoreFiles.PHOTOS_DIR}/old-uid").writeText("old photo")
+        stage(restore())
+        assertTrue(restore().apply())
+        assertEquals("a photo whose Moment isn't in the backup isn't left beside it", 0, File(files, RestoreFiles.PHOTOS_DIR).list()!!.size)
+        assertTrue(File(files, "restore/before-1000/${RestoreFiles.PHOTOS_DIR}/old-uid").exists())
+    }
+
     @Test fun interruptedHalfway_isFinishedWithoutMovingTheRestoredFilesAside() {
         current(); val r = restore(); stage(r)
         // A first start moved the old database aside and the restored one in, then stopped.

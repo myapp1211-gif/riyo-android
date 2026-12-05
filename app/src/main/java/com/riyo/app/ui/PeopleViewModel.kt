@@ -173,7 +173,11 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
     /** Sealed at once, cleaned up 7 days later. No undo (RIO contract v2.0 #40). */
     fun delete(p: Person, alsoMoments: Boolean = false) = viewModelScope.launch {
         // Locked §5: Moments only they were part of are forgotten now, when you ask; shared Moments are never deleted.
-        if (alsoMoments && p.uid.isNotBlank()) c.lio.forgetMomentsOnlyWith(p.uid)
+        if (alsoMoments && p.uid.isNotBlank()) {
+            val gone = ArrayList<String>()
+            c.lio.forgetMomentsOnlyWith(p.uid, gone)
+            gone.forEach { c.momentPhotos.remove(it) }      // v1.1: a forgotten Moment's photo goes with it
+        }
         c.people.deletePerson(p.id)
     }
 

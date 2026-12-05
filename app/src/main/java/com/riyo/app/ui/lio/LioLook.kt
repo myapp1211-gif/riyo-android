@@ -102,6 +102,9 @@ internal object LioIcons {
     val Globe = line("globe", circle(12f, 12f, 8.5f), "M3.5 12H20.5", "M12 3.5C14.4 6 14.4 18 12 20.5C9.6 18 9.6 6 12 3.5Z")
     /** v1.1 Moments bundle: send a postcard (a paper plane). */
     val Send = line("send", "M20.5 3.5L3.5 10.5L10.5 13.5L13.5 20.5Z", "M20.5 3.5L10.5 13.5")
+    /** v1.1 Moments bundle: a Moment's photo (a frame, a hill, the sun). */
+    val Photo = line("photo", "M5 4.5H19A1.5 1.5 0 0 1 20.5 6V18A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z",
+        "M3.5 16L8.5 11L13 15.5L15.5 13L20.5 18", circle(15.5f, 8.5f, 1.6f))
     val Book = line("book", "M12 7C10.3 5.7 7.8 5 4 5V18C7.8 18 10.3 18.7 12 20C13.7 18.7 16.2 18 20 18V5C16.2 5 13.7 5.7 12 7Z", "M12 7V20")
     val Close = line("close", "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5")
     val Undo = line("undo", "M9 14L4.5 9.5L9 5", "M4.5 9.5H14.5A5 5 0 0 1 14.5 19.5H11")

@@ -36,10 +36,12 @@ class FullBackup(
         runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)) }.getOrDefault(0L)
     },
     private val now: () -> Long = System::currentTimeMillis,
+    /** v1.1 Moments bundle: the Moment photos, carried opened inside the encrypted file and sealed again by the phone that restores. */
+    private val photos: com.riyo.app.data.repository.MomentPhotos? = null,
 ) {
     sealed class Saved {
-        /** [settingsLeftOut]: settings that couldn't be opened and so aren't in the file (said, never silent). */
-        data class Ok(val settingsLeftOut: Int) : Saved()
+        /** [settingsLeftOut], [photosLeftOut]: settings and Moment photos that couldn't be opened and so aren't in the file (said, never silent). */
+        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0) : Saved()
         data class Failed(val why: String) : Saved()
     }
 
@@ -57,6 +59,7 @@ class FullBackup(
         val settingsText = SettingsTransfer.encode(exported.values).toByteArray(Charsets.UTF_8)
         val manifest = BackupManifest(now(), appVersionCode(), RIYO_DB_VERSION, exported.leftOut)
         val dbFile = context.getDatabasePath(RiyoDatabase.NAME)
+        var photosLeftOut = 0
         return try {
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: return Saved.Failed("Couldn't open that place to save")
             BackupCrypto.encrypt(out, password).use { sealed ->
@@ -65,6 +68,12 @@ class FullBackup(
                     w.entry(FullBackupEntries.DATABASE_KEY, pass.toByteArray(Charsets.US_ASCII))
                     w.entry(FullBackupEntries.ID_SALT, java.util.Base64.getEncoder().encode(salt))
                     w.entry(FullBackupEntries.SETTINGS, settingsText)
+                    photos?.uids()?.forEach { uid ->
+                        when (val p = photos.open(uid)) {
+                            is com.riyo.app.data.repository.MomentPhotos.Opened.Ok -> w.entry(FullBackupEntries.PHOTO_PREFIX + uid, p.jpeg)
+                            else -> photosLeftOut++
+                        }
+                    }
                     // Everything written so far is moved into the database file, then writes wait while it is copied, so the copy is whole.
                     val db = database.openHelper.writableDatabase
                     db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
@@ -73,7 +82,7 @@ class FullBackup(
                     })
                 }
             }
-            Saved.Ok(exported.leftOut)
+            Saved.Ok(exported.leftOut, photosLeftOut)
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Full backup not saved: ${e.javaClass.simpleName}")
             Saved.Failed("Couldn't save the backup")
@@ -105,7 +114,12 @@ class FullBackup(
                         FullBackupEntries.ID_SALT -> salt = runCatching { java.util.Base64.getDecoder().decode(data.readAllBytesCompat()) }.getOrNull()
                         FullBackupEntries.SETTINGS -> settingsText = data.readAllBytesCompat().toString(Charsets.UTF_8)
                         FullBackupEntries.DATABASE -> { FileOutputStream(files.stagedDb).use { o -> data.copyTo(o); o.fd.sync() }; dbSeen = true }
-                        else -> throw BackupUnreadable("from a newer Riyo")
+                        else -> {
+                            // v1.1: a Moment photo, sealed by THIS phone before it is staged (never written in plaintext).
+                            val uid = FullBackupEntries.photoUid(name) ?: throw BackupUnreadable("from a newer Riyo")
+                            val sealed = runCatching { SecretBox.cipher.seal(data.readAllBytesCompat()) }.getOrNull() ?: throw PhotoNotSealed()
+                            com.riyo.app.data.local.DurableFiles.write(java.io.File(files.stagedPhotos, uid), sealed)
+                        }
                     }
                 }
             }
@@ -125,6 +139,8 @@ class FullBackup(
             com.riyo.app.data.local.DurableFiles.write(files.stagedSettings, SettingsTransfer.encode(resealed.values).toByteArray(Charsets.UTF_8))
             files.markReady()
             return Prepared.Ready(m)
+        } catch (e: PhotoNotSealed) {
+            return refuse(files, KEY_UNAVAILABLE)
         } catch (e: BackupUnreadable) {
             return refuse(files, if (e.why.startsWith("wrong password")) "Wrong password, or this isn't the backup that password was set for"
                 else if (e.why == "from a newer Riyo" || e.why == "a newer backup format") "This backup was made by a newer version of Riyo. Update Riyo, then restore it."
@@ -134,6 +150,8 @@ class FullBackup(
             return refuse(files, "Couldn't read that file")
         }
     }
+
+    private class PhotoNotSealed : Exception()
 
     private fun refuse(files: RestoreFiles, why: String): Prepared { files.abandonStaging(); return Prepared.Refused(why) }
 

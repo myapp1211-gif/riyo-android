@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -295,6 +297,16 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         // v1.1 Moments bundle (DRAFT wording): the sky it was kept under, worked out from its time; no place, nothing looked up.
         MomentSkyStrip(m.start, m.occurredOffsetMinutes)
+        // v1.1 Moments bundle: its photo, if you gave it one (shown only here, in Lio).
+        val photos by vm.photos.collectAsStateWithLifecycle()
+        val hasPhoto = m.uid.isNotBlank() && m.uid in photos
+        var photoNotKept by remember(m.id) { mutableStateOf(false) }
+        val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) vm.setPhoto(m, uri) { kept -> photoNotKept = !kept }
+        }
+        val photoChanges by vm.photoChanges.collectAsStateWithLifecycle()
+        if (hasPhoto) MomentPhoto(m.uid, photoChanges, vm)
+        if (photoNotKept) Text(MomentPhotoWords.NOT_KEPT, style = MaterialTheme.typography.bodySmall, color = l.danger, modifier = Modifier.padding(top = 6.dp))
         // 2B-lite: everything below is optional (B6). Your words stay here, in Lio; nothing reads them (B7).
         Section("TITLE (OPTIONAL)")
         EditableText(m.title, "Give it a name of your own", MomentTime.MAX_TITLE, singleLine = true) { vm.setTitle(m.id, it) }
@@ -358,6 +370,18 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             LioDivider()
             // v1.1 Moments bundle (DRAFT wording): a postcard of its sky, its name and date (never your words), sent only where you choose.
             SheetAction(LioIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
+            if (m.uid.isNotBlank()) {
+                // v1.1 Moments bundle (DRAFT wording): one photo, picked by you with the system photo picker (no photo permission).
+                LioDivider()
+                SheetAction(LioIcons.Photo, if (hasPhoto) MomentPhotoWords.CHANGE else MomentPhotoWords.ADD) {
+                    photoNotKept = false
+                    pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                if (hasPhoto) {
+                    LioDivider()
+                    SheetAction(LioIcons.CircleMinus, MomentPhotoWords.REMOVE) { vm.removePhoto(m) }
+                }
+            }
             if (from is SheetFrom.Book) {
                 LioDivider()
                 SheetAction(LioIcons.CircleMinus, LioCentreWords.LEAVE_OUT) { vm.leaveOut(from.bookKey, m); onClose() }
@@ -564,6 +588,26 @@ fun LioSettingsScreen(nav: Nav) {
 /** v1.1 Moments bundle: the postcard's words (DRAFT, not yet approved by name). */
 internal object MomentPostcardWords {
     const val SEND = "Send as a postcard"
+}
+
+/** v1.1 Moments bundle: the photo's words (DRAFT, not yet approved by name). */
+internal object MomentPhotoWords {
+    const val ADD = "Add a photo"
+    const val CHANGE = "Change the photo"
+    const val REMOVE = "Remove the photo"
+    const val NOT_KEPT = "Riyo couldn't keep that photo. Nothing was changed."
+    const val DESCRIBED = "This moment's photo"
+}
+
+/** The Moment's photo, opened off the main thread; nothing is shown while it opens or if it can't be opened now. */
+@Composable
+private fun MomentPhoto(uid: String, changes: Long, vm: LioViewModel) {
+    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uid, changes) { value = vm.photoBitmap(uid, 1200) }
+    val b = bitmap ?: return
+    androidx.compose.foundation.Image(b.asImageBitmap(), contentDescription = MomentPhotoWords.DESCRIBED,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio((b.width.toFloat() / b.height).coerceIn(0.75f, 1.6f))
+            .clip(RoundedCornerShape(16.dp)))
 }
 
 /** Draws the postcard off the main thread, then opens the share sheet. Nothing is sent by Riyo. */

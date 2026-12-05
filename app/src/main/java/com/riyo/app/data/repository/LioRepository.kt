@@ -95,6 +95,8 @@ class LioRepository(
             rows.map { r -> r.toDomain().copy(labels = linksOf[r.id].orEmpty().mapNotNull { l -> byId[l.labelId]?.toDomain() }) }
         }
     suspend fun memories(): List<LioMemory> = dao.memories().map { it.toDomain() }
+    /** Contract v2.3 #52: when each kept Moment happened, and nothing else (Riyo Year counts them; it never sees their words). */
+    fun observeMomentTimes(): Flow<List<Long>> = dao.observeMemories().map { rows -> rows.map { it.start } }
     /** Your labels as reusable chips, most recently used first (B5). */
     fun observeLabels(): Flow<List<com.riyo.app.domain.lio.UserLabel>> = dao.observeLabels().map { rows -> rows.map { it.toDomain() } }
 

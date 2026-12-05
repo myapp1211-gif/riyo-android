@@ -69,7 +69,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     fun storageUsable(): Boolean = storageProblem == null && reads.problem.value == null
     val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks). */
-    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos, letters = sealedLetters) }
+    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos, letters = sealedLetters, year = yearCounts) }
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**
@@ -136,6 +136,15 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val momentPhotos by lazy { com.riyo.app.data.repository.MomentPhotos.of(appContext) }
     /** Contract v2.3 #51 (b): sealed letters, sealed by the Keystore (see SealedLetters). */
     val sealedLetters by lazy { com.riyo.app.data.repository.SealedLetters.of(appContext) }
+    /** Contract v2.3 #52: the content-free counts ledger for Riyo Year, sealed by the Keystore (see YearCounts). */
+    val yearCounts by lazy { com.riyo.app.data.repository.YearCounts.of(appContext) }
+    suspend fun updateYearCounts(now: Long = System.currentTimeMillis()) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val zone = java.time.ZoneId.systemDefault()
+        val installedAt = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).firstInstallTime }.getOrDefault(0L)
+        val floor = installedAt.takeIf { it > 0L }?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val unseen = visibility.periods(now - 30 * 86_400_000L).map { it.start..(it.end ?: now) }
+        yearCounts.update(ledger.endedSince(now = now), unseen, now, zone, floor)
+    }
     /**
      * Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer. Content-free evidence, coverage and consent; it never
      * outlives its sources and never reads location. Not run while storage is in its failure state.
@@ -264,6 +273,8 @@ open class RiyoApplication : Application() {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             container.repository.observeAll().debounce(1_500).collect { items ->
                 runCatching { container.ledger.sync(items.filter { !it.isDemo }) }
+                // Contract v2.3 #52: the Riyo Year counts follow the event ledger (content-free: day, kind, how it ended, count).
+                if (container.storageProblem == null) runCatching { container.updateYearCounts() }
                 // Phase 2A: publish what the triggers queued with these writes.
                 if (container.storageProblem == null) runCatching { container.evidence.processDue() }
                 runCatching { com.riyo.app.service.RiyoWidget.refresh(this@RiyoApplication) }

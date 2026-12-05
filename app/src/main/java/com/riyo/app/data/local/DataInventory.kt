@@ -271,7 +271,7 @@ object DataInventory {
         // Contract v2.3 #50 (DRAFT wording): a restore of the full backup file.
         Entry(Kind.FILE, "files/restore/ (staged/ until the next start; before-<time>/ after it)", Owner.CORE, A, Sensitivity.SECRET, untilErase, false,
             "A restore of your full backup file: the restored database (still encrypted with its own key), its key and salt sealed by this phone's Keystore, " +
-                "its Moment photos and sealed letters sealed by this phone's Keystore, " +
+                "its Moment photos, sealed letters and Riyo Year counts sealed by this phone's Keystore, " +
                 "and the settings, until Riyo's next start puts them in place; then this phone's files from before the restore, kept aside, never deleted by Riyo",
             code = listOf("RestoreFiles.kt:filesDir", "EraseEverything.kt:RestoreFiles.ROOT")),
         Entry(Kind.FILE, "files/riyo_db.key", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "Database key, sealed by the Android Keystore",
@@ -311,6 +311,12 @@ object DataInventory {
             "A letter you sealed until a day you chose: its words, the day it was written and opens, the person you addressed it to (if any) and whether " +
                 "to tell you when it opens; sealed by the Android Keystore; goes when you forget it or erase; in your full backup file",
             code = listOf("SealedLetters.kt:filesDir, DIR", "EraseEverything.kt:SealedLetters.DIR")),
+        // Contract v2.3 #52 (DRAFT wording).
+        Entry(Kind.FILE, "files/year-counts/ledger", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(396, "13 months"), false,
+            "Riyo Year's counts: for each day, how many deliveries, rides, trips, payments and other events ended and how, and which days Riyo couldn't " +
+                "fully see; never words, amounts, merchants, apps or names; sealed by the Android Keystore; event counts go when you delete history; " +
+                "goes when you erase; in your full backup file",
+            code = listOf("YearCounts.kt:File(context.filesDir, DIR)", "EraseEverything.kt:YearCounts.DIR")),
         Entry(Kind.FILE, "cache/cards/riyo-moment-postcard.png", Owner.LIO, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), false,
             "A Moment's postcard: its sky, its name (never your words) and its date; drawn when you ask to send it, you share it yourself (Riyo sends nothing)",
             code = listOf("MomentPostcards.kt:cacheDir, \"cards\"", "EraseEverything.kt:cacheDir, \"cards\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
@@ -369,7 +375,7 @@ object DataInventory {
         "riyo_settings: Contacts-only list" to Tier.T4_HIGHEST,
         // WAL-KEEP Q-4 interim (a): the same text as the database row above. PROPOSED wording, owner approval pending
         "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
-        "files/riyo_id_salt" to Tier.T4_HIGHEST, "cache/cards/riyo-moment-postcard.png" to Tier.T3_PERSONAL_CONTENT, "files/moment-photos/<moment uid>" to Tier.T3_PERSONAL_CONTENT, "files/letters/<letter uid>" to Tier.T3_PERSONAL_CONTENT, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
+        "files/riyo_id_salt" to Tier.T4_HIGHEST, "cache/cards/riyo-moment-postcard.png" to Tier.T3_PERSONAL_CONTENT, "files/moment-photos/<moment uid>" to Tier.T3_PERSONAL_CONTENT, "files/letters/<letter uid>" to Tier.T3_PERSONAL_CONTENT, "files/year-counts/ledger" to Tier.T2_BEHAVIOURAL, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
         "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/liveness.log" to Tier.T1_OPERATIONAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,
         "cache/cards/riyo-birthday-card.png" to Tier.T3_PERSONAL_CONTENT,
         "memory: active notification cache" to Tier.T4_HIGHEST, "memory: app identity and loudness caches" to Tier.T2_BEHAVIOURAL,

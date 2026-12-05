@@ -156,6 +156,8 @@ fun HomeScreen(nav: Nav) {
         disconnectedSince = RiyoNotificationListener.disconnectedSince)
     val blocked = com.riyo.app.domain.engine.Visibility.headline(visibility)
     val firstDay = firstDayRaw?.let { com.riyo.app.domain.engine.FirstDayReveal.withCoverage(it, visibility.observing) }
+    val yearStoryRaw by vm.yearStory.collectAsStateWithLifecycle()
+    val yearStory = yearStoryRaw?.withCoverage(visibility.observing)
     val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {
@@ -270,6 +272,9 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
             }
+
+            // Contract v2.3 #52 (DRAFT wording): Riyo Year, the year's story or the first 30 days'. Plain facts only, opened on a tap.
+            yearStory?.let { y -> item(key = "year-story") { YearStoryCard(y) { vm.closeYearStory(y.key) } } }
 
             if (quiet) {
                 // Nothing needs you: that is the message. Only the quiet signal, nothing invented to fill the space.
@@ -481,3 +486,28 @@ private fun HealthCard(title: String, detail: String, onReconnect: () -> Unit) {
 }
 
 
+
+/** Contract v2.3 #52: Riyo Year's card. Closed, it says only what it is; "See it" shows the facts. No counts until you open it. */
+@Composable
+private fun YearStoryCard(y: com.riyo.app.domain.engine.RiyoYear.Story, onClose: () -> Unit) {
+    var open by rememberSaveable(y.key) { mutableStateOf(false) }
+    RiyoCard {
+        Text(y.title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(y.period, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (open) {
+            y.facts.forEach { f ->
+                Spacer(Modifier.height(6.dp))
+                Text(f, style = MaterialTheme.typography.bodyLarge)
+            }
+            y.note?.let { n ->
+                Spacer(Modifier.height(8.dp))
+                Text(n, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row {
+            if (!open) TextButton(onClick = { open = true }) { Text(com.riyo.app.domain.engine.RiyoYear.OPEN) }
+            TextButton(onClick = onClose) { Text(com.riyo.app.domain.engine.RiyoYear.CLOSE) }
+        }
+    }
+}

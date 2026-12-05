@@ -40,6 +40,10 @@ class LedgerRepository(db: RiyoDatabase) {
         }
     }
 
+    /** Contract v2.3 #52: the events that ended in the last [days] days, as the Riyo Year counts need them (kind, how, when). */
+    suspend fun endedSince(days: Int = 120, now: Long = System.currentTimeMillis()): List<com.riyo.app.domain.engine.RiyoYear.Ended> =
+        com.riyo.app.domain.engine.RiyoYear.ended(dao.eventsSince(now - days * DAY).mapNotNull { runCatching { it.toDomain() }.getOrNull() })
+
     fun observeEvents(sinceDays: Int = 62): Flow<List<LedgerEvent>> =
         dao.observeEventsSince(System.currentTimeMillis() - sinceDays * DAY).map { rows -> rows.mapNotNull { runCatching { it.toDomain() }.getOrNull() } }
 

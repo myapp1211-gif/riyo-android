@@ -40,10 +40,12 @@ class FullBackup(
     private val photos: com.riyo.app.data.repository.MomentPhotos? = null,
     /** Contract v2.3 #51 (b): the sealed letters, carried opened inside the encrypted file and sealed again by the phone that restores. */
     private val letters: com.riyo.app.data.repository.SealedLetters? = null,
+    /** Contract v2.3 #52: the Riyo Year counts, carried opened inside the encrypted file and sealed again by the phone that restores. */
+    private val year: com.riyo.app.data.repository.YearCounts? = null,
 ) {
     sealed class Saved {
         /** [settingsLeftOut], [photosLeftOut]: settings and Moment photos that couldn't be opened and so aren't in the file (said, never silent). */
-        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0, val lettersLeftOut: Int = 0) : Saved()
+        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0, val lettersLeftOut: Int = 0, val yearLeftOut: Boolean = false) : Saved()
         data class Failed(val why: String) : Saved()
     }
 
@@ -63,6 +65,7 @@ class FullBackup(
         val dbFile = context.getDatabasePath(RiyoDatabase.NAME)
         var photosLeftOut = 0
         var lettersLeftOut = 0
+        var yearLeftOut = false
         return try {
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: return Saved.Failed("Couldn't open that place to save")
             BackupCrypto.encrypt(out, password).use { sealed ->
@@ -82,6 +85,11 @@ class FullBackup(
                         lettersLeftOut = r.unreadable
                         r.letters.forEach { l -> w.entry(FullBackupEntries.LETTER_PREFIX + l.uid, com.riyo.app.data.repository.SealedLetters.encode(l).toByteArray(Charsets.UTF_8)) }
                     }
+                    year?.let { y ->
+                        val bytes = y.forBackup()
+                        if (bytes != null) w.entry(FullBackupEntries.YEAR, bytes)
+                        else yearLeftOut = y.state.value == com.riyo.app.data.repository.YearCounts.State.Unreadable
+                    }
                     // Everything written so far is moved into the database file, then writes wait while it is copied, so the copy is whole.
                     val db = database.openHelper.writableDatabase
                     db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
@@ -90,7 +98,7 @@ class FullBackup(
                     })
                 }
             }
-            Saved.Ok(exported.leftOut, photosLeftOut, lettersLeftOut)
+            Saved.Ok(exported.leftOut, photosLeftOut, lettersLeftOut, yearLeftOut)
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Full backup not saved: ${e.javaClass.simpleName}")
             Saved.Failed("Couldn't save the backup")
@@ -121,6 +129,13 @@ class FullBackup(
                         FullBackupEntries.DATABASE_KEY -> pass = data.readAllBytesCompat().toString(Charsets.US_ASCII)
                         FullBackupEntries.ID_SALT -> salt = runCatching { java.util.Base64.getDecoder().decode(data.readAllBytesCompat()) }.getOrNull()
                         FullBackupEntries.SETTINGS -> settingsText = data.readAllBytesCompat().toString(Charsets.UTF_8)
+                        // #52: the Riyo Year counts, sealed by THIS phone before it is staged (never plaintext).
+                        FullBackupEntries.YEAR -> {
+                            val bytes = data.readAllBytesCompat()
+                            if (!com.riyo.app.data.repository.YearCounts.checkFromBackup(bytes)) throw BackupUnreadable("damaged file")
+                            val sealed = runCatching { SecretBox.cipher.seal(bytes) }.getOrNull() ?: throw PhotoNotSealed()
+                            com.riyo.app.data.local.DurableFiles.write(java.io.File(files.stagedYear, com.riyo.app.data.repository.YearCounts.FILE), sealed)
+                        }
                         FullBackupEntries.DATABASE -> { FileOutputStream(files.stagedDb).use { o -> data.copyTo(o); o.fd.sync() }; dbSeen = true }
                         else -> {
                             // v1.1: a Moment photo, and #51 (b): a sealed letter, each sealed by THIS phone before it is staged (never plaintext).

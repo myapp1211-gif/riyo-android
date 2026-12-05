@@ -1172,7 +1172,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Your setup (rules, custom Spaces, mode adjustments) as JSON for a file you choose. No notification content. */
     /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks; see FullBackup). */
-    private val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(c.appContext, c.database, c.settings, c.storage) }
+    private val fullBackup get() = c.fullBackup
     /** A full backup needs storage that opened normally (no backup of an empty stand-in database). */
     val fullBackupPossible: Boolean get() = c.storageUsable()
     suspend fun saveFullBackup(uri: android.net.Uri, password: CharArray) =

@@ -68,6 +68,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
      */
     fun storageUsable(): Boolean = storageProblem == null && reads.problem.value == null
     val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
+    /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks). */
+    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage) }
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**

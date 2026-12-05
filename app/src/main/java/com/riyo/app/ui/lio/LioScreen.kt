@@ -357,7 +357,7 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             SheetAction(LioIcons.FolderPlus, LioCentreWords.ADD_TO_COLLECTION, onAddToCollection)
             LioDivider()
             // v1.1 Moments bundle (DRAFT wording): a postcard of its sky, its name and date (never your words), sent only where you choose.
-            SheetAction(LioIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
+            SheetAction(MomentIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
             if (from is SheetFrom.Book) {
                 LioDivider()
                 SheetAction(LioIcons.CircleMinus, LioCentreWords.LEAVE_OUT) { vm.leaveOut(from.bookKey, m); onClose() }

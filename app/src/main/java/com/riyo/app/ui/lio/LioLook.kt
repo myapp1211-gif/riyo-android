@@ -100,8 +100,6 @@ internal object LioIcons {
     val Calendar = line("calendar", CAL, "M3.5 10.5H20.5M8 4V8M16 4V8")
     val CalendarRange = line("calendar_range", CAL, "M3.5 10.5H20.5M8 4V8M16 4V8M7.5 14H11M13 16.5H16.5")
     val Globe = line("globe", circle(12f, 12f, 8.5f), "M3.5 12H20.5", "M12 3.5C14.4 6 14.4 18 12 20.5C9.6 18 9.6 6 12 3.5Z")
-    /** v1.1 Moments bundle: send a postcard (a paper plane). */
-    val Send = line("send", "M20.5 3.5L3.5 10.5L10.5 13.5L13.5 20.5Z", "M20.5 3.5L10.5 13.5")
     val Book = line("book", "M12 7C10.3 5.7 7.8 5 4 5V18C7.8 18 10.3 18.7 12 20C13.7 18.7 16.2 18 20 18V5C16.2 5 13.7 5.7 12 7Z", "M12 7V20")
     val Close = line("close", "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5")
     val Undo = line("undo", "M9 14L4.5 9.5L9 5", "M4.5 9.5H14.5A5 5 0 0 1 14.5 19.5H11")

@@ -40,7 +40,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Contract v2.3 #51 (b): sealed letters' words. DRAFT, not yet approved by name. */
+/** Contract v2.3 #51 (b): sealed letters' words, approved by name on 5 Dec 2026. */
 internal object SealedLetterWords {
     const val TITLE = "Letters to open later"
     const val EMPTY = "Write something to read on a day you choose. Until then it stays sealed, even from you."

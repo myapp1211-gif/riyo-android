@@ -288,7 +288,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         // Contract v2.3 #51 (a): the Sunday Reset, one opt-in notification a week (wording approved by name, 5 Dec 2026).
         item { SundayResetCard(s, vm) }
 
-        // Contract v2.3 #51 (b): sealed letters' opening-day notifications, globally (each letter has its own switch too). DRAFT wording.
+        // Contract v2.3 #51 (b): sealed letters' opening-day notifications, globally (each letter has its own switch too). Wording approved by name on 5 Dec 2026.
         item {
             RiyoCard {
                 ToggleRow(

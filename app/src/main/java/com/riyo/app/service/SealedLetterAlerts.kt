@@ -27,7 +27,7 @@ object SealedLetterAlerts {
     private const val REQUEST = 4409
     private const val NOTIFICATION_ID = 6997
 
-    /** DRAFT wording, not yet approved by name. */
+    /** Wording approved by name on 5 Dec 2026. */
     const val TITLE = "A letter is ready to open"
     const val TEXT = "One you sealed is ready to read in Lio."
     const val PUBLIC_TITLE = "Riyo"

@@ -626,6 +626,7 @@ class Look1WordsTest {
         "riyo-moment-postcard.png",
         "send",
         // Contract v2.3 #51 (b): sealed letters (wording approved by name, 5 Dec 2026).
+        "LioViewModel.letters",
         " \$n sealed letters couldn't be read and aren't in it.",
         " 1 sealed letter couldn't be read and isn't in it.",
         "\$n letters can't be opened on this phone right now. They're kept.",

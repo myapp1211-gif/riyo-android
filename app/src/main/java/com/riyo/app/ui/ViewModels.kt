@@ -1171,6 +1171,15 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun clearDemo() = viewModelScope.launch { c.repository.clearDemoData() }
 
     /** Your setup (rules, custom Spaces, mode adjustments) as JSON for a file you choose. No notification content. */
+    /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks; see FullBackup). */
+    private val fullBackup get() = c.fullBackup
+    /** A full backup needs storage that opened normally (no backup of an empty stand-in database). */
+    val fullBackupPossible: Boolean get() = c.storageUsable()
+    suspend fun saveFullBackup(uri: android.net.Uri, password: CharArray) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fullBackup.save(uri, password) }
+    suspend fun prepareRestore(uri: android.net.Uri, password: CharArray) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fullBackup.prepareRestore(uri, password) }
+
     suspend fun exportSetup(): String = c.repository.exportSetup(c.settings.modeSettingsRaw()).toJson()
 
     /** Adds what a setup file has and this phone doesn't. Returns rules added, or null if it isn't a Riyo setup file. */

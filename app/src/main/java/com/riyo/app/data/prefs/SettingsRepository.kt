@@ -914,6 +914,30 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     }
     suspend fun keyCount(): Int = store.data.first().asMap().size
 
+    /** Contract v2.3 #50: every stored setting by name, as stored (sealed values stay sealed here), for the full backup. */
+    suspend fun storedForBackup(): Map<String, Any> = store.data.first().asMap().entries.associate { (k, v) -> k.name to v }
+
+    /**
+     * Contract v2.3 #50: replaces every setting with a restored backup's, already sealed by this phone (see FullRestore).
+     * Only called while a confirmed restore finishes, before anything reads the settings.
+     */
+    suspend fun replaceAllFromBackup(values: Map<String, Any>) = write { p ->
+        unsaved.clear(); pendingAllowed.clear(); pendingMemory.clear(); unopenable.clear(); unreadable.clear()
+        p.clear()
+        values.forEach { (k, v) ->
+            @Suppress("UNCHECKED_CAST")
+            when (v) {
+                is String -> p[androidx.datastore.preferences.core.stringPreferencesKey(k)] = v
+                is Int -> p[androidx.datastore.preferences.core.intPreferencesKey(k)] = v
+                is Long -> p[androidx.datastore.preferences.core.longPreferencesKey(k)] = v
+                is Boolean -> p[androidx.datastore.preferences.core.booleanPreferencesKey(k)] = v
+                is Float -> p[androidx.datastore.preferences.core.floatPreferencesKey(k)] = v
+                is Double -> p[androidx.datastore.preferences.core.doublePreferencesKey(k)] = v
+                is Set<*> -> p[androidx.datastore.preferences.core.stringSetPreferencesKey(k)] = v as Set<String>
+            }
+        }
+    }
+
     /**
      * One-time move from plaintext keys (before Contract v4): name, pilot name, coarse location and the suggestion memory
      * are sealed; declined and forgotten keys are hashed when they come from a sender, sealed, and dated today.

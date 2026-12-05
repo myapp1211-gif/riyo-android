@@ -10,8 +10,9 @@ package com.riyo.app.data.local
  * false. Riyo has no network (no INTERNET permission); the only ways anything leaves are files the user shares themselves
  * through Android's share sheet (the pilot report, the birthday card) and the setup backup the user saves through the
  * system file picker (Settings, "Back up": `riyo-setup.json`, plain JSON, not encrypted; rules about apps, categories and
- * Spaces, custom Spaces and mode adjustments; no rule with a sender, no notification content). A future contract, not a
- * field, changes this.
+ * Spaces, custom Spaces and mode adjustments; no rule with a sender, no notification content), and the full backup file the
+ * user saves the same way (contract v2.3 #50: everything above, encrypted with the user's password, which Riyo never stores).
+ * A future contract, not a field, changes this.
  */
 object DataInventory {
     /** The owner ADR of 2026-10-07: Dio, Fio, Lio, Mio, RIO, Tio, with Riyo Core above them. */
@@ -266,7 +267,12 @@ object DataInventory {
         // WAL-KEEP Q-4 interim (a) (Master, CHOICE_LOG, the "WAL-KEEP plan R3 written" row): PROPOSED wording, owner approval pending
         Entry(Kind.FILE, "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, untilErase, false,
             "The SQLCipher database holding every table above; each table keeps its own class",
-            code = listOf("RiyoDatabase.kt:RiyoDatabase::class.java, name)", "DatabaseStorage.kt:getDatabasePath(name)")),
+            code = listOf("RiyoDatabase.kt:RiyoDatabase::class.java, name)", "DatabaseStorage.kt:getDatabasePath(name)", "FullBackup.kt:getDatabasePath(RiyoDatabase.NAME)")),
+        // Contract v2.3 #50 (DRAFT wording): a restore of the full backup file.
+        Entry(Kind.FILE, "files/restore/ (staged/ until the next start; before-<time>/ after it)", Owner.CORE, A, Sensitivity.SECRET, untilErase, false,
+            "A restore of your full backup file: the restored database (still encrypted with its own key), its key and salt sealed by this phone's Keystore, " +
+                "and the settings, until Riyo's next start puts them in place; then this phone's files from before the restore, kept aside, never deleted by Riyo",
+            code = listOf("RestoreFiles.kt:filesDir", "EraseEverything.kt:RestoreFiles.ROOT")),
         Entry(Kind.FILE, "files/riyo_db.key", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "Database key, sealed by the Android Keystore",
             code = listOf("DatabaseStorage.kt:keyFileName", "EraseEverything.kt:KEY_FILE")),
         Entry(Kind.FILE, "files/riyo_id_salt", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "IdHash salt (G-01), sealed by the Keystore",
@@ -349,7 +355,7 @@ object DataInventory {
         "riyo_settings: Contacts-only list" to Tier.T4_HIGHEST,
         // WAL-KEEP Q-4 interim (a): the same text as the database row above. PROPOSED wording, owner approval pending
         "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
-        "files/riyo_id_salt" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
+        "files/riyo_id_salt" to Tier.T4_HIGHEST, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
         "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/liveness.log" to Tier.T1_OPERATIONAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,
         "cache/cards/riyo-birthday-card.png" to Tier.T3_PERSONAL_CONTENT,
         "memory: active notification cache" to Tier.T4_HIGHEST, "memory: app identity and loudness caches" to Tier.T2_BEHAVIOURAL,

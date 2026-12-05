@@ -56,6 +56,9 @@ class EraseEverything(
         File(context.filesDir, "pilot").deleteRecursively()
         // Shared files Riyo made: the pilot report and your birthday card (Gate C).
         listOf("pilot", "cards").forEach { File(context.cacheDir, it).deleteRecursively() }
+        // Contract v2.3 #50: a restore waiting, and this phone's files kept aside from before a restore. (A backup file the
+        // user saved elsewhere is theirs; Riyo can't reach it and says so where it is saved.)
+        File(context.filesDir, com.riyo.app.data.backup.RestoreFiles.ROOT).deleteRecursively()
         context.getSharedPreferences(DatabaseStorage.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         runCatching { RiyoWidget.refresh(context) }
 
@@ -64,6 +67,7 @@ class EraseEverything(
         if (settings.keyCount() > 1) remaining += "settings"
         if (File(context.filesDir, "pilot").exists()) remaining += "diagnostic files"
         if (File(context.cacheDir, "cards").exists()) remaining += "birthday card"
+        if (File(context.filesDir, com.riyo.app.data.backup.RestoreFiles.ROOT).exists()) remaining += "restore files"
         val riyoNotes = runCatching { context.getSystemService(NotificationManager::class.java)?.activeNotifications?.size ?: 0 }.getOrDefault(0)
         if (riyoNotes > 0) remaining += "Riyo's notifications"
         // 8. The database files and keys go last (Riyo restarts with fresh ones).

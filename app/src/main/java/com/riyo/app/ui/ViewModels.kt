@@ -1198,6 +1198,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Life 4A. */
     fun setMomentAlerts(on: Boolean) = viewModelScope.launch { c.settings.setMomentAlerts(on) }
+    fun setSundayReset(on: Boolean) = viewModelScope.launch { c.settings.setSundayReset(on) }
+    fun setSundayResetTime(day: Int, minuteOfDay: Int) = viewModelScope.launch { c.settings.setSundayResetTime(day, minuteOfDay) }
     fun setRitualsComingUp(on: Boolean) = viewModelScope.launch { c.settings.setRitualsComingUp(on) }
     fun setRelationshipSuggestions(on: Boolean) = viewModelScope.launch { c.settings.setRelationshipSuggestions(on) }
     fun setHideNames(on: Boolean) = viewModelScope.launch {

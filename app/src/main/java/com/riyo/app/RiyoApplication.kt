@@ -301,6 +301,11 @@ open class RiyoApplication : Application() {
             kotlinx.coroutines.flow.combine(container.profile.observe(), container.settings.settings.map { it.birthdayReminders }.distinctUntilChanged()) { p, on -> p to on }
                 .collect { runCatching { com.riyo.app.service.BirthdayAlerts.schedule(this@RiyoApplication) } }
         }
+        // Contract v2.3 #51 (a): the Sunday Reset, rescheduled whenever its switch, day or time changes (and at every start).
+        container.appScope.launch {
+            container.settings.settings.map { Triple(it.sundayReset, it.sundayResetDay, it.sundayResetMinute) }.distinctUntilChanged()
+                .collect { runCatching { com.riyo.app.service.SundayResetAlerts.schedule(this@RiyoApplication) } }
+        }
         // Phase 5A: reminders you set reach you at their time.
         container.appScope.launch {
             container.repository.observeReminders().collect { r -> runCatching { com.riyo.app.service.ReminderAlerts.schedule(this@RiyoApplication, r.values) } }

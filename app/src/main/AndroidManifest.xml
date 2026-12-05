@@ -210,5 +210,8 @@
         <receiver
             android:name=".service.BirthdayAlertReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.SundayResetReceiver"
+            android:exported="false" />
     </application>
 </manifest>

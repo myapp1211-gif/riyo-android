@@ -43,6 +43,7 @@ class EraseEverything(
         runCatching { FocusNudge.cancel(context); FocusNudge.cancelPosted(context) }
         runCatching { MomentAlerts.cancel(context) }
         runCatching { BirthdayAlerts.cancel(context) }
+        runCatching { SundayResetAlerts.cancel(context) }
         runCatching { TrustNotice.cancelCheck(context); TrustNotice.cancelPosted(context) }
         runCatching { RebindWatchdog.cancel(context) }
         // 3. In-memory caches and relay state.

@@ -238,7 +238,7 @@ object DataInventory {
                 "behaviour_patterns_hidden", "behaviour_allow_suggestions", "theme_mode", "behaviour_allow_hold", "behaviour_experiment_days",
                 "behaviour_quiet_window", "behaviour_focus_window", "behaviour_home_insights", "riyo_only_apps", "relay_all", "relay_missed_calls",
                 "pull_mode", "pull_exceptions", "digest_enabled", "digest_hours", "flow_guard", "life_birth_year", "life_steps_enabled",
-                "moment_alerts", "birthday_reminders", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
+                "moment_alerts", "birthday_reminders", "sunday_reset", "sunday_reset_day", "sunday_reset_minute", "lio_enabled", "lio_payments", "lio_idle", "lio_calendar", "rituals_coming_up", "relationship_suggestions",
                 "contacts_only", "contacts_only_until", "contacts_only_starred",
                 // Core Amendment D (app lock): two switches, off by default; no secret is stored.
                 "app_lock_enabled", "screenshot_block",

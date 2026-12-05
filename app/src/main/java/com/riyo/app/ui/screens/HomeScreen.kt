@@ -128,6 +128,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(nav: Nav) {
     val vm: HomeViewModel = viewModel(factory = RiyoViewModels.Factory)
+    val firstDayRaw by vm.firstDay.collectAsStateWithLifecycle()
     val experiment by vm.activeExperiment.collectAsStateWithLifecycle()
     val settingsVm: SettingsViewModel = viewModel(factory = RiyoViewModels.Factory)
     val glimpses by vm.glimpses.collectAsStateWithLifecycle()
@@ -154,6 +155,7 @@ fun HomeScreen(nav: Nav) {
         connected = RiyoNotificationListener.connected, lastAliveAt = RiyoNotificationListener.lastAliveAt, now = state.now, reconciling = reconciling,
         disconnectedSince = RiyoNotificationListener.disconnectedSince)
     val blocked = com.riyo.app.domain.engine.Visibility.headline(visibility)
+    val firstDay = firstDayRaw?.let { com.riyo.app.domain.engine.FirstDayReveal.withCoverage(it, visibility.observing) }
     val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {
@@ -253,6 +255,19 @@ fun HomeScreen(nav: Nav) {
                     }, sky = SkyState(ui.hour, ui.tide, 0, ui.live.let { boats }, sleepOn = ui.mode == com.riyo.app.domain.model.AttentionMode.SLEEP),
                         // Not fully observed: never an all-clear (Decision 9); the blind-now action when there is one, else the centre says "Updated {time}".
                         blocked = blocked)
+                }
+            }
+
+
+            // Contract v2.3 #54 (wording approved by name, 5 Dec 2026): the first-day reveal, once, on the first evening. Counts only.
+            firstDay?.let { f ->
+                item(key = "first-day") {
+                    RiyoCard {
+                        Text(f.title, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(f.line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { vm.closeFirstDay() }) { Text(com.riyo.app.domain.engine.FirstDayReveal.CLOSE) }
+                    }
                 }
             }
 

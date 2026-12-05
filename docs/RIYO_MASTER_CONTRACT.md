@@ -366,6 +366,54 @@ AMENDMENT v2.2 (2026-10-09, owner: Attention Decision Model, AD-1…AD-16)
    This item adds no source, permission, engine or inference. Every new
    source or use still needs its own contract (#44; PV-3).
 
+------------------------------------------------------------
+AMENDMENT v2.3 (2026-12-05, owner: features users will love; approved
+in the project thread on 5 Dec 2026)
+------------------------------------------------------------
+
+50. FULL BACKUP FILE. A new purpose under #42: the user may save one
+   encrypted file holding all of Riyo's on-phone data, and restore it on
+   this or another phone. The user chooses where it goes through the
+   system file picker and sets the password; Riyo never stores the
+   password, never sends the file anywhere (no INTERNET, no backend) and
+   never makes a backup on its own. A file without its password cannot be
+   read. Restoring replaces Riyo's data only after the user confirms.
+   Erase Everything covers what is on the phone; a file the user saved
+   elsewhere is theirs to delete, and Riyo says so plainly. Android cloud
+   backup and device transfer stay off.
+
+51. TWO RIYO-GENERATED NOTIFICATIONS (§59).
+   (a) SUNDAY RESET: one opt-in notification a week, at a day and time
+   the user picks, inviting them to a short list of their own open life
+   admin (dues, deliveries, renewals). Silent, no content on the lock
+   screen, switchable off, never a streak or a count of missed weeks.
+   (b) SEALED LETTERS: a new Lio record type. The user writes a letter or
+   Moment and seals it until a date they choose; until then it cannot be
+   read in Riyo. On that day, one private notification says a letter is
+   ready, with no content on the lock screen; switchable per letter and
+   globally. Letter text is the user's own words: displayed, never
+   analysed, counted or sent to another domain (#49). A letter may be
+   addressed to a Person in the directory; Riyo never contacts them.
+
+52. COUNTS LEDGER FOR RIYO YEAR. A content-free ledger kept 13 months:
+   kinds, stages, counts and day keys only. It never holds message text,
+   amounts, merchants, names, Person ids or any user-written text. It
+   feeds the yearly and first-30-days story only as plain facts (no
+   comparison, cause, score or judgement; #43, §53). Erase Everything and
+   per-domain forget cover it.
+
+53. VOICE MOMENTS. Lio may keep a short sound recording on a Moment.
+   RECORD_AUDIO is requested only when the user first records, never at
+   onboarding. Audio is stored encrypted on the phone, never analysed or
+   transcribed, never leaves the phone, and is deleted with its Moment.
+   A Google Play permission declaration is required before release.
+
+54. NOT AMENDMENTS. "Proof, not promises" (the Privacy Center shows the
+   bytes Riyo's own app id has sent, from Android's TrafficStats) and the
+   first-day reveal add no source, permission, retention or inference and
+   need no item here. Their wording still follows the approval-by-name
+   rule.
+
 
 Purpose: Single Source of Truth
 Product: Riyo

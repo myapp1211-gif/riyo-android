@@ -79,6 +79,26 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
             }
         }
 
+        // "Proof, not promises" (Master Contract v2.3 #54): what Android itself counted as sent by Riyo's app id, read fresh on
+        // every visit. Wording in SentProof, approved by name on 5 Dec 2026.
+        item {
+            val proof = remember(resumes) { com.riyo.app.domain.engine.SentProof.lines(android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid())) }
+            RiyoCard {
+                Text(proof.headline, style = if (proof.counted) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(proof.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }) { Text(com.riyo.app.domain.engine.SentProof.SETTINGS_BUTTON) }
+            }
+        }
+
         item { SectionLabel("How Riyo handles your data", Modifier.padding(start = 4.dp)) }
         item {
             RiyoCard {

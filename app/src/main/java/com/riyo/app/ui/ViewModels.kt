@@ -350,7 +350,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }.storageRead(c, "HomeViewModel.suggestionCount").faultIsExplicit(c, "HomeViewModel.suggestionCount").stateIn(viewModelScope, WhileSubscribed, 0)
 
     /**
-     * Contract v2.3 #54 (DRAFT wording): the first-day reveal, once, on the first evening. Counts only; the screen applies
+     * Contract v2.3 #54 (wording approved by name, 5 Dec 2026): the first-day reveal, once, on the first evening. Counts only; the screen applies
      * live coverage ([com.riyo.app.domain.engine.FirstDayReveal.withCoverage]). "Got it" hides it for good.
      */
     val firstDay: StateFlow<com.riyo.app.domain.engine.FirstDayReveal.Card?> = combine(c.repository.observeAll(), c.settings.settings, minuteTicker) { all, prefs, now ->

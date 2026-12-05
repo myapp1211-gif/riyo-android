@@ -259,7 +259,7 @@ fun HomeScreen(nav: Nav) {
             }
 
 
-            // Contract v2.3 #54 (DRAFT wording): the first-day reveal, once, on the first evening. Counts only.
+            // Contract v2.3 #54 (wording approved by name, 5 Dec 2026): the first-day reveal, once, on the first evening. Counts only.
             firstDay?.let { f ->
                 item(key = "first-day") {
                     RiyoCard {

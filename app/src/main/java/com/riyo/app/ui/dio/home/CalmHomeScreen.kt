@@ -118,6 +118,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val uiRaw by vm.ui.collectAsStateWithLifecycle()
     val lifeMoment by vm.lifeMoment.collectAsStateWithLifecycle()
+    val firstDayRaw by vm.firstDay.collectAsStateWithLifecycle()
     val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val reconciling by RiyoNotificationListener.reconciling.collectAsStateWithLifecycle()
     val granted = rememberNotificationAccess()
@@ -144,6 +145,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
         disconnectedSince = RiyoNotificationListener.disconnectedSince)
     val blocked = Visibility.headline(visibility)
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
+    val firstDay = firstDayRaw?.let { com.riyo.app.domain.engine.FirstDayReveal.withCoverage(it, visibility.observing) }
 
     // THE SAME BANDS as HomeScreen (same inputs, same order), so NOW and every count are Home's own.
     val zone = java.time.ZoneId.systemDefault()
@@ -246,6 +248,19 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                     if (!calm.isEmpty) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtMost(6).coerceAtLeast(0)) }
                 }, sky = SkyState(ui.hour, ui.tide, 0, boats, sleepOn = ui.mode == AttentionMode.SLEEP),
                     blocked = blocked, live = true)
+            }
+
+            // Contract v2.3 #54 (DRAFT wording): the first-day reveal, once, on the first evening. Counts only.
+            firstDay?.let { f ->
+                item(key = "first-day") {
+                    DioSurface(modifier = Modifier.padding(top = DioSpace.gap)) {
+                        Text(f.title, style = DioType.rowTitle, color = DioTheme.colors.ink)
+                        Text(f.line, style = DioType.body, color = DioTheme.colors.inkSoft, modifier = Modifier.padding(top = DioSpace.tight))
+                        TextButton(onClick = { vm.closeFirstDay() }, modifier = Modifier.defaultMinSize(minHeight = DioSpace.touch)) {
+                            Text(com.riyo.app.domain.engine.FirstDayReveal.CLOSE, color = DioTheme.colors.teal)
+                        }
+                    }
+                }
             }
 
             if (!quiet && !calm.isEmpty) {

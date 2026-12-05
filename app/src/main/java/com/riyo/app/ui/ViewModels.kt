@@ -349,6 +349,17 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         listOf(p, r != null, !s.autoClearNoise && !s.notNowUnreadable && "shade_offer" !in s.noticedDeclined, u.noticed != null, u.noticed == null && u.digestOffer != null, u.billQuestion != null).count { it }
     }.storageRead(c, "HomeViewModel.suggestionCount").faultIsExplicit(c, "HomeViewModel.suggestionCount").stateIn(viewModelScope, WhileSubscribed, 0)
 
+    /**
+     * Contract v2.3 #54 (DRAFT wording): the first-day reveal, once, on the first evening. Counts only; the screen applies
+     * live coverage ([com.riyo.app.domain.engine.FirstDayReveal.withCoverage]). "Got it" hides it for good.
+     */
+    val firstDay: StateFlow<com.riyo.app.domain.engine.FirstDayReveal.Card?> = combine(c.repository.observeAll(), c.settings.settings, minuteTicker) { all, prefs, now ->
+        val installedAt = runCatching { c.appContext.packageManager.getPackageInfo(c.appContext.packageName, 0).firstInstallTime }.getOrDefault(0L)
+        com.riyo.app.domain.engine.FirstDayReveal.of(all, installedAt, now, java.time.ZoneId.systemDefault(), observing = true, dismissed = prefs.noticedDeclined)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.firstDay").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun closeFirstDay() = viewModelScope.launch { c.settings.declineNoticed(com.riyo.app.domain.engine.FirstDayReveal.KEY) }
+
     /** Home's signal line: received, surfaced and kept quietly in the last 24 hours (the same window as Spio). */
     val signal: StateFlow<com.riyo.app.domain.engine.SignalCounts?> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker) { all, catalog, now ->
         com.riyo.app.domain.engine.NotificationSignal.of(all, now - DAY, now) { n -> catalog.label(com.riyo.app.domain.engine.SpaceLenses.spaceOf(n, catalog::isActive)) }

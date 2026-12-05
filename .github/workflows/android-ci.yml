@@ -18,7 +18,13 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Windows, like the owner's build machine: the pinned pixel hashes (Look1PixelTest) and the touch-area arbiter
+    # (Look2TouchAreaScanTest) were recorded there, and Linux renders text and times the share sheet differently
+    # (they fail on ubuntu-latest and pass on windows-latest with the same code, baseline run 47492244275).
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +41,7 @@ jobs:
         if: failure()
         run: |
           # Each failing test's message and the first lines of its stack trace, plus its printed output, in the job log.
-          python3 - <<'PY'
+          python - <<'PY'
           import glob, xml.etree.ElementTree as ET
           for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
               root = ET.parse(f).getroot()

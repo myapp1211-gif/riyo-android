@@ -409,7 +409,7 @@ in the project thread on 5 Dec 2026)
    A Google Play permission declaration is required before release.
 
 55. ONE PHOTO PER MOMENT (owner, 5 Dec 2026: "Allow one photo, amend
-   the rule"). A Moment may keep one photo the user picks with the system
+   the rule"; this text approved by name the same day). A Moment may keep one photo the user picks with the system
    photo picker; Riyo asks for no photo or storage permission and reads
    nothing else from the gallery. The photo is re-drawn before it is kept
    (no EXIF: no place, camera or time), stored encrypted on the phone, and

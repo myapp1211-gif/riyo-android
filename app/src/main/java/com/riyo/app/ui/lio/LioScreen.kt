@@ -371,7 +371,7 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             // v1.1 Moments bundle (wording approved by name, 5 Dec 2026): a postcard of its sky, its name and date (never your words), sent only where you choose.
             SheetAction(MomentIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
             if (m.uid.isNotBlank()) {
-                // v1.1 Moments bundle (DRAFT wording): one photo, picked by you with the system photo picker (no photo permission).
+                // v1.1 Moments bundle (wording approved by name, 5 Dec 2026): one photo, picked by you with the system photo picker (no photo permission).
                 LioDivider()
                 SheetAction(MomentIcons.Photo, if (hasPhoto) MomentPhotoWords.CHANGE else MomentPhotoWords.ADD) {
                     photoNotKept = false
@@ -590,7 +590,7 @@ internal object MomentPostcardWords {
     const val SEND = "Send as a postcard"
 }
 
-/** v1.1 Moments bundle: the photo's words (DRAFT, not yet approved by name). */
+/** v1.1 Moments bundle: the photo's words (approved by name, 5 Dec 2026). */
 internal object MomentPhotoWords {
     const val ADD = "Add a photo"
     const val CHANGE = "Change the photo"

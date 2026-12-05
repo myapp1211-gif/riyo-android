@@ -5,6 +5,9 @@ name: Android CI
 on:
   pull_request:
   workflow_dispatch:
+  # A baseline run of any branch named ci/... (for example main with this workflow added), to tell a PR's failures from old ones.
+  push:
+    branches: ["ci/**"]
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -28,10 +31,31 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Show failed tests
+        if: failure()
+        run: |
+          # Each failing test's message and the first lines of its stack trace, plus its printed output, in the job log.
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              root = ET.parse(f).getroot()
+              for tc in root.iter("testcase"):
+                  for fail in list(tc.findall("failure")) + list(tc.findall("error")):
+                      print("=" * 100)
+                      print(tc.get("classname"), ">", tc.get("name"))
+                      print((fail.get("message") or "")[:6000])
+                      print("\n".join((fail.text or "").splitlines()[:25]))
+              out = root.findtext("system-out") or ""
+              if root.get("failures", "0") != "0" and out:
+                  print("-" * 40, "output of", root.get("name"))
+                  print("\n".join(l for l in out.splitlines() if "L2-T4" in l or "Look" in l)[:20000])
+          PY
       - name: Keep test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
-          path: app/build/reports/tests/
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
           retention-days: 7

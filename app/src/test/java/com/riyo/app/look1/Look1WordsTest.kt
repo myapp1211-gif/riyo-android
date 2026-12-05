@@ -433,6 +433,33 @@ class Look1WordsTest {
      * (Home exists), plus only these non-shown names, written out (93): the 23 Lucide paths and names with the preview's circle()
      * builder text, test tags, probe names and semantics key names. Nothing is removed (the spoken Dio ... Tio stay literals).
      */
+    /**
+     * Contract v2.3 #54 (launch picks, DRAFT wording): Proof, not promises (SentProof, Privacy Center) and the first-day
+     * reveal on Home (FirstDayReveal). Their own literal changes, written out (20); nothing is removed.
+     */
+    private val v23Added: Set<String> = setOf(
+        "\$needed of them needed you.",
+        "\$saw, but it may not have seen the whole day. \$need",
+        "\$saw. \$need",
+        "\${bytes(sentBytes)} sent",
+        "%,d bytes",
+        "0 bytes sent",
+        "1 byte",
+        "1 of them needed you.",
+        "Android on this phone doesn't share how much Riyo has sent. Riyo still has no internet permission, so Android blocks every connection it could make.",
+        "Got it",
+        "HomeViewModel.firstDay",
+        "None of them needed you right away.",
+        """Riyo saw ${"$"}seen notification${"$"}{if (seen == 1) "" else "s"} today""",
+        "See it in Android settings",
+        "Since your phone last started, Android has counted \${bytes(sentBytes)} sent by Riyo. Riyo has no internet permission, so this should be 0.",
+        "Since your phone last started, Android has counted nothing sent by Riyo. Android keeps this count, not Riyo.",
+        "Your first day with Riyo",
+        "Your phone can't report this",
+        "first-day",
+        "reveal:first-day"
+    )
+
     private val look2Visible: Set<String> = setOf("DIO", "FIO", "LIO", "MIO", "RIO", "TIO")
     private val look2NotShown: Set<String> = setOf(
         "M\${cx - r} \${cy}a\$r \$r 0 1 0 \${2 * r} 0a\$r \$r 0 1 0 \${-2 * r} 0",
@@ -548,7 +575,9 @@ class Look1WordsTest {
         walKeepRemoved.forEach { assertTrue("WAL-KEEP replaces '$it'", it !in now) }
         // Look 2 (P-40): its own literal changes are exactly the two written-out sets above.
         (look2Visible + look2NotShown).forEach { assertTrue("Look 2 adds '$it'", it in now) }
-        val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added - walKeepAdded - look2Visible - look2NotShown + oldLine + circlesRemoved + mb2Removed + walKeepRemoved).toSortedSet()
+        // Contract v2.3 #54: its own literal changes are exactly the written-out set above.
+        v23Added.forEach { assertTrue("v2.3 adds '$it'", it in now) }
+        val asAtBase = (now - newLine - probeNames - circlesAdded - mb2Added - walKeepAdded - look2Visible - look2NotShown - v23Added + oldLine + circlesRemoved + mb2Removed + walKeepRemoved).toSortedSet()
         assertEquals(Look1Recorded.LITERALS_COUNT, asAtBase.size)
         assertEquals(Look1Recorded.LITERALS_SHA256, Look1Source.sha256(asAtBase.joinToString("\n")))
         assertTrue(expectedChange.isNotEmpty())

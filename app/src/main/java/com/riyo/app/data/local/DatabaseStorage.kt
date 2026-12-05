@@ -182,6 +182,22 @@ class DatabaseStorage(
         return if (back is Key.Ok && back.pass == hex) back else Key.Unavailable(IllegalStateException("the new key did not read back"))
     }
 
+    /**
+     * Contract v2.3 #50: the database passphrase for the full backup file, only when the key opens normally (null otherwise;
+     * nothing is created, changed or deleted here). It is written only inside the password-encrypted backup.
+     */
+    fun passphraseForBackup(): String? = (readKey() as? Key.Ok)?.pass
+
+    /** Contract v2.3 #50: [pass] sealed by THIS phone's database key, for a restore's key file (the key is made if missing, and recorded). */
+    fun sealForRestore(pass: String): ByteArray {
+        require(pass.length == PASS_HEX_LEN && pass.all { it in '0'..'9' || it in 'a'..'f' })
+        if (cipher.ensureKey()) note(context, DB_KEY_MADE)
+        return cipher.seal(pass.toByteArray(Charsets.US_ASCII))
+    }
+
+    /** Contract v2.3 #50: can [pass] open the database file [file], and which schema version is it? Throws if not; never deletes. */
+    fun versionOf(file: File, pass: String): Int { converter.probe(file, pass); return converter.userVersion(file, pass) }
+
     /** SD-1: unencrypted data is waiting because something else failed first (the salt's key): start the clock. */
     @android.annotation.SuppressLint("ApplySharedPref")                  // the clock must be on disk before the screen reads it
     fun noteStuck() { if (plaintextWaiting() && stuckSince == null) prefs.edit().putLong(STUCK_SINCE, System.currentTimeMillis()).commit() }   // Y4

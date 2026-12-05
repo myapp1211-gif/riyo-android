@@ -228,6 +228,12 @@ object IdHash {
         return "h:" + mac.doFinal(raw.toByteArray(Charsets.UTF_8)).copyOf(16).joinToString("") { "%02x".format(it) }
     }
 
+    /** Contract v2.3 #50: the installed salt, for the password-encrypted full backup only (null when none is installed). */
+    fun saltForBackup(): ByteArray? = salt?.copyOf()
+
+    /** Contract v2.3 #50: [salt] sealed by THIS phone's settings key, in the salt file's own form, for a restore. Null = can't seal. */
+    fun sealedForRestore(salt: ByteArray): String? = if (salt.size != 32) null else SecretBox.seal(java.util.Base64.getEncoder().encodeToString(salt))
+
     /** Tests only: back to "no salt installed". */
     internal fun uninstallForTests() { salt = null }
 

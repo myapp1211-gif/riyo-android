@@ -396,6 +396,9 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
+        // Contract v2.3 #50: the full backup file (DRAFT wording).
+        item { FullBackupCard(vm) { say(it) } }
+
         // Developer surfaces: sample data and the pilot report are for debuggable builds only (hardening slice 0).
         if (isDebuggable) {
             item { SectionLabel("Try it out", Modifier.padding(start = 4.dp)) }

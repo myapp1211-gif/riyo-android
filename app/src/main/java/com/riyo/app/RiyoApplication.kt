@@ -224,7 +224,11 @@ open class RiyoApplication : Application() {
         com.riyo.app.service.PilotCrashHook.install()   // debug builds only; the release stub does nothing
         com.riyo.app.service.PilotUsage.init(this)
         com.riyo.app.service.LivenessLog.init(this)
+        // Contract v2.3 #50: a confirmed restore's files go in place before the salt and the database are opened.
+        com.riyo.app.data.backup.FullBackup.applyFilesAtStart(this)
         container = AppContainer(this, openStorage(), openSettingsStore())
+        // ...and its settings before anything reads them (sealed values were already sealed by this phone).
+        kotlinx.coroutines.runBlocking { runCatching { com.riyo.app.data.backup.FullBackup.applySettingsAtStart(this@RiyoApplication, container.settings) } }
         com.riyo.app.service.AppLockScreens.watchScreenOff(this, container.appLock)
         // Contract v4: plaintext settings from older versions are sealed and hashed once, before anything reads them.
         kotlinx.coroutines.runBlocking { runCatching { container.settings.migrateToV4() } }

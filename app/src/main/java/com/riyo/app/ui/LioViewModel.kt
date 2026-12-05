@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 data class LioUi(
     val loaded: Boolean = false,
@@ -207,13 +209,11 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
 
     val letters: StateFlow<LettersUi> = kotlinx.coroutines.flow.combine(c.sealedLetters.changes, todayTicks()) { _, today ->
         c.sealedLetters.shown(today).let { (l, bad) -> LettersUi(true, l, bad) }
-    }.flowOn(Dispatchers.IO).catch { emit(LettersUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LettersUi())
+    }.flowOn(Dispatchers.IO).storageRead(c, "LioViewModel.letters").catch { emit(LettersUi(loaded = true)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LettersUi())
 
-    /** Today's date, again each minute, so a letter opens on its day while Lio is on screen. */
-    private fun todayTicks() = kotlinx.coroutines.flow.flow {
-        var last: java.time.LocalDate? = null
-        while (true) { val d = java.time.LocalDate.now(); if (d != last) { emit(d); last = d }; kotlinx.coroutines.delay(60_000L) }
-    }
+    /** Today's date from the screens' shared minute clock, so a letter opens on its day while Lio is on screen. */
+    private fun todayTicks() = UiClock.ticks().map { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+        .distinctUntilChanged()
 
     fun sealLetter(text: String, opensOn: java.time.LocalDate, toPersonUid: String?, notify: Boolean,
                    onDone: (com.riyo.app.data.repository.SealedLetters.Refused?) -> Unit) = viewModelScope.launch {

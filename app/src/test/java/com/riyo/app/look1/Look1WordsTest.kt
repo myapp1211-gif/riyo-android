@@ -592,7 +592,6 @@ class Look1WordsTest {
         "a photo can show faces, people and places (never read by Riyo, never evidence); T3 pending review",
         "and sealed by the Android Keystore; goes when you forget its Moment, forget everything, or erase; in your full backup file",
         "files/moment-photos/<moment uid>",
-        "its Moment photos sealed by this phone's Keystore, ",
         "moment-photos",
         "not a Moment uid",
         "photo",

@@ -61,6 +61,8 @@ object FullBackupText {
     const val NOT_NOW = "Riyo's storage isn't working right now, so there is nothing whole to back up. Nothing was changed."
     const val THEIRS = "Full backup saved. The file is yours: keep it and its password safe. Erasing Riyo doesn't delete it."
     fun leftOut(n: Int) = if (n == 1) " 1 setting couldn't be read and isn't in it." else " $n settings couldn't be read and aren't in it."
+    /** v1.1 Moments bundle (wording approved by name, 5 Dec 2026). */
+    fun photosLeftOut(n: Int) = if (n == 1) " 1 Moment photo couldn't be read and isn't in it." else " $n Moment photos couldn't be read and aren't in it."
     fun fileName(today: java.time.LocalDate) = "riyo-backup-$today.riyobackup"
 }
 
@@ -84,7 +86,8 @@ internal fun FullBackupCard(vm: SettingsViewModel, say: (String) -> Unit) {
         scope.launch {
             val r = vm.saveFullBackup(uri, pw); pw.fill(' '); busy = false
             say(when (r) {
-                is FullBackup.Saved.Ok -> FullBackupText.THEIRS + if (r.settingsLeftOut > 0) FullBackupText.leftOut(r.settingsLeftOut) else ""
+                is FullBackup.Saved.Ok -> FullBackupText.THEIRS + (if (r.settingsLeftOut > 0) FullBackupText.leftOut(r.settingsLeftOut) else "") +
+                    (if (r.photosLeftOut > 0) FullBackupText.photosLeftOut(r.photosLeftOut) else "")
                 is FullBackup.Saved.Failed -> "${r.why}. Nothing was changed."
             })
         }

@@ -19,7 +19,7 @@ Status: this document was written 2026-10-01. The slice built from it (Lio 1A–
 | **Trio** | The visual layer that joins Spio, Srio and Lio | formerly Life Tree: `ui/life/TrioScreen.kt` and the `domain/life/*` engine. **Renamed in 0.21.0.** |
 
 Lio is not:
-- social media, a photo or video album, or a diary;
+- social media, a photo or video album (one photo on a Moment is allowed, Contract v2.3 #55), or a diary;
 - a location-history viewer, a fitness tracker, or a review platform;
 - a score of any kind.
 

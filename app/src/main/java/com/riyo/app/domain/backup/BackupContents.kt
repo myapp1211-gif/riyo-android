@@ -10,7 +10,12 @@ object FullBackupEntries {
     const val DATABASE_KEY = "db/passphrase"
     const val ID_SALT = "id/salt"
     const val SETTINGS = "settings.tsv"
+    /** v1.1 Moments bundle: one entry per Moment photo, `photos/<moment uid>`, the JPEG as Riyo keeps it (opened). */
+    const val PHOTO_PREFIX = "photos/"
     val ALL = setOf(BackupBundle.MANIFEST, DATABASE, DATABASE_KEY, ID_SALT, SETTINGS)
+
+    /** The Moment uid of a photo entry, or null when [name] isn't one. */
+    fun photoUid(name: String): String? = name.takeIf { it.startsWith(PHOTO_PREFIX) }?.removePrefix(PHOTO_PREFIX)?.takeIf { Regex("[A-Za-z0-9_-]{1,80}").matches(it) }
 }
 
 /**

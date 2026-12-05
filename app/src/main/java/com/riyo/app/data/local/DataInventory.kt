@@ -271,6 +271,7 @@ object DataInventory {
         // Contract v2.3 #50 (DRAFT wording): a restore of the full backup file.
         Entry(Kind.FILE, "files/restore/ (staged/ until the next start; before-<time>/ after it)", Owner.CORE, A, Sensitivity.SECRET, untilErase, false,
             "A restore of your full backup file: the restored database (still encrypted with its own key), its key and salt sealed by this phone's Keystore, " +
+                "its Moment photos sealed by this phone's Keystore, " +
                 "and the settings, until Riyo's next start puts them in place; then this phone's files from before the restore, kept aside, never deleted by Riyo",
             code = listOf("RestoreFiles.kt:filesDir", "EraseEverything.kt:RestoreFiles.ROOT")),
         Entry(Kind.FILE, "files/riyo_db.key", Owner.CORE, A, Sensitivity.SECRET, untilErase, false, "Database key, sealed by the Android Keystore",
@@ -301,6 +302,10 @@ object DataInventory {
             "DEBUG BUILDS ONLY (developer-tools source set): the counts-only pilot report, written when the tester asks to share it (Riyo sends nothing)",
             code = listOf("PilotReporter.kt:cacheDir, \"pilot\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
         // v1.1 Moments bundle (DRAFT wording).
+        Entry(Kind.FILE, "files/moment-photos/<moment uid>", Owner.LIO, B, Sensitivity.USER_AUTHORED, userDeletes, true,
+            "A Moment's photo, one at most, that you picked with the system photo picker: re-drawn (at most 1600 px, no EXIF, so no place or camera details) " +
+                "and sealed by the Android Keystore; goes when you forget its Moment, forget everything, or erase; in your full backup file",
+            code = listOf("MomentPhotos.kt:filesDir, DIR", "EraseEverything.kt:MomentPhotos.DIR")),
         Entry(Kind.FILE, "cache/cards/riyo-moment-postcard.png", Owner.LIO, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), false,
             "A Moment's postcard: its sky, its name (never your words) and its date; drawn when you ask to send it, you share it yourself (Riyo sends nothing)",
             code = listOf("MomentPostcards.kt:cacheDir, \"cards\"", "EraseEverything.kt:cacheDir, \"cards\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
@@ -359,7 +364,7 @@ object DataInventory {
         "riyo_settings: Contacts-only list" to Tier.T4_HIGHEST,
         // WAL-KEEP Q-4 interim (a): the same text as the database row above. PROPOSED wording, owner approval pending
         "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
-        "files/riyo_id_salt" to Tier.T4_HIGHEST, "cache/cards/riyo-moment-postcard.png" to Tier.T3_PERSONAL_CONTENT, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
+        "files/riyo_id_salt" to Tier.T4_HIGHEST, "cache/cards/riyo-moment-postcard.png" to Tier.T3_PERSONAL_CONTENT, "files/moment-photos/<moment uid>" to Tier.T3_PERSONAL_CONTENT, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
         "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/liveness.log" to Tier.T1_OPERATIONAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,
         "cache/cards/riyo-birthday-card.png" to Tier.T3_PERSONAL_CONTENT,
         "memory: active notification cache" to Tier.T4_HIGHEST, "memory: app identity and loudness caches" to Tier.T2_BEHAVIOURAL,
@@ -372,6 +377,7 @@ object DataInventory {
         "mio_recurring" to "a merchant name with an amount that outlives the 30-day notification limit; T3 pending the owner's review of the contract rows (A22-33, addendum section 7)",
         "mio_recurring_payments" to "per-item amounts of a named merchant, up to 6 per record, not limited in time; T3 pending review (A22-33)",
         "lio_memories" to "placeKey / placeLabel can hold a merchant name taken from a payment notification (not user-authored, not raw location); T3 pending review",
+        "files/moment-photos/<moment uid>" to "a photo can show faces, people and places (never read by Riyo, never evidence); T3 pending review",
         "lio_candidates" to "built from payment-notification merchants and calendar events (third-party, money-derived); T4 pending review",
         "user_profile" to "identity (optional name and optional full date of birth; no email) is not in the approved T4 list; T3 pending review",
         "riyo_settings: installation identifiers" to "pseudonymous per-install IDs (pilot ID appears in shared pilot reports); T1 pending review",

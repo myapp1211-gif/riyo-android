@@ -12,6 +12,8 @@ import com.riyo.app.domain.lio.RepeatIntent
 import com.riyo.app.domain.lio.Strength
 import com.riyo.app.domain.lio.ValueTag
 import com.riyo.app.domain.model.EventType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -127,9 +129,38 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
     fun log(m: com.riyo.app.domain.lio.MomentMeaning, words: String?, again: RepeatIntent?) = viewModelScope.launch { c.lio.log(m, words, again) }
     fun forget(m: LioMemory, onDone: (undo: () -> Unit) -> Unit) = viewModelScope.launch {
         val people = c.lio.peopleOf(m.id)
-        c.lio.forget(m.id)?.let { gone -> onDone { viewModelScope.launch { val id = c.lio.restore(gone); c.lio.relinkPeople(id, people) } } }
+        c.lio.forget(m.id)?.let { gone ->
+            // v1.1: its photo goes with it; Undo puts it back (held in memory, sealed, until then).
+            val photo = withContext(Dispatchers.IO) { if (m.uid.isNotBlank()) c.momentPhotos.take(m.uid) else null }
+            onDone { viewModelScope.launch {
+                val id = c.lio.restore(gone); c.lio.relinkPeople(id, people)
+                if (photo != null) withContext(Dispatchers.IO) { c.momentPhotos.putBack(gone.uid, photo) }
+            } }
+        }
     }
-    fun forgetAll() = viewModelScope.launch { c.lio.forgetAll() }
+    fun forgetAll() = viewModelScope.launch { c.lio.forgetAll(); withContext(Dispatchers.IO) { c.momentPhotos.removeAll() } }
+
+    // ---------------------------------------------------------------- v1.1 Moments bundle: one photo per Moment
+
+    /** The uids of the Moments that have a photo. */
+    val photos: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = c.momentPhotos.present
+    /** Counts every photo change (a replaced photo is redrawn). */
+    val photoChanges: kotlinx.coroutines.flow.StateFlow<Long> get() = c.momentPhotos.changes
+
+    /** The photo you picked becomes this Moment's photo (re-drawn first, see MomentPhotoImport). [onDone]: false = not kept. */
+    fun setPhoto(m: LioMemory, uri: android.net.Uri, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+        val ok = m.uid.isNotBlank() && withContext(Dispatchers.IO) {
+            com.riyo.app.service.MomentPhotoImport.prepare(c.appContext, uri)?.let { c.momentPhotos.put(m.uid, it) } ?: false
+        }
+        onDone(ok)
+    }
+
+    fun removePhoto(m: LioMemory) = viewModelScope.launch { withContext(Dispatchers.IO) { c.momentPhotos.remove(m.uid) } }
+
+    /** For showing: null when there is none or it can't be opened now. */
+    suspend fun photoBitmap(uid: String, maxSide: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        (c.momentPhotos.open(uid) as? com.riyo.app.data.repository.MomentPhotos.Opened.Ok)?.let { com.riyo.app.service.MomentPhotoImport.bitmap(it.jpeg, maxSide) }
+    }
 
     // ---------------------------------------------------------------- Signed Lio Stage 1A R7: Experience Book and Collections
 

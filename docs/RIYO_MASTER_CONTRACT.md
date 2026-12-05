@@ -408,6 +408,18 @@ in the project thread on 5 Dec 2026)
    transcribed, never leaves the phone, and is deleted with its Moment.
    A Google Play permission declaration is required before release.
 
+55. ONE PHOTO PER MOMENT (owner, 5 Dec 2026: "Allow one photo, amend
+   the rule"). A Moment may keep one photo the user picks with the system
+   photo picker; Riyo asks for no photo or storage permission and reads
+   nothing else from the gallery. The photo is re-drawn before it is kept
+   (no EXIF: no place, camera or time), stored encrypted on the phone, and
+   goes with its Moment (forget, forget everything, Erase Everything); it
+   is in the full backup file (#50). It is shown only in its Moment's own
+   view. It is never analysed, never evidence, never on Home, a glance
+   surface, Tio or a postcard. This narrows, and does not lift, "Lio is
+   not a photo or video album": there is no gallery, feed or photo-only
+   view, and a Moment never holds more than one photo.
+
 54. NOT AMENDMENTS. "Proof, not promises" (the Privacy Center shows the
    bytes Riyo's own app id has sent, from Android's TrafficStats) and the
    first-day reveal add no source, permission, retention or inference and

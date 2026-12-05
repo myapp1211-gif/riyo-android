@@ -22,7 +22,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * v1.1 Moments bundle: a Moment as a postcard (DRAFT wording, not yet approved by name). Its sky, its name (what it was, e.g.
+ * v1.1 Moments bundle: a Moment as a postcard (wording approved by name, 5 Dec 2026). Its sky, its name (what it was, e.g.
  * "Joy"; never the words you wrote, B1/B7), its date and its sky line, drawn into Riyo's own cache and offered through Android's
  * share sheet only when you ask. Riyo sends nothing; the picture goes only where you send it. Replaced each time.
  */

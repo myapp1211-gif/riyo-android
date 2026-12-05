@@ -32,7 +32,7 @@ import com.riyo.app.ui.components.RiyoCard
 import kotlinx.coroutines.launch
 
 /**
- * Contract v2.3 #50 FULL BACKUP FILE, in Settings > System. DRAFT wording, not yet approved by name.
+ * Contract v2.3 #50 FULL BACKUP FILE, in Settings > System. Wording approved by name on 5 Dec 2026.
  * Save: a password (twice), then a place chosen with the system file picker. Restore: a confirmation that it replaces
  * everything, the file, its password, then a restart to finish. Riyo never stores the password.
  */

@@ -18,7 +18,7 @@ import java.time.ZoneId
  *   may not have seen the whole day instead of presenting the count as complete.
  * - Once: the card's [KEY] goes into the same "Not now" list as the other Home moments when the user closes it.
  *
- * DRAFT wording, not yet approved by name: it awaits the owner's approval by name.
+ * Wording approved by name by the owner on 5 Dec 2026.
  */
 object FirstDayReveal {
     const val KEY = "reveal:first-day"

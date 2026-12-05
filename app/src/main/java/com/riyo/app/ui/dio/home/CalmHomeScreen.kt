@@ -250,7 +250,7 @@ fun CalmHomeScreen(nav: Nav, onShowSigned: () -> Unit) {
                     blocked = blocked, live = true)
             }
 
-            // Contract v2.3 #54 (DRAFT wording): the first-day reveal, once, on the first evening. Counts only.
+            // Contract v2.3 #54 (wording approved by name, 5 Dec 2026): the first-day reveal, once, on the first evening. Counts only.
             firstDay?.let { f ->
                 item(key = "first-day") {
                     DioSurface(modifier = Modifier.padding(top = DioSpace.gap)) {

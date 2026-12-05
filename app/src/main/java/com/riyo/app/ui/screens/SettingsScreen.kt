@@ -396,7 +396,7 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
-        // Contract v2.3 #50: the full backup file (DRAFT wording).
+        // Contract v2.3 #50: the full backup file (wording approved by name, 5 Dec 2026).
         item { FullBackupCard(vm) { say(it) } }
 
         // Developer surfaces: sample data and the pilot report are for debuggable builds only (hardening slice 0).

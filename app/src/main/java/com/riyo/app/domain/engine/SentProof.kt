@@ -11,7 +11,7 @@ import java.util.Locale
  * "since install". A phone that can't report ([TrafficStats.UNSUPPORTED], or any negative value) gets a plain sentence and no
  * number: an unknown is never shown as 0.
  *
- * DRAFT wording, not yet approved by name: it awaits the owner's approval by name.
+ * Wording approved by name by the owner on 5 Dec 2026.
  */
 object SentProof {
     /** `android.net.TrafficStats.UNSUPPORTED`. */

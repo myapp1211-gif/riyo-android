@@ -30,6 +30,9 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
     /** Contract v2.3 #51 (b): the restored sealed letters, sealed by this phone. Always made, so a restore replaces the letters too. */
     val stagedLetters = File(staged, "letters")
     private val lettersDir get() = File(filesDir, LETTERS_DIR)
+    /** Contract v2.3 #52: the restored Riyo Year counts, sealed by this phone. Always made, so a restore replaces them too. */
+    val stagedYear = File(staged, "year")
+    private val yearDir get() = File(filesDir, YEAR_DIR)
     private val ready = File(staged, READY)
     private val filesMoved = File(staged, FILES_MOVED)
     private val moving = File(staged, MOVING)
@@ -39,7 +42,7 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
     /** A new staging area (an earlier unfinished one is removed: it was never applied and holds nothing the backup file doesn't). */
     fun startStaging() {
         check(!ready.exists()) { "a restore is already waiting" }
-        staged.deleteRecursively(); staged.mkdirs(); stagedPhotos.mkdirs(); stagedLetters.mkdirs()
+        staged.deleteRecursively(); staged.mkdirs(); stagedPhotos.mkdirs(); stagedLetters.mkdirs(); stagedYear.mkdirs()
     }
 
     fun markReady() { DurableFiles.write(ready, byteArrayOf(1)) }
@@ -69,6 +72,7 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
         if (stagedSalt.exists()) { if (saltFile.exists()) move(saltFile, File(before, saltFile.name)); move(stagedSalt, saltFile) }
         if (stagedPhotos.exists()) { if (photosDir.exists()) move(photosDir, File(before, photosDir.name)); move(stagedPhotos, photosDir) }
         if (stagedLetters.exists()) { if (lettersDir.exists()) move(lettersDir, File(before, lettersDir.name)); move(stagedLetters, lettersDir) }
+        if (stagedYear.exists()) { if (yearDir.exists()) move(yearDir, File(before, yearDir.name)); move(stagedYear, yearDir) }
         DurableFiles.write(filesMoved, byteArrayOf(1))
         return true
     }
@@ -92,6 +96,8 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
         const val PHOTOS_DIR = "moment-photos"
         /** The sealed letters' folder in files/ (SealedLetters.DIR). */
         const val LETTERS_DIR = "letters"
+        /** The Riyo Year counts' folder in files/ (YearCounts.DIR). */
+        const val YEAR_DIR = "year-counts"
         private val SIDES = listOf("", "-wal", "-shm", "-journal")
     }
 }

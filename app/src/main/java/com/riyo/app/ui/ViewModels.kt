@@ -79,6 +79,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -359,6 +360,26 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.firstDay").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 
     fun closeFirstDay() = viewModelScope.launch { c.settings.declineNoticed(com.riyo.app.domain.engine.FirstDayReveal.KEY) }
+
+    /**
+     * Contract v2.3 #52 (DRAFT wording): Riyo Year. From 20 December to 6 January the year's story, and on days 30 to 36 with Riyo the
+     * first 30 days': plain facts only, framed as what Riyo saw, from the content-free counts and the times of your kept Moments.
+     * "Got it" hides it for good.
+     */
+    val yearStory: StateFlow<com.riyo.app.domain.engine.RiyoYear.Story?> =
+        combine(c.yearCounts.state, c.lio.observeMomentTimes(), c.settings.settings, minuteTicker) { counts, moments, prefs, now ->
+            val installedAt = runCatching { c.appContext.packageManager.getPackageInfo(c.appContext.packageName, 0).firstInstallTime }.getOrDefault(0L)
+            val kept = when (counts) {
+                null -> return@combine null
+                com.riyo.app.data.repository.YearCounts.State.Unreadable -> null
+                com.riyo.app.data.repository.YearCounts.State.Empty -> com.riyo.app.domain.engine.RiyoYear.Counts(null, emptyList())
+                is com.riyo.app.data.repository.YearCounts.State.Kept -> counts.counts
+            }
+            com.riyo.app.domain.engine.RiyoYear.storyNow(kept, moments, installedAt, now, java.time.ZoneId.systemDefault(), prefs.noticedDeclined)
+        }.onStart { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.yearCounts.read() } } }
+            .flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.yearStory").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
+
+    fun closeYearStory(key: String) = viewModelScope.launch { c.settings.declineNoticed(key) }
 
     /** Home's signal line: received, surfaced and kept quietly in the last 24 hours (the same window as Spio). */
     val signal: StateFlow<com.riyo.app.domain.engine.SignalCounts?> = combine(c.repository.observeAll(), catalogOf(c), minuteTicker) { all, catalog, now ->
@@ -1158,7 +1179,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val deleteHistory = MutableStateFlow(DeleteHistoryState.IDLE)
     fun deleteAllHistory() = viewModelScope.launch {
         deleteHistory.value = DeleteHistoryState.DELETING
-        deleteHistory.value = if (c.repository.deleteAllHistory()) DeleteHistoryState.DONE else DeleteHistoryState.FAILED
+        val ok = c.repository.deleteAllHistory()
+        // Contract v2.3 #52: the Riyo Year event counts go with the event ledger.
+        if (ok) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.yearCounts.forgetEvents() } }
+        deleteHistory.value = if (ok) DeleteHistoryState.DONE else DeleteHistoryState.FAILED
     }
     fun deleteHistoryDismissed() { deleteHistory.value = DeleteHistoryState.IDLE }
     /** Decision 6: a true reset, verified, then Riyo restarts at first run with capture locked until onboarding. */

@@ -12,7 +12,7 @@ import java.time.temporal.TemporalAdjusters
  * deliveries in progress; nothing new is worked out for it. Silent, no content on the lock screen, switchable off. Nothing is
  * stored about it beyond your three settings: no streak, no count of weeks, nothing about whether you opened it.
  *
- * Words: DRAFT, not yet approved by name.
+ * Words: approved by name by the owner on 5 Dec 2026.
  */
 object SundayReset {
     /** Off until you turn it on; Sunday at 6 PM until you change it. */

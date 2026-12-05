@@ -20,7 +20,7 @@ import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Contract v2.3 #51 (a): the Sunday Reset switch, and its day and time once it is on. DRAFT wording, not yet approved by name. */
+/** Contract v2.3 #51 (a): the Sunday Reset switch, and its day and time once it is on. Wording approved by name on 5 Dec 2026. */
 internal object SundayResetText {
     const val TITLE = "Sunday Reset"
     const val BODY = "Once a week, one silent notification inviting you to look at what's coming up: your dues, appointments and deliveries " +

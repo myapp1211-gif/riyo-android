@@ -598,7 +598,7 @@ class Look1WordsTest {
         "photo",
         "photos",
         "photos/",
-        // Contract v2.3 #51 (a): the Sunday Reset (DRAFT wording).
+        // Contract v2.3 #51 (a): the Sunday Reset (approved by name, 5 Dec 2026).
         " at ",
         "A few quiet minutes for what's coming up this week.",
         "Change the time",

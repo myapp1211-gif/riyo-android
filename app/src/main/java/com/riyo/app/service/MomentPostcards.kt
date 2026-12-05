@@ -1,5 +1,6 @@
 package com.riyo.app.service
 
+import com.riyo.app.ui.theme.MomentPostcardPalette as P
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -39,30 +40,30 @@ object MomentPostcards {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val night = sky.part == MomentSky.Part.NIGHT
         val (top, bottom) = when (sky.part) {
-            MomentSky.Part.NIGHT -> 0xFF14292B.toInt() to 0xFF24403F.toInt()
-            MomentSky.Part.DAWN -> 0xFFF6DCC6.toInt() to 0xFFF8EFE4.toInt()
-            MomentSky.Part.DAY -> 0xFFE6F2EF.toInt() to 0xFFF7F1E7.toInt()
-            MomentSky.Part.DUSK -> 0xFFF2CFB2.toInt() to 0xFFF6E4D3.toInt()
+            MomentSky.Part.NIGHT -> P.nightTop to P.nightBottom
+            MomentSky.Part.DAWN -> P.dawnTop to P.dawnBottom
+            MomentSky.Part.DAY -> P.dayTop to P.dayBottom
+            MomentSky.Part.DUSK -> P.duskTop to P.duskBottom
         }
         p.shader = LinearGradient(0f, 0f, 0f, h * 0.7f, top, bottom, Shader.TileMode.CLAMP)
         cv.drawRect(0f, 0f, w, h, p); p.shader = null
 
         val cx = w * 0.72f; val cy = h * 0.27f
         if (sky.part == MomentSky.Part.DAY) {
-            p.shader = RadialGradient(cx, cy, 240f, intArrayOf(0x55F6B26B, 0x00F6B26B), null, Shader.TileMode.CLAMP)
+            p.shader = RadialGradient(cx, cy, 240f, intArrayOf(P.sunGlow, P.sunGlowEdge), null, Shader.TileMode.CLAMP)
             cv.drawCircle(cx, cy, 240f, p); p.shader = null
-            p.color = 0xFFF2B36E.toInt(); cv.drawCircle(cx, cy, 84f, p)
-        } else moon(cv, p, cx, cy, 84f, sky.moonAge, lit = if (night) 0xFFF3EBDD.toInt() else 0xFFFBF5EA.toInt())
+            p.color = P.sun; cv.drawCircle(cx, cy, 84f, p)
+        } else moon(cv, p, cx, cy, 84f, sky.moonAge, lit = if (night) P.moonNight else P.moonDay)
 
         // The sea, in three bands, far to near.
-        wave(cv, p, h * 0.62f, if (night) 0xFF2E5150.toInt() else 0xFFA9D3C8.toInt(), 1.1f, 22f)
-        wave(cv, p, h * 0.70f, if (night) 0xFF22403F.toInt() else 0xFF5AA79C.toInt(), 0.8f, 28f)
-        wave(cv, p, h * 0.80f, if (night) 0xFF17302F.toInt() else 0xFF2F7E77.toInt(), 0.6f, 26f)
+        wave(cv, p, h * 0.62f, if (night) P.waveFarNight else P.waveFarDay, 1.1f, 22f)
+        wave(cv, p, h * 0.70f, if (night) P.waveMidNight else P.waveMidDay, 0.8f, 28f)
+        wave(cv, p, h * 0.80f, if (night) P.waveNearNight else P.waveNearDay, 0.6f, 26f)
 
-        val ink = if (night) 0xFFF3EBDD.toInt() else 0xFF1E2B2A.toInt()
-        val soft = if (night) 0xFFBFCBC6.toInt() else 0xFF4A5856.toInt()
+        val ink = if (night) P.inkNight else P.inkDay
+        val soft = if (night) P.softNight else P.softDay
         val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        text(cv, "Riyo", 72f, 120f, 34f, if (night) 0xFFA9D3C8.toInt() else 0xFF2F7E77.toInt(), medium, letter = 0.12f)
+        text(cv, "Riyo", 72f, 120f, 34f, if (night) P.brandNight else P.brandDay, medium, letter = 0.12f)
         text(cv, name, 72f, h * 0.44f, 92f, ink, medium)
         val local = Instant.ofEpochMilli(start).atZone(offsetMinutes?.let { ZoneOffset.ofTotalSeconds(it * 60) } ?: zone)
         text(cv, local.format(dateFmt), 72f, h * 0.44f + 76f, 42f, soft, Typeface.create("sans-serif", Typeface.NORMAL))

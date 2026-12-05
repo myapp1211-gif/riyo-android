@@ -369,11 +369,11 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             SheetAction(LioIcons.FolderPlus, LioCentreWords.ADD_TO_COLLECTION, onAddToCollection)
             LioDivider()
             // v1.1 Moments bundle (DRAFT wording): a postcard of its sky, its name and date (never your words), sent only where you choose.
-            SheetAction(LioIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
+            SheetAction(MomentIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
             if (m.uid.isNotBlank()) {
                 // v1.1 Moments bundle (DRAFT wording): one photo, picked by you with the system photo picker (no photo permission).
                 LioDivider()
-                SheetAction(LioIcons.Photo, if (hasPhoto) MomentPhotoWords.CHANGE else MomentPhotoWords.ADD) {
+                SheetAction(MomentIcons.Photo, if (hasPhoto) MomentPhotoWords.CHANGE else MomentPhotoWords.ADD) {
                     photoNotKept = false
                     pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }

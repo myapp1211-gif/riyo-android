@@ -142,8 +142,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
         val zone = java.time.ZoneId.systemDefault()
         val installedAt = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).firstInstallTime }.getOrDefault(0L)
         val floor = installedAt.takeIf { it > 0L }?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-        val unseen = visibility.periods(now - 30 * 86_400_000L).map { it.start..(it.end ?: now) }
-        yearCounts.update(ledger.endedSince(now = now), unseen, now, zone, floor)
+        yearCounts.update(ledger.endedSince(now = now), now, zone, floor)
     }
     /**
      * Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer. Content-free evidence, coverage and consent; it never

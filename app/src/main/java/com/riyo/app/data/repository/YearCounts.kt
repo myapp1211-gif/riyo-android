@@ -40,18 +40,18 @@ class YearCounts(private val dir: File, private val cipher: () -> SecretCipher =
     }
 
     /** Brings the ledger up to date. Nothing is written when the kept ledger can't be opened (false then, and when sealing fails). */
-    @Synchronized fun update(ended: List<RiyoYear.Ended>, unseen: List<LongRange>, now: Long, zone: ZoneId, startFloor: LocalDate?): Boolean {
+    @Synchronized fun update(ended: List<RiyoYear.Ended>, now: Long, zone: ZoneId, startFloor: LocalDate?): Boolean {
         val kept = when (val s = read()) {
             State.Unreadable -> return false
             State.Empty -> RiyoYear.Counts(null, emptyList())
             is State.Kept -> s.counts
         }
-        val next = RiyoYear.update(kept, ended, unseen, now, zone, startFloor)
+        val next = RiyoYear.update(kept, ended, now, zone, startFloor)
         if (next == kept) return true
         return write(next)
     }
 
-    /** "Delete history": the event counts go now (the unseen days stay: they are about Riyo, not you). */
+    /** "Delete history": the event counts go now. */
     @Synchronized fun forgetEvents(): Boolean = when (val s = read()) {
         is State.Kept -> write(RiyoYear.withoutEvents(s.counts))
         State.Empty -> true

@@ -11,12 +11,13 @@ import java.util.Locale
  * Contract v2.3 #52 COUNTS LEDGER FOR RIYO YEAR, the pure part: what the ledger keeps and the two stories it feeds.
  *
  * The ledger is content-free: a day key, a kind, a stage and a count. Kinds are the real-world event kinds Riyo already keeps in
- * its 90-day event ledger ([EventKind]); the stage is how the event ended ([EventPhase.COMPLETED] or [EventPhase.CANCELLED]);
- * [UNSEEN] marks a day Riyo couldn't fully see (an unobserved period touched it). It never holds message text, amounts,
- * merchants, app names, names, Person ids or anything the user wrote. Rows are kept [KEEP_MONTHS] months, then dropped.
+ * its 90-day event ledger ([EventKind]); the stage is how the event ended ([EventPhase.COMPLETED] or [EventPhase.CANCELLED]).
+ * It never holds message text, amounts, merchants, app names, names, Person ids or anything the user wrote. Rows are kept
+ * [KEEP_MONTHS] months, then dropped.
  *
  * The stories (the year, and the first 30 days) are plain facts only: no comparison, cause, score or judgement (#43, §53). A
- * kind with nothing in it is left out, never shown as zero; a period Riyo couldn't fully see says so (silence is never evidence).
+ * kind with nothing in it is left out, never shown as zero (silence is never evidence). Each story is framed as what Riyo saw,
+ * so it never claims to be complete, and, under A18 (OWNER-0572-COVERAGE), it never words a gap.
  * Moments are counted from Lio itself (a forgotten Moment is gone from the count at once), never stored here.
  *
  * Wording DRAFT, not yet approved by name.
@@ -25,10 +26,6 @@ object RiyoYear {
     const val KEEP_MONTHS = 13L
     /** event_ledger rows go at 90 days (Decision 5); days closer than this are recounted from it, older days are kept as counted. */
     const val RECOUNT_DAYS = 85L
-    /** Unobserved periods are kept 30 days (VisibilityRepository.prune); days closer than this are re-marked from them. */
-    const val UNSEEN_DAYS = 28L
-    const val UNSEEN = "UNSEEN"
-    const val SEEN_STAGE = "-"
 
     data class Row(val day: LocalDate, val kind: String, val stage: String, val count: Int)
 
@@ -42,15 +39,13 @@ object RiyoYear {
         events.filter { it.done && it.stage.phase.closes }.map { Ended(it.kind, it.stage.phase, it.updatedAt) }
 
     /**
-     * The ledger brought up to date. Days from today − [RECOUNT_DAYS] are recounted from [ended]; days from today − [UNSEEN_DAYS]
-     * are re-marked from [unseen] (start..end millis; an open period ends now); older rows are kept as they were; rows older than
-     * [KEEP_MONTHS] months are dropped. [startFloor] (the install day) bounds where a new ledger starts. Same input, same output.
+     * The ledger brought up to date. Days from today − [RECOUNT_DAYS] are recounted from [ended]; older rows are kept as they
+     * were; rows older than [KEEP_MONTHS] months are dropped. [startFloor] (the install day) bounds where a new ledger starts. Same input, same output.
      */
-    fun update(kept: Counts, ended: List<Ended>, unseen: List<LongRange>, now: Long, zone: ZoneId, startFloor: LocalDate?): Counts {
+    fun update(kept: Counts, ended: List<Ended>, now: Long, zone: ZoneId, startFloor: LocalDate?): Counts {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val oldest = today.minusMonths(KEEP_MONTHS)
         val recountFrom = today.minusDays(RECOUNT_DAYS)
-        val unseenFrom = today.minusDays(UNSEEN_DAYS)
         val from = (kept.from ?: listOfNotNull(recountFrom, startFloor).max()).let { if (it.isBefore(oldest)) oldest else it }
 
         val events = ended.mapNotNull { e ->
@@ -58,21 +53,12 @@ object RiyoYear {
             if (d.isBefore(recountFrom) || d.isBefore(from) || d.isAfter(today)) null else Triple(d, e.kind.name, e.phase.name)
         }.groupingBy { it }.eachCount().map { (k, n) -> Row(k.first, k.second, k.third, n) }
 
-        val blind = unseen.flatMap { r ->
-            val a = Instant.ofEpochMilli(r.first).atZone(zone).toLocalDate()
-            val b = Instant.ofEpochMilli(minOf(r.last, now)).atZone(zone).toLocalDate()
-            generateSequence(maxOf(a, unseenFrom, from)) { it.plusDays(1) }.takeWhile { !it.isAfter(minOf(b, today)) }.toList()
-        }.toSet().map { Row(it, UNSEEN, SEEN_STAGE, 1) }
-
-        val older = kept.rows.filter { r ->
-            !r.day.isBefore(oldest) && !r.day.isBefore(from) &&
-                if (r.kind == UNSEEN) r.day.isBefore(unseenFrom) else r.day.isBefore(recountFrom)
-        }
-        return Counts(from, (older + events + blind).sortedWith(compareBy({ it.day }, { it.kind }, { it.stage })))
+        val older = kept.rows.filter { r -> !r.day.isBefore(oldest) && !r.day.isBefore(from) && r.day.isBefore(recountFrom) }
+        return Counts(from, (older + events).sortedWith(compareBy({ it.day }, { it.kind }, { it.stage })))
     }
 
-    /** "Forget notification history": the event counts go; what Riyo couldn't see stays (it is a fact about Riyo, not you). */
-    fun withoutEvents(c: Counts): Counts = c.copy(rows = c.rows.filter { it.kind == UNSEEN })
+    /** "Delete history": the event counts go (the ledger remembers only from when it began). */
+    fun withoutEvents(c: Counts): Counts = c.copy(rows = emptyList())
 
     // ---------------------------------------------------------------- the stories
 
@@ -89,20 +75,18 @@ object RiyoYear {
     const val OPEN = "See it"
 
     /** [unreadable]: the counts are kept but this phone can't open them now; the story says so instead of showing nothing. */
-    data class Story(val key: String, val title: String, val period: String, val facts: List<String>, val partial: Boolean, val unreadable: Boolean = false) {
-        val note: String? get() = when { unreadable -> UNREADABLE; partial -> PARTIAL; else -> null }
-        fun withCoverage(observingNow: Boolean): Story = if (observingNow || partial) this else copy(partial = true)
+    data class Story(val key: String, val title: String, val period: String, val facts: List<String>, val unreadable: Boolean = false) {
+        val note: String? get() = if (unreadable) UNREADABLE else null
     }
 
     /**
      * The story to show now, or null. The year story wins while it shows. [moments]: when each kept Moment happened (millis).
-     * [observingNow]: whether Riyo can see right now; when it can't, the story never presents itself as complete.
      * [c] null: there is a ledger this phone can't open now.
      */
-    fun storyNow(c: Counts?, moments: List<Long>, installedAt: Long, now: Long, zone: ZoneId, dismissed: Set<String>, observingNow: Boolean): Story? =
-        yearStory(c, moments, now, zone, dismissed, observingNow) ?: first30Story(c, moments, installedAt, now, zone, dismissed, observingNow)
+    fun storyNow(c: Counts?, moments: List<Long>, installedAt: Long, now: Long, zone: ZoneId, dismissed: Set<String>): Story? =
+        yearStory(c, moments, now, zone, dismissed) ?: first30Story(c, moments, installedAt, now, zone, dismissed)
 
-    fun yearStory(c: Counts?, moments: List<Long>, now: Long, zone: ZoneId, dismissed: Set<String>, observingNow: Boolean): Story? {
+    fun yearStory(c: Counts?, moments: List<Long>, now: Long, zone: ZoneId, dismissed: Set<String>): Story? {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val md = MonthDay.from(today)
         val year = when {
@@ -114,20 +98,20 @@ object RiyoYear {
         if (key in dismissed) return null
         val start = LocalDate.of(year, 1, 1)
         val end = minOf(LocalDate.of(year, 12, 31), today)
-        return story(key, "Your $year with Riyo", c, moments, start, end, zone, observingNow && year == today.year)
+        return story(key, "Your $year with Riyo", c, moments, start, end, zone)
     }
 
-    fun first30Story(c: Counts?, moments: List<Long>, installedAt: Long, now: Long, zone: ZoneId, dismissed: Set<String>, observingNow: Boolean): Story? {
+    fun first30Story(c: Counts?, moments: List<Long>, installedAt: Long, now: Long, zone: ZoneId, dismissed: Set<String>): Story? {
         if (FIRST30_KEY in dismissed || installedAt <= 0L || now < installedAt) return null
         val installDay = Instant.ofEpochMilli(installedAt).atZone(zone).toLocalDate()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val shows = installDay.plusDays(FIRST30_DAY)
         if (today.isBefore(shows) || !today.isBefore(shows.plusDays(FIRST30_SHOWS_DAYS))) return null
-        return story(FIRST30_KEY, "Your first 30 days with Riyo", c, moments, installDay, shows.minusDays(1), zone, observingNow)
+        return story(FIRST30_KEY, "Your first 30 days with Riyo", c, moments, installDay, shows.minusDays(1), zone)
     }
 
-    private fun story(key: String, title: String, c: Counts?, moments: List<Long>, start: LocalDate, end: LocalDate, zone: ZoneId, observingNow: Boolean): Story? {
-        if (c == null) return Story(key, title, periodLine(start, end, start), emptyList(), partial = true, unreadable = true)
+    private fun story(key: String, title: String, c: Counts?, moments: List<Long>, start: LocalDate, end: LocalDate, zone: ZoneId): Story? {
+        if (c == null) return Story(key, title, periodLine(start, end, start), emptyList(), unreadable = true)
         val countedFrom = maxOf(start, c.from ?: end.plusDays(1))
         val inEvents = c.rows.filter { !it.day.isBefore(countedFrom) && !it.day.isAfter(end) }
         val done = inEvents.filter { it.stage == EventPhase.COMPLETED.name }.groupingBy { it.kind }.fold(0) { a, r -> a + r.count }
@@ -137,19 +121,17 @@ object RiyoYear {
             EventKind.values().forEach { k -> done[k.name]?.takeIf { it > 0 }?.let { n -> fact(k, n)?.let(::add) } }
         }
         if (facts.isEmpty()) return null
-        val partial = countedFrom.isAfter(start) || inEvents.any { it.kind == UNSEEN } || !observingNow
-        return Story(key, title, periodLine(countedFrom, end, start), facts, partial)
+        return Story(key, title, periodLine(countedFrom, end, start), facts)
     }
 
     private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
     private val dayMonthYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
     fun periodLine(from: LocalDate, to: LocalDate, start: LocalDate): String =
-        if (from.isAfter(start)) "Counted from ${from.format(dayMonth)}, when Riyo began keeping these counts, to ${to.format(dayMonthYear)}."
-        else "${from.format(dayMonth)} to ${to.format(dayMonthYear)}."
+        if (from.isAfter(start)) "What Riyo saw from ${from.format(dayMonth)}, when it began keeping these counts, to ${to.format(dayMonthYear)}."
+        else "What Riyo saw from ${from.format(dayMonth)} to ${to.format(dayMonthYear)}."
 
     const val UNREADABLE = "Riyo can't open these counts on this phone right now. They're kept."
-    const val PARTIAL = "Riyo couldn't see all of this time, so these are only what it saw."
 
     fun momentsLine(n: Int) = if (n == 1) "You kept 1 Moment." else "You kept $n Moments."
 
@@ -176,7 +158,7 @@ object RiyoYear {
     }
 
     private val KIND = Regex("[A-Z_]{1,24}")
-    private val STAGE = Regex("[A-Z_]{1,24}|-")
+    private val STAGE = Regex("[A-Z_]{1,24}")
 
     /** Null when it isn't a ledger this Riyo can read (never guessed). */
     fun decode(s: String): Counts? = runCatching {

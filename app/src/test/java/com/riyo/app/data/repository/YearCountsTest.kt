@@ -27,7 +27,7 @@ class YearCountsTest {
     @Test fun kept_sealed_andReadBack() {
         val y = YearCounts(dir, { MemoryCipher() })
         assertEquals(YearCounts.State.Empty, y.read())
-        assertTrue(y.update(ended, emptyList(), now, zone, null))
+        assertTrue(y.update(ended, now, zone, null))
         val raw = File(dir, YearCounts.FILE).readBytes()
         assertFalse(String(raw, Charsets.ISO_8859_1).contains("DELIVERY"))
         val s = y.read() as YearCounts.State.Kept
@@ -36,11 +36,11 @@ class YearCountsTest {
     }
 
     @Test fun unreadable_isKeptAsItIs_andNothingIsWrittenOverIt() {
-        YearCounts(dir, { MemoryCipher(ByteArray(32) { 1 }) }).update(ended, emptyList(), now, zone, null)
+        YearCounts(dir, { MemoryCipher(ByteArray(32) { 1 }) }).update(ended, now, zone, null)
         val before = File(dir, YearCounts.FILE).readBytes()
         val other = YearCounts(dir, { MemoryCipher(ByteArray(32) { 2 }) })
         assertEquals(YearCounts.State.Unreadable, other.read())
-        assertFalse(other.update(ended, emptyList(), now, zone, null))
+        assertFalse(other.update(ended, now, zone, null))
         assertFalse(other.forgetEvents())
         assertArrayEquals(before, File(dir, YearCounts.FILE).readBytes())
         assertEquals(null, other.forBackup())
@@ -48,10 +48,9 @@ class YearCountsTest {
 
     @Test fun deleteHistory_takesTheEventCounts_eraseTakesAll() {
         val y = YearCounts(dir, { MemoryCipher() })
-        val gap = (now - 30 * 3_600_000L)..(now - 26 * 3_600_000L)
-        y.update(ended, listOf(gap), now, zone, null)
+        y.update(ended, now, zone, null)
         assertTrue(y.forgetEvents())
-        assertTrue((y.read() as YearCounts.State.Kept).counts.rows.all { it.kind == RiyoYear.UNSEEN })
+        assertTrue((y.read() as YearCounts.State.Kept).counts.rows.isEmpty())
         y.forgetAll()
         assertFalse(dir.exists())
     }

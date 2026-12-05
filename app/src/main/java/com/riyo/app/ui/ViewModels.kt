@@ -363,8 +363,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /**
      * Contract v2.3 #52 (DRAFT wording): Riyo Year. From 20 December to 6 January the year's story, and on days 30 to 36 with Riyo the
-     * first 30 days': plain facts only, from the content-free counts and the times of your kept Moments. The screen applies live
-     * coverage ([com.riyo.app.domain.engine.RiyoYear.Story.withCoverage]). "Got it" hides it for good.
+     * first 30 days': plain facts only, framed as what Riyo saw, from the content-free counts and the times of your kept Moments.
+     * "Got it" hides it for good.
      */
     val yearStory: StateFlow<com.riyo.app.domain.engine.RiyoYear.Story?> =
         combine(c.yearCounts.state, c.lio.observeMomentTimes(), c.settings.settings, minuteTicker) { counts, moments, prefs, now ->
@@ -375,7 +375,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 com.riyo.app.data.repository.YearCounts.State.Empty -> com.riyo.app.domain.engine.RiyoYear.Counts(null, emptyList())
                 is com.riyo.app.data.repository.YearCounts.State.Kept -> counts.counts
             }
-            com.riyo.app.domain.engine.RiyoYear.storyNow(kept, moments, installedAt, now, java.time.ZoneId.systemDefault(), prefs.noticedDeclined, observingNow = true)
+            com.riyo.app.domain.engine.RiyoYear.storyNow(kept, moments, installedAt, now, java.time.ZoneId.systemDefault(), prefs.noticedDeclined)
         }.onStart { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.yearCounts.read() } } }
             .flowOn(kotlinx.coroutines.Dispatchers.Default).storageRead(c, "HomeViewModel.yearStory").catch { emit(null) }.stateIn(viewModelScope, WhileSubscribed, null)
 

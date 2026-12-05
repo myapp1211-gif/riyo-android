@@ -156,8 +156,7 @@ fun HomeScreen(nav: Nav) {
         disconnectedSince = RiyoNotificationListener.disconnectedSince)
     val blocked = com.riyo.app.domain.engine.Visibility.headline(visibility)
     val firstDay = firstDayRaw?.let { com.riyo.app.domain.engine.FirstDayReveal.withCoverage(it, visibility.observing) }
-    val yearStoryRaw by vm.yearStory.collectAsStateWithLifecycle()
-    val yearStory = yearStoryRaw?.withCoverage(visibility.observing)
+    val yearStory by vm.yearStory.collectAsStateWithLifecycle()
     val holdBack by vm.holdBack.collectAsStateWithLifecycle()
     val ui = uiRaw.copy(protection = HomeUiModel.protection(visibility))
     fun changeMode(m: com.riyo.app.domain.model.AttentionMode) {

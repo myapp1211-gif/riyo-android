@@ -313,8 +313,8 @@ object DataInventory {
             code = listOf("SealedLetters.kt:filesDir, DIR", "EraseEverything.kt:SealedLetters.DIR")),
         // Contract v2.3 #52 (DRAFT wording).
         Entry(Kind.FILE, "files/year-counts/ledger", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, days(396, "13 months"), false,
-            "Riyo Year's counts: for each day, how many deliveries, rides, trips, payments and other events ended and how, and which days Riyo couldn't " +
-                "fully see; never words, amounts, merchants, apps or names; sealed by the Android Keystore; event counts go when you delete history; " +
+            "Riyo Year's counts: for each day, how many deliveries, rides, trips, payments and other events ended and how; " +
+                "never words, amounts, merchants, apps or names; sealed by the Android Keystore; event counts go when you delete history; " +
                 "goes when you erase; in your full backup file",
             code = listOf("YearCounts.kt:File(context.filesDir, DIR)", "EraseEverything.kt:YearCounts.DIR")),
         Entry(Kind.FILE, "cache/cards/riyo-moment-postcard.png", Owner.LIO, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), false,

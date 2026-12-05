@@ -5,7 +5,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * v1.1 Moments bundle: every Moment keeps its sky (DRAFT wording, not yet approved by name). The part of the day comes from
+ * v1.1 Moments bundle: every Moment keeps its sky (wording approved by name, 5 Dec 2026). The part of the day comes from
  * the Moment's own local clock time (the offset it was recorded with, else the phone's zone); the moon from the date alone.
  * No place, no location, no network: the sky is worked out, never looked up. Nothing here reads the Moment's words.
  */

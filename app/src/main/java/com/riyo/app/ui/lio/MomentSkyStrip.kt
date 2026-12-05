@@ -29,7 +29,7 @@ import com.riyo.app.ui.design.skyPalette
 import com.riyo.app.ui.theme.RiyoTheme
 import java.time.ZoneId
 
-/** v1.1 Moments bundle (DRAFT wording): the sky a Moment was kept under, painted small, and its line ("Kept at dusk, under a full moon."). */
+/** v1.1 Moments bundle (wording approved by name, 5 Dec 2026): the sky a Moment was kept under, painted small, and its line ("Kept at dusk, under a full moon."). */
 @Composable
 internal fun MomentSkyStrip(start: Long, offsetMinutes: Int?, modifier: Modifier = Modifier) {
     val sky = remember(start, offsetMinutes) { MomentSky.of(start, offsetMinutes, ZoneId.systemDefault()) }

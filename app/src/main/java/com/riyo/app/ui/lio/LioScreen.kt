@@ -293,7 +293,7 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
         Text(listOfNotNull(m.provenance.replaceFirstChar { it.uppercase() }, Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt),
             "you set this time".takeIf { m.timeSource == TimeSource.USER_ENTERED }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-        // v1.1 Moments bundle (DRAFT wording): the sky it was kept under, worked out from its time; no place, nothing looked up.
+        // v1.1 Moments bundle (wording approved by name, 5 Dec 2026): the sky it was kept under, worked out from its time; no place, nothing looked up.
         MomentSkyStrip(m.start, m.occurredOffsetMinutes)
         // 2B-lite: everything below is optional (B6). Your words stay here, in Lio; nothing reads them (B7).
         Section("TITLE (OPTIONAL)")
@@ -356,7 +356,7 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             LioDivider()
             SheetAction(LioIcons.FolderPlus, LioCentreWords.ADD_TO_COLLECTION, onAddToCollection)
             LioDivider()
-            // v1.1 Moments bundle (DRAFT wording): a postcard of its sky, its name and date (never your words), sent only where you choose.
+            // v1.1 Moments bundle (wording approved by name, 5 Dec 2026): a postcard of its sky, its name and date (never your words), sent only where you choose.
             SheetAction(MomentIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
             if (from is SheetFrom.Book) {
                 LioDivider()
@@ -561,7 +561,7 @@ fun LioSettingsScreen(nav: Nav) {
         dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { confirmForget = false }) { Text("Cancel") } }) }
 }
 
-/** v1.1 Moments bundle: the postcard's words (DRAFT, not yet approved by name). */
+/** v1.1 Moments bundle: the postcard's words (approved by name, 5 Dec 2026). */
 internal object MomentPostcardWords {
     const val SEND = "Send as a postcard"
 }

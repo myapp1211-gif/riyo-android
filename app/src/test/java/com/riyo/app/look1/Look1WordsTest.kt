@@ -566,7 +566,28 @@ class Look1WordsTest {
         "until you erase everything.",
         "wrong password",
         "wrong password, or not this backup",
-        "wt"
+        "wt",
+        // v1.1 Moments bundle: every Moment keeps its sky, and Moment postcards (MomentSky, MomentSkyStrip, MomentPostcards).
+        "A Moment's postcard: its sky, its name (never your words) and its date; drawn when you ask to send it, you share it yourself (Riyo sends nothing)",
+        "Kept \${part.words}, under \${moon.words}.",
+        "Kept in daylight.",
+        "M20.5 3.5L10.5 13.5",
+        "M20.5 3.5L3.5 10.5L10.5 13.5L13.5 20.5Z",
+        """MomentPostcards.kt:cacheDir, \"cards\"""",
+        "Send as a postcard",
+        "Send this moment",
+        "a crescent moon",
+        "a full moon",
+        "a half moon",
+        "a nearly full moon",
+        "a new moon",
+        "at dawn",
+        "at dusk",
+        "at night",
+        "cache/cards/riyo-moment-postcard.png",
+        "in daylight",
+        "riyo-moment-postcard.png",
+        "send"
     )
 
     private val look2Visible: Set<String> = setOf("DIO", "FIO", "LIO", "MIO", "RIO", "TIO")

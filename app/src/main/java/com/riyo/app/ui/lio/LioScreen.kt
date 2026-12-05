@@ -281,6 +281,8 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
     val c = RiyoTheme.colors
     val l = lioLook()
     var confirmForget by remember(m.id) { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = com.riyo.app.ui.theme.RiyoDomainLook.gutter).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             com.riyo.app.ui.design.RiyoIcon(m.glyph(), l.accent, size = 26.dp)
@@ -291,6 +293,8 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
         Text(listOfNotNull(m.provenance.replaceFirstChar { it.uppercase() }, Instant.ofEpochMilli(m.start).atZone(ZoneId.systemDefault()).format(whenFmt),
             "you set this time".takeIf { m.timeSource == TimeSource.USER_ENTERED }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        // v1.1 Moments bundle (wording approved by name, 5 Dec 2026): the sky it was kept under, worked out from its time; no place, nothing looked up.
+        MomentSkyStrip(m.start, m.occurredOffsetMinutes)
         // 2B-lite: everything below is optional (B6). Your words stay here, in Lio; nothing reads them (B7).
         Section("TITLE (OPTIONAL)")
         EditableText(m.title, "Give it a name of your own", MomentTime.MAX_TITLE, singleLine = true) { vm.setTitle(m.id, it) }
@@ -351,6 +355,9 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
             SheetAction(if (starred) LioIcons.StarFilled else LioIcons.Star, if (starred) LioCentreWords.REMOVE_STAR else LioCentreWords.STAR) { vm.star(m, !starred) }
             LioDivider()
             SheetAction(LioIcons.FolderPlus, LioCentreWords.ADD_TO_COLLECTION, onAddToCollection)
+            LioDivider()
+            // v1.1 Moments bundle (wording approved by name, 5 Dec 2026): a postcard of its sky, its name and date (never your words), sent only where you choose.
+            SheetAction(MomentIcons.Send, MomentPostcardWords.SEND) { sendPostcard(ctx, scope, m) }
             if (from is SheetFrom.Book) {
                 LioDivider()
                 SheetAction(LioIcons.CircleMinus, LioCentreWords.LEAVE_OUT) { vm.leaveOut(from.bookKey, m); onClose() }
@@ -552,4 +559,21 @@ fun LioSettingsScreen(nav: Nav) {
         confirmButton = { androidx.compose.material3.Button(onClick = { confirmForget = false; vm.forgetAll() },
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) { Text("Forget all", color = MaterialTheme.colorScheme.onErrorContainer) } },
         dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { confirmForget = false }) { Text("Cancel") } }) }
+}
+
+/** v1.1 Moments bundle: the postcard's words (approved by name, 5 Dec 2026). */
+internal object MomentPostcardWords {
+    const val SEND = "Send as a postcard"
+}
+
+/** Draws the postcard off the main thread, then opens the share sheet. Nothing is sent by Riyo. */
+private fun sendPostcard(ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, m: LioMemory) {
+    scope.launch {
+        val uri = runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.riyo.app.service.MomentPostcards.prepare(ctx, m.name, m.start, m.occurredOffsetMinutes)
+            }
+        }.getOrNull() ?: return@launch
+        runCatching { com.riyo.app.service.MomentPostcards.share(ctx, uri) }
+    }
 }

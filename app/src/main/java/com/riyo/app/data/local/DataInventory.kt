@@ -300,6 +300,10 @@ object DataInventory {
         Entry(Kind.FILE, "cache/pilot/", Owner.CORE, A, Sensitivity.PERSONAL_DERIVED, Retention(RetentionRule.REPLACED_IN_PLACE), false,
             "DEBUG BUILDS ONLY (developer-tools source set): the counts-only pilot report, written when the tester asks to share it (Riyo sends nothing)",
             code = listOf("PilotReporter.kt:cacheDir, \"pilot\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
+        // v1.1 Moments bundle (DRAFT wording).
+        Entry(Kind.FILE, "cache/cards/riyo-moment-postcard.png", Owner.LIO, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), false,
+            "A Moment's postcard: its sky, its name (never your words) and its date; drawn when you ask to send it, you share it yourself (Riyo sends nothing)",
+            code = listOf("MomentPostcards.kt:cacheDir, \"cards\"", "EraseEverything.kt:cacheDir, \"cards\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
         Entry(Kind.FILE, "cache/cards/riyo-birthday-card.png", Owner.LIO, A, Sensitivity.USER_AUTHORED, Retention(RetentionRule.REPLACED_IN_PLACE), true,
             "Your birthday card (Gate C): name + day + month; you share it yourself (Riyo sends nothing)",
             code = listOf("BirthdayCards.kt:cacheDir, \"cards\"", "EraseEverything.kt:cacheDir, \"cards\"", "EraseEverything.kt:listOf(\"pilot\", \"cards\")")),
@@ -355,7 +359,7 @@ object DataInventory {
         "riyo_settings: Contacts-only list" to Tier.T4_HIGHEST,
         // WAL-KEEP Q-4 interim (a): the same text as the database row above. PROPOSED wording, owner approval pending
         "databases/riyo.db (+ -wal, -shm, -journal, .convert, .previous, .source, and set-aside .kept- files: empty files, files too short to be a database, and SQLite -shm index files)" to Tier.T4_HIGHEST, "files/riyo_db.key" to Tier.T4_HIGHEST,
-        "files/riyo_id_salt" to Tier.T4_HIGHEST, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
+        "files/riyo_id_salt" to Tier.T4_HIGHEST, "cache/cards/riyo-moment-postcard.png" to Tier.T3_PERSONAL_CONTENT, "files/restore/ (staged/ until the next start; before-<time>/ after it)" to Tier.T4_HIGHEST, "shared_prefs/riyo_storage" to Tier.T1_OPERATIONAL, "shared_prefs/riyo_erase" to Tier.T1_OPERATIONAL,
         "files/pilot/health.log" to Tier.T2_BEHAVIOURAL, "files/pilot/liveness.log" to Tier.T1_OPERATIONAL, "files/pilot/usage.tsv" to Tier.T2_BEHAVIOURAL, "cache/pilot/" to Tier.T2_BEHAVIOURAL,
         "cache/cards/riyo-birthday-card.png" to Tier.T3_PERSONAL_CONTENT,
         "memory: active notification cache" to Tier.T4_HIGHEST, "memory: app identity and loudness caches" to Tier.T2_BEHAVIOURAL,

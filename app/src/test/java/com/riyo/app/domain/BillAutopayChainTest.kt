@@ -44,7 +44,13 @@ import java.util.Locale
 @Config(sdk = [34])
 class BillAutopayChainTest {
     private val app get() = ApplicationProvider.getApplicationContext<RiyoApplication>()
-    private val zone: ZoneId = ZoneId.of("Asia/Kolkata")
+    /**
+     * The phone's own zone, as the app reads it. Ingestion dates a due day in ZoneId.systemDefault() (DateReader: 23:59 that
+     * day), so the test must read it back in the same zone: a fixed Asia/Kolkata passed only where the machine's zone was
+     * Kolkata (on UTC, 23:59 on the 28th reads as 05:29 on the 29th there). The device of 8 Oct was in India; every time below
+     * keeps its time of day and weekday in whatever zone the test runs.
+     */
+    private val zone: ZoneId = ZoneId.systemDefault()
     /**
      * The device's Wednesday 7 Oct 2026, moved to a recent Wednesday (8 to 14 days before the real today) so that the
      * alerts stay inside observeAll()'s 30-day window, which is cut by the real clock, whatever day the test runs. Day N

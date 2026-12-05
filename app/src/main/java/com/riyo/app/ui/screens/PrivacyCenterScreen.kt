@@ -80,7 +80,7 @@ fun PrivacyCenterScreen(nav: Nav, vm: SettingsViewModel) {
         }
 
         // "Proof, not promises" (Master Contract v2.3 #54): what Android itself counted as sent by Riyo's app id, read fresh on
-        // every visit. DRAFT wording in SentProof, not yet approved by name.
+        // every visit. Wording in SentProof, approved by name on 5 Dec 2026.
         item {
             val proof = remember(resumes) { com.riyo.app.domain.engine.SentProof.lines(android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid())) }
             RiyoCard {

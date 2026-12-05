@@ -14,6 +14,12 @@ object FullBackupEntries {
     const val PHOTO_PREFIX = "photos/"
     val ALL = setOf(BackupBundle.MANIFEST, DATABASE, DATABASE_KEY, ID_SALT, SETTINGS)
 
+    /** Contract v2.3 #51 (b): one entry per sealed letter, `letters/<uid>`, the letter's record as Riyo keeps it (opened). */
+    const val LETTER_PREFIX = "letters/"
+
+    /** The letter uid of a letter entry, or null when [name] isn't one. */
+    fun letterUid(name: String): String? = name.takeIf { it.startsWith(LETTER_PREFIX) }?.removePrefix(LETTER_PREFIX)?.takeIf { Regex("[A-Za-z0-9_-]{1,80}").matches(it) }
+
     /** The Moment uid of a photo entry, or null when [name] isn't one. */
     fun photoUid(name: String): String? = name.takeIf { it.startsWith(PHOTO_PREFIX) }?.removePrefix(PHOTO_PREFIX)?.takeIf { Regex("[A-Za-z0-9_-]{1,80}").matches(it) }
 }

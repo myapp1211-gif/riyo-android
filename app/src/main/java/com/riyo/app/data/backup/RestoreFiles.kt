@@ -27,6 +27,9 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
     /** v1.1 Moments bundle: the restored Moment photos, sealed by this phone. Always made, so a restore replaces the photos too. */
     val stagedPhotos = File(staged, "photos")
     private val photosDir get() = File(filesDir, PHOTOS_DIR)
+    /** Contract v2.3 #51 (b): the restored sealed letters, sealed by this phone. Always made, so a restore replaces the letters too. */
+    val stagedLetters = File(staged, "letters")
+    private val lettersDir get() = File(filesDir, LETTERS_DIR)
     private val ready = File(staged, READY)
     private val filesMoved = File(staged, FILES_MOVED)
     private val moving = File(staged, MOVING)
@@ -36,7 +39,7 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
     /** A new staging area (an earlier unfinished one is removed: it was never applied and holds nothing the backup file doesn't). */
     fun startStaging() {
         check(!ready.exists()) { "a restore is already waiting" }
-        staged.deleteRecursively(); staged.mkdirs(); stagedPhotos.mkdirs()
+        staged.deleteRecursively(); staged.mkdirs(); stagedPhotos.mkdirs(); stagedLetters.mkdirs()
     }
 
     fun markReady() { DurableFiles.write(ready, byteArrayOf(1)) }
@@ -65,6 +68,7 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
         if (stagedKey.exists()) { if (keyFile.exists()) move(keyFile, File(before, keyFile.name)); move(stagedKey, keyFile) }
         if (stagedSalt.exists()) { if (saltFile.exists()) move(saltFile, File(before, saltFile.name)); move(stagedSalt, saltFile) }
         if (stagedPhotos.exists()) { if (photosDir.exists()) move(photosDir, File(before, photosDir.name)); move(stagedPhotos, photosDir) }
+        if (stagedLetters.exists()) { if (lettersDir.exists()) move(lettersDir, File(before, lettersDir.name)); move(stagedLetters, lettersDir) }
         DurableFiles.write(filesMoved, byteArrayOf(1))
         return true
     }
@@ -86,6 +90,8 @@ class RestoreFiles(private val filesDir: File, private val dbFile: File, private
         const val MOVING = "MOVING"
         /** The Moment photos' folder in files/ (MomentPhotos.DIR; kept here so this class stays plain JVM). */
         const val PHOTOS_DIR = "moment-photos"
+        /** The sealed letters' folder in files/ (SealedLetters.DIR). */
+        const val LETTERS_DIR = "letters"
         private val SIDES = listOf("", "-wal", "-shm", "-journal")
     }
 }

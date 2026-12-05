@@ -69,7 +69,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     fun storageUsable(): Boolean = storageProblem == null && reads.problem.value == null
     val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks). */
-    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos) }
+    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos, letters = sealedLetters) }
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**
@@ -134,6 +134,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val lioCentre = com.riyo.app.data.repository.LioCentreRepository(database, settings)
     /** v1.1 Moments bundle: one photo per Moment, sealed by the Keystore (see MomentPhotos). */
     val momentPhotos by lazy { com.riyo.app.data.repository.MomentPhotos.of(appContext) }
+    /** Contract v2.3 #51 (b): sealed letters, sealed by the Keystore (see SealedLetters). */
+    val sealedLetters by lazy { com.riyo.app.data.repository.SealedLetters.of(appContext) }
     /**
      * Phase 2A (docs/PHASE2A_PLAN.md): the Shared Life Event Layer. Content-free evidence, coverage and consent; it never
      * outlives its sources and never reads location. Not run while storage is in its failure state.
@@ -305,6 +307,11 @@ open class RiyoApplication : Application() {
         container.appScope.launch {
             container.settings.settings.map { Triple(it.sundayReset, it.sundayResetDay, it.sundayResetMinute) }.distinctUntilChanged()
                 .collect { runCatching { com.riyo.app.service.SundayResetAlerts.schedule(this@RiyoApplication) } }
+        }
+        // Contract v2.3 #51 (b): a sealed letter's opening day, rescheduled whenever the letters or the switch change.
+        container.appScope.launch {
+            kotlinx.coroutines.flow.combine(container.sealedLetters.changes, container.settings.settings.map { it.letterAlerts }.distinctUntilChanged()) { n, on -> n to on }
+                .collect { runCatching { com.riyo.app.service.SealedLetterAlerts.schedule(this@RiyoApplication) } }
         }
         // Phase 5A: reminders you set reach you at their time.
         container.appScope.launch {

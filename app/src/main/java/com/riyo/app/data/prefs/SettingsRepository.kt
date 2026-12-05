@@ -110,6 +110,8 @@ data class RiyoSettings(
     val sundayReset: Boolean = false,
     val sundayResetDay: Int = 7,
     val sundayResetMinute: Int = 18 * 60,
+    /** Contract v2.3 #51 (b): the global switch for sealed letters' opening-day notifications (each letter has its own too). */
+    val letterAlerts: Boolean = true,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
     /** Lio: off until the user turns it on; then each signal can be switched off. */
     val lioEnabled: Boolean = false,
@@ -372,6 +374,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val sundayReset = booleanPreferencesKey("sunday_reset")
         val sundayResetDay = intPreferencesKey("sunday_reset_day")
         val sundayResetMinute = intPreferencesKey("sunday_reset_minute")
+        val letterAlerts = booleanPreferencesKey("letter_alerts")
         val lioEnabled = booleanPreferencesKey("lio_enabled")
         val lioPayments = booleanPreferencesKey("lio_payments")
         val lioIdle = booleanPreferencesKey("lio_idle")
@@ -457,6 +460,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             sundayReset = p[Keys.sundayReset] ?: false,                // #51 (a): opt-in, default off
             sundayResetDay = (p[Keys.sundayResetDay] ?: 7).coerceIn(1, 7),
             sundayResetMinute = (p[Keys.sundayResetMinute] ?: 18 * 60).coerceIn(0, 24 * 60 - 1),
+            letterAlerts = p[Keys.letterAlerts] ?: true,              // #51 (b): you asked for it when you sealed the letter
             lioEnabled = p[Keys.lioEnabled] ?: false,
             lioPayments = p[Keys.lioPayments] ?: true,
             lioIdle = p[Keys.lioIdle] ?: true,
@@ -628,6 +632,7 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     suspend fun setRelationshipSuggestions(on: Boolean) = write { it[Keys.relationshipSuggestions] = on }
     suspend fun setBirthdayReminders(on: Boolean) = write { it[Keys.birthdayReminders] = on }
     suspend fun setSundayReset(on: Boolean) = write { it[Keys.sundayReset] = on }
+    suspend fun setLetterAlerts(on: Boolean) = write { it[Keys.letterAlerts] = on }
     suspend fun setSundayResetTime(day: Int, minuteOfDay: Int) = write {
         it[Keys.sundayResetDay] = day.coerceIn(1, 7); it[Keys.sundayResetMinute] = minuteOfDay.coerceIn(0, 24 * 60 - 1)
     }

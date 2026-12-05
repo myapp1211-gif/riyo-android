@@ -288,6 +288,19 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
         // Contract v2.3 #51 (a): the Sunday Reset, one opt-in notification a week (wording approved by name, 5 Dec 2026).
         item { SundayResetCard(s, vm) }
 
+        // Contract v2.3 #51 (b): sealed letters' opening-day notifications, globally (each letter has its own switch too). DRAFT wording.
+        item {
+            RiyoCard {
+                ToggleRow(
+                    title = "Sealed letters",
+                    body = "On the day a letter you sealed opens, one notification at 9 AM, if you asked for it on that letter. " +
+                        "It never shows the letter's words, and the lock screen shows only \"Riyo\".",
+                    checked = s.letterAlerts,
+                    onChange = vm::setLetterAlerts,
+                )
+            }
+        }
+
         // Gate 5 (RIO Rituals AN-2): the quiet "Coming up" on the Rio tab. Never a notification.
         item {
             RiyoCard {

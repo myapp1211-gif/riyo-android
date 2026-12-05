@@ -213,5 +213,8 @@
         <receiver
             android:name=".service.SundayResetReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.SealedLetterReceiver"
+            android:exported="false" />
     </application>
 </manifest>

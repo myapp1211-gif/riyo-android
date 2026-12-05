@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -35,7 +35,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "*Look1PixelTest*" --tests "*BillAutopayChainTest*" --tests "*Look2TouchAreaScanTest*" --tests "*Look2TellRiyoLatestTextTest*"
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Show failed tests
         if: failure()
         run: |

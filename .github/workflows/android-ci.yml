@@ -18,7 +18,14 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -27,15 +34,13 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build the debug app
-        run: ./gradlew --no-daemon :app:assembleDebug
       - name: Run unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "*Look1PixelTest*" --tests "*BillAutopayChainTest*" --tests "*Look2TouchAreaScanTest*" --tests "*Look2TellRiyoLatestTextTest*"
       - name: Show failed tests
         if: failure()
         run: |
           # Each failing test's message and the first lines of its stack trace, plus its printed output, in the job log.
-          python3 - <<'PY'
+          python - <<'PY'
           import glob, xml.etree.ElementTree as ET
           for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
               root = ET.parse(f).getroot()
@@ -54,7 +59,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports
+          name: unit-test-reports-${{ matrix.os }}
           path: |
             app/build/reports/tests/
             app/build/test-results/

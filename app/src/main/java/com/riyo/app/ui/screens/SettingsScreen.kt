@@ -285,6 +285,9 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
+        // Contract v2.3 #51 (a): the Sunday Reset, one opt-in notification a week (wording approved by name, 5 Dec 2026).
+        item { SundayResetCard(s, vm) }
+
         // Gate 5 (RIO Rituals AN-2): the quiet "Coming up" on the Rio tab. Never a notification.
         item {
             RiyoCard {

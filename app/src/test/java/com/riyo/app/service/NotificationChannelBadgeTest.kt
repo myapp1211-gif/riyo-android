@@ -49,6 +49,8 @@ class NotificationChannelBadgeTest {
     private val expected = setOf(
         Digest.CHANNEL, ReminderAlerts.CHANNEL, MomentAlerts.CHANNEL, TrustNotice.CHANNEL,
         RelayPoster.CHANNEL_ALERT, RelayPoster.CHANNEL_BUNDLE, RelayPoster.CHANNEL_DASHBOARD,
+        // Contract v2.3 #51 (a): the Sunday Reset's own silent channel.
+        SundayResetAlerts.CHANNEL,
     )
 
     @Before fun setUp() {
@@ -140,6 +142,12 @@ class NotificationChannelBadgeTest {
         assertCreatedWithoutBadge(MomentAlerts.CHANNEL)
     }
 
+    @Test fun sundayReset_badgeOff_silent() {
+        SundayResetAlerts.post(context)
+        assertCreatedWithoutBadge(SundayResetAlerts.CHANNEL)
+        assertEquals("silent (#51 a)", NotificationManager.IMPORTANCE_LOW, nm.getNotificationChannel(SundayResetAlerts.CHANNEL)!!.importance)
+    }
+
     @Test fun trustNotice_badgeOff() {
         TrustNotice.post(context, blind)
         assertCreatedWithoutBadge(TrustNotice.CHANNEL)
@@ -167,6 +175,7 @@ class NotificationChannelBadgeTest {
         Digest.post(context, summary)
         FocusNudge.post(context)
         TrustNotice.post(context, blind)
+        SundayResetAlerts.post(context)
         val zone = ZoneId.systemDefault()
         val d = LocalDate.now(zone).plusDays(200)
         val birth = LocalDate.of(1984, d.monthValue, d.dayOfMonth.coerceAtMost(28))
@@ -202,7 +211,7 @@ class NotificationChannelBadgeTest {
         val sites = mainSources().associate { f -> f.name to Regex("""\bNotificationChannel(Compat\.Builder)?\s*\(""").findAll(f.readText()).count() }
             .filterValues { it > 0 }
         assertEquals(
-            mapOf("RelayPoster.kt" to 3, "Outside.kt" to 4, "BirthdayAlerts.kt" to 1, "TrustNotice.kt" to 1),
+            mapOf("RelayPoster.kt" to 3, "Outside.kt" to 4, "BirthdayAlerts.kt" to 1, "TrustNotice.kt" to 1, "SundayResetAlerts.kt" to 1),
             sites,
         )
         // And every one of them turns badges off explicitly.

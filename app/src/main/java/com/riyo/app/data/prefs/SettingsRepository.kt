@@ -106,6 +106,10 @@ data class RiyoSettings(
     val relationshipSuggestions: Boolean = false,
     /** Contract v1.9: your own birthday, the night before and on the day (owner decision: on). */
     val birthdayReminders: Boolean = true,
+    /** Contract v2.3 #51 (a): the Sunday Reset, off until you turn it on; the day (1 = Monday … 7 = Sunday) and minute of the day you picked. */
+    val sundayReset: Boolean = false,
+    val sundayResetDay: Int = 7,
+    val sundayResetMinute: Int = 18 * 60,
     /** Pilot: a random id for this install (no device identifier) and an optional name on reports. */
     /** Lio: off until the user turns it on; then each signal can be switched off. */
     val lioEnabled: Boolean = false,
@@ -365,6 +369,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
         val ritualsComingUp = booleanPreferencesKey("rituals_coming_up")
         val relationshipSuggestions = booleanPreferencesKey("relationship_suggestions")
         val birthdayReminders = booleanPreferencesKey("birthday_reminders")
+        val sundayReset = booleanPreferencesKey("sunday_reset")
+        val sundayResetDay = intPreferencesKey("sunday_reset_day")
+        val sundayResetMinute = intPreferencesKey("sunday_reset_minute")
         val lioEnabled = booleanPreferencesKey("lio_enabled")
         val lioPayments = booleanPreferencesKey("lio_payments")
         val lioIdle = booleanPreferencesKey("lio_idle")
@@ -447,6 +454,9 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
             ritualsComingUp = p[Keys.ritualsComingUp] ?: true,
             relationshipSuggestions = p[Keys.relationshipSuggestions] ?: false,   // A6: default OFF
             birthdayReminders = p[Keys.birthdayReminders] ?: true,
+            sundayReset = p[Keys.sundayReset] ?: false,                // #51 (a): opt-in, default off
+            sundayResetDay = (p[Keys.sundayResetDay] ?: 7).coerceIn(1, 7),
+            sundayResetMinute = (p[Keys.sundayResetMinute] ?: 18 * 60).coerceIn(0, 24 * 60 - 1),
             lioEnabled = p[Keys.lioEnabled] ?: false,
             lioPayments = p[Keys.lioPayments] ?: true,
             lioIdle = p[Keys.lioIdle] ?: true,
@@ -617,6 +627,10 @@ class SettingsRepository(context: Context, private val store: DataStore<Preferen
     /** P3-G1: turning it off or on never erases anyone's boundary or your "Not now" / "Not from this" choices. */
     suspend fun setRelationshipSuggestions(on: Boolean) = write { it[Keys.relationshipSuggestions] = on }
     suspend fun setBirthdayReminders(on: Boolean) = write { it[Keys.birthdayReminders] = on }
+    suspend fun setSundayReset(on: Boolean) = write { it[Keys.sundayReset] = on }
+    suspend fun setSundayResetTime(day: Int, minuteOfDay: Int) = write {
+        it[Keys.sundayResetDay] = day.coerceIn(1, 7); it[Keys.sundayResetMinute] = minuteOfDay.coerceIn(0, 24 * 60 - 1)
+    }
     suspend fun setStepsEnabled(on: Boolean) = write { it[Keys.stepsEnabled] = on; if (!on) it[Keys.lastStepCount] = -1L }
     suspend fun setLastStepCount(v: Long) = write { it[Keys.lastStepCount] = v }
     /** The tree's shape seed: created once, so the same person always sees the same tree. */

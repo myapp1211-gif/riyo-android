@@ -16,7 +16,9 @@ class VoiceNotesScanTest {
 
     @Test fun recordingAndPlaying_touchNoFile_andNeverLookInsideTheAudio() {
         val v = code("service/VoiceNotes.kt")
-        listOf("File(", "FileOutputStream", "cacheDir", "filesDir", "createTempFile", "openFileOutput").forEach { assertFalse("VoiceNotes uses $it", v.contains(it)) }
+        // setOutputFile( is the recorder writing into the pipe, not a file: only a java.io.File or a file stream is refused.
+        listOf("""\bFile\(""", "FileOutputStream", "cacheDir", "filesDir", "createTempFile", "openFileOutput").forEach { assertFalse("VoiceNotes uses $it", Regex(it).containsMatchIn(v)) }
+        assertTrue("the recorder's output is the pipe", v.contains("setOutputFile(write.fileDescriptor)"))
         assertTrue("recorded into a pipe", v.contains("ParcelFileDescriptor.createPipe()"))
         assertTrue("played from memory", v.contains("MediaDataSource"))
         val all = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.joinToString("\n") { it.readText() }

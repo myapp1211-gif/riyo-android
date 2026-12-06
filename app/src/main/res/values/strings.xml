@@ -8,6 +8,6 @@
     <string name="tagline">Less noise. More life.</string>
     <string name="widget_description">What needs you, at a glance. Counts only, never message text.</string>
     <string name="widget_placeholder">All clear</string>
-    <string name="wallpaper_label">Riyo's valley</string>
+    <string name="wallpaper_label">Riyo\'s valley</string>
     <string name="wallpaper_description">Sunrise, afternoon or night, by the time of day. Nothing else.</string>
 </resources>

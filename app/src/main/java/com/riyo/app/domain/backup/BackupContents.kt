@@ -17,6 +17,12 @@ object FullBackupEntries {
     /** Contract v2.3 #51 (b): one entry per sealed letter, `letters/<uid>`, the letter's record as Riyo keeps it (opened). */
     const val LETTER_PREFIX = "letters/"
 
+    /** Contract v2.3 #53: one entry per Moment voice note, `voices/<moment uid>`, the AAC audio as recorded (opened). */
+    const val VOICE_PREFIX = "voices/"
+
+    /** The Moment uid of a voice entry, or null when [name] isn't one. */
+    fun voiceUid(name: String): String? = name.takeIf { it.startsWith(VOICE_PREFIX) }?.removePrefix(VOICE_PREFIX)?.takeIf { Regex("[A-Za-z0-9_-]{1,80}").matches(it) }
+
     /** Contract v2.3 #52: the Riyo Year counts ledger, opened (content-free: day keys, kinds, stages, counts). */
     const val YEAR = "year/ledger"
 

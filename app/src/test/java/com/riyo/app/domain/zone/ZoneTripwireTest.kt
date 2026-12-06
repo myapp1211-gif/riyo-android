@@ -75,7 +75,8 @@ class ZoneTripwireTest {
         val baseline = setOf("android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS",
             "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS",
             "android.permission.health.READ_EXERCISE",
-            "android.permission.USE_BIOMETRIC")   // Core Amendment D (app lock), owner's build line of 25 Nov 2026; not a Zone stage
+            "android.permission.USE_BIOMETRIC",   // Core Amendment D (app lock), owner's build line of 25 Nov 2026; not a Zone stage
+            "android.permission.RECORD_AUDIO")   // Contract v2.3 #53 (voice Moments, owner-approved 5 Dec 2026): asked only when you first record; not a Zone stage
         assertEquals(baseline, perms)
         assertFalse(m.contains("android.permission.INTERNET"))
         assertFalse("zone is not a manifest component", m.contains("zone", ignoreCase = true) && m.contains("domain.zone"))

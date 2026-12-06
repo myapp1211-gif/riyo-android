@@ -47,6 +47,11 @@
          install; no dialog. Riyo stores no secret and binds no key to it. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Contract v2.3 #53 (voice Moments): the microphone, asked for only when you first record a voice note on a Moment, never
+         at onboarding. The recording goes straight into memory and is kept sealed by the Keystore; never analysed or
+         transcribed, never sent anywhere (no INTERNET). A Google Play permission declaration is required before release. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Package visibility (Android 11+): lets Riyo read app names/icons and launch apps
          that post notifications. Scoped to launchable apps instead of QUERY_ALL_PACKAGES. -->
     <queries>

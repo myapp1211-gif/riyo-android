@@ -185,6 +185,7 @@ class A20SourceScanTest {
             "android.permission.POST_NOTIFICATIONS", "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
             "android.permission.USE_BIOMETRIC",   // Core Amendment D (app lock), owner's build line of 25 Nov 2026; not A20's
+            "android.permission.RECORD_AUDIO",   // Contract v2.3 #53 (voice Moments, owner-approved 5 Dec 2026): asked only when you first record; not A20's
         ), perms.toSet())
         assertFalse(perms.any { it.contains("INTERNET") })
         val net = allKotlin.filter { f -> f.readLines().any { l -> l.startsWith("import ") && Regex("""java\.net\.(Http|URL)|okhttp|retrofit|firebase|com\.google\.android\.gms\.analytics""", RegexOption.IGNORE_CASE).containsMatchIn(l) } }.map(::rel)

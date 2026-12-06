@@ -134,13 +134,70 @@ class LioViewModel(private val c: AppContainer) : ViewModel() {
         c.lio.forget(m.id)?.let { gone ->
             // v1.1: its photo goes with it; Undo puts it back (held in memory, sealed, until then).
             val photo = withContext(Dispatchers.IO) { if (m.uid.isNotBlank()) c.momentPhotos.take(m.uid) else null }
+            // #53: and its voice note, the same way.
+            val voice = withContext(Dispatchers.IO) { if (m.uid.isNotBlank()) c.momentVoices.take(m.uid) else null }
             onDone { viewModelScope.launch {
                 val id = c.lio.restore(gone); c.lio.relinkPeople(id, people)
                 if (photo != null) withContext(Dispatchers.IO) { c.momentPhotos.putBack(gone.uid, photo) }
+                if (voice != null) withContext(Dispatchers.IO) { c.momentVoices.putBack(gone.uid, voice) }
             } }
         }
     }
-    fun forgetAll() = viewModelScope.launch { c.lio.forgetAll(); withContext(Dispatchers.IO) { c.momentPhotos.removeAll() } }
+    fun forgetAll() = viewModelScope.launch { c.lio.forgetAll(); withContext(Dispatchers.IO) { c.momentPhotos.removeAll(); c.momentVoices.removeAll() } }
+
+    // ---------------------------------------------------------------- Contract v2.3 #53: one voice note per Moment
+
+    /** The uids of the Moments that have a voice note. */
+    val voices: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = c.momentVoices.present
+
+    enum class VoiceState { IDLE, RECORDING, SAVING, PLAYING }
+    data class Voice(val uid: String? = null, val state: VoiceState = VoiceState.IDLE, val startedAt: Long = 0L, val notKept: Boolean = false, val cantOpen: Boolean = false)
+    private val _voice = kotlinx.coroutines.flow.MutableStateFlow(Voice())
+    /** What the voice controls show: at most one Moment records or plays at a time. */
+    val voice: kotlinx.coroutines.flow.StateFlow<Voice> = _voice
+    private var recording: com.riyo.app.service.VoiceNotes.Recording? = null
+    private var player: android.media.MediaPlayer? = null
+
+    /** Starts recording for [m] (the screen has already been given the microphone). */
+    fun startVoice(m: LioMemory) {
+        if (m.uid.isBlank() || recording != null) return
+        stopPlaying()
+        val r = com.riyo.app.service.VoiceNotes.start(c.appContext, viewModelScope) { viewModelScope.launch { finishVoice() } }
+        if (r == null) { _voice.value = Voice(m.uid, notKept = true); return }
+        recording = r
+        _voice.value = Voice(m.uid, VoiceState.RECORDING, r.startedAt)
+    }
+
+    /** Stops recording and keeps it (sealed) as the Moment's voice note, replacing any earlier one. */
+    fun finishVoice() = viewModelScope.launch {
+        val r = recording ?: return@launch
+        recording = null
+        val uid = _voice.value.uid ?: return@launch
+        _voice.value = _voice.value.copy(state = VoiceState.SAVING)
+        val kept = withContext(Dispatchers.IO) { r.finish()?.let { c.momentVoices.put(uid, it) } ?: false }
+        _voice.value = Voice(uid, notKept = !kept)
+    }
+
+    fun cancelVoice() { recording?.cancel(); recording = null; _voice.value = Voice() }
+
+    fun playVoice(m: LioMemory) = viewModelScope.launch {
+        stopPlaying()
+        val opened = withContext(Dispatchers.IO) { c.momentVoices.open(m.uid) }
+        val audio = (opened as? com.riyo.app.data.repository.MomentVoices.Opened.Ok)?.audio
+        val p = audio?.let { com.riyo.app.service.VoiceNotes.play(it) { _voice.value = Voice(m.uid) } }
+        if (p == null) { _voice.value = Voice(m.uid, cantOpen = true); return@launch }
+        player = p
+        _voice.value = Voice(m.uid, VoiceState.PLAYING)
+    }
+
+    fun stopPlaying() {
+        com.riyo.app.service.VoiceNotes.stop(player); player = null
+        if (_voice.value.state == VoiceState.PLAYING) _voice.value = _voice.value.copy(state = VoiceState.IDLE)
+    }
+
+    fun removeVoice(m: LioMemory) = viewModelScope.launch { stopPlaying(); withContext(Dispatchers.IO) { c.momentVoices.remove(m.uid) } }
+
+    override fun onCleared() { cancelVoice(); com.riyo.app.service.VoiceNotes.stop(player); player = null; super.onCleared() }
 
     // ---------------------------------------------------------------- v1.1 Moments bundle: one photo per Moment
 

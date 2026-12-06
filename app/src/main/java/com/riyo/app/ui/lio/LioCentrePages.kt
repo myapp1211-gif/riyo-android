@@ -95,7 +95,8 @@ private fun LioInnerPage(nav: Nav, vm: LioViewModel, centre: LioCentreUi, title:
         ModalBottomSheet(onDismissRequest = onCloseSheet, containerColor = l.page) {
             MemorySheet(m, ui.labels, vm, from, centre, onClose = onCloseSheet,
                 onOpenCollection = { id -> onCloseSheet(); if ((from as? SheetFrom.Collection)?.id != id) nav.to(com.riyo.app.ui.Routes.lioCollection(id)) },
-                onAddToCollection = { addFor = listOf(m.uid) }) {
+                onAddToCollection = { addFor = listOf(m.uid) },
+                onNeedMicrophone = { onCloseSheet(); nav.to(com.riyo.app.ui.Routes.ACCESS) }) {
                 onCloseSheet()
                 vm.forget(m) { undo ->
                     scope.launch {

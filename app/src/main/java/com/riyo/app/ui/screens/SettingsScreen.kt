@@ -301,6 +301,18 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel, section: SettingsSection? = 
             }
         }
 
+        // Launch pick (DRAFT wording): the Valley as your wallpaper, chosen by you in Android's own picker. It shows only the time of day.
+        item {
+            RiyoCard {
+                Text(com.riyo.app.service.ValleyWallpaperWords.TITLE, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(com.riyo.app.service.ValleyWallpaperWords.BODY, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var notHere by remember { mutableStateOf(false) }
+                TextButton(onClick = { notHere = !com.riyo.app.service.ValleyWallpaperWords.openPicker(context) }) { Text(com.riyo.app.service.ValleyWallpaperWords.SET) }
+                if (notHere) Text(com.riyo.app.service.ValleyWallpaperWords.NOT_ON_THIS_PHONE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         // Gate 5 (RIO Rituals AN-2): the quiet "Coming up" on the Rio tab. Never a notification.
         item {
             RiyoCard {

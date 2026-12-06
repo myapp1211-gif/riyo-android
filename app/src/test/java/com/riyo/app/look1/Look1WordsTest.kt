@@ -777,7 +777,13 @@ class Look1WordsTest {
         "play",
         "voices",
         "voices/",
-        "your own voice, possibly with other people's; T3 pending review"
+        "your own voice, possibly with other people's; T3 pending review",
+        // Launch pick: the Valley wallpaper (DRAFT wording).
+        "Choose it as your wallpaper",
+        "Riyo's valley on your home and lock screens: sunrise, afternoon or night, by the time of day. It shows nothing else, ",
+        "The Valley as your wallpaper",
+        "This phone doesn't offer live wallpapers.",
+        "nothing about you, and changes only three times a day."
     )
 
     private val look2Visible: Set<String> = setOf("DIO", "FIO", "LIO", "MIO", "RIO", "TIO")

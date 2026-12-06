@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch pick: the Valley live wallpaper (service/ValleyWallpaper.kt). No settings activity: there is nothing to set. -->
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/wallpaper_description" />

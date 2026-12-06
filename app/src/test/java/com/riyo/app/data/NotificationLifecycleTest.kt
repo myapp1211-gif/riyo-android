@@ -359,7 +359,8 @@ class NotificationLifecycleTest {
         val declared = Regex("""uses-permission\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1].substringAfterLast('.') }.toSet()
         // 0.25.0: Health Connect (sleep, steps, exercise) was added at the owner's request, asked only in Riyo access.
         // 0.61.0: USE_BIOMETRIC, the one permission of Core Amendment D (app lock), authorised by the owner's build line of 25 Nov 2026.
+        // Contract v2.3 #53 (voice Moments, owner-approved 5 Dec 2026): RECORD_AUDIO, asked only when you first record.
         assertEquals(setOf("PACKAGE_USAGE_STATS", "READ_CONTACTS", "READ_CALENDAR", "POST_NOTIFICATIONS", "ACTIVITY_RECOGNITION", "ACCESS_COARSE_LOCATION",
-            "READ_SLEEP", "READ_STEPS", "READ_EXERCISE", "USE_BIOMETRIC"), declared)
+            "READ_SLEEP", "READ_STEPS", "READ_EXERCISE", "USE_BIOMETRIC", "RECORD_AUDIO"), declared)
     }
 }

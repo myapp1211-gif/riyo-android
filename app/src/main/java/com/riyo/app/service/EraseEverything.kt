@@ -65,6 +65,8 @@ class EraseEverything(
         File(context.filesDir, com.riyo.app.data.repository.MomentPhotos.DIR).deleteRecursively()
         // Contract v2.3 #51 (b): every sealed letter.
         File(context.filesDir, com.riyo.app.data.repository.SealedLetters.DIR).deleteRecursively()
+        // Contract v2.3 #53: every Moment voice note.
+        File(context.filesDir, com.riyo.app.data.repository.MomentVoices.DIR).deleteRecursively()
         // Contract v2.3 #52: the Riyo Year counts.
         File(context.filesDir, com.riyo.app.data.repository.YearCounts.DIR).deleteRecursively()
         context.getSharedPreferences(DatabaseStorage.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
@@ -79,6 +81,7 @@ class EraseEverything(
         if (File(context.filesDir, com.riyo.app.data.repository.MomentPhotos.DIR).exists()) remaining += "Moment photos"
         if (File(context.filesDir, com.riyo.app.data.repository.SealedLetters.DIR).exists()) remaining += "sealed letters"
         if (File(context.filesDir, com.riyo.app.data.repository.YearCounts.DIR).exists()) remaining += "Riyo Year counts"
+        if (File(context.filesDir, com.riyo.app.data.repository.MomentVoices.DIR).exists()) remaining += "Moment voice notes"
         val riyoNotes = runCatching { context.getSystemService(NotificationManager::class.java)?.activeNotifications?.size ?: 0 }.getOrDefault(0)
         if (riyoNotes > 0) remaining += "Riyo's notifications"
         // 8. The database files and keys go last (Riyo restarts with fresh ones).

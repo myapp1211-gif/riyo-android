@@ -64,6 +64,8 @@ object FullBackupText {
     /** v1.1 Moments bundle (wording approved by name, 5 Dec 2026). */
     fun photosLeftOut(n: Int) = if (n == 1) " 1 Moment photo couldn't be read and isn't in it." else " $n Moment photos couldn't be read and aren't in it."
     /** Contract v2.3 #51 (b) (wording approved by name, 5 Dec 2026). */
+    /** Contract v2.3 #53 (DRAFT wording). */
+    fun voicesLeftOut(n: Int) = if (n == 1) " 1 voice note couldn't be read and isn't in it." else " $n voice notes couldn't be read and aren't in it."
     /** Contract v2.3 #52 (DRAFT wording). */
     const val YEAR_LEFT_OUT = " Riyo Year's counts couldn't be read and aren't in it."
     fun lettersLeftOut(n: Int) = if (n == 1) " 1 sealed letter couldn't be read and isn't in it." else " $n sealed letters couldn't be read and aren't in it."
@@ -93,7 +95,8 @@ internal fun FullBackupCard(vm: SettingsViewModel, say: (String) -> Unit) {
                 is FullBackup.Saved.Ok -> FullBackupText.THEIRS + (if (r.settingsLeftOut > 0) FullBackupText.leftOut(r.settingsLeftOut) else "") +
                     (if (r.photosLeftOut > 0) FullBackupText.photosLeftOut(r.photosLeftOut) else "") +
                     (if (r.lettersLeftOut > 0) FullBackupText.lettersLeftOut(r.lettersLeftOut) else "") +
-                    (if (r.yearLeftOut) FullBackupText.YEAR_LEFT_OUT else "")
+                    (if (r.yearLeftOut) FullBackupText.YEAR_LEFT_OUT else "") +
+                    (if (r.voicesLeftOut > 0) FullBackupText.voicesLeftOut(r.voicesLeftOut) else "")
                 is FullBackup.Saved.Failed -> "${r.why}. Nothing was changed."
             })
         }

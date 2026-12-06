@@ -69,7 +69,7 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     fun storageUsable(): Boolean = storageProblem == null && reads.problem.value == null
     val settings = settingsStore?.let { SettingsRepository(context, it) } ?: SettingsRepository(context)
     /** Contract v2.3 #50: the full backup file (saved and restored only when the user asks). */
-    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos, letters = sealedLetters, year = yearCounts) }
+    val fullBackup by lazy { com.riyo.app.data.backup.FullBackup(appContext, database, settings, storage, photos = momentPhotos, letters = sealedLetters, year = yearCounts, voices = momentVoices) }
     /** Optional contacts check; follows the "Recognise saved contacts" setting. */
     val contacts = AndroidContactLookup(context)
     /**
@@ -134,6 +134,8 @@ class AppContainer(context: Context, opened: StorageOpen, settingsStore: android
     val lioCentre = com.riyo.app.data.repository.LioCentreRepository(database, settings)
     /** v1.1 Moments bundle: one photo per Moment, sealed by the Keystore (see MomentPhotos). */
     val momentPhotos by lazy { com.riyo.app.data.repository.MomentPhotos.of(appContext) }
+    /** Contract v2.3 #53: one voice note per Moment, sealed by the Keystore (see MomentVoices). */
+    val momentVoices by lazy { com.riyo.app.data.repository.MomentVoices.of(appContext) }
     /** Contract v2.3 #51 (b): sealed letters, sealed by the Keystore (see SealedLetters). */
     val sealedLetters by lazy { com.riyo.app.data.repository.SealedLetters.of(appContext) }
     /** Contract v2.3 #52: the content-free counts ledger for Riyo Year, sealed by the Keystore (see YearCounts). */

@@ -38,7 +38,8 @@ class ContactsOnlySourceScanTest {
         val baseline = setOf("android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS",
             "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS",
             "android.permission.health.READ_EXERCISE",
-            "android.permission.USE_BIOMETRIC")   // Core Amendment D (app lock), owner's build line of 25 Nov 2026; not A19's
+            "android.permission.USE_BIOMETRIC",   // Core Amendment D (app lock), owner's build line of 25 Nov 2026; not A19's
+            "android.permission.RECORD_AUDIO")   // Contract v2.3 #53 (voice Moments, owner-approved 5 Dec 2026): asked only when you first record; not A19's
         assertEquals("a new uses-permission appeared", emptySet<String>(), perms - baseline)
         assertTrue(m.contains(".service.ContactsOnlyTileService") && m.contains("android.permission.BIND_QUICK_SETTINGS_TILE"))
         assertFalse(m.contains("android.permission.INTERNET\"")) // comments say "NO android.permission.INTERNET."

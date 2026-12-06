@@ -177,6 +177,7 @@ class PeopleViewModel(private val c: AppContainer, private val readsContacts: Bo
             val gone = ArrayList<String>()
             c.lio.forgetMomentsOnlyWith(p.uid, gone)
             gone.forEach { c.momentPhotos.remove(it) }      // v1.1: a forgotten Moment's photo goes with it
+            gone.forEach { c.momentVoices.remove(it) }      // #53: and its voice note
         }
         c.people.deletePerson(p.id)
     }

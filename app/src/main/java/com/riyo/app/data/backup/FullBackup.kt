@@ -42,10 +42,12 @@ class FullBackup(
     private val letters: com.riyo.app.data.repository.SealedLetters? = null,
     /** Contract v2.3 #52: the Riyo Year counts, carried opened inside the encrypted file and sealed again by the phone that restores. */
     private val year: com.riyo.app.data.repository.YearCounts? = null,
+    /** Contract v2.3 #53: the Moments' voice notes, carried opened inside the encrypted file and sealed again by the phone that restores. */
+    private val voices: com.riyo.app.data.repository.MomentVoices? = null,
 ) {
     sealed class Saved {
         /** [settingsLeftOut], [photosLeftOut]: settings and Moment photos that couldn't be opened and so aren't in the file (said, never silent). */
-        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0, val lettersLeftOut: Int = 0, val yearLeftOut: Boolean = false) : Saved()
+        data class Ok(val settingsLeftOut: Int, val photosLeftOut: Int = 0, val lettersLeftOut: Int = 0, val yearLeftOut: Boolean = false, val voicesLeftOut: Int = 0) : Saved()
         data class Failed(val why: String) : Saved()
     }
 
@@ -66,6 +68,7 @@ class FullBackup(
         var photosLeftOut = 0
         var lettersLeftOut = 0
         var yearLeftOut = false
+        var voicesLeftOut = 0
         return try {
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: return Saved.Failed("Couldn't open that place to save")
             BackupCrypto.encrypt(out, password).use { sealed ->
@@ -78,6 +81,12 @@ class FullBackup(
                         when (val p = photos.open(uid)) {
                             is com.riyo.app.data.repository.MomentPhotos.Opened.Ok -> w.entry(FullBackupEntries.PHOTO_PREFIX + uid, p.jpeg)
                             else -> photosLeftOut++
+                        }
+                    }
+                    voices?.uids()?.forEach { uid ->
+                        when (val v = voices.open(uid)) {
+                            is com.riyo.app.data.repository.MomentVoices.Opened.Ok -> w.entry(FullBackupEntries.VOICE_PREFIX + uid, v.audio)
+                            else -> voicesLeftOut++
                         }
                     }
                     letters?.let { ls ->
@@ -98,7 +107,7 @@ class FullBackup(
                     })
                 }
             }
-            Saved.Ok(exported.leftOut, photosLeftOut, lettersLeftOut, yearLeftOut)
+            Saved.Ok(exported.leftOut, photosLeftOut, lettersLeftOut, yearLeftOut, voicesLeftOut)
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Full backup not saved: ${e.javaClass.simpleName}")
             Saved.Failed("Couldn't save the backup")
@@ -138,14 +147,17 @@ class FullBackup(
                         }
                         FullBackupEntries.DATABASE -> { FileOutputStream(files.stagedDb).use { o -> data.copyTo(o); o.fd.sync() }; dbSeen = true }
                         else -> {
-                            // v1.1: a Moment photo, and #51 (b): a sealed letter, each sealed by THIS phone before it is staged (never plaintext).
+                            // v1.1: a Moment photo, #51 (b): a sealed letter, and #53: a voice note, each sealed by THIS phone before it is staged (never plaintext).
                             val photo = FullBackupEntries.photoUid(name)
                             val letter = FullBackupEntries.letterUid(name)
-                            val bytes = if (photo != null || letter != null) data.readAllBytesCompat() else throw BackupUnreadable("from a newer Riyo")
+                            val voice = FullBackupEntries.voiceUid(name)
+                            val bytes = if (photo != null || letter != null || voice != null) data.readAllBytesCompat() else throw BackupUnreadable("from a newer Riyo")
+                            if (voice != null && (bytes.isEmpty() || bytes.size > com.riyo.app.data.repository.MomentVoices.MAX_BYTES)) throw BackupUnreadable("damaged file")
                             if (letter != null && com.riyo.app.data.repository.SealedLetters.decode(String(bytes, Charsets.UTF_8))?.uid != letter)
                                 throw BackupUnreadable("damaged file")
                             val sealed = runCatching { SecretBox.cipher.seal(bytes) }.getOrNull() ?: throw PhotoNotSealed()
-                            com.riyo.app.data.local.DurableFiles.write(java.io.File(if (photo != null) files.stagedPhotos else files.stagedLetters, photo ?: letter!!), sealed)
+                            val (into, uid) = when { photo != null -> files.stagedPhotos to photo; letter != null -> files.stagedLetters to letter; else -> files.stagedVoices to voice!! }
+                            com.riyo.app.data.local.DurableFiles.write(java.io.File(into, uid), sealed)
                         }
                     }
                 }

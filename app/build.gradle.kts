@@ -88,6 +88,8 @@ val releasePermissionAllowList = listOf(
     "android.permission.health.READ_EXERCISE",
     // Core Amendment D (app lock), owner's build line of 25 Nov 2026: the phone's own fingerprint or face prompt.
     "android.permission.USE_BIOMETRIC",
+    // Contract v2.3 #53 (voice Moments, owner-approved 5 Dec 2026): asked only when you first record.
+    "android.permission.RECORD_AUDIO",
     "\$APP_ID.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 )
 

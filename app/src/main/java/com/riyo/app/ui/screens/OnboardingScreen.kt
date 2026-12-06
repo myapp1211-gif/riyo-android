@@ -191,5 +191,6 @@ private fun ColumnScope.AllowAccess(vm: SettingsViewModel) {
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Privacy, "Shoulder-safe by design", "Cards show who and how many, never message text.")
     // Contract v4 Decision 7: what is stored, for how long, and that it is encrypted.
     PrivacyPoint(com.riyo.app.ui.design.RiyoGlyphs.Data, "Stored on this phone, encrypted", "Riyo keeps the title and text of your notifications for 7 days (you can choose 1 to 30), encrypted with a key kept in this phone's Android Keystore. Nothing leaves the phone. $A20_TEXT_NOT_SHOWN_SENTENCE")
-    RiyoAccessList(vm)
+    // Contract v2.3 #53: the microphone is never offered at onboarding, only when you first record.
+    RiyoAccessList(vm, com.riyo.app.domain.access.AccessKind.entries.filter { it != com.riyo.app.domain.access.AccessKind.MICROPHONE })
 }

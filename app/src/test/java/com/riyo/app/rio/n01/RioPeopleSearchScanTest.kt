@@ -103,7 +103,8 @@ class RioPeopleSearchScanTest {
             "android.permission.PACKAGE_USAGE_STATS", "android.permission.READ_CONTACTS", "android.permission.READ_CALENDAR",
             "android.permission.POST_NOTIFICATIONS", "android.permission.ACTIVITY_RECOGNITION", "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_EXERCISE",
-            "android.permission.USE_BIOMETRIC"), permissions)
+            "android.permission.USE_BIOMETRIC",
+            "android.permission.RECORD_AUDIO"), permissions)   // Contract v2.3 #53 (voice Moments, owner-approved 5 Dec 2026): asked only when you first record
         // Restated at equal strength in the circles build (circles phase 0 R4 section 5, under the owner's standing build delegation (Master's pin P-24); v33 adds a migration): N-01 itself changed none. (P-24)
         assertTrue("Room version: circles' v33 (N-01 itself changed none)", src("data/local/RiyoDatabase.kt").contains("const val RIYO_DB_VERSION = 33"))
         // Restated at equal strength in the MB-2 build (MB-2 phase 0 R5 section 8), under the owner's standing build delegation (Master's pin P-18 of the MB-2 plan; Master's recorded build order, 28 Nov 2026): 0.64.1/129, on circles 0.64.0/128.

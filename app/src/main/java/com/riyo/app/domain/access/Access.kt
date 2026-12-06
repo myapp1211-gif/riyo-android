@@ -95,6 +95,15 @@ enum class AccessKind(
         privacy = "Never a trail or a place name. Rounded and kept on this phone.",
         permission = "android.permission.ACCESS_COARSE_LOCATION",
     ),
+    /** Contract v2.3 #53 (DRAFT wording): never offered at onboarding; Lio sends you here when you first record a voice note. */
+    MICROPHONE(
+        "Your voice notes", "Record a short voice note on a Moment",
+        what = "The microphone, only while you record a voice note on a Moment (a minute at most).",
+        why = "So a Moment can keep your voice as well as your words.",
+        where = "Lio, only when you tap Record.",
+        privacy = "Kept sealed on this phone. Never transcribed, analysed or sent anywhere.",
+        permission = "android.permission.RECORD_AUDIO",
+    ),
     BATTERY(
         "Keep running", "Stop Android from pausing Riyo in the background",
         what = "An exception from battery optimisation, set in Android's settings.",
@@ -167,6 +176,7 @@ object AccessPolicy {
         AccessKind.CONTACTS -> "Riyo doesn't have your contacts."
         AccessKind.STEPS -> "Riyo doesn't have your steps."
         AccessKind.PLACE -> "Riyo doesn't know your sun yet; the sky is approximate."
+        AccessKind.MICROPHONE -> "Riyo can't use the microphone yet."
         AccessKind.BATTERY -> "Android may pause Riyo in the background."
     }
 }

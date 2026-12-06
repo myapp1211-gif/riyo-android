@@ -221,7 +221,8 @@ fun LioScreen(nav: Nav) {
             ModalBottomSheet(onDismissRequest = { open = null }, containerColor = l.page) {
                 MemorySheet(m, ui.labels, vm, from, centre, onClose = { open = null },
                     onOpenCollection = { cid -> open = null; nav.to(com.riyo.app.ui.Routes.lioCollection(cid)) },
-                    onAddToCollection = { addFor = listOf(m.uid) }) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
+                    onAddToCollection = { addFor = listOf(m.uid) },
+                    onNeedMicrophone = { open = null; nav.to(com.riyo.app.ui.Routes.ACCESS) }) { open = null; vm.forget(m) { undo -> say("Forgotten", undo) } }
             }
         }
     }
@@ -281,7 +282,8 @@ internal sealed interface SheetFrom {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel, from: SheetFrom, centre: com.riyo.app.ui.LioCentreUi,
-                         onClose: () -> Unit, onOpenCollection: (Long) -> Unit, onAddToCollection: () -> Unit, onForget: () -> Unit) {
+                         onClose: () -> Unit, onOpenCollection: (Long) -> Unit, onAddToCollection: () -> Unit,
+                         onNeedMicrophone: () -> Unit = {}, onForget: () -> Unit) {
     val c = RiyoTheme.colors
     val l = lioLook()
     var confirmForget by remember(m.id) { mutableStateOf(false) }
@@ -309,6 +311,16 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
         val photoChanges by vm.photoChanges.collectAsStateWithLifecycle()
         if (hasPhoto) MomentPhoto(m.uid, photoChanges, vm)
         if (photoNotKept) Text(MomentPhotoWords.NOT_KEPT, style = MaterialTheme.typography.bodySmall, color = l.danger, modifier = Modifier.padding(top = 6.dp))
+        // Contract v2.3 #53: its voice note, if you recorded one (played only here, in Lio).
+        val voices by vm.voices.collectAsStateWithLifecycle()
+        val hasVoice = m.uid.isNotBlank() && m.uid in voices
+        val voice by vm.voice.collectAsStateWithLifecycle()
+        val voiceHere = voice.uid == m.uid
+        if (m.uid.isNotBlank()) VoiceNoteStatus(m.uid, hasVoice, vm)
+        // Closing the sheet never leaves the microphone on: what was recorded so far is kept, as Stop and keep would.
+        androidx.compose.runtime.DisposableEffect(m.uid) {
+            onDispose { if (vm.voice.value.uid == m.uid) { if (vm.voice.value.state == com.riyo.app.ui.LioViewModel.VoiceState.RECORDING) vm.finishVoice(); vm.stopPlaying() } }
+        }
         // 2B-lite: everything below is optional (B6). Your words stay here, in Lio; nothing reads them (B7).
         Section("TITLE (OPTIONAL)")
         EditableText(m.title, "Give it a name of your own", MomentTime.MAX_TITLE, singleLine = true) { vm.setTitle(m.id, it) }
@@ -382,6 +394,22 @@ internal fun MemorySheet(m: LioMemory, labels: List<UserLabel>, vm: LioViewModel
                 if (hasPhoto) {
                     LioDivider()
                     SheetAction(LioIcons.CircleMinus, MomentPhotoWords.REMOVE) { vm.removePhoto(m) }
+                }
+                // Contract v2.3 #53 (DRAFT wording): one voice note. The microphone is given on the Riyo access screen, the first time you record.
+                val busy = voiceHere && (voice.state == com.riyo.app.ui.LioViewModel.VoiceState.RECORDING || voice.state == com.riyo.app.ui.LioViewModel.VoiceState.SAVING)
+                if (!busy) {
+                    LioDivider()
+                    SheetAction(MomentIcons.Mic, if (hasVoice) MomentVoiceWords.RECORD_AGAIN else MomentVoiceWords.RECORD) {
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startVoice(m)
+                        else onNeedMicrophone()
+                    }
+                }
+                if (hasVoice && !busy) {
+                    val playing = voiceHere && voice.state == com.riyo.app.ui.LioViewModel.VoiceState.PLAYING
+                    LioDivider()
+                    SheetAction(MomentIcons.Play, if (playing) MomentVoiceWords.STOP_PLAYING else MomentVoiceWords.PLAY) { if (playing) vm.stopPlaying() else vm.playVoice(m) }
+                    LioDivider()
+                    SheetAction(LioIcons.CircleMinus, MomentVoiceWords.REMOVE) { vm.removeVoice(m) }
                 }
             }
             if (from is SheetFrom.Book) {
